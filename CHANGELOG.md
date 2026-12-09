@@ -58,6 +58,20 @@ Hardening pass before the 2027 session (#57). package.json is not bumped; 3.0.1 
   errorCode 100 is invalid search syntax, or, when `errorData` says so, an offset past the API's
   result window (recorded: 500,000).
 
+- **The local copy finds a bill the way the API does (#62).** `localGetBill` looked up the print
+  number and year as typed; the copy keys bills on the base print number and the odd session
+  year. It now removes spaces, upper-cases, drops an amendment letter (`localPrintNo`, prefixes
+  `ASLREJKBC` per the API's `printNo` constraint) and maps an even year to its session
+  (`sessionOf`; API Conventions, "Session years", "Bill print numbers"). The session mapping also
+  applies to the local bill search and list, members and committees; a committee name matches
+  without case, as the API does (recorded). Without a key, `S1234A`, `S 1234` and 2026 were
+  "not in the local copy"; with a key they cost a live call.
+- **The corpus scripts store calendars (#63).** `fetch-data.js` read `c.calendarNo` and
+  `sync.js` `id.calNo`; the API's field is `calendarNumber` in calendar lists, calendars and
+  update ids (calendars.html; recorded). `fetch-data.js` wrote NULL into a NOT NULL column and its
+  bare `catch {}` (#54) skipped the year; `sync.js` matched no calendar update. The office corpus
+  synced 2026-12-09 had 0 calendars. After updating, run `fetch-data.js --types=calendars`.
+
 ### Tests
 
 - Recorded API answers in `test/fixtures/live/` (by `test/live/record-fixtures.js`, key never
@@ -65,6 +79,7 @@ Hardening pass before the 2027 session (#57). package.json is not bumped; 3.0.1 
   `test/identifiers.test.js`: 42 tests, 37 of which fail on 3.0.0.
 - `test/search-year-and-coverage.test.js`: 13 tests.
 - `test/unexpected-answers.test.js`: 18 tests, 15 of which fail before this fix; one runs every recorded 200 answer through the new checks. All recorded answers from the hardening pass are now in `test/fixtures/live/` (149 files, 1.3 MB).
+- `test/local-copy.test.js`: 5 tests; runs `fetch-data.js` and `sync.js` against recorded answers. 3 fail before this fix.
 
 ## [3.0.0] - 2026-11-19
 

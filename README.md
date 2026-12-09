@@ -15,9 +15,9 @@ Built by [BetaNYC](https://beta.nyc) as part of a suite of civic data MCP server
 | **Bills** | Search, get by print number, list by session, get votes, track updates |
 | **Laws** | List all law bodies, browse law trees, retrieve section text |
 | **Members** | List and search Senate and Assembly members |
-| **Committees** | List committees, get details and meeting history |
+| **Committees** | List Senate committees, get details and meeting history (the API has no Assembly committees) |
 | **Floor Calendars** | List and get Senate floor calendars |
-| **Agendas** | List and get committee agendas with vote records |
+| **Agendas** | List and get Senate committee agendas with vote records |
 | **Transcripts** | Floor session and public hearing transcripts |
 | **Updates** | Aggregate change feed across all content types |
 | **Search** | Full-text ElasticSearch within a content type (bills, laws, agendas, calendars, transcripts, hearings) |
@@ -216,7 +216,7 @@ new doc type in a browser before adding it.
 
 | Tool | Description |
 |---|---|
-| `list_members` | List Senate or Assembly members for a session year |
+| `list_members` | List Senate or Assembly members for a session year (summaries: ID, short name, district) |
 | `get_member` | Get a specific legislator by member ID; errors if the member sits in the other chamber from `chamber` |
 | `search_members` | Search legislators by name; every row carries `chamber`, and `fullName` where known (a locally served member who has never prime-sponsored a bill has none). Defaults to the current session. Served from the local corpus when present (works without a key) |
 
@@ -224,7 +224,7 @@ new doc type in a browser before adding it.
 
 | Tool | Description |
 |---|---|
-| `list_committees` | List Senate or Assembly committees |
+| `list_committees` | List Senate committees (the API has no Assembly committees; an Assembly request says so) |
 | `get_committee` | Get committee details — chair, schedule, location |
 | `get_committee_meetings` | Get meeting history and bills considered |
 
@@ -251,7 +251,7 @@ new doc type in a browser before adding it.
 | Tool | Description |
 |---|---|
 | `get_updates` | Aggregate change feed for a date range. `type` selects the timestamp the range filters on (`processed` or `published`); `content_type` restricts to `bills`, `agendas`, `calendars`, or `laws` |
-| `search` | Full-text search within one content type — `bills` (default), `laws`, `agendas`, `calendars`, `transcripts`, `hearings`. One type per call; the upstream API has no unified search endpoint. Search resolutions via `type: "bills"`. |
+| `search` | Full-text search within one content type — `bills` (default), `laws`, `agendas`, `calendars`, `transcripts`, `hearings`. One type per call; the upstream API has no unified search endpoint. Search resolutions via `type: "bills"`. `session_year` is the session year for bills and the calendar year for agendas, calendars, transcripts and hearings; laws take none. |
 
 ### About this server
 

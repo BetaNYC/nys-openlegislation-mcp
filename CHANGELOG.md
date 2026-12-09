@@ -28,11 +28,28 @@ Hardening pass before the 2027 session (#57). package.json is not bumped; 3.0.1 
   reply: "No API endpoint matches this path"). Even session years stay valid (API Conventions,
   "Session years").
 
+- **`search` applied `session_year` only to bills (#59).** For agendas, calendars, transcripts
+  and hearings it was dropped without a word (recorded: agendas "Finance" 2,501 in all years,
+  120 at `/agendas/2025/search`). Those four now use `/{type}/{year}/search` (agendas.html,
+  calendars.html, migration.html); there the number is a calendar year, and the parameter's
+  description says so. Laws have no year (`/laws/search`, laws.html): a year is refused with a
+  `SearchFilterError` instead of being dropped. The old test that sent a year to `/laws/search`
+  now expects the refusal.
+- **Assembly coverage stated plainly (#60).** committees.html: "Assembly committee data is
+  currently not sent to us at this time. chamber must be 'senate'." `list_committees` for the
+  Assembly adds `betanyc.note` to its empty list, and `get_committee`'s 404 for the Assembly says
+  the API has no Assembly committees instead of "nothing at that address". Descriptions now say
+  agendas and floor transcripts are Senate-only, most Assembly hearings are missing
+  (transcripts_ph.html), and `list_members` rows are summaries without a full name or contact
+  details (members.html: `full` defaults to false). The tool list is 28,499 characters of its
+  28,500 budget.
+
 ### Tests
 
 - Recorded API answers in `test/fixtures/live/` (by `test/live/record-fixtures.js`, key never
   saved) and `test/helpers/fixtures.js`, which serves them as `fetch` replies.
   `test/identifiers.test.js`: 42 tests, 37 of which fail on 3.0.0.
+- `test/search-year-and-coverage.test.js`: 13 tests.
 
 ## [3.0.0] - 2026-11-19
 

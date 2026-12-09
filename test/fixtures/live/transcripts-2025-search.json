@@ -1,0 +1,38 @@
+{
+  "request": "GET /transcripts/2025/search?term=budget&limit=1&offset=1",
+  "recorded": "2026-12-09T22:00:30.413Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "search-results list",
+    "total": 38,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 1,
+    "result": {
+      "items": [
+        {
+          "result": {
+            "dateTime": "2025-06-13T01:00",
+            "sessionType": "Regular Session",
+            "location": "ALBANY, NEW YORK",
+            "dayType": "SESSION"
+          },
+          "rank": 1,
+          "highlights": {
+            "text": [
+              "We're not looking to \r\n\r\n25    balance the <em>budget</em> here, solve the deficit.",
+              "It \r\n\r\n25    was a 40-day-late <em>budget</em>.",
+              "certainly our staff on the \r\n\r\n18    Minority side.\r\n\r\n19                 It's hard -- after the <em>budget</em>"
+            ]
+          }
+        }
+      ],
+      "size": 1
+    }
+  }
+}

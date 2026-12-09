@@ -45,7 +45,7 @@ import {
   annotateLocalResult,
   notInLocalCorpus,
 } from "./localResult.js";
-import { search } from "./search.js";
+import { search, SearchFilterError } from "./search.js";
 import {
   localGetBill,
   localSearchBills,
@@ -103,6 +103,15 @@ export function pageOf(limit: number | undefined, offset: number | undefined, df
   const asked = limit ?? dflt;
   return asked > max ? { limit: max, offset: offset ?? 0, lowered: true } : { limit: asked, offset: offset ?? 0 };
 }
+
+/** Why an Assembly committee answer is empty (#60): committees.html, "Get a current committee
+ * version": "Assembly committee data is currently not sent to us at this time. chamber must be
+ * 'senate'." Recorded live 2026-12-09: /committees/2025/assembly is an empty list, and
+ * /committees/2025/assembly/Codes a 404. */
+export const ASSEMBLY_COMMITTEES_NOTE =
+  "The Senate's Open Legislation API does not publish Assembly committees (its documentation says " +
+  "Assembly committee data is not sent to it), so this does not mean the Assembly has no such committee. " +
+  "The Assembly lists its committees on its own website, nyassembly.gov.";
 
 /** Where a person can check any record from this server (DATA-SOURCES.json verify_at). */
 export const VERIFY_AT = "https://legislation.nysenate.gov/";
@@ -391,6 +400,9 @@ export async function callTool(
         const localResp = await localResponse(local, "committees", page, localOrderLine("by name"));
         if (localResp) return localResp;
         const results = await listCommittees(apiKey, year, chamber, page.limit, page.offset);
+        if (chamber === "assembly" && results.items?.length === 0) {
+          return answer({ ...results, betanyc: { note: ASSEMBLY_COMMITTEES_NOTE } }, "live", page);
+        }
         return answer(results, "live", page);
       }
 
@@ -404,8 +416,15 @@ export async function callTool(
         const local = await localGetCommittee(year, chamber, committee_name);
         const localResp = await localResponse(local, "committees");
         if (localResp) return localResp;
-        const result = await getCommittee(apiKey, year, chamber, committee_name);
-        return answer(result, "live");
+        try {
+          return answer(await getCommittee(apiKey, year, chamber, committee_name), "live");
+        } catch (err) {
+          // Not found in the Assembly says nothing about the Assembly: the API has none (#60).
+          if (chamber === "assembly" && err instanceof UpstreamError && err.status === 404) {
+            return toolError(`The Open Legislation API has no Assembly committee named '${committee_name}'. ${ASSEMBLY_COMMITTEES_NOTE}`, { secrets: [apiKey] });
+          }
+          throw err;
+        }
       }
 
       case "get_committee_meetings": {
@@ -596,7 +615,7 @@ export function errorResult(name: string, err: unknown, apiKey: ApiKey): CallToo
     // whose "Error: " prefix would read as the generic failure this message replaced.
     return { content: [{ type: "text", text: `Tool '${name}' requires the live NYS Open Legislation API. ${err.message}` }], isError: true };
   }
-  if (err instanceof ParseArgsError) {
+  if (err instanceof ParseArgsError || err instanceof SearchFilterError) {
     // Already names the tool and what it accepts: passed on once, not wrapped in "<tool> failed:".
     return toolError(err.message, { secrets });
   }

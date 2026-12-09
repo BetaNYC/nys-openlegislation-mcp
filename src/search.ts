@@ -36,6 +36,33 @@ export function isSearchableType(value: string): value is SearchableType {
   return (SEARCHABLE_TYPES as readonly string[]).includes(value);
 }
 
+/** Types whose search takes a calendar year in the path, /{type}/{year}/search (#59):
+ * agendas.html ("Search all agendas in a calendar year"), calendars.html ("Search within a
+ * year"), and migration.html, which lists /transcripts/{year}/search and /hearings/{year}/search.
+ * Recorded live 2026-12-09: each answers 200, and the year changes the total (agendas "Finance":
+ * 2,501 in all years, 120 in 2025). */
+export const YEAR_SCOPED_TYPES = ["agendas", "calendars", "transcripts", "hearings"] as const;
+
+/** Thrown when a search is given a filter its type cannot apply, rather than dropping it (#59). */
+export class SearchFilterError extends Error {
+  override name = "SearchFilterError";
+}
+
+/** The search route for a type, scoped to the year when one is given (#21, #59). */
+export function searchPath(type: SearchableType, year?: number): string {
+  // Bills: the session year is a PATH segment, /bills/{sessionYear}/search (#21); a `session`
+  // query param is silently ignored upstream. bills.html#search-for-bills
+  if (type === "bills") return billSearchPath(year);
+  if (year === undefined) return `/${type}/search`;
+  if ((YEAR_SCOPED_TYPES as readonly string[]).includes(type)) return `/${type}/${year}/search`;
+  // Laws are not filed by year: /laws/search or /laws/{lawId}/search (laws.html). Dropping the
+  // year without a word would answer a different question (#11), so it is refused.
+  throw new SearchFilterError(
+    `search: session_year does not apply to type "${type}". Laws are not filed by year; ` +
+      "search again without session_year."
+  );
+}
+
 // ─── API functions ────────────────────────────────────────────────────────────
 
 /**
@@ -81,12 +108,7 @@ export async function search(
     );
   }
 
-  // For bills the session year is a PATH segment, /bills/{sessionYear}/search
-  // (issue #21); a `session` query param is silently ignored upstream.
-  // https://legislation.nysenate.gov/static/docs/html/bills.html#search-for-bills
-  // Other content types are not session-scoped and do not take it.
-  const path =
-    contentType === "bills" ? billSearchPath(sessionYear) : `/${contentType}/search`;
+  const path = searchPath(contentType, sessionYear);
 
   const url = buildUrl(path, apiKey, { term, limit, offset });
   const results = await apiFetch<PaginatedResult<SearchResult>>(url);

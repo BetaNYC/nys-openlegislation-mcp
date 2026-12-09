@@ -80,6 +80,14 @@ Hardening pass before the 2027 session (#57). package.json is not bumped; 3.0.1 
 - `test/search-year-and-coverage.test.js`: 13 tests.
 - `test/unexpected-answers.test.js`: 18 tests, 15 of which fail before this fix; one runs every recorded 200 answer through the new checks. All recorded answers from the hardening pass are now in `test/fixtures/live/` (149 files, 1.3 MB).
 - `test/local-copy.test.js`: 5 tests; runs `fetch-data.js` and `sync.js` against recorded answers. 3 fail before this fix.
+- `test/routes-and-defaults.test.js`: 36 tests written from the first mutation run's survivors:
+  each tool's request path and parameters, the default session year (including January 2027),
+  retry timing and Retry-After, and two small parsers.
+- `test/live/contract.test.js`: 23 opt-in live checks of the response shapes the code reads
+  (`npm run test:live`; never in CI).
+- Mutation testing: `npm run mutate` (Stryker 10.1.1, dev dependency; `stryker.config.json`,
+  `test/mutation-run.mjs`). Score 63.84% on 3.0.0; 69.72% after this pass.
+- Report: `docs/testing/2026-12-hardening-report.md`.
 
 ## [3.0.0] - 2026-11-19
 

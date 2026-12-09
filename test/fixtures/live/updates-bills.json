@@ -1,0 +1,46 @@
+{
+  "request": "GET /bills/updates/2025-03-04T00:00:00/2025-03-05T00:00:00?limit=2&offset=1&order=desc",
+  "recorded": "2026-12-09T22:00:03.255Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "update-token list",
+    "total": 679,
+    "offsetStart": 1,
+    "offsetEnd": 2,
+    "limit": 2,
+    "result": {
+      "items": [
+        {
+          "id": {
+            "basePrintNo": "S6031",
+            "session": 2025,
+            "basePrintNoStr": "S6031-2025"
+          },
+          "contentType": "BILL",
+          "sourceId": "2025-03-04-19.06.06.864349_SENMEMO_S06031.XML-1-SENMEMO",
+          "sourceDateTime": "2025-03-04T19:06:06.864349",
+          "processedDateTime": "2025-03-04T19:11:04.603729"
+        },
+        {
+          "id": {
+            "basePrintNo": "S6030",
+            "session": 2025,
+            "basePrintNoStr": "S6030-2025"
+          },
+          "contentType": "BILL",
+          "sourceId": "2025-03-04-19.06.06.768087_SENMEMO_S06030.XML-1-SENMEMO",
+          "sourceDateTime": "2025-03-04T19:06:06.768087",
+          "processedDateTime": "2025-03-04T19:11:04.592463"
+        }
+      ],
+      "size": 2
+    },
+    "fromDateTime": "2025-03-04T00:00:00",
+    "toDateTime": "2025-03-04T23:59:59.999999"
+  }
+}

@@ -80,6 +80,25 @@ const OFFSET_RULE = "must be a whole number, 0 or more (0 starts at the first re
 const LIMIT = z.number({ invalid_type_error: LIMIT_RULE }).int(LIMIT_RULE).min(1, LIMIT_RULE).optional();
 const OFFSET = z.number({ invalid_type_error: OFFSET_RULE }).int(OFFSET_RULE).min(0, OFFSET_RULE).optional();
 
+/** Identifiers and numbers (#58, #64). An identifier is sent as one path segment, so it must not
+ * be empty: an empty print number, law section, committee, transcript or date made the API answer
+ * a different request (a list, a whole law, a week of updates), which came back as if it were the
+ * thing asked for. Years and IDs must be whole numbers: a fraction or a negative went into the
+ * path and came back as "nothing at that address". An even session year stays valid: the API reads
+ * it as the session it falls in (API Conventions, "Session years"). */
+const ID = (what: string) =>
+  z.string().trim().min(1, `must not be empty: give ${what}`)
+    // A URL reads a segment of "." or ".." (or %2e) as "this folder" or "the folder above", even
+    // encoded, so one would still change the endpoint.
+    .refine((v) => !/^\.{1,2}$/.test(v), `must not be "." or "..": give ${what}`);
+const YEAR_RULE = "must be a whole four-digit year, such as 2025";
+const YEAR = z.number({ invalid_type_error: YEAR_RULE }).int(YEAR_RULE).min(1000, YEAR_RULE).max(9999, YEAR_RULE);
+const WHOLE_RULE = "must be a whole number, 0 or more";
+const WHOLE = z.number({ invalid_type_error: WHOLE_RULE }).int(WHOLE_RULE).min(0, WHOLE_RULE);
+const PRINT_NO = ID("a bill print number, such as S1234");
+const FROM = ID("a start date and time, such as 2025-01-01T00:00:00");
+const TO = ID("an end date and time, such as 2025-01-02T00:00:00");
+
 export function pageOf(limit: number | undefined, offset: number | undefined, dflt: number, max: number): Page {
   const asked = limit ?? dflt;
   return asked > max ? { limit: max, offset: offset ?? 0, lowered: true } : { limit: asked, offset: offset ?? 0 };
@@ -214,7 +233,7 @@ export async function callTool(
       case "search_bills": {
         const { term, session_year, limit, offset } = parseArgs(name, {
           term: z.string(),
-          session_year: z.number().optional(),
+          session_year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
@@ -227,7 +246,7 @@ export async function callTool(
       }
 
       case "get_bill": {
-        const { print_no, session_year } = parseArgs(name, { print_no: z.string(), session_year: z.number().optional() }, args);
+        const { print_no, session_year } = parseArgs(name, { print_no: PRINT_NO, session_year: YEAR.optional() }, args);
         const year = session_year ?? currentSessionYear();
         const local = await localGetBill(year, print_no);
         const localResp = await localResponse(local, "bills");
@@ -238,7 +257,7 @@ export async function callTool(
 
       case "list_bills": {
         const { session_year, limit, offset } = parseArgs(name, {
-          session_year: z.number().optional(),
+          session_year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
@@ -252,7 +271,7 @@ export async function callTool(
       }
 
       case "get_bill_votes": {
-        const { print_no, session_year } = parseArgs(name, { print_no: z.string(), session_year: z.number().optional() }, args);
+        const { print_no, session_year } = parseArgs(name, { print_no: PRINT_NO, session_year: YEAR.optional() }, args);
         // Votes always fetched live — they change frequently. They come from
         // the bill response; there is no separate votes endpoint (issue #20).
         const results = await getBillVotes(apiKey, session_year ?? currentSessionYear(), print_no);
@@ -261,8 +280,8 @@ export async function callTool(
 
       case "get_bill_updates": {
         const { from, to, limit, offset } = parseArgs(name, {
-          from: z.string(),
-          to: z.string(),
+          from: FROM,
+          to: TO,
           limit: LIMIT,
           offset: OFFSET,
         }, args);
@@ -286,7 +305,7 @@ export async function callTool(
       }
 
       case "get_law_tree": {
-        const { law_id } = parseArgs(name, { law_id: z.string() }, args);
+        const { law_id } = parseArgs(name, { law_id: ID("a law ID, such as EDN") }, args);
         const local = await localGetLawTree(law_id);
         const localResp = await localResponse(local, "laws");
         if (localResp) return localResp;
@@ -295,7 +314,7 @@ export async function callTool(
       }
 
       case "get_law_section": {
-        const { law_id, location_id } = parseArgs(name, { law_id: z.string(), location_id: z.string() }, args);
+        const { law_id, location_id } = parseArgs(name, { law_id: ID("a law ID, such as EDN"), location_id: ID("a location ID from get_law_tree, such as 6233") }, args);
         const local = await localGetLawSection(law_id, location_id);
         const localResp = await localResponse(local && withNysenateUrl(local), "laws");
         if (localResp) return localResp;
@@ -307,7 +326,7 @@ export async function callTool(
       case "list_members": {
         const { chamber, session_year, limit, offset } = parseArgs(name, {
           chamber: z.enum(["senate", "assembly"]),
-          session_year: z.number().optional(),
+          session_year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
@@ -322,9 +341,9 @@ export async function callTool(
 
       case "get_member": {
         const { member_id, chamber, session_year } = parseArgs(name, {
-          member_id: z.number(),
+          member_id: WHOLE,
           chamber: z.enum(["senate", "assembly"]),
-          session_year: z.number().optional(),
+          session_year: YEAR.optional(),
         }, args);
         const year = session_year ?? currentSessionYear();
         const local = await localGetMember(year, chamber, member_id);
@@ -340,7 +359,7 @@ export async function callTool(
         const { term, chamber, session_year, limit, offset } = parseArgs(name, {
           term: z.string(),
           chamber: z.enum(["senate", "assembly"]).optional(),
-          session_year: z.number().optional(),
+          session_year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
@@ -362,7 +381,7 @@ export async function callTool(
       case "list_committees": {
         const { chamber, session_year, limit, offset } = parseArgs(name, {
           chamber: z.enum(["senate", "assembly"]),
-          session_year: z.number().optional(),
+          session_year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
@@ -377,9 +396,9 @@ export async function callTool(
 
       case "get_committee": {
         const { committee_name, chamber, session_year } = parseArgs(name, {
-          committee_name: z.string(),
+          committee_name: ID("a committee name, such as Finance"),
           chamber: z.enum(["senate", "assembly"]),
-          session_year: z.number().optional(),
+          session_year: YEAR.optional(),
         }, args);
         const year = session_year ?? currentSessionYear();
         const local = await localGetCommittee(year, chamber, committee_name);
@@ -391,9 +410,9 @@ export async function callTool(
 
       case "get_committee_meetings": {
         const { committee_name, chamber, session_year, limit, offset } = parseArgs(name, {
-          committee_name: z.string(),
+          committee_name: ID("a committee name, such as Finance"),
           chamber: z.enum(["senate", "assembly"]),
-          session_year: z.number().optional(),
+          session_year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
@@ -413,7 +432,7 @@ export async function callTool(
       // ── Calendars ───────────────────────────────────────────────────────────
       case "list_calendars": {
         const { year, limit, offset } = parseArgs(name, {
-          year: z.number().optional(),
+          year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
@@ -427,7 +446,7 @@ export async function callTool(
       }
 
       case "get_calendar": {
-        const { year, calendar_no } = parseArgs(name, { year: z.number(), calendar_no: z.number() }, args);
+        const { year, calendar_no } = parseArgs(name, { year: YEAR, calendar_no: WHOLE }, args);
         const local = await localGetCalendar(year, calendar_no);
         const localResp = await localResponse(local, "calendars");
         if (localResp) return localResp;
@@ -438,7 +457,7 @@ export async function callTool(
       // ── Agendas ─────────────────────────────────────────────────────────────
       case "list_agendas": {
         const { year, limit, offset } = parseArgs(name, {
-          year: z.number().optional(),
+          year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
@@ -452,7 +471,7 @@ export async function callTool(
       }
 
       case "get_agenda": {
-        const { year, agenda_no } = parseArgs(name, { year: z.number(), agenda_no: z.number() }, args);
+        const { year, agenda_no } = parseArgs(name, { year: YEAR, agenda_no: WHOLE }, args);
         const local = await localGetAgenda(year, agenda_no);
         const localResp = await localResponse(local, "agendas");
         if (localResp) return localResp;
@@ -463,7 +482,7 @@ export async function callTool(
       // ── Transcripts ─────────────────────────────────────────────────────────
       case "list_floor_transcripts": {
         const { year, limit, offset } = parseArgs(name, {
-          year: z.number().optional(),
+          year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
@@ -477,7 +496,7 @@ export async function callTool(
       }
 
       case "get_floor_transcript": {
-        const { date_time } = parseArgs(name, { date_time: z.string() }, args);
+        const { date_time } = parseArgs(name, { date_time: ID("a date and time from list_floor_transcripts, such as 2025-06-12T13:38") }, args);
         // Returns null from local if text wasn't fetched (--include-transcript-text not used)
         const local = await localGetFloorTranscript(date_time);
         const localResp = await localResponse(local, "transcripts");
@@ -488,7 +507,7 @@ export async function callTool(
 
       case "list_hearing_transcripts": {
         const { year, limit, offset } = parseArgs(name, {
-          year: z.number().optional(),
+          year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
@@ -502,7 +521,7 @@ export async function callTool(
       }
 
       case "get_hearing_transcript": {
-        const { filename } = parseArgs(name, { filename: z.string() }, args);
+        const { filename } = parseArgs(name, { filename: ID("a filename or id from list_hearing_transcripts") }, args);
         // Returns null from local if text wasn't fetched (--include-transcript-text not used)
         const local = await localGetHearingTranscript(filename);
         const localResp = await localResponse(local, "transcripts");
@@ -514,8 +533,8 @@ export async function callTool(
       // ── Updates ─────────────────────────────────────────────────────────────
       case "get_updates": {
         const { from, to, type, content_type, limit, offset } = parseArgs(name, {
-          from: z.string(),
-          to: z.string(),
+          from: FROM,
+          to: TO,
           type: z.enum(["processed", "published"]).optional(),
           content_type: z.enum(["bills", "agendas", "calendars", "laws"]).optional(),
           limit: LIMIT,
@@ -539,7 +558,7 @@ export async function callTool(
         const { term, type, session_year, limit, offset } = parseArgs(name, {
           term: z.string(),
           type: z.string().optional(),
-          session_year: z.number().optional(),
+          session_year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);

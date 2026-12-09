@@ -1,0 +1,19 @@
+{
+  "request": "GET /laws/EDN/99999",
+  "recorded": "2026-12-09T21:58:43.963Z",
+  "status": 404,
+  "retryAfter": null,
+  "contentType": "application/json",
+  "trimmed": [],
+  "body": {
+    "success": false,
+    "message": "The requested law document was not found",
+    "responseType": "error",
+    "errorCode": 21,
+    "errorData": {
+      "lawDocId": "EDN99999",
+      "endDate": "2026-12-09"
+    },
+    "errorDataType": "law-doc-query"
+  }
+}

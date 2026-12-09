@@ -1,0 +1,130 @@
+{
+  "request": "GET /laws/EDN/6233",
+  "recorded": "2026-12-09T21:58:41.851Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [
+    "body.result.text: string 2620 chars",
+    "body.result.parents[0].publishedDates: array 44 items"
+  ],
+  "body": {
+    "success": true,
+    "message": "Law document for location 6233 in EDN law.",
+    "responseType": "law-doc-info-detail",
+    "result": {
+      "lawId": "EDN",
+      "lawName": "Education",
+      "locationId": "6233",
+      "title": "Reports of the city university trustees",
+      "docType": "SECTION",
+      "publishedDates": [
+        "2014-09-22"
+      ],
+      "docLevelId": "6233",
+      "activeDate": "2014-09-22",
+      "text": "  § 6233. Reports of the city university trustees. 1. The trustees of\\nthe city university shall make, on or before January first of each year,\\nan annual report of its activities and such recommendations as it may\\ndeem appropriate to the board of regents, the governor, the state\\ncomptroller and the legislature. This annual report shall include a\\nsummary of city university's (1) operations and accomplishments; and (2)\\nrevenues and expenditures, in accordance with the categories or\\nclassifications established by the trustees of the city university for\\noperating and capital outlay purposes.\\n  2. a. On the fifteenth day of each month, from September through July\\nof each year, the trustees of the city university shall submit to the\\nchairs of the senate finance committee, the assembly ways and means\\ncommittee, the director of the budget and the state comptroller for\\ninformational purposes, reports developed in consultation with the\\naforementioned chairs and director of all disbursements of the city\\nuniversity. These reports shall include but not be limited to:\\n  (i) a comparison of actual disbursements with the state fiscal year\\nexpenditure plan;\\n  (ii) the reallocation between campuses of full-time positions and\\nfilled full-time positions compared to annual targets;\\n  (iii) campus and lump sum transfers and interchanges; and\\n  (iv) identification of any revenue shortfalls, deficiencies,\\nsurpluses, or budgetary actions by the governor.\\n  b. In addition to the ",
+      "parentLocationIds": [
+        "-CH16",
+        "T7",
+        "A125"
+      ],
+      "parents": [
+        {
+          "lawId": "EDN",
+          "lawName": "Education",
+          "locationId": "-CH16",
+          "title": "Education",
+          "docType": "CHAPTER",
+          "publishedDates": [
+            "2014-09-22",
+            "2015-04-24",
+            "2015-05-01",
+            "2015-07-10",
+            "2015-07-17",
+            "2016-04-08",
+            "2016-08-19",
+            "2016-12-02",
+            "2017-01-13",
+            "2017-04-21",
+            "2017-08-18",
+            "2018-04-20",
+            "2018-04-27",
+            "2018-11-09",
+            "2019-01-04",
+            "2019-04-19",
+            "2019-07-19",
+            "2019-11-01",
+            "2020-12-28",
+            "2021-01-29",
+            "2021-10-29",
+            "2021-11-12",
+            "2021-12-17",
+            "2022-01-07",
+            "2022-03-25",
+            "2022-04-15",
+            "2022-05-06",
+            "2022-06-17",
+            "2022-08-19",
+            "2022-11-04"
+          ],
+          "docLevelId": "16",
+          "activeDate": "2026-11-27"
+        },
+        {
+          "lawId": "EDN",
+          "lawName": "Education",
+          "locationId": "T7",
+          "title": "State and City Colleges and Institutions--cornell University",
+          "docType": "TITLE",
+          "publishedDates": [
+            "2014-09-22",
+            "2015-04-24",
+            "2015-07-10",
+            "2015-07-17",
+            "2015-07-24",
+            "2026-08-28"
+          ],
+          "docLevelId": "7",
+          "activeDate": "2026-08-28"
+        },
+        {
+          "lawId": "EDN",
+          "lawName": "Education",
+          "locationId": "A125",
+          "title": "City University of New York",
+          "docType": "ARTICLE",
+          "publishedDates": [
+            "2014-09-22"
+          ],
+          "docLevelId": "125",
+          "activeDate": "2014-09-22"
+        }
+      ],
+      "prevSibling": {
+        "lawId": "EDN",
+        "lawName": "Education",
+        "locationId": "6232",
+        "title": "College of Staten Island, New York city college of technology and Medgar Evers college programs",
+        "docType": "SECTION",
+        "publishedDates": [
+          "2014-09-22"
+        ],
+        "docLevelId": "6232",
+        "activeDate": "2014-09-22"
+      },
+      "nextSibling": {
+        "lawId": "EDN",
+        "lawName": "Education",
+        "locationId": "6233-A",
+        "title": "Master capital plan",
+        "docType": "SECTION",
+        "publishedDates": [
+          "2014-09-22"
+        ],
+        "docLevelId": "6233-A",
+        "activeDate": "2014-09-22"
+      }
+    }
+  }
+}

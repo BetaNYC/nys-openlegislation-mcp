@@ -173,6 +173,12 @@ parameters that tool accepts. This is deliberate: silently dropping a filter
 returns real, correctly-sourced data that answers a *different* question, and
 nothing in the response would signal it.
 
+Identifiers (a print number, law ID, section, committee name, transcript date or
+filename, update dates) must not be empty, and each is sent as one encoded part of
+the request path, so a `/`, `?` or `#` in it cannot reach a different endpoint. Years
+are whole four-digit numbers and IDs whole numbers; an even session year, such as
+2026, means the session it falls in, as the API reads it.
+
 Every tool is marked read-only (`readOnlyHint: true`); none changes anything. The
 Open Legislation tools are also marked `openWorldHint: true`, since they may call
 the live API; the three tools under "About this server" read only this package's

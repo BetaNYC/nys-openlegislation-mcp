@@ -1,0 +1,1806 @@
+{
+  "request": "GET /bills/2025/S11",
+  "recorded": "2026-12-09T21:58:00.147Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [
+    "body.result.amendments.items..memo: string 3962 chars",
+    "body.result.amendments.items..fullText: string 5665 chars",
+    "body.result.votes.items[1].memberVotes.items.AYE.items: array 61 items",
+    "body.result.votes.items[3].memberVotes.items.AYE.items: array 60 items"
+  ],
+  "body": {
+    "success": true,
+    "message": "Data for bill S11-2025",
+    "responseType": "bill",
+    "result": {
+      "basePrintNo": "S11",
+      "session": 2025,
+      "basePrintNoStr": "S11-2025",
+      "printNo": "S11",
+      "billType": {
+        "chamber": "SENATE",
+        "desc": "Senate",
+        "resolution": false
+      },
+      "title": "Requires disclosure of information concerning non-invasive prenatal screening for chromosomal abnormalities",
+      "activeVersion": "",
+      "year": 2026,
+      "publishedDateTime": "2024-12-16T11:18:19.285395",
+      "substitutedBy": null,
+      "sponsor": {
+        "member": {
+          "memberId": 1232,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "James Skoufis",
+          "shortName": "SKOUFIS",
+          "imgName": "672_james_skoufis.jpg",
+          "sessionMemberId": 2359,
+          "sessionYear": 2025,
+          "districtCode": 42,
+          "alternate": false
+        },
+        "budget": false,
+        "rules": false,
+        "redistricting": false
+      },
+      "reprintOf": null,
+      "summary": "Requires disclosure of information concerning non-invasive prenatal screening for chromosomal abnormalities including the benefits and limitations of non-invasive prenatal testing, the difference between non-invasive prenatal testing and prenatal diagnostic testing, and current recommendations from the American College of Obstetricians and Gynecologists (ACOG), the Society for Maternal Fetal Medicine, and the American College of Medical Genetics and Genomics (ACMG).",
+      "signed": false,
+      "adopted": false,
+      "vetoed": false,
+      "status": {
+        "statusType": "IN_ASSEMBLY_COMM",
+        "statusDesc": "In Assembly Committee",
+        "actionDate": "2026-02-03",
+        "committeeName": "Health",
+        "billCalNo": null
+      },
+      "milestones": {
+        "items": [
+          {
+            "statusType": "IN_SENATE_COMM",
+            "statusDesc": "In Senate Committee",
+            "actionDate": "2026-01-07",
+            "committeeName": "Health",
+            "billCalNo": null
+          },
+          {
+            "statusType": "SENATE_FLOOR",
+            "statusDesc": "Senate Floor Calendar",
+            "actionDate": "2026-01-29",
+            "committeeName": null,
+            "billCalNo": 164
+          },
+          {
+            "statusType": "PASSED_SENATE",
+            "statusDesc": "Passed Senate",
+            "actionDate": "2026-02-03",
+            "committeeName": null,
+            "billCalNo": null
+          },
+          {
+            "statusType": "IN_ASSEMBLY_COMM",
+            "statusDesc": "In Assembly Committee",
+            "actionDate": "2026-02-03",
+            "committeeName": "Health",
+            "billCalNo": null
+          }
+        ],
+        "size": 4
+      },
+      "actions": {
+        "items": [
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "date": "2025-01-08",
+            "chamber": "SENATE",
+            "sequenceNo": 1,
+            "text": "REFERRED TO HEALTH"
+          },
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "date": "2025-02-04",
+            "chamber": "SENATE",
+            "sequenceNo": 2,
+            "text": "1ST REPORT CAL.269"
+          },
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "date": "2025-02-05",
+            "chamber": "SENATE",
+            "sequenceNo": 3,
+            "text": "2ND REPORT CAL."
+          },
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "date": "2025-02-10",
+            "chamber": "SENATE",
+            "sequenceNo": 4,
+            "text": "ADVANCED TO THIRD READING"
+          },
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "date": "2025-03-03",
+            "chamber": "SENATE",
+            "sequenceNo": 5,
+            "text": "PASSED SENATE"
+          },
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "date": "2025-03-03",
+            "chamber": "SENATE",
+            "sequenceNo": 6,
+            "text": "DELIVERED TO ASSEMBLY"
+          },
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "date": "2025-03-03",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 7,
+            "text": "REFERRED TO HEALTH"
+          },
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "date": "2026-01-07",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 8,
+            "text": "DIED IN ASSEMBLY"
+          },
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "date": "2026-01-07",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 9,
+            "text": "RETURNED TO SENATE"
+          },
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "date": "2026-01-07",
+            "chamber": "SENATE",
+            "sequenceNo": 10,
+            "text": "REFERRED TO HEALTH"
+          },
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "date": "2026-01-27",
+            "chamber": "SENATE",
+            "sequenceNo": 11,
+            "text": "1ST REPORT CAL.164"
+          },
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "date": "2026-01-28",
+            "chamber": "SENATE",
+            "sequenceNo": 12,
+            "text": "2ND REPORT CAL."
+          },
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "date": "2026-01-29",
+            "chamber": "SENATE",
+            "sequenceNo": 13,
+            "text": "ADVANCED TO THIRD READING"
+          },
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "date": "2026-02-03",
+            "chamber": "SENATE",
+            "sequenceNo": 14,
+            "text": "PASSED SENATE"
+          },
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "date": "2026-02-03",
+            "chamber": "SENATE",
+            "sequenceNo": 15,
+            "text": "DELIVERED TO ASSEMBLY"
+          },
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "date": "2026-02-03",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 16,
+            "text": "REFERRED TO HEALTH"
+          }
+        ],
+        "size": 16
+      },
+      "publishStatusMap": {
+        "items": {
+          "": {
+            "version": "",
+            "published": true,
+            "effectDateTime": "2024-12-16T11:18:19.285395"
+          }
+        },
+        "size": 1
+      },
+      "programInfo": null,
+      "amendmentVersions": {
+        "items": [
+          ""
+        ],
+        "size": 1
+      },
+      "amendments": {
+        "items": {
+          "": {
+            "basePrintNo": "S11",
+            "session": 2025,
+            "basePrintNoStr": "S11-2025",
+            "printNo": "S11",
+            "version": "",
+            "publishDate": "2024-12-16",
+            "sameAs": {
+              "items": [
+                {
+                  "basePrintNo": "A44",
+                  "session": 2025,
+                  "basePrintNoStr": "A44-2025",
+                  "printNo": "A44",
+                  "version": ""
+                }
+              ],
+              "size": 1
+            },
+            "memo": " \nBILL NUMBER: S11\n\nSPONSOR: SKOUFIS\n \nTITLE OF BILL:\n\nAn act to amend the public health law, in relation to requiring disclo-\nsure of information concerning non-invasive prenatal screening for chro-\nmosomal abnormalities\n\n \nPURPOSE:\n\nRequires that entities providing non-invasive prenatal screening for\nchromosomal abnormalities disclose information about the screening and\nwhat the results could mean to patients\n\n \nSUMMARY OF PROVISIONS:\n\nSection 1: Amends the public health law by adding a new section 2533,\nrequiring disclosure of information regarding non-invasive prenatal\nscreening for chromosomal abnormalities. It provides definitions for\nterms such as \"non-invasive prenatal screening.\" States that non-inva-\nsive prenatal screenings must be accompanied by a written notice,\nprovided by the entity responsible for the test, outlinin g information\nabout the purpose of the test, the limitations of results, and the\nrecommendation for confirmatory diagnostic testing in case of a positive\nresult. The written notice is required before the prenatal test, with\ntest results, and with any materials related to the prenatal testing.\n\nSection 2: Amends Section 266 of the public health law to include a new\nsubdivision 7, mandating the commissioner of the DOH develop comprehen-\nsive informational materials about non-invasive prenatal testing,\nincluding its benefits and limitations.\n\nSection 3: Sets effective date.\n\n \nJUSTIFICATION:\n\nKnowledge is essential in empowering patients to make infor",
+            "lawSection": "Public Health Law",
+            "lawCode": "Add §2533, amd §266, Pub Health L",
+            "actClause": "AN ACT to amend the public health law, in relation to requiring disclosure of\ninformation concerning non-invasive prenatal screening for chromosomal\nabnormalities",
+            "fullTextFormats": [
+              "PLAIN"
+            ],
+            "fullText": " \n                     S T A T E   O F   N E W   Y O R K\n ________________________________________________________________________\n \n                                    11\n \n                        2025-2026 Regular Sessions\n \n                             I N  S E N A T E\n \n                                (PREFILED)\n \n                              January 8, 2025\n                                ___________\n \n Introduced by Sens. SKOUFIS, WEBB -- read twice and ordered printed, and\n   when printed to be committed to the Committee on Health\n \n AN  ACT to amend the public health law, in relation to requiring disclo-\n   sure of information concerning  non-invasive  prenatal  screening  for\n   chromosomal abnormalities\n \n   THE  PEOPLE OF THE STATE OF NEW YORK, REPRESENTED IN SENATE AND ASSEM-\n BLY, DO ENACT AS FOLLOWS:\n \n   Section 1. The public health law is amended by adding  a  new  section\n 2533 to read as follows:\n   §  2533.  DISCLOSURE  OF  INFORMATION CONCERNING NON-INVASIVE PRENATAL\n SCREENING FOR CHROMOSOMAL ABNORMALITIES.  1. FOR THE  PURPOSES  OF  THIS\n SECTION,  THE TERM \"NON-INVASIVE PRENATAL SCREENING\" SHALL MEAN ANY NON-\n INVASIVE PRENATAL SCREENING OR CELL FREE FETAL  DNA  SCREENING  USED  TO\n ASCERTAIN  WHETHER  A  FETUS  IS  AT RISK FOR CERTAIN CHROMOSOMAL ABNOR-\n MALITIES.\n   2. NON-INVASIVE PRENATAL SCREENINGS SHALL BE ACCOMPANIED BY A  WRITTEN\n NOTICE,  PROVIDED  BY THE ENTITY WHICH MANUFACTURED, SUPPLIED, OR OTHER-\n WISE CREATED SUCH  TEST  OR WHICH  ADVERT",
+            "fullTextHtml": "",
+            "fullTextTemplate": "",
+            "coSponsors": {
+              "items": [
+                {
+                  "memberId": 1520,
+                  "chamber": "SENATE",
+                  "incumbent": true,
+                  "fullName": "Nathalia Fernandez",
+                  "shortName": "FERNANDEZ",
+                  "imgName": "966_Nathalia_Fernandez.jpg",
+                  "sessionMemberId": 2351,
+                  "sessionYear": 2025,
+                  "districtCode": 34,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1515,
+                  "chamber": "SENATE",
+                  "incumbent": true,
+                  "fullName": "Lea Webb",
+                  "shortName": "WEBB",
+                  "imgName": "1332_Lea_Webb.jpg",
+                  "sessionMemberId": 2369,
+                  "sessionYear": 2025,
+                  "districtCode": 52,
+                  "alternate": false
+                }
+              ],
+              "size": 2
+            },
+            "multiSponsors": {
+              "items": [],
+              "size": 0
+            },
+            "uniBill": false,
+            "relatedLaws": {
+              "items": {
+                "ADD": {
+                  "items": [
+                    "PBH2533"
+                  ],
+                  "size": 1
+                },
+                "AMEND": {
+                  "items": [
+                    "PBH266"
+                  ],
+                  "size": 1
+                }
+              },
+              "size": 2
+            },
+            "stricken": false
+          }
+        },
+        "size": 1
+      },
+      "votes": {
+        "items": [
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "version": "",
+            "voteType": "COMMITTEE",
+            "voteDate": "2025-02-04",
+            "sequenceNo": 1,
+            "committee": {
+              "chamber": "SENATE",
+              "name": "Health"
+            },
+            "memberVotes": {
+              "items": {
+                "AYE": {
+                  "items": [
+                    {
+                      "memberId": 1522,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jake Ashby",
+                      "shortName": "ASHBY",
+                      "imgName": "971_Jake_Ashby.jpg",
+                      "sessionMemberId": 2360,
+                      "sessionYear": 2025,
+                      "districtCode": 43,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1500,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Samra Brouk",
+                      "shortName": "BROUK",
+                      "imgName": "1317_Samra_Brouk.jpg",
+                      "sessionMemberId": 2372,
+                      "sessionYear": 2025,
+                      "districtCode": 55,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 439,
+                      "chamber": "SENATE",
+                      "incumbent": false,
+                      "fullName": "Simcha Felder",
+                      "shortName": "FELDER",
+                      "imgName": "439_simcha_felder.jpg",
+                      "sessionMemberId": 2339,
+                      "sessionYear": 2025,
+                      "districtCode": 22,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 427,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Patrick M. Gallivan",
+                      "shortName": "GALLIVAN",
+                      "imgName": "427_patrick_m._gallivan.jpg",
+                      "sessionMemberId": 2377,
+                      "sessionYear": 2025,
+                      "districtCode": 60,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1513,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Kristen Gonzalez",
+                      "shortName": "GONZALEZ",
+                      "imgName": "1330_Kristen_Gonzalez.jpg",
+                      "sessionMemberId": 2376,
+                      "sessionYear": 2025,
+                      "districtCode": 59,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 438,
+                      "chamber": "SENATE",
+                      "incumbent": false,
+                      "fullName": "Brad Hoylman-Sigal",
+                      "shortName": "HOYLMAN-SIGAL",
+                      "imgName": "438_brad_hoylman.jpg",
+                      "sessionMemberId": 2364,
+                      "sessionYear": 2025,
+                      "districtCode": 47,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1230,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Robert Jackson",
+                      "shortName": "JACKSON",
+                      "imgName": "1050_Robert_Jackson.jpg",
+                      "sessionMemberId": 2348,
+                      "sessionYear": 2025,
+                      "districtCode": 31,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 397,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jack M. Martins",
+                      "shortName": "MARTINS",
+                      "imgName": "397_jack_m._martins.jpg",
+                      "sessionMemberId": 2324,
+                      "sessionYear": 2025,
+                      "districtCode": 7,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1228,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Zellnor Myrie",
+                      "shortName": "MYRIE",
+                      "imgName": "1048_Zellnor_Myrie.jpg",
+                      "sessionMemberId": 2337,
+                      "sessionYear": 2025,
+                      "districtCode": 20,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 416,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Kevin S. Parker",
+                      "shortName": "PARKER",
+                      "imgName": "416_kevin_s._parker.jpg",
+                      "sessionMemberId": 2338,
+                      "sessionYear": 2025,
+                      "districtCode": 21,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1516,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Steve Rhoads",
+                      "shortName": "RHOADS",
+                      "imgName": "1333_Steve_Rhoads.jpg",
+                      "sessionMemberId": 2322,
+                      "sessionYear": 2025,
+                      "districtCode": 5,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 377,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Gustavo Rivera",
+                      "shortName": "RIVERA",
+                      "imgName": "377_gustavo_rivera.jpg",
+                      "sessionMemberId": 2350,
+                      "sessionYear": 2025,
+                      "districtCode": 33,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1551,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Christopher Ryan",
+                      "shortName": "RYAN C",
+                      "imgName": "no_image.jpg",
+                      "sessionMemberId": 2367,
+                      "sessionYear": 2025,
+                      "districtCode": 50,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1490,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Dan Stec",
+                      "shortName": "STEC",
+                      "imgName": "674_dan_stec.jpg",
+                      "sessionMemberId": 2362,
+                      "sessionYear": 2025,
+                      "districtCode": 45,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1515,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Lea Webb",
+                      "shortName": "WEBB",
+                      "imgName": "1332_Lea_Webb.jpg",
+                      "sessionMemberId": 2369,
+                      "sessionYear": 2025,
+                      "districtCode": 52,
+                      "alternate": false
+                    }
+                  ],
+                  "size": 15
+                }
+              },
+              "size": 1
+            },
+            "attendance": {
+              "remote": {
+                "items": [],
+                "size": 0
+              }
+            }
+          },
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "version": "",
+            "voteType": "FLOOR",
+            "voteDate": "2025-03-03",
+            "sequenceNo": 1,
+            "committee": null,
+            "memberVotes": {
+              "items": {
+                "EXC": {
+                  "items": [
+                    {
+                      "memberId": 888,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Leroy Comrie",
+                      "shortName": "COMRIE",
+                      "imgName": "888_leroy_comrie.jpg",
+                      "sessionMemberId": 2331,
+                      "sessionYear": 2025,
+                      "districtCode": 14,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1228,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Zellnor Myrie",
+                      "shortName": "MYRIE",
+                      "imgName": "1048_Zellnor_Myrie.jpg",
+                      "sessionMemberId": 2337,
+                      "sessionYear": 2025,
+                      "districtCode": 20,
+                      "alternate": false
+                    }
+                  ],
+                  "size": 2
+                },
+                "AYE": {
+                  "items": [
+                    {
+                      "memberId": 384,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Joseph P. Addabbo Jr.",
+                      "shortName": "ADDABBO",
+                      "imgName": "384_joseph_p._addabbo_jr.jpg",
+                      "sessionMemberId": 2332,
+                      "sessionYear": 2025,
+                      "districtCode": 15,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1522,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jake Ashby",
+                      "shortName": "ASHBY",
+                      "imgName": "971_Jake_Ashby.jpg",
+                      "sessionMemberId": 2360,
+                      "sessionYear": 2025,
+                      "districtCode": 43,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1102,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jamaal Bailey",
+                      "shortName": "BAILEY",
+                      "imgName": "924_Jamaal_Bailey.jpg",
+                      "sessionMemberId": 2353,
+                      "sessionYear": 2025,
+                      "districtCode": 36,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1552,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "April Baskin",
+                      "shortName": "BASKIN",
+                      "imgName": "no_image.jpg",
+                      "sessionMemberId": 2380,
+                      "sessionYear": 2025,
+                      "districtCode": 63,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1370,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "George Borrello",
+                      "shortName": "BORRELLO",
+                      "imgName": "57_george_borrello.jpg",
+                      "sessionMemberId": 2374,
+                      "sessionYear": 2025,
+                      "districtCode": 57,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1494,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jabari Brisport",
+                      "shortName": "BRISPORT",
+                      "imgName": "1311_Jabari_Brisport.jpg",
+                      "sessionMemberId": 2342,
+                      "sessionYear": 2025,
+                      "districtCode": 25,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1500,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Samra Brouk",
+                      "shortName": "BROUK",
+                      "imgName": "1317_Samra_Brouk.jpg",
+                      "sessionMemberId": 2372,
+                      "sessionYear": 2025,
+                      "districtCode": 55,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1549,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Siela Bynoe",
+                      "shortName": "BYNOE",
+                      "imgName": "no_image.jpg",
+                      "sessionMemberId": 2323,
+                      "sessionYear": 2025,
+                      "districtCode": 6,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1517,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Patricia Canzoneri-Fitzpatrick",
+                      "shortName": "CANZONERI-FITZPATRICK",
+                      "imgName": "1334_Patricia_Canzoneri-Fitzpatrick.jpg",
+                      "sessionMemberId": 2326,
+                      "sessionYear": 2025,
+                      "districtCode": 9,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1550,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Stephen T. Chan",
+                      "shortName": "CHAN",
+                      "imgName": "no_image.jpg",
+                      "sessionMemberId": 2334,
+                      "sessionYear": 2025,
+                      "districtCode": 17,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1504,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Cordell Cleare",
+                      "shortName": "CLEARE",
+                      "imgName": "Cordell Cleare.jpg",
+                      "sessionMemberId": 2347,
+                      "sessionYear": 2025,
+                      "districtCode": 30,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1501,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jeremy Cooney",
+                      "shortName": "COONEY",
+                      "imgName": "1318_Jeremy_Cooney.jpg",
+                      "sessionMemberId": 2373,
+                      "sessionYear": 2025,
+                      "districtCode": 56,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1571,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Patricia Fahy",
+                      "shortName": "FAHY",
+                      "imgName": "657_patricia_fahy.jpg",
+                      "sessionMemberId": 2532,
+                      "sessionYear": 2025,
+                      "districtCode": 46,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 439,
+                      "chamber": "SENATE",
+                      "incumbent": false,
+                      "fullName": "Simcha Felder",
+                      "shortName": "FELDER",
+                      "imgName": "439_simcha_felder.jpg",
+                      "sessionMemberId": 2339,
+                      "sessionYear": 2025,
+                      "districtCode": 22,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1520,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Nathalia Fernandez",
+                      "shortName": "FERNANDEZ",
+                      "imgName": "966_Nathalia_Fernandez.jpg",
+                      "sessionMemberId": 2351,
+                      "sessionYear": 2025,
+                      "districtCode": 34,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 427,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Patrick M. Gallivan",
+                      "shortName": "GALLIVAN",
+                      "imgName": "427_patrick_m._gallivan.jpg",
+                      "sessionMemberId": 2377,
+                      "sessionYear": 2025,
+                      "districtCode": 60,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 383,
+                      "chamber": "SENATE",
+                      "incumbent": false,
+                      "fullName": "Michael Gianaris",
+                      "shortName": "GIANARIS",
+                      "imgName": "383_michael_gianaris.jpg",
+                      "sessionMemberId": 2329,
+                      "sessionYear": 2025,
+                      "districtCode": 12,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1513,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Kristen Gonzalez",
+                      "shortName": "GONZALEZ",
+                      "imgName": "1330_Kristen_Gonzalez.jpg",
+                      "sessionMemberId": 2376,
+                      "sessionYear": 2025,
+                      "districtCode": 59,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1229,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Andrew Gounardes",
+                      "shortName": "GOUNARDES",
+                      "imgName": "1049_Andrew_Gounardes.jpg",
+                      "sessionMemberId": 2343,
+                      "sessionYear": 2025,
+                      "districtCode": 26,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 393,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Joseph A. Griffo",
+                      "shortName": "GRIFFO",
+                      "imgName": "393_joseph_a._griffo.jpg",
+                      "sessionMemberId": 2370,
+                      "sessionYear": 2025,
+                      "districtCode": 53,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1233,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Pete Harckham",
+                      "shortName": "HARCKHAM",
+                      "imgName": "1053_Pete_Harckham.jpg",
+                      "sessionMemberId": 2357,
+                      "sessionYear": 2025,
+                      "districtCode": 40,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 951,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Pamela Helming",
+                      "shortName": "HELMING",
+                      "imgName": "773_Pamela_Helming.jpg",
+                      "sessionMemberId": 2371,
+                      "sessionYear": 2025,
+                      "districtCode": 54,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1497,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Michelle Hinchey",
+                      "shortName": "HINCHEY",
+                      "imgName": "1314_Michelle_Hinchey.jpg",
+                      "sessionMemberId": 2358,
+                      "sessionYear": 2025,
+                      "districtCode": 41,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 438,
+                      "chamber": "SENATE",
+                      "incumbent": false,
+                      "fullName": "Brad Hoylman-Sigal",
+                      "shortName": "HOYLMAN-SIGAL",
+                      "imgName": "438_brad_hoylman.jpg",
+                      "sessionMemberId": 2364,
+                      "sessionYear": 2025,
+                      "districtCode": 47,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1230,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Robert Jackson",
+                      "shortName": "JACKSON",
+                      "imgName": "1050_Robert_Jackson.jpg",
+                      "sessionMemberId": 2348,
+                      "sessionYear": 2025,
+                      "districtCode": 31,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1140,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Brian Kavanagh",
+                      "shortName": "KAVANAGH",
+                      "imgName": "526_brian_kavanagh.jpg",
+                      "sessionMemberId": 2344,
+                      "sessionYear": 2025,
+                      "districtCode": 27,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 401,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Liz Krueger",
+                      "shortName": "KRUEGER",
+                      "imgName": "401_liz_krueger.jpg",
+                      "sessionMemberId": 2345,
+                      "sessionYear": 2025,
+                      "districtCode": 28,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 409,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Andrew J. Lanza",
+                      "shortName": "LANZA",
+                      "imgName": "409_andrew_j_lanza.jpg",
+                      "sessionMemberId": 2341,
+                      "sessionYear": 2025,
+                      "districtCode": 24,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1225,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "John Liu",
+                      "shortName": "LIU",
+                      "imgName": "1045_John_Liu.jpg",
+                      "sessionMemberId": 2333,
+                      "sessionYear": 2025,
+                      "districtCode": 16,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1221,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Monica Martinez",
+                      "shortName": "MARTINEZ",
+                      "imgName": "1041_Monica_Martinez.jpg",
+                      "sessionMemberId": 2321,
+                      "sessionYear": 2025,
+                      "districtCode": 4,
+                      "alternate": false
+                    }
+                  ],
+                  "size": 61
+                }
+              },
+              "size": 2
+            },
+            "attendance": {
+              "remote": {
+                "items": [],
+                "size": 0
+              }
+            }
+          },
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "version": "",
+            "voteType": "COMMITTEE",
+            "voteDate": "2026-01-27",
+            "sequenceNo": 1,
+            "committee": {
+              "chamber": "SENATE",
+              "name": "Health"
+            },
+            "memberVotes": {
+              "items": {
+                "EXC": {
+                  "items": [
+                    {
+                      "memberId": 1500,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Samra Brouk",
+                      "shortName": "BROUK",
+                      "imgName": "1317_Samra_Brouk.jpg",
+                      "sessionMemberId": 2372,
+                      "sessionYear": 2025,
+                      "districtCode": 55,
+                      "alternate": false
+                    }
+                  ],
+                  "size": 1
+                },
+                "AYE": {
+                  "items": [
+                    {
+                      "memberId": 1522,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jake Ashby",
+                      "shortName": "ASHBY",
+                      "imgName": "971_Jake_Ashby.jpg",
+                      "sessionMemberId": 2360,
+                      "sessionYear": 2025,
+                      "districtCode": 43,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 427,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Patrick M. Gallivan",
+                      "shortName": "GALLIVAN",
+                      "imgName": "427_patrick_m._gallivan.jpg",
+                      "sessionMemberId": 2377,
+                      "sessionYear": 2025,
+                      "districtCode": 60,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1513,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Kristen Gonzalez",
+                      "shortName": "GONZALEZ",
+                      "imgName": "1330_Kristen_Gonzalez.jpg",
+                      "sessionMemberId": 2376,
+                      "sessionYear": 2025,
+                      "districtCode": 59,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1230,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Robert Jackson",
+                      "shortName": "JACKSON",
+                      "imgName": "1050_Robert_Jackson.jpg",
+                      "sessionMemberId": 2348,
+                      "sessionYear": 2025,
+                      "districtCode": 31,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 397,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jack M. Martins",
+                      "shortName": "MARTINS",
+                      "imgName": "397_jack_m._martins.jpg",
+                      "sessionMemberId": 2324,
+                      "sessionYear": 2025,
+                      "districtCode": 7,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1237,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Rachel May",
+                      "shortName": "MAY",
+                      "imgName": "1057_Rachel_May.jpg",
+                      "sessionMemberId": 2365,
+                      "sessionYear": 2025,
+                      "districtCode": 48,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1228,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Zellnor Myrie",
+                      "shortName": "MYRIE",
+                      "imgName": "1048_Zellnor_Myrie.jpg",
+                      "sessionMemberId": 2337,
+                      "sessionYear": 2025,
+                      "districtCode": 20,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 416,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Kevin S. Parker",
+                      "shortName": "PARKER",
+                      "imgName": "416_kevin_s._parker.jpg",
+                      "sessionMemberId": 2338,
+                      "sessionYear": 2025,
+                      "districtCode": 21,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1516,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Steve Rhoads",
+                      "shortName": "RHOADS",
+                      "imgName": "1333_Steve_Rhoads.jpg",
+                      "sessionMemberId": 2322,
+                      "sessionYear": 2025,
+                      "districtCode": 5,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 377,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Gustavo Rivera",
+                      "shortName": "RIVERA",
+                      "imgName": "377_gustavo_rivera.jpg",
+                      "sessionMemberId": 2350,
+                      "sessionYear": 2025,
+                      "districtCode": 33,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1551,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Christopher Ryan",
+                      "shortName": "RYAN C",
+                      "imgName": "no_image.jpg",
+                      "sessionMemberId": 2367,
+                      "sessionYear": 2025,
+                      "districtCode": 50,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1490,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Dan Stec",
+                      "shortName": "STEC",
+                      "imgName": "674_dan_stec.jpg",
+                      "sessionMemberId": 2362,
+                      "sessionYear": 2025,
+                      "districtCode": 45,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1572,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Sam Sutton",
+                      "shortName": "SUTTON",
+                      "imgName": "no_image.jpg",
+                      "sessionMemberId": 2533,
+                      "sessionYear": 2025,
+                      "districtCode": 22,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1515,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Lea Webb",
+                      "shortName": "WEBB",
+                      "imgName": "1332_Lea_Webb.jpg",
+                      "sessionMemberId": 2369,
+                      "sessionYear": 2025,
+                      "districtCode": 52,
+                      "alternate": false
+                    }
+                  ],
+                  "size": 14
+                }
+              },
+              "size": 2
+            },
+            "attendance": {
+              "remote": {
+                "items": [],
+                "size": 0
+              }
+            }
+          },
+          {
+            "billId": {
+              "basePrintNo": "S11",
+              "session": 2025,
+              "basePrintNoStr": "S11-2025",
+              "printNo": "S11",
+              "version": ""
+            },
+            "version": "",
+            "voteType": "FLOOR",
+            "voteDate": "2026-02-03",
+            "sequenceNo": 1,
+            "committee": null,
+            "memberVotes": {
+              "items": {
+                "EXC": {
+                  "items": [
+                    {
+                      "memberId": 1500,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Samra Brouk",
+                      "shortName": "BROUK",
+                      "imgName": "1317_Samra_Brouk.jpg",
+                      "sessionMemberId": 2372,
+                      "sessionYear": 2025,
+                      "districtCode": 55,
+                      "alternate": false
+                    }
+                  ],
+                  "size": 1
+                },
+                "AYE": {
+                  "items": [
+                    {
+                      "memberId": 384,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Joseph P. Addabbo Jr.",
+                      "shortName": "ADDABBO",
+                      "imgName": "384_joseph_p._addabbo_jr.jpg",
+                      "sessionMemberId": 2332,
+                      "sessionYear": 2025,
+                      "districtCode": 15,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1522,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jake Ashby",
+                      "shortName": "ASHBY",
+                      "imgName": "971_Jake_Ashby.jpg",
+                      "sessionMemberId": 2360,
+                      "sessionYear": 2025,
+                      "districtCode": 43,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1102,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jamaal Bailey",
+                      "shortName": "BAILEY",
+                      "imgName": "924_Jamaal_Bailey.jpg",
+                      "sessionMemberId": 2353,
+                      "sessionYear": 2025,
+                      "districtCode": 36,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1552,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "April Baskin",
+                      "shortName": "BASKIN",
+                      "imgName": "no_image.jpg",
+                      "sessionMemberId": 2380,
+                      "sessionYear": 2025,
+                      "districtCode": 63,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1370,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "George Borrello",
+                      "shortName": "BORRELLO",
+                      "imgName": "57_george_borrello.jpg",
+                      "sessionMemberId": 2374,
+                      "sessionYear": 2025,
+                      "districtCode": 57,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1494,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jabari Brisport",
+                      "shortName": "BRISPORT",
+                      "imgName": "1311_Jabari_Brisport.jpg",
+                      "sessionMemberId": 2342,
+                      "sessionYear": 2025,
+                      "districtCode": 25,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1549,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Siela Bynoe",
+                      "shortName": "BYNOE",
+                      "imgName": "no_image.jpg",
+                      "sessionMemberId": 2323,
+                      "sessionYear": 2025,
+                      "districtCode": 6,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1517,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Patricia Canzoneri-Fitzpatrick",
+                      "shortName": "CANZONERI-FITZPATRICK",
+                      "imgName": "1334_Patricia_Canzoneri-Fitzpatrick.jpg",
+                      "sessionMemberId": 2326,
+                      "sessionYear": 2025,
+                      "districtCode": 9,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1550,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Stephen T. Chan",
+                      "shortName": "CHAN",
+                      "imgName": "no_image.jpg",
+                      "sessionMemberId": 2334,
+                      "sessionYear": 2025,
+                      "districtCode": 17,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1504,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Cordell Cleare",
+                      "shortName": "CLEARE",
+                      "imgName": "Cordell Cleare.jpg",
+                      "sessionMemberId": 2347,
+                      "sessionYear": 2025,
+                      "districtCode": 30,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 888,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Leroy Comrie",
+                      "shortName": "COMRIE",
+                      "imgName": "888_leroy_comrie.jpg",
+                      "sessionMemberId": 2331,
+                      "sessionYear": 2025,
+                      "districtCode": 14,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1501,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jeremy Cooney",
+                      "shortName": "COONEY",
+                      "imgName": "1318_Jeremy_Cooney.jpg",
+                      "sessionMemberId": 2373,
+                      "sessionYear": 2025,
+                      "districtCode": 56,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1571,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Patricia Fahy",
+                      "shortName": "FAHY",
+                      "imgName": "657_patricia_fahy.jpg",
+                      "sessionMemberId": 2532,
+                      "sessionYear": 2025,
+                      "districtCode": 46,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1520,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Nathalia Fernandez",
+                      "shortName": "FERNANDEZ",
+                      "imgName": "966_Nathalia_Fernandez.jpg",
+                      "sessionMemberId": 2351,
+                      "sessionYear": 2025,
+                      "districtCode": 34,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 427,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Patrick M. Gallivan",
+                      "shortName": "GALLIVAN",
+                      "imgName": "427_patrick_m._gallivan.jpg",
+                      "sessionMemberId": 2377,
+                      "sessionYear": 2025,
+                      "districtCode": 60,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 383,
+                      "chamber": "SENATE",
+                      "incumbent": false,
+                      "fullName": "Michael Gianaris",
+                      "shortName": "GIANARIS",
+                      "imgName": "383_michael_gianaris.jpg",
+                      "sessionMemberId": 2329,
+                      "sessionYear": 2025,
+                      "districtCode": 12,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1513,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Kristen Gonzalez",
+                      "shortName": "GONZALEZ",
+                      "imgName": "1330_Kristen_Gonzalez.jpg",
+                      "sessionMemberId": 2376,
+                      "sessionYear": 2025,
+                      "districtCode": 59,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1229,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Andrew Gounardes",
+                      "shortName": "GOUNARDES",
+                      "imgName": "1049_Andrew_Gounardes.jpg",
+                      "sessionMemberId": 2343,
+                      "sessionYear": 2025,
+                      "districtCode": 26,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 393,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Joseph A. Griffo",
+                      "shortName": "GRIFFO",
+                      "imgName": "393_joseph_a._griffo.jpg",
+                      "sessionMemberId": 2370,
+                      "sessionYear": 2025,
+                      "districtCode": 53,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1233,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Pete Harckham",
+                      "shortName": "HARCKHAM",
+                      "imgName": "1053_Pete_Harckham.jpg",
+                      "sessionMemberId": 2357,
+                      "sessionYear": 2025,
+                      "districtCode": 40,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 951,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Pamela Helming",
+                      "shortName": "HELMING",
+                      "imgName": "773_Pamela_Helming.jpg",
+                      "sessionMemberId": 2371,
+                      "sessionYear": 2025,
+                      "districtCode": 54,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1497,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Michelle Hinchey",
+                      "shortName": "HINCHEY",
+                      "imgName": "1314_Michelle_Hinchey.jpg",
+                      "sessionMemberId": 2358,
+                      "sessionYear": 2025,
+                      "districtCode": 41,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1230,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Robert Jackson",
+                      "shortName": "JACKSON",
+                      "imgName": "1050_Robert_Jackson.jpg",
+                      "sessionMemberId": 2348,
+                      "sessionYear": 2025,
+                      "districtCode": 31,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1140,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Brian Kavanagh",
+                      "shortName": "KAVANAGH",
+                      "imgName": "526_brian_kavanagh.jpg",
+                      "sessionMemberId": 2344,
+                      "sessionYear": 2025,
+                      "districtCode": 27,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 401,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Liz Krueger",
+                      "shortName": "KRUEGER",
+                      "imgName": "401_liz_krueger.jpg",
+                      "sessionMemberId": 2345,
+                      "sessionYear": 2025,
+                      "districtCode": 28,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 409,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Andrew J. Lanza",
+                      "shortName": "LANZA",
+                      "imgName": "409_andrew_j_lanza.jpg",
+                      "sessionMemberId": 2341,
+                      "sessionYear": 2025,
+                      "districtCode": 24,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1225,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "John Liu",
+                      "shortName": "LIU",
+                      "imgName": "1045_John_Liu.jpg",
+                      "sessionMemberId": 2333,
+                      "sessionYear": 2025,
+                      "districtCode": 16,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1221,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Monica Martinez",
+                      "shortName": "MARTINEZ",
+                      "imgName": "1041_Monica_Martinez.jpg",
+                      "sessionMemberId": 2321,
+                      "sessionYear": 2025,
+                      "districtCode": 4,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 397,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jack M. Martins",
+                      "shortName": "MARTINS",
+                      "imgName": "397_jack_m._martins.jpg",
+                      "sessionMemberId": 2324,
+                      "sessionYear": 2025,
+                      "districtCode": 7,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1492,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Mario Mattera",
+                      "shortName": "MATTERA",
+                      "imgName": "1309_Mario_Mattera.jpg",
+                      "sessionMemberId": 2319,
+                      "sessionYear": 2025,
+                      "districtCode": 2,
+                      "alternate": false
+                    }
+                  ],
+                  "size": 60
+                }
+              },
+              "size": 2
+            },
+            "attendance": {
+              "remote": {
+                "items": [],
+                "size": 0
+              }
+            }
+          }
+        ],
+        "size": 4
+      },
+      "vetoMessages": {
+        "items": [],
+        "size": 0
+      },
+      "approvalMessage": null,
+      "additionalSponsors": {
+        "items": [],
+        "size": 0
+      },
+      "pastCommittees": {
+        "items": [
+          {
+            "chamber": "ASSEMBLY",
+            "name": "Health",
+            "sessionYear": 2025,
+            "referenceDate": "2025-03-03T00:00"
+          },
+          {
+            "chamber": "ASSEMBLY",
+            "name": "Health",
+            "sessionYear": 2025,
+            "referenceDate": "2026-02-03T00:00"
+          },
+          {
+            "chamber": "SENATE",
+            "name": "Health",
+            "sessionYear": 2025,
+            "referenceDate": "2025-01-08T00:00"
+          },
+          {
+            "chamber": "SENATE",
+            "name": "Health",
+            "sessionYear": 2025,
+            "referenceDate": "2026-01-07T00:00"
+          }
+        ],
+        "size": 4
+      },
+      "previousVersions": {
+        "items": [
+          {
+            "basePrintNo": "S1159",
+            "session": 2023,
+            "basePrintNoStr": "S1159-2023",
+            "printNo": "S1159B",
+            "version": "B"
+          },
+          {
+            "basePrintNo": "S8286",
+            "session": 2021,
+            "basePrintNoStr": "S8286-2021",
+            "printNo": "S8286",
+            "version": ""
+          }
+        ],
+        "size": 2
+      },
+      "committeeAgendas": {
+        "items": [
+          {
+            "agendaId": {
+              "number": 4,
+              "year": 2025
+            },
+            "committeeId": {
+              "chamber": "SENATE",
+              "name": "Health"
+            }
+          },
+          {
+            "agendaId": {
+              "number": 3,
+              "year": 2026
+            },
+            "committeeId": {
+              "chamber": "SENATE",
+              "name": "Health"
+            }
+          }
+        ],
+        "size": 2
+      },
+      "calendars": {
+        "items": [
+          {
+            "year": 2025,
+            "calendarNumber": 9
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 10
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 11
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 12
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 13
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 14
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 15
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 16
+          },
+          {
+            "year": 2026,
+            "calendarNumber": 6
+          },
+          {
+            "year": 2026,
+            "calendarNumber": 7
+          },
+          {
+            "year": 2026,
+            "calendarNumber": 8
+          }
+        ],
+        "size": 11
+      }
+    }
+  }
+}

@@ -7,6 +7,14 @@ This page lists the changes to nys-openlegislation-mcp that a reader would notic
 
 To report a bug in this server or ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/nys-openlegislation-mcp/issues).
 
+## Unreleased: Clearer answers to unusual questions, before the 2027 session
+
+- **Tags:** MCP, Correction
+- **What changed:** Ahead of the 2027 session, every tool was tested against the New York State Senate's service with unusual input. A bill number, law section, committee, transcript or date that was empty, or that held a character such as `/` or `?`, could make the server ask the Senate's service for something else and return it as the answer: an empty bill number returned a list of 50 bills, and a law section number with `/updates` added returned that section's change history. These are now refused with a sentence saying what to give, or sent as written so the Senate's service can say the bill or section does not exist. A year or ID with a fraction or a minus sign, such as session 2025.5, was sent too and came back as "nothing at that address"; it is now refused with a sentence saying a year is four whole digits. An even session year, such as 2026, still works: it means the session that started the year before.
+- **If you used the old numbers:** If your AI assistant answered a question about a bill, a law section, a committee or a transcript with a list, or with a change history, the tool had been sent an empty or unusual identifier. Ask again; you will now get the record or a clear error.
+- **MCP version:** [nys-openlegislation-mcp 3.0.1](CHANGELOG.md)
+- **More detail:** [The identifier issue](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/58) · [The number issue](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/64) · [The hardening pass](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/57)
+
 ## 2026-11-19: Where the data comes from; local copies missed changes after each sync
 
 - **Tags:** MCP, Correction

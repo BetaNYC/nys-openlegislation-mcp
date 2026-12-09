@@ -5,6 +5,35 @@ All notable changes to `@betanyc/nys-openlegislation-mcp` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.1] - unreleased
+
+Hardening pass before the 2027 session (#57). package.json is not bumped; 3.0.1 follows PR #56.
+
+### Fixed
+
+- **Identifiers are one path segment and never empty (#58).** `print_no` (get_bill,
+  get_bill_votes), `law_id` and `location_id` went into the request path unencoded, so `/`, `?`,
+  `#` and `..` changed the endpoint: `get_bill {print_no: "../../laws/EDN"}` returned the Education
+  Law tree, `get_law_section {location_id: "6233/updates"}` the section's update feed, and
+  `print_no: "S11?view=info"` changed `view`. They are now `encodeURIComponent`ed, like the
+  committee, transcript and hearing names already were. An empty identifier still reached a
+  listing (`get_bill {print_no: ""}` returned `/bills/2025`, 50 bills; `get_committee` with no
+  name the committee list; `get_floor_transcript` with no date every transcript;
+  `get_law_section` with no location the whole law; `get_bill_updates` with no dates the last
+  seven days). Identifiers and update dates are now trimmed and must not be empty, `.` or `..`
+  (a URL reads those as folders even encoded). Recorded live, 2026-12-09.
+- **Years and IDs must be whole numbers (#64).** `session_year` and `year` must be whole
+  four-digit numbers; `member_id`, `calendar_no` and `agenda_no` whole numbers, 0 or more. A
+  fraction or a negative was sent and came back as "nothing at that address" (the API's own
+  reply: "No API endpoint matches this path"). Even session years stay valid (API Conventions,
+  "Session years").
+
+### Tests
+
+- Recorded API answers in `test/fixtures/live/` (by `test/live/record-fixtures.js`, key never
+  saved) and `test/helpers/fixtures.js`, which serves them as `fetch` replies.
+  `test/identifiers.test.js`: 42 tests, 37 of which fail on 3.0.0.
+
 ## [3.0.0] - 2026-11-19
 
 Adds `about_data`, the third tool BetaNYC is adding to each of its MCP servers, and moves to

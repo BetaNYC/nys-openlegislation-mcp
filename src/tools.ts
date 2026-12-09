@@ -379,8 +379,8 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_committee_meetings",
     description:
-      "Get the meeting history and upcoming meetings for a specific NYS committee, " +
-      "including bills considered at each meeting.",
+      "List a Senate committee's meetings in a session, earliest first: time, place, chair, agenda. " +
+      "Bills and votes: get_agenda with the meeting's agendaId.",
     inputSchema: {
       additionalProperties: false,
       type: "object",

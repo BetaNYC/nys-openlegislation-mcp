@@ -220,7 +220,7 @@ new doc type in a browser before adding it.
 |---|---|
 | `list_committees` | List Senate or Assembly committees |
 | `get_committee` | Get committee details — chair, schedule, location |
-| `get_committee_meetings` | Get meeting history and bills considered |
+| `get_committee_meetings` | Get a Senate committee's meetings in a session (bills and votes: `get_agenda`) |
 
 ### Calendars & Agendas
 

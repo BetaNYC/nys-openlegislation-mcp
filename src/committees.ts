@@ -22,15 +22,32 @@ export type Committee = {
   parentCommittee: { name: string; chamber: string } | null;
 };
 
+/**
+ * One item from GET /api/3/agendas/meetings/{from}/{to} (Senate Agenda API, "Get a list of
+ * committee meeting times in a time range"). Shape read from a live response on 2026-12-09
+ * (test/fixtures/agenda-meetings-2025-01.json). Bills and votes are not in it: they are in the
+ * agenda itself, GET /api/3/agendas/{year}/{agendaNo} (get_agenda).
+ */
 export type CommitteeMeeting = {
-  committeeName: string;
-  committeeChamberId: string;
-  agendaNo: number;
-  year: number;
-  meetingDateTime: string;
-  location: string;
-  notes: string;
-  bills: { items: Array<{ basePrintNo: string; session: number; title: string }>; size: number };
+  agendaId: { number: number; year: number };
+  committeeId: { chamber: string; name: string };
+  addendum: string;
+  weekOf: string;
+  meeting: {
+    chair: string;
+    location: string;
+    meetingDateTime: string;
+    notes: string;
+  };
+};
+
+/** A page of one committee's meetings, plus what BetaNYC did to get it. */
+export type CommitteeMeetingsResult = PaginatedResult<CommitteeMeeting> & {
+  betanyc: {
+    note: string;
+    /** Only when nothing matched: the committee names that did meet, to help pick the right one. */
+    committeesWithMeetings?: string[];
+  };
 };
 
 // ─── API functions ────────────────────────────────────────────────────────────
@@ -62,6 +79,28 @@ export async function getCommittee(
   return apiFetch<Committee>(url);
 }
 
+/** The API's largest page (API Conventions, "Paging": limit 1 - 1000). */
+const MEETINGS_PAGE_SIZE = 1000;
+/** A safety stop: a two-year session has had about 600 meetings, so one page is normal. */
+const MEETINGS_MAX_PAGES = 10;
+
+function sameName(a: string, b: string): boolean {
+  const norm = (x: string) => x.trim().replace(/\s+/g, " ").toLowerCase();
+  return norm(a) === norm(b);
+}
+
+/**
+ * One committee's meetings in a session (Senate Agenda API).
+ *
+ * There is no committee meetings endpoint. The old path,
+ * /committees/{session}/{chamber}/{name}/meetings, is the committee-version-at-a-time endpoint,
+ * /committees/{session}/{chamber}/{name}/{ISODateTime}, so "meetings" was read as a date and every
+ * call failed (#55). Meetings come from GET /agendas/meetings/{from}/{to}, which lists every
+ * committee's meetings, earliest first, and takes no committee filter. So this reads the whole
+ * session (January 1 of the session year to December 31 of the next) and keeps the meetings of
+ * the named committee; `limit` and `offset` page through those. Docs:
+ * https://legislation.nysenate.gov/static/docs/html/agendas.html
+ */
 export async function getCommitteeMeetings(
   apiKey: ApiKey,
   sessionYear: number,
@@ -69,11 +108,51 @@ export async function getCommitteeMeetings(
   committeeName: string,
   limit = 25,
   offset = 0
-): Promise<PaginatedResult<CommitteeMeeting>> {
-  const url = buildUrl(
-    `/committees/${sessionYear}/${chamber}/${encodeURIComponent(committeeName)}/meetings`,
-    apiKey,
-    { limit, offset }
+): Promise<CommitteeMeetingsResult> {
+  const from = `${sessionYear}-01-01T00:00:00`;
+  const to = `${sessionYear + 1}-12-31T23:59:59`;
+  const all: CommitteeMeeting[] = [];
+  // buildUrl adds 1 to offset: the API counts from 1.
+  let apiOffset = 0;
+  for (let i = 0; i < MEETINGS_MAX_PAGES; i++) {
+    const url = buildUrl(`/agendas/meetings/${from}/${to}`, apiKey, {
+      limit: MEETINGS_PAGE_SIZE,
+      offset: apiOffset,
+    });
+    const page = await apiFetch<PaginatedResult<CommitteeMeeting>>(url);
+    const items = page.items ?? [];
+    all.push(...items);
+    const end = page.offsetEnd ?? 0;
+    if (items.length === 0 || typeof page.total !== "number" || end >= page.total || end <= apiOffset) break;
+    apiOffset = end;
+  }
+
+  const matches = all.filter(
+    (m) => m.committeeId?.chamber?.toLowerCase() === chamber && sameName(m.committeeId.name, committeeName)
   );
-  return apiFetch<PaginatedResult<CommitteeMeeting>>(url);
+  const items = matches.slice(offset, offset + limit);
+
+  let note =
+    `BetaNYC filtered the Senate's list of all committee meetings from ${from} to ${to} ` +
+    `(GET /api/3/agendas/meetings/{from}/{to}) to the ${chamber} committee named "${committeeName}", ` +
+    "earliest first, as the API orders them. For the bills and votes at a meeting, call get_agenda " +
+    "with the meeting's agendaId.year and agendaId.number.";
+  if (chamber === "assembly") {
+    note += " The Senate's service publishes meeting agendas for Senate committees only, so an Assembly committee has none here.";
+  }
+  const result: CommitteeMeetingsResult = {
+    items,
+    size: items.length,
+    total: matches.length,
+    offsetStart: offset + 1,
+    offsetEnd: offset + items.length,
+    limit,
+    betanyc: { note },
+  };
+  if (matches.length === 0 && all.length > 0) {
+    result.betanyc.committeesWithMeetings = [
+      ...new Set(all.filter((m) => m.committeeId?.chamber?.toLowerCase() === chamber).map((m) => m.committeeId.name)),
+    ].sort();
+  }
+  return result;
 }

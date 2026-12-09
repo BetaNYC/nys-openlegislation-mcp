@@ -7,6 +7,13 @@ This page lists the changes to nys-openlegislation-mcp that a reader would notic
 
 To report a bug in this server or ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/nys-openlegislation-mcp/issues).
 
+## Unreleased: Committee meetings work again
+
+- **Tags:** MCP
+- **What changed:** Asking for a New York State Senate committee's meetings failed every time, so your AI assistant had to look elsewhere. It now lists the committee's meetings in a session, earliest first, with the date and time, room, chair and notes. For the bills and votes at a meeting, your AI assistant can then ask for that meeting's agenda.
+- **Who it affects:** Anyone who asked about a committee's meetings. The Senate publishes meeting agendas only for Senate committees, so Assembly committees still have none.
+- **MCP version:** [nys-openlegislation-mcp 3.0.1](CHANGELOG.md)
+
 ## 2026-11-19: Where the data comes from; local copies missed changes after each sync
 
 - **Tags:** MCP, Correction

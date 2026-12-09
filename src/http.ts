@@ -30,7 +30,8 @@ export const timing = {
   sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
 };
 
-export type UpstreamErrorKind = "status" | "timeout" | "network";
+/** "unreadable": an HTTP 2xx whose body is not JSON (#61), such as a maintenance page. */
+export type UpstreamErrorKind = "status" | "timeout" | "network" | "unreadable";
 
 /** A request that got no usable answer. `body` is the upstream body as sent; the caller cuts it. */
 export class UpstreamError extends Error {
@@ -90,7 +91,16 @@ async function once(url: string): Promise<Raw> {
     }
     // The body is read inside the slot: the API counts a request as in progress until it ends.
     const retryAfter = retryAfterSeconds(res.headers?.get?.("retry-after"));
-    if (res.ok) return { status: res.status, ok: true, retryAfter, json: await res.json() };
+    if (res.ok) {
+      let json: unknown;
+      try {
+        json = await res.json();
+      } catch {
+        // A 200 with an HTML page or a cut-off body: said plainly, never a raw SyntaxError (#61).
+        throw new UpstreamError("unreadable", "the answer was not JSON", { status: res.status });
+      }
+      return { status: res.status, ok: true, retryAfter, json };
+    }
     const text = await res.text?.().catch(() => "") ?? "";
     return { status: res.status, ok: false, retryAfter, text };
   });

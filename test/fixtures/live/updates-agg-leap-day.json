@@ -1,0 +1,35 @@
+{
+  "request": "GET /updates/2024-02-29T00:00:00/2024-03-01T00:00:00?limit=1&offset=1&order=desc",
+  "recorded": "2026-12-09T21:59:50.782Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "update-token list",
+    "total": 302,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 1,
+    "result": {
+      "items": [
+        {
+          "id": {
+            "basePrintNo": "S8691",
+            "session": 2023,
+            "basePrintNoStr": "S8691-2023"
+          },
+          "contentType": "BILL",
+          "sourceId": "2024-02-29-18.09.51.902387_SENMEMO_S08691.XML-1-SENMEMO",
+          "sourceDateTime": "2024-02-29T18:09:51.902387",
+          "processedDateTime": "2024-02-29T18:16:02.698289"
+        }
+      ],
+      "size": 1
+    },
+    "fromDateTime": "2024-02-29T00:00:00",
+    "toDateTime": "2024-02-29T23:59:59.999999"
+  }
+}

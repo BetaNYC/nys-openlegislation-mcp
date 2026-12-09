@@ -12,6 +12,7 @@ import {
   currentSessionYear,
   MissingApiKeyError,
   ApiFailureError,
+  UnexpectedAnswerError,
   type ApiKey,
 } from "./api.js";
 import { UpstreamError, timing } from "./http.js";
@@ -605,6 +606,40 @@ export async function callTool(
 
 const API = "The Open Legislation API";
 
+/**
+ * What a 400 was about, in words, from the API's own errorCode and errorData (#61; API
+ * Conventions, "Errors"): errorCode 100 is a search that could not run, usually invalid search
+ * syntax; "invalid-parameter" names the parameter, its rule and the value received. Falls back to
+ * the general sentence when the body says neither.
+ */
+export function badRequestSentence(body: string | undefined): string {
+  const general = `${API} did not accept this request (HTTP 400). Check the arguments, such as the print number, session year, dates or search syntax, and try again.`;
+  let e: { errorCode?: unknown; errorData?: unknown; errorDataType?: unknown } | null = null;
+  try {
+    e = body ? JSON.parse(body) : null;
+  } catch {
+    return general;
+  }
+  if (!e || typeof e !== "object") return general;
+  if (e.errorDataType === "invalid-parameter" && e.errorData && typeof e.errorData === "object") {
+    const d = e.errorData as { parameterConstraint?: { name?: unknown; constraint?: unknown }; receivedValue?: unknown };
+    const param = d.parameterConstraint?.name;
+    if (typeof param === "string" && param) {
+      const rule = typeof d.parameterConstraint?.constraint === "string" ? ` It must match: ${d.parameterConstraint.constraint}.` : "";
+      const got = typeof d.receivedValue === "string" ? ` '${d.receivedValue}'` : "";
+      return `${API} did not accept the value${got} for ${param} (HTTP 400).${rule} Fix it and try again.`;
+    }
+  }
+  if (e.errorCode === 100) {
+    const window = typeof e.errorData === "string" ? /result window of (\d+)/.exec(e.errorData) : null;
+    if (window) {
+      return `${API} pages only through its first ${window[1]} results (HTTP 400). Use a smaller offset, or narrow the request.`;
+    }
+    return `${API} could not run this search (HTTP 400): the term is not valid search syntax. Check for an unbalanced parenthesis or quote, a field name with nothing after its colon, or a character such as / that must be inside quotes.`;
+  }
+  return general;
+}
+
 /** A failure as one plain sentence, what to try, and at most 500 characters of upstream body
  * (shared toolError), with the API key redacted (#37, #38). */
 export function errorResult(name: string, err: unknown, apiKey: ApiKey): CallToolResult {
@@ -626,6 +661,14 @@ export function errorResult(name: string, err: unknown, apiKey: ApiKey): CallToo
   if (err instanceof ApiFailureError) {
     return toolError(`${API} reported a failure for ${name}. Check the arguments and try again.`, { upstreamBody: err.message, secrets });
   }
+  if (err instanceof UnexpectedAnswerError || (err instanceof UpstreamError && err.kind === "unreadable")) {
+    const why = err instanceof UnexpectedAnswerError ? err.message : "it was not JSON";
+    return toolError(
+      `${API} sent an answer for ${name} that this server could not read (${why}), so there is no data to give. ` +
+        "Try again in a few minutes. If it keeps happening, report it at https://github.com/BetaNYC/nys-openlegislation-mcp/issues.",
+      { secrets }
+    );
+  }
   if (err instanceof UpstreamError) {
     const body = { upstreamBody: err.body, secrets };
     if (err.kind === "timeout") {
@@ -635,7 +678,7 @@ export function errorResult(name: string, err: unknown, apiKey: ApiKey): CallToo
       return toolError(`Could not reach the Open Legislation API (${err.message}). Check the network connection and try again.`, { secrets });
     }
     const s = err.status ?? 0;
-    if (s === 400) return toolError(`${API} did not accept this request (HTTP 400). Check the arguments, such as the print number, session year, dates or search syntax, and try again.`, body);
+    if (s === 400) return toolError(badRequestSentence(err.body), body);
     if (s === 401) return toolError(`${API} refused the API key (HTTP 401). Check that NYS_LEGISLATION_API_KEY holds a valid key from https://legislation.nysenate.gov/register.`, body);
     if (s === 404) return toolError(`${API} has nothing at that address (HTTP 404). Check the identifier and the session year or year; a list or search tool can find the right one.`, body);
     if (s === 429) return toolError(`${API}'s rate limit was reached (HTTP 429). Try again in ${err.retryAfterSec ?? 10} seconds.`, body);

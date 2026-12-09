@@ -1,0 +1,23 @@
+{
+  "request": "GET /bills/2025?limit=1&full=true",
+  "recorded": "2026-12-09T21:56:52.832Z",
+  "status": 400,
+  "retryAfter": null,
+  "contentType": "application/json",
+  "trimmed": [],
+  "body": {
+    "success": false,
+    "message": "Bill search and listing no longer return full bills. Omit full for bill summaries, or use idsOnly=true for bill IDs, then request each bill from /api/3/bills/{sessionYear}/{printNo}. Migration guide: https://legislation.nysenate.gov/static/docs/html/migration.html#bill-collection-full-migration",
+    "responseType": "error",
+    "errorCode": 1,
+    "errorData": {
+      "parameterConstraint": {
+        "name": "full",
+        "type": "boolean",
+        "constraint": "Must be false or omitted on bill search and listing. Migration guide: https://legislation.nysenate.gov/static/docs/html/migration.html#bill-collection-full-migration"
+      },
+      "receivedValue": "true"
+    },
+    "errorDataType": "invalid-parameter"
+  }
+}

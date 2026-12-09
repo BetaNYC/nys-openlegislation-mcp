@@ -1,0 +1,19 @@
+{
+  "request": "GET /hearings/Nope.txt",
+  "recorded": "2026-12-09T22:00:18.462Z",
+  "status": 404,
+  "retryAfter": null,
+  "contentType": "application/json",
+  "trimmed": [],
+  "body": {
+    "success": false,
+    "message": "The requested hearing was not found",
+    "responseType": "error",
+    "errorCode": 171,
+    "errorData": {
+      "id": null,
+      "filename": "Nope.txt"
+    },
+    "errorDataType": "hearing-id"
+  }
+}

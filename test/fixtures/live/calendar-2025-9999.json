@@ -1,0 +1,19 @@
+{
+  "request": "GET /calendars/2025/9999",
+  "recorded": "2026-12-09T21:58:24.032Z",
+  "status": 404,
+  "retryAfter": null,
+  "contentType": "application/json",
+  "trimmed": [],
+  "body": {
+    "success": false,
+    "message": "The requested calendar was not found",
+    "responseType": "error",
+    "errorCode": 51,
+    "errorData": {
+      "year": 2025,
+      "calendarNumber": 9999
+    },
+    "errorDataType": "calendar-id"
+  }
+}

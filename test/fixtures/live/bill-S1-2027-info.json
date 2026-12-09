@@ -1,0 +1,22 @@
+{
+  "request": "GET /bills/2027/S1?view=info",
+  "recorded": "2026-12-09T21:56:32.038Z",
+  "status": 404,
+  "retryAfter": null,
+  "contentType": "application/json",
+  "trimmed": [],
+  "body": {
+    "success": false,
+    "message": "The requested bill was not found",
+    "responseType": "error",
+    "errorCode": 11,
+    "errorData": {
+      "basePrintNo": "S1",
+      "session": 2027,
+      "basePrintNoStr": "S1-2027",
+      "printNo": "S1",
+      "version": ""
+    },
+    "errorDataType": "bill-id"
+  }
+}

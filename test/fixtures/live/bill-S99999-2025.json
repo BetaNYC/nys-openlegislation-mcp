@@ -1,0 +1,22 @@
+{
+  "request": "GET /bills/2025/S99999?view=info",
+  "recorded": "2026-12-09T21:56:33.065Z",
+  "status": 404,
+  "retryAfter": null,
+  "contentType": "application/json",
+  "trimmed": [],
+  "body": {
+    "success": false,
+    "message": "The requested bill was not found",
+    "responseType": "error",
+    "errorCode": 11,
+    "errorData": {
+      "basePrintNo": "S99999",
+      "session": 2025,
+      "basePrintNoStr": "S99999-2025",
+      "printNo": "S99999",
+      "version": ""
+    },
+    "errorDataType": "bill-id"
+  }
+}

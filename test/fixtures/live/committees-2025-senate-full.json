@@ -1,0 +1,137 @@
+{
+  "request": "GET /committees/2025/senate?limit=1&offset=1&full=true",
+  "recorded": "2026-12-09T22:00:23.814Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "committee list",
+    "total": 41,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 1,
+    "result": {
+      "items": [
+        {
+          "chamber": "SENATE",
+          "name": "Aging",
+          "sessionYear": 2025,
+          "referenceDate": "2025-05-27T15:57:47.012730",
+          "reformed": null,
+          "location": "Room 904 LOB",
+          "meetDay": "TUESDAY",
+          "meetTime": "09:00",
+          "meetAltWeek": false,
+          "meetAltWeekText": "",
+          "committeeMembers": {
+            "items": [
+              {
+                "memberId": 1504,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Cordell Cleare",
+                "shortName": "CLEARE",
+                "imgName": "Cordell Cleare.jpg",
+                "sessionMemberId": 2347,
+                "sessionYear": 2025,
+                "districtCode": 30,
+                "alternate": false,
+                "sequenceNo": 1,
+                "title": "CHAIR_PERSON"
+              },
+              {
+                "memberId": 1140,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Brian Kavanagh",
+                "shortName": "KAVANAGH",
+                "imgName": "526_brian_kavanagh.jpg",
+                "sessionMemberId": 2344,
+                "sessionYear": 2025,
+                "districtCode": 27,
+                "alternate": false,
+                "sequenceNo": 2,
+                "title": "MEMBER"
+              },
+              {
+                "memberId": 1221,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Monica Martinez",
+                "shortName": "MARTINEZ",
+                "imgName": "1041_Monica_Martinez.jpg",
+                "sessionMemberId": 2321,
+                "sessionYear": 2025,
+                "districtCode": 4,
+                "alternate": false,
+                "sequenceNo": 3,
+                "title": "MEMBER"
+              },
+              {
+                "memberId": 373,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "José M. Serrano",
+                "shortName": "SERRANO",
+                "imgName": "373_jose_m._serrano.jpg",
+                "sessionMemberId": 2346,
+                "sessionYear": 2025,
+                "districtCode": 29,
+                "alternate": false,
+                "sequenceNo": 4,
+                "title": "MEMBER"
+              },
+              {
+                "memberId": 1572,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Sam Sutton",
+                "shortName": "SUTTON",
+                "imgName": "no_image.jpg",
+                "sessionMemberId": 2533,
+                "sessionYear": 2025,
+                "districtCode": 22,
+                "alternate": false,
+                "sequenceNo": 5,
+                "title": "MEMBER"
+              },
+              {
+                "memberId": 1522,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Jake Ashby",
+                "shortName": "ASHBY",
+                "imgName": "971_Jake_Ashby.jpg",
+                "sessionMemberId": 2360,
+                "sessionYear": 2025,
+                "districtCode": 43,
+                "alternate": false,
+                "sequenceNo": 6,
+                "title": "MEMBER"
+              },
+              {
+                "memberId": 1519,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Robert Rolison",
+                "shortName": "ROLISON",
+                "imgName": "1336_Robert_Rolison.jpg",
+                "sessionMemberId": 2356,
+                "sessionYear": 2025,
+                "districtCode": 39,
+                "alternate": false,
+                "sequenceNo": 7,
+                "title": "MEMBER"
+              }
+            ],
+            "size": 7
+          }
+        }
+      ],
+      "size": 1
+    }
+  }
+}

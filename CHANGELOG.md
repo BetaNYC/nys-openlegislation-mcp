@@ -44,12 +44,27 @@ Hardening pass before the 2027 session (#57). package.json is not bumped; 3.0.1 
   details (members.html: `full` defaults to false). The tool list is 28,499 characters of its
   28,500 budget.
 
+- **An unreadable or empty answer is a plain error (#61).** A 200 whose body is not JSON (a
+  maintenance page, a cut-off body) gave `get_bill failed: Unexpected token '<'…`; `result: null`
+  gave `Cannot read properties of null`; and `result: {}` came back from `get_bill` as a bill
+  holding only `url`. `http.ts` now reports an unparseable 200 as `UpstreamError` kind
+  `unreadable`, and `apiFetch` refuses a body that is not the documented envelope, a `result` that
+  is missing or empty, and a `… list` without `items` (API Conventions, "Response envelope"),
+  with `UnexpectedAnswerError`. Both say there is no data and to try again. Every recorded 200
+  answer passes these checks (test).
+- **A 400 says why (#61).** `badRequestSentence` reads the API's `errorCode` and `errorData`
+  (API Conventions, "Errors"): an `invalid-parameter` names the parameter, the value and its rule
+  (`printNo` `([ASLREJKBC])([0-9]{1,5})`, `from, to` "Range start must not exceed range end");
+  errorCode 100 is invalid search syntax, or, when `errorData` says so, an offset past the API's
+  result window (recorded: 500,000).
+
 ### Tests
 
 - Recorded API answers in `test/fixtures/live/` (by `test/live/record-fixtures.js`, key never
   saved) and `test/helpers/fixtures.js`, which serves them as `fetch` replies.
   `test/identifiers.test.js`: 42 tests, 37 of which fail on 3.0.0.
 - `test/search-year-and-coverage.test.js`: 13 tests.
+- `test/unexpected-answers.test.js`: 18 tests, 15 of which fail before this fix; one runs every recorded 200 answer through the new checks. All recorded answers from the hardening pass are now in `test/fixtures/live/` (149 files, 1.3 MB).
 
 ## [3.0.0] - 2026-11-19
 

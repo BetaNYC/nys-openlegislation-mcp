@@ -136,6 +136,14 @@ What is left: most survivors are string literals in tool descriptions and messag
 - **Daylight-saving transitions** in update windows, and a system clock stepping backward (the pacing wait is computed from `Date.now()`; a mocked clock in a test showed a large wait).
 - **The three shared tools:** covered by the shared module's own tests.
 
+## Decisions (2026-12-09)
+
+Noel answered questions 1 to 3 below on 2026-12-09. Done in the follow-up PR on top of this one.
+
+1. **January 1, 2027: add a hint.** An empty list for a year now says to try another year, with an earlier year computed from the one asked (never fixed): "No session_year was given, so this asked the current session, 2027. Try another year, such as 2025." Searches and one committee's meetings get it only when no year was given; the Assembly committee list keeps its own note.
+2. **Size budget: raised** from 28,500 to 29,500 characters, with a dated comment in `test/tool-list.test.js`.
+3. **`list_members` with `full=true`: left off.** Rows stay summaries, as the description says; `get_member` and `search_members` give full records.
+
 ## Open questions for the operator
 
 1. **January 1, 2027.** Tools with no `session_year` switch to the 2027 session that day, which is empty until bills are introduced. The answer is an honest "No results." Should it also say "the 2027 session has no bills yet; the 2025 session is session_year 2025"?

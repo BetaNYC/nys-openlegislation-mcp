@@ -25,7 +25,11 @@ test("every tool is annotated: read-only, with openWorldHint and a title", () =>
 // 2026-11-18: 28,121 after the shared conventions moved into the instructions (#42); budget unchanged.
 // 2026-11-18: 28,362 after the session-year hint went back on its 11 parameters (review of #46; some
 // AI apps ignore server instructions) and shared module 1.5.1; budget unchanged.
-const BUDGET_CHARS = 28_500;
+// 2026-12-09: 28,499 after the coverage notes of #60 (Senate-only agendas and floor transcripts,
+// missing Assembly hearings, list_members summaries), 1 character under the budget, so the next
+// description fix would have had to cut another. Raised by 1,000 (about 3.5%) on the operator's
+// decision (#57), to leave room for one or two such fixes; it is still a ceiling, not a target.
+const BUDGET_CHARS = 29_500;
 
 test("tool definitions plus server instructions stay within the size budget", () => {
   const size = toolListSize(TOOLS, SERVER_INSTRUCTIONS);

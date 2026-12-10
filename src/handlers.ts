@@ -67,6 +67,7 @@ import {
   localGetFloorTranscript,
   localListHearingTranscripts,
   localGetHearingTranscript,
+  sessionOf,
 } from "./db.js";
 
 /** A list's page. `lowered`: the caller asked for more than the tool's maximum, so `limit` is
@@ -122,7 +123,7 @@ export const VERIFY_AT = "https://legislation.nysenate.gov/";
  * Live answers carry the API's `total`; the local copy has none, so a full page says more may
  * be available, and a short one says it is all the local copy has (not all there are).
  */
-export function pagingLine(payload: unknown, page: Page, local = false): string | null {
+export function pagingLine(payload: unknown, page: Page, local = false, emptyHint?: string | null): string | null {
   const items = (payload as { items?: unknown })?.items;
   if (!Array.isArray(items)) return null;
   const n = items.length;
@@ -133,7 +134,7 @@ export function pagingLine(payload: unknown, page: Page, local = false): string 
   if (n === 0) {
     return typeof total === "number" && total > 0
       ? `No results at offset ${page.offset}${lowered}: there are ${total} in all. Use an offset below ${total}.`
-      : `No results${lowered}.`;
+      : `No results${lowered}.${emptyHint ? ` ${emptyHint}` : ""}`;
   }
   const shown = `Showing results ${first}–${last}${lowered}`;
   if (typeof total === "number") {
@@ -144,6 +145,24 @@ export function pagingLine(payload: unknown, page: Page, local = false): string 
   return n >= page.limit
     ? `${shown}. More may be available: call again with offset ${last}.`
     : `${shown}: all ${local ? "the local copy has" : "there are"}.`;
+}
+
+/**
+ * What an empty list for a year adds (#57, operator decision 2026-12-09). From January 1, 2027
+ * a tool given no year asks the 2027 session (currentSessionYear), which has no bills until they
+ * are introduced, and "No results." alone reads as if there were none. The example is computed
+ * from the year asked, never fixed: the session before (API Conventions, "Session years": a
+ * session is two years, named by its odd year), or the calendar year before for the tools whose
+ * year is a calendar year (calendars, agendas, transcripts, hearings).
+ */
+export function tryAnotherYear(year: number, given: boolean, kind: "session" | "year"): string {
+  const earlier = kind === "session" ? sessionOf(year) - 2 : year - 1;
+  const asked = given
+    ? `Nothing for ${year}.`
+    : kind === "session"
+      ? `No session_year was given, so this asked the current session, ${year}.`
+      : `No year was given, so this asked this year, ${year}.`;
+  return `${asked} Try another year, such as ${earlier}.`;
 }
 
 /** What BetaNYC did to a live answer: the same as about_data's "live" source (DATA-SOURCES.json,
@@ -178,7 +197,7 @@ export const LOCAL_SEARCH_ORDER =
  * data, corpusDates.ts: the sync time only for the types the sync refreshes), saying what
  * BetaNYC did to the data (changedByBetanyc, as about_data says it), and the caveat.
  */
-export async function answer(payload: unknown, from: "live" | CorpusDate, page?: Page, order?: string): Promise<CallToolResult> {
+export async function answer(payload: unknown, from: "live" | CorpusDate, page?: Page, order?: string, emptyHint?: string | null): Promise<CallToolResult> {
   const local = from !== "live";
   const p = provenance({
     sourceName: "Open Legislation API",
@@ -189,7 +208,7 @@ export async function answer(payload: unknown, from: "live" | CorpusDate, page?:
     changedByBetanyc: local ? LOCAL_CHANGES : LIVE_CHANGES,
   });
   const lines = [
-    page ? pagingLine(payload, page, local) : null,
+    page ? pagingLine(payload, page, local, emptyHint) : null,
     local && page ? order ?? null : null,
     p.text,
     local ? from.note : null,
@@ -226,11 +245,12 @@ export async function callTool(
    * live data to fall through to, so they get an explicit not-found-in-corpus
    * response instead of a bare empty payload (issue #13).
    */
-  async function localResponse(local: unknown, type: CorpusType, page?: Page, order?: string): Promise<CallToolResult | null> {
+  async function localResponse(local: unknown, type: CorpusType, page?: Page, order?: string, emptyHint?: string | null): Promise<CallToolResult | null> {
     if (local == null || isEmptyLocalResult(local)) {
       if (apiKey) return null;
       const date = await corpusDateFor(type);
-      return answer(await notInLocalCorpus(date), date);
+      const nf = await notInLocalCorpus(date);
+      return answer(emptyHint ? { ...nf, message: `${nf.message} ${emptyHint}` } : nf, date);
     }
     const date = await corpusDateFor(type);
     const annotated = await annotateLocalResult(local as object, !apiKey, date);
@@ -273,11 +293,12 @@ export async function callTool(
         }, args);
         const page = pageOf(limit, offset, 25, 500);
         const year = session_year ?? currentSessionYear();
+        const hint = tryAnotherYear(year, session_year !== undefined, "session");
         const local = await localListBills(year, page.limit, page.offset);
-        const localResp = await localResponse(local, "bills", page, localOrderLine("newest published first"));
+        const localResp = await localResponse(local, "bills", page, localOrderLine("newest published first"), hint);
         if (localResp) return localResp;
         const results = await listBills(apiKey, year, page.limit, page.offset);
-        return answer(results, "live", page);
+        return answer(results, "live", page, undefined, hint);
       }
 
       case "get_bill_votes": {
@@ -342,11 +363,12 @@ export async function callTool(
         }, args);
         const page = pageOf(limit, offset, 100, 200);
         const year = session_year ?? currentSessionYear();
+        const hint = tryAnotherYear(year, session_year !== undefined, "session");
         const local = await localListMembers(year, chamber, page.limit, page.offset);
-        const localResp = await localResponse(local, "members", page, localOrderLine("by short name"));
+        const localResp = await localResponse(local, "members", page, localOrderLine("by short name"), hint);
         if (localResp) return localResp;
         const results = await listMembers(apiKey, year, chamber, page.limit, page.offset);
-        return answer(results, "live", page);
+        return answer(results, "live", page, undefined, hint);
       }
 
       case "get_member": {
@@ -380,11 +402,13 @@ export async function callTool(
         // Unscoped, one legislator appears once per session served, which is
         // the near-duplicate list the disambiguation rule cannot work from.
         const year = session_year ?? currentSessionYear();
+        // A search can be empty in a full session, so the hint is only for a year not given.
+        const hint = session_year === undefined ? tryAnotherYear(year, false, "session") : null;
         const local = await localSearchMembers(term, year, chamber, page.limit, page.offset);
-        const localResp = await localResponse(local, "members", page, localOrderLine("newest session first, then by short name"));
+        const localResp = await localResponse(local, "members", page, localOrderLine("newest session first, then by short name"), hint);
         if (localResp) return localResp;
         const results = await searchMembers(apiKey, term, year, chamber, page.limit, page.offset);
-        return answer(results, "live", page);
+        return answer(results, "live", page, undefined, hint);
       }
 
       // ── Committees ──────────────────────────────────────────────────────────
@@ -397,14 +421,16 @@ export async function callTool(
         }, args);
         const page = pageOf(limit, offset, 100, 200);
         const year = session_year ?? currentSessionYear();
+        // The Assembly is empty in every year (#60): its note, not a year hint.
+        const hint = chamber === "senate" ? tryAnotherYear(year, session_year !== undefined, "session") : null;
         const local = await localListCommittees(year, chamber, page.limit, page.offset);
-        const localResp = await localResponse(local, "committees", page, localOrderLine("by name"));
+        const localResp = await localResponse(local, "committees", page, localOrderLine("by name"), hint);
         if (localResp) return localResp;
         const results = await listCommittees(apiKey, year, chamber, page.limit, page.offset);
         if (chamber === "assembly" && results.items?.length === 0) {
           return answer({ ...results, betanyc: { note: ASSEMBLY_COMMITTEES_NOTE } }, "live", page);
         }
-        return answer(results, "live", page);
+        return answer(results, "live", page, undefined, hint);
       }
 
       case "get_committee": {
@@ -438,15 +464,17 @@ export async function callTool(
         }, args);
         const page = pageOf(limit, offset, 25, 100);
         // Meeting history is always fetched live — schedule changes frequently
+        const year = session_year ?? currentSessionYear();
         const results = await getCommitteeMeetings(
           apiKey,
-          session_year ?? currentSessionYear(),
+          year,
           chamber,
           committee_name,
           page.limit,
           page.offset
         );
-        return answer(results, "live", page);
+        // One committee can have no meetings in a full session: the hint only for a year not given.
+        return answer(results, "live", page, undefined, session_year === undefined ? tryAnotherYear(year, false, "session") : null);
       }
 
       // ── Calendars ───────────────────────────────────────────────────────────
@@ -458,11 +486,12 @@ export async function callTool(
         }, args);
         const page = pageOf(limit, offset, 50, 200);
         const calYear = year ?? new Date().getFullYear();
+        const hint = tryAnotherYear(calYear, year !== undefined, "year");
         const local = await localListCalendars(calYear, page.limit, page.offset);
-        const localResp = await localResponse(local, "calendars", page, localOrderLine("highest calendar number first"));
+        const localResp = await localResponse(local, "calendars", page, localOrderLine("highest calendar number first"), hint);
         if (localResp) return localResp;
         const results = await listCalendars(apiKey, calYear, page.limit, page.offset);
-        return answer(results, "live", page);
+        return answer(results, "live", page, undefined, hint);
       }
 
       case "get_calendar": {
@@ -483,11 +512,12 @@ export async function callTool(
         }, args);
         const page = pageOf(limit, offset, 50, 200);
         const agYear = year ?? new Date().getFullYear();
+        const hint = tryAnotherYear(agYear, year !== undefined, "year");
         const local = await localListAgendas(agYear, page.limit, page.offset);
-        const localResp = await localResponse(local, "agendas", page, localOrderLine("highest agenda number first"));
+        const localResp = await localResponse(local, "agendas", page, localOrderLine("highest agenda number first"), hint);
         if (localResp) return localResp;
         const results = await listAgendas(apiKey, agYear, page.limit, page.offset);
-        return answer(results, "live", page);
+        return answer(results, "live", page, undefined, hint);
       }
 
       case "get_agenda": {
@@ -508,11 +538,12 @@ export async function callTool(
         }, args);
         const page = pageOf(limit, offset, 50, 200);
         const ftYear = year ?? new Date().getFullYear();
+        const hint = tryAnotherYear(ftYear, year !== undefined, "year");
         const local = await localListFloorTranscripts(ftYear, page.limit, page.offset);
-        const localResp = await localResponse(local, "transcripts", page, localOrderLine("newest first"));
+        const localResp = await localResponse(local, "transcripts", page, localOrderLine("newest first"), hint);
         if (localResp) return localResp;
         const results = await listFloorTranscripts(apiKey, ftYear, page.limit, page.offset);
-        return answer(results, "live", page);
+        return answer(results, "live", page, undefined, hint);
       }
 
       case "get_floor_transcript": {
@@ -533,11 +564,12 @@ export async function callTool(
         }, args);
         const page = pageOf(limit, offset, 50, 200);
         const htYear = year ?? new Date().getFullYear();
+        const hint = tryAnotherYear(htYear, year !== undefined, "year");
         const local = await localListHearingTranscripts(htYear, page.limit, page.offset);
-        const localResp = await localResponse(local, "transcripts", page, localOrderLine("newest first"));
+        const localResp = await localResponse(local, "transcripts", page, localOrderLine("newest first"), hint);
         if (localResp) return localResp;
         const results = await listHearingTranscripts(apiKey, htYear, page.limit, page.offset);
-        return answer(results, "live", page);
+        return answer(results, "live", page, undefined, hint);
       }
 
       case "get_hearing_transcript": {

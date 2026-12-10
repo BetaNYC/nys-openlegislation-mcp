@@ -1,0 +1,2734 @@
+{
+  "request": "GET /calendars/2025/1",
+  "recorded": "2026-12-09T21:58:23.004Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "calendar",
+    "result": {
+      "year": 2025,
+      "calendarNumber": 1,
+      "floorCalendar": {
+        "year": 2025,
+        "calendarNumber": 1,
+        "version": "floor",
+        "calDate": "2025-01-13",
+        "releaseDateTime": "2025-01-13T15:37:00",
+        "totalEntries": 9,
+        "entriesBySection": {
+          "items": {
+            "THIRD_READING": {
+              "items": [
+                {
+                  "basePrintNo": "S88",
+                  "session": 2025,
+                  "basePrintNoStr": "S88-2025",
+                  "printNo": "S88A",
+                  "billType": {
+                    "chamber": "SENATE",
+                    "desc": "Senate",
+                    "resolution": false
+                  },
+                  "title": "Provides for automatic voter registration and preregistration for persons applying for certain department of motor vehicles documentation, and for Medicaid enrollees",
+                  "activeVersion": "A",
+                  "year": 2026,
+                  "publishedDateTime": "2024-12-18T13:05:41.384069",
+                  "substitutedBy": null,
+                  "sponsor": {
+                    "member": {
+                      "memberId": 383,
+                      "chamber": "SENATE",
+                      "incumbent": false,
+                      "fullName": "Michael Gianaris",
+                      "shortName": "GIANARIS",
+                      "imgName": "383_michael_gianaris.jpg",
+                      "sessionMemberId": 2329,
+                      "sessionYear": 2025,
+                      "districtCode": 12,
+                      "alternate": false
+                    },
+                    "budget": false,
+                    "rules": false,
+                    "redistricting": false
+                  },
+                  "reprintOf": null,
+                  "summary": "Provides for automatic voter registration and pre-registration for persons applying for certain department of motor vehicles documentation, and for persons applying for or re-enrolling in Medicaid; allows individuals to decline such automatic registration and pre-registration.",
+                  "signed": false,
+                  "adopted": false,
+                  "vetoed": false,
+                  "status": {
+                    "statusType": "IN_ASSEMBLY_COMM",
+                    "statusDesc": "In Assembly Committee",
+                    "actionDate": "2026-05-11",
+                    "committeeName": "Election Law",
+                    "billCalNo": null
+                  },
+                  "milestones": {
+                    "items": [
+                      {
+                        "statusType": "IN_SENATE_COMM",
+                        "statusDesc": "In Senate Committee",
+                        "actionDate": "2026-02-26",
+                        "committeeName": "Finance",
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "SENATE_FLOOR",
+                        "statusDesc": "Senate Floor Calendar",
+                        "actionDate": "2026-05-04",
+                        "committeeName": null,
+                        "billCalNo": 839
+                      },
+                      {
+                        "statusType": "PASSED_SENATE",
+                        "statusDesc": "Passed Senate",
+                        "actionDate": "2026-05-11",
+                        "committeeName": null,
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "IN_ASSEMBLY_COMM",
+                        "statusDesc": "In Assembly Committee",
+                        "actionDate": "2026-05-11",
+                        "committeeName": "Election Law",
+                        "billCalNo": null
+                      }
+                    ],
+                    "size": 4
+                  },
+                  "actions": {
+                    "items": [
+                      {
+                        "billId": {
+                          "basePrintNo": "S88",
+                          "session": 2025,
+                          "basePrintNoStr": "S88-2025",
+                          "printNo": "S88",
+                          "version": ""
+                        },
+                        "date": "2025-01-08",
+                        "chamber": "SENATE",
+                        "sequenceNo": 1,
+                        "text": "REFERRED TO ELECTIONS"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S88",
+                          "session": 2025,
+                          "basePrintNoStr": "S88-2025",
+                          "printNo": "S88",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 2,
+                        "text": "COMMITTEE DISCHARGED AND COMMITTED TO RULES"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S88",
+                          "session": 2025,
+                          "basePrintNoStr": "S88-2025",
+                          "printNo": "S88",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 3,
+                        "text": "ORDERED TO THIRD READING CAL.1"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S88",
+                          "session": 2025,
+                          "basePrintNoStr": "S88-2025",
+                          "printNo": "S88",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 4,
+                        "text": "PASSED SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S88",
+                          "session": 2025,
+                          "basePrintNoStr": "S88-2025",
+                          "printNo": "S88",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 5,
+                        "text": "DELIVERED TO ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S88",
+                          "session": 2025,
+                          "basePrintNoStr": "S88-2025",
+                          "printNo": "S88",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 6,
+                        "text": "REFERRED TO ELECTION LAW"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S88",
+                          "session": 2025,
+                          "basePrintNoStr": "S88-2025",
+                          "printNo": "S88",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 7,
+                        "text": "DIED IN ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S88",
+                          "session": 2025,
+                          "basePrintNoStr": "S88-2025",
+                          "printNo": "S88",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 8,
+                        "text": "RETURNED TO SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S88",
+                          "session": 2025,
+                          "basePrintNoStr": "S88-2025",
+                          "printNo": "S88",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "SENATE",
+                        "sequenceNo": 9,
+                        "text": "REFERRED TO ELECTIONS"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S88",
+                          "session": 2025,
+                          "basePrintNoStr": "S88-2025",
+                          "printNo": "S88",
+                          "version": ""
+                        },
+                        "date": "2026-01-08",
+                        "chamber": "SENATE",
+                        "sequenceNo": 10,
+                        "text": "AMEND AND RECOMMIT TO ELECTIONS"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S88",
+                          "session": 2025,
+                          "basePrintNoStr": "S88-2025",
+                          "printNo": "S88A",
+                          "version": "A"
+                        },
+                        "date": "2026-01-08",
+                        "chamber": "SENATE",
+                        "sequenceNo": 11,
+                        "text": "PRINT NUMBER 88A"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S88",
+                          "session": 2025,
+                          "basePrintNoStr": "S88-2025",
+                          "printNo": "S88A",
+                          "version": "A"
+                        },
+                        "date": "2026-02-26",
+                        "chamber": "SENATE",
+                        "sequenceNo": 12,
+                        "text": "REPORTED AND COMMITTED TO FINANCE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S88",
+                          "session": 2025,
+                          "basePrintNoStr": "S88-2025",
+                          "printNo": "S88A",
+                          "version": "A"
+                        },
+                        "date": "2026-04-28",
+                        "chamber": "SENATE",
+                        "sequenceNo": 13,
+                        "text": "1ST REPORT CAL.839"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S88",
+                          "session": 2025,
+                          "basePrintNoStr": "S88-2025",
+                          "printNo": "S88A",
+                          "version": "A"
+                        },
+                        "date": "2026-04-29",
+                        "chamber": "SENATE",
+                        "sequenceNo": 14,
+                        "text": "2ND REPORT CAL."
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S88",
+                          "session": 2025,
+                          "basePrintNoStr": "S88-2025",
+                          "printNo": "S88A",
+                          "version": "A"
+                        },
+                        "date": "2026-05-04",
+                        "chamber": "SENATE",
+                        "sequenceNo": 15,
+                        "text": "ADVANCED TO THIRD READING"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S88",
+                          "session": 2025,
+                          "basePrintNoStr": "S88-2025",
+                          "printNo": "S88A",
+                          "version": "A"
+                        },
+                        "date": "2026-05-11",
+                        "chamber": "SENATE",
+                        "sequenceNo": 16,
+                        "text": "PASSED SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S88",
+                          "session": 2025,
+                          "basePrintNoStr": "S88-2025",
+                          "printNo": "S88A",
+                          "version": "A"
+                        },
+                        "date": "2026-05-11",
+                        "chamber": "SENATE",
+                        "sequenceNo": 17,
+                        "text": "DELIVERED TO ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S88",
+                          "session": 2025,
+                          "basePrintNoStr": "S88-2025",
+                          "printNo": "S88A",
+                          "version": "A"
+                        },
+                        "date": "2026-05-11",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 18,
+                        "text": "REFERRED TO ELECTION LAW"
+                      }
+                    ],
+                    "size": 18
+                  },
+                  "publishStatusMap": {
+                    "items": {},
+                    "size": 0
+                  },
+                  "programInfo": null,
+                  "billCalNo": 1,
+                  "selectedVersion": "",
+                  "sectionType": "THIRD_READING",
+                  "subBillInfo": null,
+                  "billHigh": false
+                },
+                {
+                  "basePrintNo": "S324",
+                  "session": 2025,
+                  "basePrintNoStr": "S324-2025",
+                  "printNo": "S324",
+                  "billType": {
+                    "chamber": "SENATE",
+                    "desc": "Senate",
+                    "resolution": false
+                  },
+                  "title": "Enacts the democracy preservation act",
+                  "activeVersion": "",
+                  "year": 2026,
+                  "publishedDateTime": "2024-12-24T14:15:32.961537",
+                  "substitutedBy": null,
+                  "sponsor": {
+                    "member": {
+                      "memberId": 383,
+                      "chamber": "SENATE",
+                      "incumbent": false,
+                      "fullName": "Michael Gianaris",
+                      "shortName": "GIANARIS",
+                      "imgName": "383_michael_gianaris.jpg",
+                      "sessionMemberId": 2329,
+                      "sessionYear": 2025,
+                      "districtCode": 12,
+                      "alternate": false
+                    },
+                    "budget": false,
+                    "rules": false,
+                    "redistricting": false
+                  },
+                  "reprintOf": null,
+                  "summary": "Enacts the democracy preservation act; prohibits contributions by foreign-influenced business entities; requires certification.",
+                  "signed": false,
+                  "adopted": false,
+                  "vetoed": false,
+                  "status": {
+                    "statusType": "IN_ASSEMBLY_COMM",
+                    "statusDesc": "In Assembly Committee",
+                    "actionDate": "2026-01-12",
+                    "committeeName": "Election Law",
+                    "billCalNo": null
+                  },
+                  "milestones": {
+                    "items": [
+                      {
+                        "statusType": "IN_SENATE_COMM",
+                        "statusDesc": "In Senate Committee",
+                        "actionDate": "2026-01-12",
+                        "committeeName": "Rules",
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "SENATE_FLOOR",
+                        "statusDesc": "Senate Floor Calendar",
+                        "actionDate": "2026-01-12",
+                        "committeeName": null,
+                        "billCalNo": 1
+                      },
+                      {
+                        "statusType": "PASSED_SENATE",
+                        "statusDesc": "Passed Senate",
+                        "actionDate": "2026-01-12",
+                        "committeeName": null,
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "IN_ASSEMBLY_COMM",
+                        "statusDesc": "In Assembly Committee",
+                        "actionDate": "2026-01-12",
+                        "committeeName": "Election Law",
+                        "billCalNo": null
+                      }
+                    ],
+                    "size": 4
+                  },
+                  "actions": {
+                    "items": [
+                      {
+                        "billId": {
+                          "basePrintNo": "S324",
+                          "session": 2025,
+                          "basePrintNoStr": "S324-2025",
+                          "printNo": "S324",
+                          "version": ""
+                        },
+                        "date": "2025-01-08",
+                        "chamber": "SENATE",
+                        "sequenceNo": 1,
+                        "text": "REFERRED TO ELECTIONS"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S324",
+                          "session": 2025,
+                          "basePrintNoStr": "S324-2025",
+                          "printNo": "S324",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 2,
+                        "text": "COMMITTEE DISCHARGED AND COMMITTED TO RULES"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S324",
+                          "session": 2025,
+                          "basePrintNoStr": "S324-2025",
+                          "printNo": "S324",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 3,
+                        "text": "ORDERED TO THIRD READING CAL.2"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S324",
+                          "session": 2025,
+                          "basePrintNoStr": "S324-2025",
+                          "printNo": "S324",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 4,
+                        "text": "PASSED SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S324",
+                          "session": 2025,
+                          "basePrintNoStr": "S324-2025",
+                          "printNo": "S324",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 5,
+                        "text": "DELIVERED TO ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S324",
+                          "session": 2025,
+                          "basePrintNoStr": "S324-2025",
+                          "printNo": "S324",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 6,
+                        "text": "REFERRED TO ELECTION LAW"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S324",
+                          "session": 2025,
+                          "basePrintNoStr": "S324-2025",
+                          "printNo": "S324",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 7,
+                        "text": "DIED IN ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S324",
+                          "session": 2025,
+                          "basePrintNoStr": "S324-2025",
+                          "printNo": "S324",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 8,
+                        "text": "RETURNED TO SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S324",
+                          "session": 2025,
+                          "basePrintNoStr": "S324-2025",
+                          "printNo": "S324",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "SENATE",
+                        "sequenceNo": 9,
+                        "text": "REFERRED TO ELECTIONS"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S324",
+                          "session": 2025,
+                          "basePrintNoStr": "S324-2025",
+                          "printNo": "S324",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "SENATE",
+                        "sequenceNo": 10,
+                        "text": "REPORTED AND COMMITTED TO RULES"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S324",
+                          "session": 2025,
+                          "basePrintNoStr": "S324-2025",
+                          "printNo": "S324",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "SENATE",
+                        "sequenceNo": 11,
+                        "text": "ORDERED TO THIRD READING CAL.1"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S324",
+                          "session": 2025,
+                          "basePrintNoStr": "S324-2025",
+                          "printNo": "S324",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "SENATE",
+                        "sequenceNo": 12,
+                        "text": "PASSED SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S324",
+                          "session": 2025,
+                          "basePrintNoStr": "S324-2025",
+                          "printNo": "S324",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "SENATE",
+                        "sequenceNo": 13,
+                        "text": "DELIVERED TO ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S324",
+                          "session": 2025,
+                          "basePrintNoStr": "S324-2025",
+                          "printNo": "S324",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 14,
+                        "text": "REFERRED TO ELECTION LAW"
+                      }
+                    ],
+                    "size": 14
+                  },
+                  "publishStatusMap": {
+                    "items": {},
+                    "size": 0
+                  },
+                  "programInfo": null,
+                  "billCalNo": 2,
+                  "selectedVersion": "",
+                  "sectionType": "THIRD_READING",
+                  "subBillInfo": null,
+                  "billHigh": false
+                },
+                {
+                  "basePrintNo": "S569",
+                  "session": 2025,
+                  "basePrintNoStr": "S569-2025",
+                  "printNo": "S569",
+                  "billType": {
+                    "chamber": "SENATE",
+                    "desc": "Senate",
+                    "resolution": false
+                  },
+                  "title": "Authorizes county boards of elections to establish county-wide polling places",
+                  "activeVersion": "",
+                  "year": 2026,
+                  "publishedDateTime": "2025-01-02T13:34:42.357098",
+                  "substitutedBy": null,
+                  "sponsor": {
+                    "member": {
+                      "memberId": 1237,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Rachel May",
+                      "shortName": "MAY",
+                      "imgName": "1057_Rachel_May.jpg",
+                      "sessionMemberId": 2365,
+                      "sessionYear": 2025,
+                      "districtCode": 48,
+                      "alternate": false
+                    },
+                    "budget": false,
+                    "rules": false,
+                    "redistricting": false
+                  },
+                  "reprintOf": null,
+                  "summary": "Authorizes county boards of elections to establish county-wide polling places where any person entitled to vote in such county by personal appearance may so vote on the day of a primary election or general election, subject to approval by the state board of elections.",
+                  "signed": false,
+                  "adopted": false,
+                  "vetoed": false,
+                  "status": {
+                    "statusType": "IN_ASSEMBLY_COMM",
+                    "statusDesc": "In Assembly Committee",
+                    "actionDate": "2026-03-11",
+                    "committeeName": "Election Law",
+                    "billCalNo": null
+                  },
+                  "milestones": {
+                    "items": [
+                      {
+                        "statusType": "IN_SENATE_COMM",
+                        "statusDesc": "In Senate Committee",
+                        "actionDate": "2026-01-07",
+                        "committeeName": "Elections",
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "SENATE_FLOOR",
+                        "statusDesc": "Senate Floor Calendar",
+                        "actionDate": "2026-03-05",
+                        "committeeName": null,
+                        "billCalNo": 440
+                      },
+                      {
+                        "statusType": "PASSED_SENATE",
+                        "statusDesc": "Passed Senate",
+                        "actionDate": "2026-03-11",
+                        "committeeName": null,
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "IN_ASSEMBLY_COMM",
+                        "statusDesc": "In Assembly Committee",
+                        "actionDate": "2026-03-11",
+                        "committeeName": "Election Law",
+                        "billCalNo": null
+                      }
+                    ],
+                    "size": 4
+                  },
+                  "actions": {
+                    "items": [
+                      {
+                        "billId": {
+                          "basePrintNo": "S569",
+                          "session": 2025,
+                          "basePrintNoStr": "S569-2025",
+                          "printNo": "S569",
+                          "version": ""
+                        },
+                        "date": "2025-01-08",
+                        "chamber": "SENATE",
+                        "sequenceNo": 1,
+                        "text": "REFERRED TO ELECTIONS"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S569",
+                          "session": 2025,
+                          "basePrintNoStr": "S569-2025",
+                          "printNo": "S569",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 2,
+                        "text": "COMMITTEE DISCHARGED AND COMMITTED TO RULES"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S569",
+                          "session": 2025,
+                          "basePrintNoStr": "S569-2025",
+                          "printNo": "S569",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 3,
+                        "text": "ORDERED TO THIRD READING CAL.3"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S569",
+                          "session": 2025,
+                          "basePrintNoStr": "S569-2025",
+                          "printNo": "S569",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 4,
+                        "text": "PASSED SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S569",
+                          "session": 2025,
+                          "basePrintNoStr": "S569-2025",
+                          "printNo": "S569",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 5,
+                        "text": "DELIVERED TO ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S569",
+                          "session": 2025,
+                          "basePrintNoStr": "S569-2025",
+                          "printNo": "S569",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 6,
+                        "text": "REFERRED TO ELECTION LAW"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S569",
+                          "session": 2025,
+                          "basePrintNoStr": "S569-2025",
+                          "printNo": "S569",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 7,
+                        "text": "DIED IN ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S569",
+                          "session": 2025,
+                          "basePrintNoStr": "S569-2025",
+                          "printNo": "S569",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 8,
+                        "text": "RETURNED TO SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S569",
+                          "session": 2025,
+                          "basePrintNoStr": "S569-2025",
+                          "printNo": "S569",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "SENATE",
+                        "sequenceNo": 9,
+                        "text": "REFERRED TO ELECTIONS"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S569",
+                          "session": 2025,
+                          "basePrintNoStr": "S569-2025",
+                          "printNo": "S569",
+                          "version": ""
+                        },
+                        "date": "2026-02-26",
+                        "chamber": "SENATE",
+                        "sequenceNo": 10,
+                        "text": "1ST REPORT CAL.440"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S569",
+                          "session": 2025,
+                          "basePrintNoStr": "S569-2025",
+                          "printNo": "S569",
+                          "version": ""
+                        },
+                        "date": "2026-03-04",
+                        "chamber": "SENATE",
+                        "sequenceNo": 11,
+                        "text": "2ND REPORT CAL."
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S569",
+                          "session": 2025,
+                          "basePrintNoStr": "S569-2025",
+                          "printNo": "S569",
+                          "version": ""
+                        },
+                        "date": "2026-03-05",
+                        "chamber": "SENATE",
+                        "sequenceNo": 12,
+                        "text": "ADVANCED TO THIRD READING"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S569",
+                          "session": 2025,
+                          "basePrintNoStr": "S569-2025",
+                          "printNo": "S569",
+                          "version": ""
+                        },
+                        "date": "2026-03-11",
+                        "chamber": "SENATE",
+                        "sequenceNo": 13,
+                        "text": "PASSED SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S569",
+                          "session": 2025,
+                          "basePrintNoStr": "S569-2025",
+                          "printNo": "S569",
+                          "version": ""
+                        },
+                        "date": "2026-03-11",
+                        "chamber": "SENATE",
+                        "sequenceNo": 14,
+                        "text": "DELIVERED TO ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S569",
+                          "session": 2025,
+                          "basePrintNoStr": "S569-2025",
+                          "printNo": "S569",
+                          "version": ""
+                        },
+                        "date": "2026-03-11",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 15,
+                        "text": "REFERRED TO ELECTION LAW"
+                      }
+                    ],
+                    "size": 15
+                  },
+                  "publishStatusMap": {
+                    "items": {},
+                    "size": 0
+                  },
+                  "programInfo": null,
+                  "billCalNo": 3,
+                  "selectedVersion": "",
+                  "sectionType": "THIRD_READING",
+                  "subBillInfo": null,
+                  "billHigh": false
+                },
+                {
+                  "basePrintNo": "S1030",
+                  "session": 2025,
+                  "basePrintNoStr": "S1030-2025",
+                  "printNo": "S1030",
+                  "billType": {
+                    "chamber": "SENATE",
+                    "desc": "Senate",
+                    "resolution": false
+                  },
+                  "title": "Relates to public-facing websites operated by political committees",
+                  "activeVersion": "",
+                  "year": 2025,
+                  "publishedDateTime": "2025-01-07T14:01:12.679869",
+                  "substitutedBy": null,
+                  "sponsor": {
+                    "member": {
+                      "memberId": 1513,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Kristen Gonzalez",
+                      "shortName": "GONZALEZ",
+                      "imgName": "1330_Kristen_Gonzalez.jpg",
+                      "sessionMemberId": 2376,
+                      "sessionYear": 2025,
+                      "districtCode": 59,
+                      "alternate": false
+                    },
+                    "budget": false,
+                    "rules": false,
+                    "redistricting": false
+                  },
+                  "reprintOf": null,
+                  "summary": "Requires public-facing websites operated by political committees to contain \"paid for by\" language; adds such public-facing websites to the list of political communications that qualify as independent expenditures.",
+                  "signed": true,
+                  "adopted": false,
+                  "vetoed": false,
+                  "status": {
+                    "statusType": "SIGNED_BY_GOV",
+                    "statusDesc": "Signed by Governor",
+                    "actionDate": "2025-12-05",
+                    "committeeName": null,
+                    "billCalNo": null
+                  },
+                  "milestones": {
+                    "items": [
+                      {
+                        "statusType": "IN_SENATE_COMM",
+                        "statusDesc": "In Senate Committee",
+                        "actionDate": "2025-01-13",
+                        "committeeName": "Rules",
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "SENATE_FLOOR",
+                        "statusDesc": "Senate Floor Calendar",
+                        "actionDate": "2025-01-13",
+                        "committeeName": null,
+                        "billCalNo": 4
+                      },
+                      {
+                        "statusType": "PASSED_SENATE",
+                        "statusDesc": "Passed Senate",
+                        "actionDate": "2025-01-13",
+                        "committeeName": null,
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "IN_ASSEMBLY_COMM",
+                        "statusDesc": "In Assembly Committee",
+                        "actionDate": "2025-01-13",
+                        "committeeName": "Election Law",
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "ASSEMBLY_FLOOR",
+                        "statusDesc": "Assembly Floor Calendar",
+                        "actionDate": "2025-04-07",
+                        "committeeName": null,
+                        "billCalNo": 92
+                      },
+                      {
+                        "statusType": "PASSED_ASSEMBLY",
+                        "statusDesc": "Passed Assembly",
+                        "actionDate": "2025-05-15",
+                        "committeeName": null,
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "DELIVERED_TO_GOV",
+                        "statusDesc": "Delivered to Governor",
+                        "actionDate": "2025-12-01",
+                        "committeeName": null,
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "SIGNED_BY_GOV",
+                        "statusDesc": "Signed by Governor",
+                        "actionDate": "2025-12-05",
+                        "committeeName": null,
+                        "billCalNo": null
+                      }
+                    ],
+                    "size": 8
+                  },
+                  "actions": {
+                    "items": [
+                      {
+                        "billId": {
+                          "basePrintNo": "S1030",
+                          "session": 2025,
+                          "basePrintNoStr": "S1030-2025",
+                          "printNo": "S1030",
+                          "version": ""
+                        },
+                        "date": "2025-01-08",
+                        "chamber": "SENATE",
+                        "sequenceNo": 1,
+                        "text": "REFERRED TO ELECTIONS"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1030",
+                          "session": 2025,
+                          "basePrintNoStr": "S1030-2025",
+                          "printNo": "S1030",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 2,
+                        "text": "COMMITTEE DISCHARGED AND COMMITTED TO RULES"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1030",
+                          "session": 2025,
+                          "basePrintNoStr": "S1030-2025",
+                          "printNo": "S1030",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 3,
+                        "text": "ORDERED TO THIRD READING CAL.4"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1030",
+                          "session": 2025,
+                          "basePrintNoStr": "S1030-2025",
+                          "printNo": "S1030",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 4,
+                        "text": "PASSED SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1030",
+                          "session": 2025,
+                          "basePrintNoStr": "S1030-2025",
+                          "printNo": "S1030",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 5,
+                        "text": "DELIVERED TO ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1030",
+                          "session": 2025,
+                          "basePrintNoStr": "S1030-2025",
+                          "printNo": "S1030",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 6,
+                        "text": "REFERRED TO ELECTION LAW"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1030",
+                          "session": 2025,
+                          "basePrintNoStr": "S1030-2025",
+                          "printNo": "S1030",
+                          "version": ""
+                        },
+                        "date": "2025-04-07",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 7,
+                        "text": "SUBSTITUTED FOR A3415"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1030",
+                          "session": 2025,
+                          "basePrintNoStr": "S1030-2025",
+                          "printNo": "S1030",
+                          "version": ""
+                        },
+                        "date": "2025-04-07",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 8,
+                        "text": "ORDERED TO THIRD READING CAL.92"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1030",
+                          "session": 2025,
+                          "basePrintNoStr": "S1030-2025",
+                          "printNo": "S1030",
+                          "version": ""
+                        },
+                        "date": "2025-05-15",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 9,
+                        "text": "PASSED ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1030",
+                          "session": 2025,
+                          "basePrintNoStr": "S1030-2025",
+                          "printNo": "S1030",
+                          "version": ""
+                        },
+                        "date": "2025-05-15",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 10,
+                        "text": "RETURNED TO SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1030",
+                          "session": 2025,
+                          "basePrintNoStr": "S1030-2025",
+                          "printNo": "S1030",
+                          "version": ""
+                        },
+                        "date": "2025-12-01",
+                        "chamber": "SENATE",
+                        "sequenceNo": 11,
+                        "text": "DELIVERED TO GOVERNOR"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1030",
+                          "session": 2025,
+                          "basePrintNoStr": "S1030-2025",
+                          "printNo": "S1030",
+                          "version": ""
+                        },
+                        "date": "2025-12-05",
+                        "chamber": "SENATE",
+                        "sequenceNo": 12,
+                        "text": "SIGNED CHAP.595"
+                      }
+                    ],
+                    "size": 12
+                  },
+                  "publishStatusMap": {
+                    "items": {},
+                    "size": 0
+                  },
+                  "programInfo": null,
+                  "billCalNo": 4,
+                  "selectedVersion": "",
+                  "sectionType": "THIRD_READING",
+                  "subBillInfo": null,
+                  "billHigh": false
+                },
+                {
+                  "basePrintNo": "S1035",
+                  "session": 2025,
+                  "basePrintNoStr": "S1035-2025",
+                  "printNo": "S1035",
+                  "billType": {
+                    "chamber": "SENATE",
+                    "desc": "Senate",
+                    "resolution": false
+                  },
+                  "title": "Relates to mandatory training curriculum",
+                  "activeVersion": "",
+                  "year": 2026,
+                  "publishedDateTime": "2025-01-07T14:19:37.074781",
+                  "substitutedBy": null,
+                  "sponsor": {
+                    "member": {
+                      "memberId": 1228,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Zellnor Myrie",
+                      "shortName": "MYRIE",
+                      "imgName": "1048_Zellnor_Myrie.jpg",
+                      "sessionMemberId": 2337,
+                      "sessionYear": 2025,
+                      "districtCode": 20,
+                      "alternate": false
+                    },
+                    "budget": false,
+                    "rules": false,
+                    "redistricting": false
+                  },
+                  "reprintOf": null,
+                  "summary": "Relates to mandatory training curriculum for election commissioners and key staff of boards of elections.",
+                  "signed": false,
+                  "adopted": false,
+                  "vetoed": false,
+                  "status": {
+                    "statusType": "IN_ASSEMBLY_COMM",
+                    "statusDesc": "In Assembly Committee",
+                    "actionDate": "2026-01-12",
+                    "committeeName": "Ways And Means",
+                    "billCalNo": null
+                  },
+                  "milestones": {
+                    "items": [
+                      {
+                        "statusType": "IN_SENATE_COMM",
+                        "statusDesc": "In Senate Committee",
+                        "actionDate": "2026-01-12",
+                        "committeeName": "Rules",
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "SENATE_FLOOR",
+                        "statusDesc": "Senate Floor Calendar",
+                        "actionDate": "2026-01-12",
+                        "committeeName": null,
+                        "billCalNo": 3
+                      },
+                      {
+                        "statusType": "PASSED_SENATE",
+                        "statusDesc": "Passed Senate",
+                        "actionDate": "2026-01-12",
+                        "committeeName": null,
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "IN_ASSEMBLY_COMM",
+                        "statusDesc": "In Assembly Committee",
+                        "actionDate": "2026-01-12",
+                        "committeeName": "Ways And Means",
+                        "billCalNo": null
+                      }
+                    ],
+                    "size": 4
+                  },
+                  "actions": {
+                    "items": [
+                      {
+                        "billId": {
+                          "basePrintNo": "S1035",
+                          "session": 2025,
+                          "basePrintNoStr": "S1035-2025",
+                          "printNo": "S1035",
+                          "version": ""
+                        },
+                        "date": "2025-01-08",
+                        "chamber": "SENATE",
+                        "sequenceNo": 1,
+                        "text": "REFERRED TO ELECTIONS"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1035",
+                          "session": 2025,
+                          "basePrintNoStr": "S1035-2025",
+                          "printNo": "S1035",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 2,
+                        "text": "COMMITTEE DISCHARGED AND COMMITTED TO RULES"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1035",
+                          "session": 2025,
+                          "basePrintNoStr": "S1035-2025",
+                          "printNo": "S1035",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 3,
+                        "text": "ORDERED TO THIRD READING CAL.5"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1035",
+                          "session": 2025,
+                          "basePrintNoStr": "S1035-2025",
+                          "printNo": "S1035",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 4,
+                        "text": "PASSED SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1035",
+                          "session": 2025,
+                          "basePrintNoStr": "S1035-2025",
+                          "printNo": "S1035",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 5,
+                        "text": "DELIVERED TO ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1035",
+                          "session": 2025,
+                          "basePrintNoStr": "S1035-2025",
+                          "printNo": "S1035",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 6,
+                        "text": "REFERRED TO ELECTION LAW"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1035",
+                          "session": 2025,
+                          "basePrintNoStr": "S1035-2025",
+                          "printNo": "S1035",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 7,
+                        "text": "DIED IN ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1035",
+                          "session": 2025,
+                          "basePrintNoStr": "S1035-2025",
+                          "printNo": "S1035",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 8,
+                        "text": "RETURNED TO SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1035",
+                          "session": 2025,
+                          "basePrintNoStr": "S1035-2025",
+                          "printNo": "S1035",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "SENATE",
+                        "sequenceNo": 9,
+                        "text": "REFERRED TO ELECTIONS"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1035",
+                          "session": 2025,
+                          "basePrintNoStr": "S1035-2025",
+                          "printNo": "S1035",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "SENATE",
+                        "sequenceNo": 10,
+                        "text": "REPORTED AND COMMITTED TO RULES"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1035",
+                          "session": 2025,
+                          "basePrintNoStr": "S1035-2025",
+                          "printNo": "S1035",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "SENATE",
+                        "sequenceNo": 11,
+                        "text": "ORDERED TO THIRD READING CAL.3"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1035",
+                          "session": 2025,
+                          "basePrintNoStr": "S1035-2025",
+                          "printNo": "S1035",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "SENATE",
+                        "sequenceNo": 12,
+                        "text": "PASSED SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1035",
+                          "session": 2025,
+                          "basePrintNoStr": "S1035-2025",
+                          "printNo": "S1035",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "SENATE",
+                        "sequenceNo": 13,
+                        "text": "DELIVERED TO ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1035",
+                          "session": 2025,
+                          "basePrintNoStr": "S1035-2025",
+                          "printNo": "S1035",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 14,
+                        "text": "REFERRED TO WAYS AND MEANS"
+                      }
+                    ],
+                    "size": 14
+                  },
+                  "publishStatusMap": {
+                    "items": {
+                      "": {
+                        "version": "",
+                        "published": true,
+                        "effectDateTime": "2025-01-07T14:19:37.074781"
+                      }
+                    },
+                    "size": 1
+                  },
+                  "programInfo": null,
+                  "billCalNo": 5,
+                  "selectedVersion": "",
+                  "sectionType": "THIRD_READING",
+                  "subBillInfo": null,
+                  "billHigh": false
+                },
+                {
+                  "basePrintNo": "S1036",
+                  "session": 2025,
+                  "basePrintNoStr": "S1036-2025",
+                  "printNo": "S1036",
+                  "billType": {
+                    "chamber": "SENATE",
+                    "desc": "Senate",
+                    "resolution": false
+                  },
+                  "title": "Provides that a voter may register to vote at any residence to which the voter maintains a continuous connection with an intent to remain",
+                  "activeVersion": "",
+                  "year": 2026,
+                  "publishedDateTime": "2025-01-07T14:19:38.232107",
+                  "substitutedBy": null,
+                  "sponsor": {
+                    "member": {
+                      "memberId": 1228,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Zellnor Myrie",
+                      "shortName": "MYRIE",
+                      "imgName": "1048_Zellnor_Myrie.jpg",
+                      "sessionMemberId": 2337,
+                      "sessionYear": 2025,
+                      "districtCode": 20,
+                      "alternate": false
+                    },
+                    "budget": false,
+                    "rules": false,
+                    "redistricting": false
+                  },
+                  "reprintOf": null,
+                  "summary": "Provides that a voter may register to vote at any residence to which the voter maintains a continuous connection with an intent to remain, including a second home or a vacation home or a home where a student lives while attending a college or university.",
+                  "signed": false,
+                  "adopted": false,
+                  "vetoed": false,
+                  "status": {
+                    "statusType": "IN_ASSEMBLY_COMM",
+                    "statusDesc": "In Assembly Committee",
+                    "actionDate": "2026-01-12",
+                    "committeeName": "Election Law",
+                    "billCalNo": null
+                  },
+                  "milestones": {
+                    "items": [
+                      {
+                        "statusType": "IN_SENATE_COMM",
+                        "statusDesc": "In Senate Committee",
+                        "actionDate": "2026-01-12",
+                        "committeeName": "Rules",
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "SENATE_FLOOR",
+                        "statusDesc": "Senate Floor Calendar",
+                        "actionDate": "2026-01-12",
+                        "committeeName": null,
+                        "billCalNo": 4
+                      },
+                      {
+                        "statusType": "PASSED_SENATE",
+                        "statusDesc": "Passed Senate",
+                        "actionDate": "2026-01-12",
+                        "committeeName": null,
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "IN_ASSEMBLY_COMM",
+                        "statusDesc": "In Assembly Committee",
+                        "actionDate": "2026-01-12",
+                        "committeeName": "Election Law",
+                        "billCalNo": null
+                      }
+                    ],
+                    "size": 4
+                  },
+                  "actions": {
+                    "items": [
+                      {
+                        "billId": {
+                          "basePrintNo": "S1036",
+                          "session": 2025,
+                          "basePrintNoStr": "S1036-2025",
+                          "printNo": "S1036",
+                          "version": ""
+                        },
+                        "date": "2025-01-08",
+                        "chamber": "SENATE",
+                        "sequenceNo": 1,
+                        "text": "REFERRED TO ELECTIONS"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1036",
+                          "session": 2025,
+                          "basePrintNoStr": "S1036-2025",
+                          "printNo": "S1036",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 2,
+                        "text": "COMMITTEE DISCHARGED AND COMMITTED TO RULES"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1036",
+                          "session": 2025,
+                          "basePrintNoStr": "S1036-2025",
+                          "printNo": "S1036",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 3,
+                        "text": "ORDERED TO THIRD READING CAL.6"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1036",
+                          "session": 2025,
+                          "basePrintNoStr": "S1036-2025",
+                          "printNo": "S1036",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 4,
+                        "text": "PASSED SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1036",
+                          "session": 2025,
+                          "basePrintNoStr": "S1036-2025",
+                          "printNo": "S1036",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 5,
+                        "text": "DELIVERED TO ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1036",
+                          "session": 2025,
+                          "basePrintNoStr": "S1036-2025",
+                          "printNo": "S1036",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 6,
+                        "text": "REFERRED TO ELECTION LAW"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1036",
+                          "session": 2025,
+                          "basePrintNoStr": "S1036-2025",
+                          "printNo": "S1036",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 7,
+                        "text": "DIED IN ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1036",
+                          "session": 2025,
+                          "basePrintNoStr": "S1036-2025",
+                          "printNo": "S1036",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 8,
+                        "text": "RETURNED TO SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1036",
+                          "session": 2025,
+                          "basePrintNoStr": "S1036-2025",
+                          "printNo": "S1036",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "SENATE",
+                        "sequenceNo": 9,
+                        "text": "REFERRED TO ELECTIONS"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1036",
+                          "session": 2025,
+                          "basePrintNoStr": "S1036-2025",
+                          "printNo": "S1036",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "SENATE",
+                        "sequenceNo": 10,
+                        "text": "REPORTED AND COMMITTED TO RULES"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1036",
+                          "session": 2025,
+                          "basePrintNoStr": "S1036-2025",
+                          "printNo": "S1036",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "SENATE",
+                        "sequenceNo": 11,
+                        "text": "ORDERED TO THIRD READING CAL.4"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1036",
+                          "session": 2025,
+                          "basePrintNoStr": "S1036-2025",
+                          "printNo": "S1036",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "SENATE",
+                        "sequenceNo": 12,
+                        "text": "PASSED SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1036",
+                          "session": 2025,
+                          "basePrintNoStr": "S1036-2025",
+                          "printNo": "S1036",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "SENATE",
+                        "sequenceNo": 13,
+                        "text": "DELIVERED TO ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1036",
+                          "session": 2025,
+                          "basePrintNoStr": "S1036-2025",
+                          "printNo": "S1036",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 14,
+                        "text": "REFERRED TO ELECTION LAW"
+                      }
+                    ],
+                    "size": 14
+                  },
+                  "publishStatusMap": {
+                    "items": {
+                      "": {
+                        "version": "",
+                        "published": true,
+                        "effectDateTime": "2025-01-07T14:19:38.232107"
+                      }
+                    },
+                    "size": 1
+                  },
+                  "programInfo": null,
+                  "billCalNo": 6,
+                  "selectedVersion": "",
+                  "sectionType": "THIRD_READING",
+                  "subBillInfo": null,
+                  "billHigh": false
+                },
+                {
+                  "basePrintNo": "S1085",
+                  "session": 2025,
+                  "basePrintNoStr": "S1085-2025",
+                  "printNo": "S1085",
+                  "billType": {
+                    "chamber": "SENATE",
+                    "desc": "Senate",
+                    "resolution": false
+                  },
+                  "title": "Prohibits deceptive practices and the suppression of voters, and increases penalties for violations of the elective franchise",
+                  "activeVersion": "",
+                  "year": 2026,
+                  "publishedDateTime": "2025-01-07T16:26:34.010666",
+                  "substitutedBy": null,
+                  "sponsor": {
+                    "member": {
+                      "memberId": 396,
+                      "chamber": "SENATE",
+                      "incumbent": false,
+                      "fullName": "Andrea Stewart-Cousins",
+                      "shortName": "STEWART-COUSINS",
+                      "imgName": "396_andrea_stewart-cousins.jpg",
+                      "sessionMemberId": 2352,
+                      "sessionYear": 2025,
+                      "districtCode": 35,
+                      "alternate": false
+                    },
+                    "budget": false,
+                    "rules": false,
+                    "redistricting": false
+                  },
+                  "reprintOf": null,
+                  "summary": "Prohibits deceptive practices and the suppression of voters.",
+                  "signed": false,
+                  "adopted": false,
+                  "vetoed": false,
+                  "status": {
+                    "statusType": "IN_ASSEMBLY_COMM",
+                    "statusDesc": "In Assembly Committee",
+                    "actionDate": "2026-01-12",
+                    "committeeName": "Election Law",
+                    "billCalNo": null
+                  },
+                  "milestones": {
+                    "items": [
+                      {
+                        "statusType": "IN_SENATE_COMM",
+                        "statusDesc": "In Senate Committee",
+                        "actionDate": "2026-01-12",
+                        "committeeName": "Rules",
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "SENATE_FLOOR",
+                        "statusDesc": "Senate Floor Calendar",
+                        "actionDate": "2026-01-12",
+                        "committeeName": null,
+                        "billCalNo": 5
+                      },
+                      {
+                        "statusType": "PASSED_SENATE",
+                        "statusDesc": "Passed Senate",
+                        "actionDate": "2026-01-12",
+                        "committeeName": null,
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "IN_ASSEMBLY_COMM",
+                        "statusDesc": "In Assembly Committee",
+                        "actionDate": "2026-01-12",
+                        "committeeName": "Election Law",
+                        "billCalNo": null
+                      }
+                    ],
+                    "size": 4
+                  },
+                  "actions": {
+                    "items": [
+                      {
+                        "billId": {
+                          "basePrintNo": "S1085",
+                          "session": 2025,
+                          "basePrintNoStr": "S1085-2025",
+                          "printNo": "S1085",
+                          "version": ""
+                        },
+                        "date": "2025-01-08",
+                        "chamber": "SENATE",
+                        "sequenceNo": 1,
+                        "text": "REFERRED TO ELECTIONS"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1085",
+                          "session": 2025,
+                          "basePrintNoStr": "S1085-2025",
+                          "printNo": "S1085",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 2,
+                        "text": "COMMITTEE DISCHARGED AND COMMITTED TO RULES"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1085",
+                          "session": 2025,
+                          "basePrintNoStr": "S1085-2025",
+                          "printNo": "S1085",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 3,
+                        "text": "ORDERED TO THIRD READING CAL.7"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1085",
+                          "session": 2025,
+                          "basePrintNoStr": "S1085-2025",
+                          "printNo": "S1085",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 4,
+                        "text": "PASSED SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1085",
+                          "session": 2025,
+                          "basePrintNoStr": "S1085-2025",
+                          "printNo": "S1085",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 5,
+                        "text": "DELIVERED TO ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1085",
+                          "session": 2025,
+                          "basePrintNoStr": "S1085-2025",
+                          "printNo": "S1085",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 6,
+                        "text": "REFERRED TO ELECTION LAW"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1085",
+                          "session": 2025,
+                          "basePrintNoStr": "S1085-2025",
+                          "printNo": "S1085",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 7,
+                        "text": "DIED IN ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1085",
+                          "session": 2025,
+                          "basePrintNoStr": "S1085-2025",
+                          "printNo": "S1085",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 8,
+                        "text": "RETURNED TO SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1085",
+                          "session": 2025,
+                          "basePrintNoStr": "S1085-2025",
+                          "printNo": "S1085",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "SENATE",
+                        "sequenceNo": 9,
+                        "text": "REFERRED TO ELECTIONS"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1085",
+                          "session": 2025,
+                          "basePrintNoStr": "S1085-2025",
+                          "printNo": "S1085",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "SENATE",
+                        "sequenceNo": 10,
+                        "text": "REPORTED AND COMMITTED TO RULES"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1085",
+                          "session": 2025,
+                          "basePrintNoStr": "S1085-2025",
+                          "printNo": "S1085",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "SENATE",
+                        "sequenceNo": 11,
+                        "text": "ORDERED TO THIRD READING CAL.5"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1085",
+                          "session": 2025,
+                          "basePrintNoStr": "S1085-2025",
+                          "printNo": "S1085",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "SENATE",
+                        "sequenceNo": 12,
+                        "text": "PASSED SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1085",
+                          "session": 2025,
+                          "basePrintNoStr": "S1085-2025",
+                          "printNo": "S1085",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "SENATE",
+                        "sequenceNo": 13,
+                        "text": "DELIVERED TO ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1085",
+                          "session": 2025,
+                          "basePrintNoStr": "S1085-2025",
+                          "printNo": "S1085",
+                          "version": ""
+                        },
+                        "date": "2026-01-12",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 14,
+                        "text": "REFERRED TO ELECTION LAW"
+                      }
+                    ],
+                    "size": 14
+                  },
+                  "publishStatusMap": {
+                    "items": {},
+                    "size": 0
+                  },
+                  "programInfo": null,
+                  "billCalNo": 7,
+                  "selectedVersion": "",
+                  "sectionType": "THIRD_READING",
+                  "subBillInfo": null,
+                  "billHigh": false
+                },
+                {
+                  "basePrintNo": "S1087",
+                  "session": 2025,
+                  "basePrintNoStr": "S1087-2025",
+                  "printNo": "S1087",
+                  "billType": {
+                    "chamber": "SENATE",
+                    "desc": "Senate",
+                    "resolution": false
+                  },
+                  "title": "Makes commissioners full time employees of boards outside the city of New York",
+                  "activeVersion": "",
+                  "year": 2026,
+                  "publishedDateTime": "2025-01-08T09:27:35.00379",
+                  "substitutedBy": null,
+                  "sponsor": {
+                    "member": {
+                      "memberId": 1143,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Shelley Mayer",
+                      "shortName": "MAYER",
+                      "imgName": "623_shelley_mayer.jpg",
+                      "sessionMemberId": 2354,
+                      "sessionYear": 2025,
+                      "districtCode": 37,
+                      "alternate": false
+                    },
+                    "budget": false,
+                    "rules": false,
+                    "redistricting": false
+                  },
+                  "reprintOf": null,
+                  "summary": "Makes commissioners full time employees of boards outside the city of New York.",
+                  "signed": false,
+                  "adopted": false,
+                  "vetoed": false,
+                  "status": {
+                    "statusType": "IN_ASSEMBLY_COMM",
+                    "statusDesc": "In Assembly Committee",
+                    "actionDate": "2026-06-03",
+                    "committeeName": "Election Law",
+                    "billCalNo": null
+                  },
+                  "milestones": {
+                    "items": [
+                      {
+                        "statusType": "IN_SENATE_COMM",
+                        "statusDesc": "In Senate Committee",
+                        "actionDate": "2026-04-21",
+                        "committeeName": "Finance",
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "SENATE_FLOOR",
+                        "statusDesc": "Senate Floor Calendar",
+                        "actionDate": "2026-05-21",
+                        "committeeName": null,
+                        "billCalNo": 1193
+                      },
+                      {
+                        "statusType": "PASSED_SENATE",
+                        "statusDesc": "Passed Senate",
+                        "actionDate": "2026-06-03",
+                        "committeeName": null,
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "IN_ASSEMBLY_COMM",
+                        "statusDesc": "In Assembly Committee",
+                        "actionDate": "2026-06-03",
+                        "committeeName": "Election Law",
+                        "billCalNo": null
+                      }
+                    ],
+                    "size": 4
+                  },
+                  "actions": {
+                    "items": [
+                      {
+                        "billId": {
+                          "basePrintNo": "S1087",
+                          "session": 2025,
+                          "basePrintNoStr": "S1087-2025",
+                          "printNo": "S1087",
+                          "version": ""
+                        },
+                        "date": "2025-01-08",
+                        "chamber": "SENATE",
+                        "sequenceNo": 1,
+                        "text": "REFERRED TO ELECTIONS"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1087",
+                          "session": 2025,
+                          "basePrintNoStr": "S1087-2025",
+                          "printNo": "S1087",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 2,
+                        "text": "COMMITTEE DISCHARGED AND COMMITTED TO RULES"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1087",
+                          "session": 2025,
+                          "basePrintNoStr": "S1087-2025",
+                          "printNo": "S1087",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 3,
+                        "text": "ORDERED TO THIRD READING CAL.8"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1087",
+                          "session": 2025,
+                          "basePrintNoStr": "S1087-2025",
+                          "printNo": "S1087",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 4,
+                        "text": "PASSED SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1087",
+                          "session": 2025,
+                          "basePrintNoStr": "S1087-2025",
+                          "printNo": "S1087",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 5,
+                        "text": "DELIVERED TO ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1087",
+                          "session": 2025,
+                          "basePrintNoStr": "S1087-2025",
+                          "printNo": "S1087",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 6,
+                        "text": "REFERRED TO ELECTION LAW"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1087",
+                          "session": 2025,
+                          "basePrintNoStr": "S1087-2025",
+                          "printNo": "S1087",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 7,
+                        "text": "DIED IN ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1087",
+                          "session": 2025,
+                          "basePrintNoStr": "S1087-2025",
+                          "printNo": "S1087",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 8,
+                        "text": "RETURNED TO SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1087",
+                          "session": 2025,
+                          "basePrintNoStr": "S1087-2025",
+                          "printNo": "S1087",
+                          "version": ""
+                        },
+                        "date": "2026-01-07",
+                        "chamber": "SENATE",
+                        "sequenceNo": 9,
+                        "text": "REFERRED TO ELECTIONS"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1087",
+                          "session": 2025,
+                          "basePrintNoStr": "S1087-2025",
+                          "printNo": "S1087",
+                          "version": ""
+                        },
+                        "date": "2026-04-21",
+                        "chamber": "SENATE",
+                        "sequenceNo": 10,
+                        "text": "REPORTED AND COMMITTED TO FINANCE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1087",
+                          "session": 2025,
+                          "basePrintNoStr": "S1087-2025",
+                          "printNo": "S1087",
+                          "version": ""
+                        },
+                        "date": "2026-05-19",
+                        "chamber": "SENATE",
+                        "sequenceNo": 11,
+                        "text": "1ST REPORT CAL.1193"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1087",
+                          "session": 2025,
+                          "basePrintNoStr": "S1087-2025",
+                          "printNo": "S1087",
+                          "version": ""
+                        },
+                        "date": "2026-05-20",
+                        "chamber": "SENATE",
+                        "sequenceNo": 12,
+                        "text": "2ND REPORT CAL."
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1087",
+                          "session": 2025,
+                          "basePrintNoStr": "S1087-2025",
+                          "printNo": "S1087",
+                          "version": ""
+                        },
+                        "date": "2026-05-21",
+                        "chamber": "SENATE",
+                        "sequenceNo": 13,
+                        "text": "ADVANCED TO THIRD READING"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1087",
+                          "session": 2025,
+                          "basePrintNoStr": "S1087-2025",
+                          "printNo": "S1087",
+                          "version": ""
+                        },
+                        "date": "2026-06-03",
+                        "chamber": "SENATE",
+                        "sequenceNo": 14,
+                        "text": "PASSED SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1087",
+                          "session": 2025,
+                          "basePrintNoStr": "S1087-2025",
+                          "printNo": "S1087",
+                          "version": ""
+                        },
+                        "date": "2026-06-03",
+                        "chamber": "SENATE",
+                        "sequenceNo": 15,
+                        "text": "DELIVERED TO ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1087",
+                          "session": 2025,
+                          "basePrintNoStr": "S1087-2025",
+                          "printNo": "S1087",
+                          "version": ""
+                        },
+                        "date": "2026-06-03",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 16,
+                        "text": "REFERRED TO ELECTION LAW"
+                      }
+                    ],
+                    "size": 16
+                  },
+                  "publishStatusMap": {
+                    "items": {
+                      "": {
+                        "version": "",
+                        "published": true,
+                        "effectDateTime": "2025-01-08T09:27:35.003790"
+                      }
+                    },
+                    "size": 1
+                  },
+                  "programInfo": null,
+                  "billCalNo": 8,
+                  "selectedVersion": "",
+                  "sectionType": "THIRD_READING",
+                  "subBillInfo": null,
+                  "billHigh": false
+                },
+                {
+                  "basePrintNo": "S1356",
+                  "session": 2025,
+                  "basePrintNoStr": "S1356-2025",
+                  "printNo": "S1356A",
+                  "billType": {
+                    "chamber": "SENATE",
+                    "desc": "Senate",
+                    "resolution": false
+                  },
+                  "title": "Relates to joining multistate voter list maintenance organizations",
+                  "activeVersion": "A",
+                  "year": 2025,
+                  "publishedDateTime": "2025-01-09T12:17:11.708366",
+                  "substitutedBy": null,
+                  "sponsor": {
+                    "member": {
+                      "memberId": 1232,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "James Skoufis",
+                      "shortName": "SKOUFIS",
+                      "imgName": "672_james_skoufis.jpg",
+                      "sessionMemberId": 2359,
+                      "sessionYear": 2025,
+                      "districtCode": 42,
+                      "alternate": false
+                    },
+                    "budget": false,
+                    "rules": false,
+                    "redistricting": false
+                  },
+                  "reprintOf": null,
+                  "summary": "Permits the state board of elections to join certain multistate voter list maintenance organizations and provide such organizations with certain voter information; requires the state to join a multistate voter list maintenance organization on or before July 31, 2026.",
+                  "signed": true,
+                  "adopted": false,
+                  "vetoed": false,
+                  "status": {
+                    "statusType": "SIGNED_BY_GOV",
+                    "statusDesc": "Signed by Governor",
+                    "actionDate": "2025-12-12",
+                    "committeeName": null,
+                    "billCalNo": null
+                  },
+                  "milestones": {
+                    "items": [
+                      {
+                        "statusType": "IN_SENATE_COMM",
+                        "statusDesc": "In Senate Committee",
+                        "actionDate": "2025-01-13",
+                        "committeeName": "Rules",
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "SENATE_FLOOR",
+                        "statusDesc": "Senate Floor Calendar",
+                        "actionDate": "2025-03-03",
+                        "committeeName": null,
+                        "billCalNo": 9
+                      },
+                      {
+                        "statusType": "PASSED_SENATE",
+                        "statusDesc": "Passed Senate",
+                        "actionDate": "2025-03-24",
+                        "committeeName": null,
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "IN_ASSEMBLY_COMM",
+                        "statusDesc": "In Assembly Committee",
+                        "actionDate": "2025-03-24",
+                        "committeeName": "Election Law",
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "ASSEMBLY_FLOOR",
+                        "statusDesc": "Assembly Floor Calendar",
+                        "actionDate": "2025-05-27",
+                        "committeeName": null,
+                        "billCalNo": 262
+                      },
+                      {
+                        "statusType": "PASSED_ASSEMBLY",
+                        "statusDesc": "Passed Assembly",
+                        "actionDate": "2025-06-06",
+                        "committeeName": null,
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "DELIVERED_TO_GOV",
+                        "statusDesc": "Delivered to Governor",
+                        "actionDate": "2025-12-08",
+                        "committeeName": null,
+                        "billCalNo": null
+                      },
+                      {
+                        "statusType": "SIGNED_BY_GOV",
+                        "statusDesc": "Signed by Governor",
+                        "actionDate": "2025-12-12",
+                        "committeeName": null,
+                        "billCalNo": null
+                      }
+                    ],
+                    "size": 8
+                  },
+                  "actions": {
+                    "items": [
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356",
+                          "version": ""
+                        },
+                        "date": "2025-01-09",
+                        "chamber": "SENATE",
+                        "sequenceNo": 1,
+                        "text": "REFERRED TO ELECTIONS"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 2,
+                        "text": "COMMITTEE DISCHARGED AND COMMITTED TO RULES"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 3,
+                        "text": "ORDERED TO THIRD READING CAL.9"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 4,
+                        "text": "PASSED SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "SENATE",
+                        "sequenceNo": 5,
+                        "text": "DELIVERED TO ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356",
+                          "version": ""
+                        },
+                        "date": "2025-01-13",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 6,
+                        "text": "REFERRED TO ELECTION LAW"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356",
+                          "version": ""
+                        },
+                        "date": "2025-03-03",
+                        "chamber": "SENATE",
+                        "sequenceNo": 7,
+                        "text": "RECALLED FROM ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356",
+                          "version": ""
+                        },
+                        "date": "2025-03-03",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 8,
+                        "text": "RETURNED TO SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356",
+                          "version": ""
+                        },
+                        "date": "2025-03-03",
+                        "chamber": "SENATE",
+                        "sequenceNo": 9,
+                        "text": "VOTE RECONSIDERED - RESTORED TO THIRD READING"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356A",
+                          "version": "A"
+                        },
+                        "date": "2025-03-03",
+                        "chamber": "SENATE",
+                        "sequenceNo": 10,
+                        "text": "AMENDED ON THIRD READING 1356A"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356A",
+                          "version": "A"
+                        },
+                        "date": "2025-03-24",
+                        "chamber": "SENATE",
+                        "sequenceNo": 11,
+                        "text": "PASSED SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356A",
+                          "version": "A"
+                        },
+                        "date": "2025-03-24",
+                        "chamber": "SENATE",
+                        "sequenceNo": 12,
+                        "text": "DELIVERED TO ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356A",
+                          "version": "A"
+                        },
+                        "date": "2025-03-24",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 13,
+                        "text": "REFERRED TO ELECTION LAW"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356A",
+                          "version": "A"
+                        },
+                        "date": "2025-05-27",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 14,
+                        "text": "SUBSTITUTED FOR A3649B"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356A",
+                          "version": "A"
+                        },
+                        "date": "2025-05-27",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 15,
+                        "text": "ORDERED TO THIRD READING RULES CAL.262"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356A",
+                          "version": "A"
+                        },
+                        "date": "2025-06-06",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 16,
+                        "text": "PASSED ASSEMBLY"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356A",
+                          "version": "A"
+                        },
+                        "date": "2025-06-06",
+                        "chamber": "ASSEMBLY",
+                        "sequenceNo": 17,
+                        "text": "RETURNED TO SENATE"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356A",
+                          "version": "A"
+                        },
+                        "date": "2025-12-08",
+                        "chamber": "SENATE",
+                        "sequenceNo": 18,
+                        "text": "DELIVERED TO GOVERNOR"
+                      },
+                      {
+                        "billId": {
+                          "basePrintNo": "S1356",
+                          "session": 2025,
+                          "basePrintNoStr": "S1356-2025",
+                          "printNo": "S1356A",
+                          "version": "A"
+                        },
+                        "date": "2025-12-12",
+                        "chamber": "SENATE",
+                        "sequenceNo": 19,
+                        "text": "SIGNED CHAP.630"
+                      }
+                    ],
+                    "size": 19
+                  },
+                  "publishStatusMap": {
+                    "items": {
+                      "": {
+                        "version": "",
+                        "published": true,
+                        "effectDateTime": "2025-01-09T12:17:11.708366"
+                      },
+                      "A": {
+                        "version": "A",
+                        "published": true,
+                        "effectDateTime": "2025-03-03T00:00"
+                      }
+                    },
+                    "size": 2
+                  },
+                  "programInfo": null,
+                  "billCalNo": 9,
+                  "selectedVersion": "",
+                  "sectionType": "THIRD_READING",
+                  "subBillInfo": null,
+                  "billHigh": false
+                }
+              ],
+              "size": 9
+            }
+          },
+          "size": 1
+        }
+      },
+      "supplementalCalendars": {
+        "items": {},
+        "size": 0
+      },
+      "activeLists": {
+        "items": {},
+        "size": 0
+      },
+      "calDate": "2025-01-13"
+    }
+  }
+}

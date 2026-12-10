@@ -1,0 +1,112 @@
+{
+  "request": "GET /bills/2025/search?term=tenant+AND+billType.resolution%3Afalse&limit=1",
+  "recorded": "2026-12-09T21:57:03.843Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "search-results list",
+    "total": 692,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 1,
+    "result": {
+      "items": [
+        {
+          "result": {
+            "basePrintNo": "A10799",
+            "session": 2025,
+            "basePrintNoStr": "A10799-2025",
+            "printNo": "A10799",
+            "billType": {
+              "chamber": "ASSEMBLY",
+              "desc": "Assembly",
+              "resolution": false
+            },
+            "title": "Relates to the recovery of attorneys fees in certain summary proceedings between a cooperative housing corporation and a shareholder or occupant of such corporation",
+            "activeVersion": "",
+            "year": 2026,
+            "publishedDateTime": "2026-04-01T15:54:32.200742",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 534,
+                "chamber": "ASSEMBLY",
+                "incumbent": true,
+                "fullName": "Michael Benedetto",
+                "shortName": "BENEDETTO",
+                "imgName": "534_michael_benedetto.jpg",
+                "sessionMemberId": 2462,
+                "sessionYear": 2025,
+                "districtCode": 82,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "Provides that fees may be sought in certain summary proceedings between a cooperative housing corporation and a shareholder or occupant when the lease or occupancy agreement provides for the recovery of fees, legal fees, charges, surcharges, penalties, or assessments other than rent.",
+            "signed": false,
+            "adopted": false,
+            "vetoed": false,
+            "status": {
+              "statusType": "IN_ASSEMBLY_COMM",
+              "statusDesc": "In Assembly Committee",
+              "actionDate": "2026-04-01",
+              "committeeName": "Judiciary",
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "IN_ASSEMBLY_COMM",
+                  "statusDesc": "In Assembly Committee",
+                  "actionDate": "2026-04-01",
+                  "committeeName": "Judiciary",
+                  "billCalNo": null
+                }
+              ],
+              "size": 1
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "A10799",
+                    "session": 2025,
+                    "basePrintNoStr": "A10799-2025",
+                    "printNo": "A10799",
+                    "version": ""
+                  },
+                  "date": "2026-04-01",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO JUDICIARY"
+                }
+              ],
+              "size": 1
+            },
+            "publishStatusMap": {
+              "items": {
+                "": {
+                  "version": "",
+                  "published": true,
+                  "effectDateTime": "2026-04-01T16:18:28.417606"
+                }
+              },
+              "size": 1
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        }
+      ],
+      "size": 1
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "request": "GET /transcripts/2025-06-12",
+  "recorded": "2026-12-09T22:00:11.927Z",
+  "status": 404,
+  "retryAfter": null,
+  "contentType": "application/json",
+  "trimmed": [],
+  "body": {
+    "success": false,
+    "message": "The transcript was not found",
+    "responseType": "error",
+    "errorCode": 141,
+    "errorData": {
+      "dateTime": "2025-06-12T00:00",
+      "sessionType": null
+    },
+    "errorDataType": "transcript-id"
+  }
+}

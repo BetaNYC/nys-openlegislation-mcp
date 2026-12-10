@@ -1,0 +1,22 @@
+{
+  "request": "GET /transcripts/2025-06-12T13:38/Regular%20Session",
+  "recorded": "2026-12-09T22:00:10.894Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [
+    "body.result.text: string 765699 chars"
+  ],
+  "body": {
+    "success": true,
+    "message": "Data for transcript 2025-06-12T13:38",
+    "responseType": "transcript",
+    "result": {
+      "dateTime": "2025-06-12T13:38",
+      "sessionType": "Regular Session",
+      "location": "ALBANY, NEW YORK",
+      "dayType": "SESSION",
+      "text": "                                                               5782\r\n\r\n 1                NEW YORK STATE SENATE\r\n\r\n 2                          \r\n\r\n 3                          \r\n\r\n 4               THE STENOGRAPHIC RECORD\r\n\r\n 5                          \r\n\r\n 6                          \r\n\r\n 7                          \r\n\r\n 8                          \r\n\r\n 9                  ALBANY, NEW YORK\r\n\r\n10                    June 12, 2025\r\n\r\n11                      1:38 p.m.\r\n\r\n12                          \r\n\r\n13                          \r\n\r\n14                   REGULAR SESSION\r\n\r\n15  \r\n\r\n16  \r\n\r\n17  \r\n\r\n18  SENATOR ROXANNE J. PERSAUD, Acting President\r\n\r\n19  ALEJANDRA N. PAULINO, ESQ., Secretary\r\n\r\n20  \r\n\r\n21  \r\n\r\n22  \r\n\r\n23  \r\n\r\n24  \r\n\r\n25  \r\n\r\n\r\n\f                                                               5783\r\n\r\n 1                P R O C E E D I N G S\r\n\r\n 2                 ACTING PRESIDENT PERSAUD:   Hello.  \r\n\r\n 3                 The Senate will come to order.  \r\n\r\n 4                 I ask everyone present to please \r\n\r\n 5    rise and recite the Pledge of Allegiance.\r\n\r\n 6                 (Whereupon, the assemblage recited \r\n\r\n 7    the Pledge of Allegiance to the Flag.) \r\n\r\n 8                 ACTING PRESIDENT PERSAUD:   In the \r\n\r\n 9    absence of clergy, let us bow our heads in a \r\n\r\n10    moment of silent reflection or prayer.\r\n\r\n11                 (Whereupon, the assemblage respected \r\n\r\n12    a moment of silence.)\r\n\r\n13                 ACTING PRESIDENT PERSAUD:   Reading \r\n\r\n14   "
+    }
+  }
+}

@@ -96,8 +96,30 @@ export function getSyncState(): Promise<Record<string, string> | null> {
 
 // ─── Bills ────────────────────────────────────────────────────────────────────
 
+/**
+ * The session a year falls in: "an even year means the session it falls in, so 2026 means 2025"
+ * (API Conventions, "Session years"). The local copy stores the odd year, as the API's answers
+ * give it, so a lookup with an even year missed (#62).
+ */
+export function sessionOf(year: number): number {
+  return year % 2 === 0 ? year - 1 : year;
+}
+
+/**
+ * The print number the local copy keys a bill on (#62). The API reads print numbers without case
+ * and returns the whole bill whatever amendment letter is given ("S100A and S100 return the same
+ * response", API Conventions, "Bill print numbers"); the copy keys each bill on its base print
+ * number (scripts/sync.js). Spaces are removed too: the API answers "S 11" as S11 (recorded).
+ * A value that is not a print number is returned upper-cased and otherwise as given.
+ */
+export function localPrintNo(printNo: string): string {
+  const p = printNo.replace(/\s+/g, "").toUpperCase();
+  const m = /^([ASLREJKBC]\d{1,5})[A-Z]$/.exec(p);
+  return m ? m[1] : p;
+}
+
 export function localGetBill(sessionYear: number, printNo: string) {
-  return one("SELECT raw_json FROM bills WHERE session_year=? AND print_no=? LIMIT 1", sessionYear, printNo.toUpperCase());
+  return one("SELECT raw_json FROM bills WHERE session_year=? AND print_no=? LIMIT 1", sessionOf(sessionYear), localPrintNo(printNo));
 }
 
 export function localSearchBills(
@@ -116,7 +138,7 @@ export function localSearchBills(
          ORDER BY bfts.rank
          LIMIT ? OFFSET ?`
       )
-      .all(term, ...(sessionYear ? [sessionYear] : []), limit, offset) as Array<{ raw_json: string; rank: number }>;
+      .all(term, ...(sessionYear ? [sessionOf(sessionYear)] : []), limit, offset) as Array<{ raw_json: string; rank: number }>;
     // The Senate's own search results carry a `rank` (bills.html, "Search for bills"). This
     // score is BetaNYC's local full-text match (SQLite FTS5; lower is a closer match), so it is
     // kept apart, under `betanyc`, never under the Senate's field name.
@@ -126,7 +148,7 @@ export function localSearchBills(
 }
 
 export function localListBills(sessionYear: number, limit = 25, offset = 0) {
-  return many("SELECT raw_json FROM bills WHERE session_year=? ORDER BY published_date DESC LIMIT ? OFFSET ?", sessionYear, limit, offset);
+  return many("SELECT raw_json FROM bills WHERE session_year=? ORDER BY published_date DESC LIMIT ? OFFSET ?", sessionOf(sessionYear), limit, offset);
 }
 
 // ─── Laws ─────────────────────────────────────────────────────────────────────
@@ -157,11 +179,11 @@ export function localGetLawSection(lawId: string, locationId: string) {
 // ─── Members ──────────────────────────────────────────────────────────────────
 
 export function localListMembers(sessionYear: number, chamber: string, limit = 100, offset = 0) {
-  return many("SELECT raw_json FROM members WHERE session_year=? AND chamber=? ORDER BY short_name LIMIT ? OFFSET ?", sessionYear, chamber.toUpperCase(), limit, offset);
+  return many("SELECT raw_json FROM members WHERE session_year=? AND chamber=? ORDER BY short_name LIMIT ? OFFSET ?", sessionOf(sessionYear), chamber.toUpperCase(), limit, offset);
 }
 
 export function localGetMember(sessionYear: number, chamber: string, memberId: number) {
-  return one("SELECT raw_json FROM members WHERE session_year=? AND chamber=? AND member_id=? LIMIT 1", sessionYear, chamber.toUpperCase(), memberId);
+  return one("SELECT raw_json FROM members WHERE session_year=? AND chamber=? AND member_id=? LIMIT 1", sessionOf(sessionYear), chamber.toUpperCase(), memberId);
 }
 
 /**
@@ -198,7 +220,7 @@ export function localSearchMembers(
     const params: unknown[] = hasFullName ? [pattern, pattern] : [pattern];
     if (sessionYear) {
       where.push("session_year = ?");
-      params.push(sessionYear);
+      params.push(sessionOf(sessionYear));
     }
     if (chamber) {
       where.push("chamber = ?");
@@ -230,11 +252,12 @@ export function localSearchMembers(
 // ─── Committees ───────────────────────────────────────────────────────────────
 
 export function localListCommittees(sessionYear: number, chamber: string, limit = 100, offset = 0) {
-  return many("SELECT raw_json FROM committees WHERE session_year=? AND chamber=? ORDER BY name LIMIT ? OFFSET ?", sessionYear, chamber.toUpperCase(), limit, offset);
+  return many("SELECT raw_json FROM committees WHERE session_year=? AND chamber=? ORDER BY name LIMIT ? OFFSET ?", sessionOf(sessionYear), chamber.toUpperCase(), limit, offset);
 }
 
 export function localGetCommittee(sessionYear: number, chamber: string, name: string) {
-  return one("SELECT raw_json FROM committees WHERE session_year=? AND chamber=? AND name=? LIMIT 1", sessionYear, chamber.toUpperCase(), name);
+  // The API matches a committee name without case (recorded: /committees/2025/senate/finance).
+  return one("SELECT raw_json FROM committees WHERE session_year=? AND chamber=? AND name=? COLLATE NOCASE LIMIT 1", sessionOf(sessionYear), chamber.toUpperCase(), name);
 }
 
 // ─── Agendas ──────────────────────────────────────────────────────────────────

@@ -1,0 +1,69 @@
+{
+  "request": "GET /hearings/2025?limit=2&offset=1&summary=true",
+  "recorded": "2026-12-09T21:58:36.632Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "hearing-info list",
+    "total": 15,
+    "offsetStart": 1,
+    "offsetEnd": 2,
+    "limit": 2,
+    "result": {
+      "items": [
+        {
+          "id": 330,
+          "filename": "11-18-2025 NYS Senate Hearing FINAL dmr-dcc.txt",
+          "title": "JOINT PUBLIC HEARING: TO ANALYZE ALL ASPECTS OF THE PROPERTY/CASUALTY AND LIABILITY INSURANCE MARKETS FOR RESIDENTIAL PROPERTIES IN NEW YORK, AND TO CONSIDER LEGISLATIVE AND POLICY CHANGES TO PROMOTE ACCESS AND AFFORDABILITY FOR ALL PROPERTY OWNERS AND THE LONG-TERM STABILITY OF INSURANCE MARKETS",
+          "address": "Location:  Hearing Room 250\n250 Broadway, 19th Floor\nNew York, New York 10007",
+          "startTime": "10:00",
+          "endTime": null,
+          "date": "2025-11-18",
+          "committees": [
+            {
+              "chamber": "SENATE",
+              "type": "COMMITTEE",
+              "name": "INSURANCE"
+            },
+            {
+              "chamber": "SENATE",
+              "type": "COMMITTEE",
+              "name": "INVESTIGATIONS AND GOVERNMENT OPERATIONS"
+            },
+            {
+              "chamber": "SENATE",
+              "type": "COMMITTEE",
+              "name": "HOUSING, CONSTRUCTION AND COMMUNITY DEVELOPMENT"
+            }
+          ]
+        },
+        {
+          "id": 324,
+          "filename": "Taxes2025.txt",
+          "title": "JOINT LEGISLATIVE HEARING In the Matter of the 2025-2026 EXECUTIVE BUDGET ON TAXES",
+          "address": "Hearing Room B\nLegislative Office Building\nAlbany, New York",
+          "startTime": "09:35",
+          "endTime": "11:57",
+          "date": "2025-02-27",
+          "committees": [
+            {
+              "chamber": "SENATE",
+              "type": "COMMITTEE",
+              "name": "FINANCE"
+            },
+            {
+              "chamber": "ASSEMBLY",
+              "type": "COMMITTEE",
+              "name": "WAYS AND MEANS"
+            }
+          ]
+        }
+      ],
+      "size": 2
+    }
+  }
+}

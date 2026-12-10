@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "_comment": "Mutation testing (#57). Run with `npm run mutate`. The suite runs against dist/, so Stryker builds the instrumented sources once (buildCommand) and runs node --test per mutant. src/betanyc-tools.ts is a copy of the workspace's shared module, tested there, so it is not mutated here.",
+  "testRunner": "command",
+  "commandRunner": { "command": "node test/mutation-run.mjs" },
+  "buildCommand": "npx tsc",
+  "mutate": ["src/**/*.ts", "!src/betanyc-tools.ts"],
+  "coverageAnalysis": "off",
+  "concurrency": 4,
+  "timeoutMS": 30000,
+  "reporters": ["clear-text", "progress", "json"],
+  "jsonReporter": { "fileName": "reports/mutation/mutation.json" },
+  "tempDirName": ".stryker-tmp",
+  "cleanTempDir": true
+}

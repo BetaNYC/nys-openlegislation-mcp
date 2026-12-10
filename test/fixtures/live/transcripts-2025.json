@@ -1,0 +1,30 @@
+{
+  "request": "GET /transcripts/2025?limit=2&offset=1",
+  "recorded": "2026-12-09T21:58:31.368Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "transcript-id list",
+    "total": 69,
+    "offsetStart": 1,
+    "offsetEnd": 2,
+    "limit": 2,
+    "result": {
+      "items": [
+        {
+          "dateTime": "2025-06-13T01:00",
+          "sessionType": "Regular Session"
+        },
+        {
+          "dateTime": "2025-06-12T13:38",
+          "sessionType": "Regular Session"
+        }
+      ],
+      "size": 2
+    }
+  }
+}

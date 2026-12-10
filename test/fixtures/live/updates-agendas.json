@@ -1,0 +1,44 @@
+{
+  "request": "GET /agendas/updates/2025-01-01T00:00:00/2025-02-01T00:00:00?limit=2&offset=1&order=desc",
+  "recorded": "2026-12-09T22:00:04.292Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "update-token list",
+    "total": 4,
+    "offsetStart": 1,
+    "offsetEnd": 2,
+    "limit": 2,
+    "result": {
+      "items": [
+        {
+          "id": {
+            "number": 4,
+            "year": 2025
+          },
+          "contentType": "AGENDA",
+          "sourceId": "2025-01-30-17.05.16.595163_SENAGEN_00004.XML-1-AGENDA",
+          "sourceDateTime": "2025-01-30T17:05:16.595163",
+          "processedDateTime": "2025-01-30T17:11:01.941763"
+        },
+        {
+          "id": {
+            "number": 3,
+            "year": 2025
+          },
+          "contentType": "AGENDA",
+          "sourceId": "2025-01-29-12.07.09.784831_SENAGENV_CODES.XML-1-AGENDA_VOTE",
+          "sourceDateTime": "2025-01-29T12:07:09.784831",
+          "processedDateTime": "2025-01-29T12:11:02.844687"
+        }
+      ],
+      "size": 2
+    },
+    "fromDateTime": "2025-01-01T00:00:00",
+    "toDateTime": "2025-01-31T23:59:59.999999"
+  }
+}

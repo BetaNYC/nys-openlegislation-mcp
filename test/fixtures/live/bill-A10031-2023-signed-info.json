@@ -1,0 +1,285 @@
+{
+  "request": "GET /bills/2023/A10031?view=info",
+  "recorded": "2026-12-09T21:57:56.993Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "Data for bill A10031-2023",
+    "responseType": "bill-info",
+    "result": {
+      "basePrintNo": "A10031",
+      "session": 2023,
+      "basePrintNoStr": "A10031-2023",
+      "printNo": "A10031",
+      "billType": {
+        "chamber": "ASSEMBLY",
+        "desc": "Assembly",
+        "resolution": false
+      },
+      "title": "Relates to the effectiveness of certain provisions of the banking law",
+      "activeVersion": "",
+      "year": 2024,
+      "publishedDateTime": "2024-05-02T10:42:51.620337",
+      "substitutedBy": null,
+      "sponsor": {
+        "member": {
+          "memberId": 1249,
+          "chamber": "ASSEMBLY",
+          "incumbent": true,
+          "fullName": "Marianne Buttenschon",
+          "shortName": "BUTTENSCHON",
+          "imgName": "no_image.jpg",
+          "sessionMemberId": 2112,
+          "sessionYear": 2023,
+          "districtCode": 119,
+          "alternate": false
+        },
+        "budget": false,
+        "rules": false,
+        "redistricting": false
+      },
+      "reprintOf": null,
+      "summary": "Extends certain provisions of the banking law from September 10, 2024 until September 10, 2029.",
+      "signed": true,
+      "adopted": false,
+      "vetoed": false,
+      "status": {
+        "statusType": "SIGNED_BY_GOV",
+        "statusDesc": "Signed by Governor",
+        "actionDate": "2024-08-28",
+        "committeeName": null,
+        "billCalNo": null
+      },
+      "milestones": {
+        "items": [
+          {
+            "statusType": "IN_ASSEMBLY_COMM",
+            "statusDesc": "In Assembly Committee",
+            "actionDate": "2024-05-02",
+            "committeeName": "Banks",
+            "billCalNo": null
+          },
+          {
+            "statusType": "ASSEMBLY_FLOOR",
+            "statusDesc": "Assembly Floor Calendar",
+            "actionDate": "2024-05-09",
+            "committeeName": null,
+            "billCalNo": 482
+          },
+          {
+            "statusType": "PASSED_ASSEMBLY",
+            "statusDesc": "Passed Assembly",
+            "actionDate": "2024-05-15",
+            "committeeName": null,
+            "billCalNo": null
+          },
+          {
+            "statusType": "IN_SENATE_COMM",
+            "statusDesc": "In Senate Committee",
+            "actionDate": "2024-05-15",
+            "committeeName": "Banks",
+            "billCalNo": null
+          },
+          {
+            "statusType": "SENATE_FLOOR",
+            "statusDesc": "Senate Floor Calendar",
+            "actionDate": "2024-05-28",
+            "committeeName": null,
+            "billCalNo": 1304
+          },
+          {
+            "statusType": "PASSED_SENATE",
+            "statusDesc": "Passed Senate",
+            "actionDate": "2024-05-28",
+            "committeeName": null,
+            "billCalNo": null
+          },
+          {
+            "statusType": "DELIVERED_TO_GOV",
+            "statusDesc": "Delivered to Governor",
+            "actionDate": "2024-08-20",
+            "committeeName": null,
+            "billCalNo": null
+          },
+          {
+            "statusType": "SIGNED_BY_GOV",
+            "statusDesc": "Signed by Governor",
+            "actionDate": "2024-08-28",
+            "committeeName": null,
+            "billCalNo": null
+          }
+        ],
+        "size": 8
+      },
+      "actions": {
+        "items": [
+          {
+            "billId": {
+              "basePrintNo": "A10031",
+              "session": 2023,
+              "basePrintNoStr": "A10031-2023",
+              "printNo": "A10031",
+              "version": ""
+            },
+            "date": "2024-05-02",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 1,
+            "text": "REFERRED TO BANKS"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10031",
+              "session": 2023,
+              "basePrintNoStr": "A10031-2023",
+              "printNo": "A10031",
+              "version": ""
+            },
+            "date": "2024-05-07",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 2,
+            "text": "REPORTED"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10031",
+              "session": 2023,
+              "basePrintNoStr": "A10031-2023",
+              "printNo": "A10031",
+              "version": ""
+            },
+            "date": "2024-05-09",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 3,
+            "text": "ADVANCED TO THIRD READING CAL.482"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10031",
+              "session": 2023,
+              "basePrintNoStr": "A10031-2023",
+              "printNo": "A10031",
+              "version": ""
+            },
+            "date": "2024-05-15",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 4,
+            "text": "PASSED ASSEMBLY"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10031",
+              "session": 2023,
+              "basePrintNoStr": "A10031-2023",
+              "printNo": "A10031",
+              "version": ""
+            },
+            "date": "2024-05-15",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 5,
+            "text": "DELIVERED TO SENATE"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10031",
+              "session": 2023,
+              "basePrintNoStr": "A10031-2023",
+              "printNo": "A10031",
+              "version": ""
+            },
+            "date": "2024-05-15",
+            "chamber": "SENATE",
+            "sequenceNo": 6,
+            "text": "REFERRED TO BANKS"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10031",
+              "session": 2023,
+              "basePrintNoStr": "A10031-2023",
+              "printNo": "A10031",
+              "version": ""
+            },
+            "date": "2024-05-28",
+            "chamber": "SENATE",
+            "sequenceNo": 7,
+            "text": "SUBSTITUTED FOR S9382"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10031",
+              "session": 2023,
+              "basePrintNoStr": "A10031-2023",
+              "printNo": "A10031",
+              "version": ""
+            },
+            "date": "2024-05-28",
+            "chamber": "SENATE",
+            "sequenceNo": 8,
+            "text": "3RD READING CAL.1304"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10031",
+              "session": 2023,
+              "basePrintNoStr": "A10031-2023",
+              "printNo": "A10031",
+              "version": ""
+            },
+            "date": "2024-05-28",
+            "chamber": "SENATE",
+            "sequenceNo": 9,
+            "text": "PASSED SENATE"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10031",
+              "session": 2023,
+              "basePrintNoStr": "A10031-2023",
+              "printNo": "A10031",
+              "version": ""
+            },
+            "date": "2024-05-28",
+            "chamber": "SENATE",
+            "sequenceNo": 10,
+            "text": "RETURNED TO ASSEMBLY"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10031",
+              "session": 2023,
+              "basePrintNoStr": "A10031-2023",
+              "printNo": "A10031",
+              "version": ""
+            },
+            "date": "2024-08-20",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 11,
+            "text": "DELIVERED TO GOVERNOR"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10031",
+              "session": 2023,
+              "basePrintNoStr": "A10031-2023",
+              "printNo": "A10031",
+              "version": ""
+            },
+            "date": "2024-08-28",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 12,
+            "text": "SIGNED CHAP.254"
+          }
+        ],
+        "size": 12
+      },
+      "publishStatusMap": {
+        "items": {},
+        "size": 0
+      },
+      "programInfo": null
+    }
+  }
+}

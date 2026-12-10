@@ -1,0 +1,22 @@
+{
+  "request": "GET /bills/2025/K1?view=info",
+  "recorded": "2026-12-09T21:56:36.220Z",
+  "status": 404,
+  "retryAfter": null,
+  "contentType": "application/json",
+  "trimmed": [],
+  "body": {
+    "success": false,
+    "message": "The requested bill was not found",
+    "responseType": "error",
+    "errorCode": 11,
+    "errorData": {
+      "basePrintNo": "K1",
+      "session": 2025,
+      "basePrintNoStr": "K1-2025",
+      "printNo": "K1",
+      "version": ""
+    },
+    "errorDataType": "bill-id"
+  }
+}

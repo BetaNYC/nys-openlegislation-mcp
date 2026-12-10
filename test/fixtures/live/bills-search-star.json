@@ -1,0 +1,112 @@
+{
+  "request": "GET /bills/2025/search?term=*&limit=1",
+  "recorded": "2026-12-09T21:56:59.443Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "search-results list",
+    "total": 25555,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 1,
+    "result": {
+      "items": [
+        {
+          "result": {
+            "basePrintNo": "A10783",
+            "session": 2025,
+            "basePrintNoStr": "A10783-2025",
+            "printNo": "A10783",
+            "billType": {
+              "chamber": "ASSEMBLY",
+              "desc": "Assembly",
+              "resolution": false
+            },
+            "title": "Provides representation to veterans for certain civil matters",
+            "activeVersion": "",
+            "year": 2026,
+            "publishedDateTime": "2026-04-01T15:47:43.263003",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 1470,
+                "chamber": "ASSEMBLY",
+                "incumbent": true,
+                "fullName": "Jenifer Rajkumar",
+                "shortName": "RAJKUMAR",
+                "imgName": "no_image.jpg",
+                "sessionMemberId": 2418,
+                "sessionYear": 2025,
+                "districtCode": 38,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "Provides representation to veterans that are at or below four hundred percent of the federal poverty guidelines for matters involving children, sustenance and real property proceedings.",
+            "signed": false,
+            "adopted": false,
+            "vetoed": false,
+            "status": {
+              "statusType": "IN_ASSEMBLY_COMM",
+              "statusDesc": "In Assembly Committee",
+              "actionDate": "2026-04-01",
+              "committeeName": "Judiciary",
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "IN_ASSEMBLY_COMM",
+                  "statusDesc": "In Assembly Committee",
+                  "actionDate": "2026-04-01",
+                  "committeeName": "Judiciary",
+                  "billCalNo": null
+                }
+              ],
+              "size": 1
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "A10783",
+                    "session": 2025,
+                    "basePrintNoStr": "A10783-2025",
+                    "printNo": "A10783",
+                    "version": ""
+                  },
+                  "date": "2026-04-01",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO JUDICIARY"
+                }
+              ],
+              "size": 1
+            },
+            "publishStatusMap": {
+              "items": {
+                "": {
+                  "version": "",
+                  "published": true,
+                  "effectDateTime": "2026-04-01T16:18:09.383054"
+                }
+              },
+              "size": 1
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        }
+      ],
+      "size": 1
+    }
+  }
+}

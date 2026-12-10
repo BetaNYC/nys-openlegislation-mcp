@@ -1,0 +1,20 @@
+{
+  "request": "GET /committees/2025/senate/Nonexistent%20Committee",
+  "recorded": "2026-12-09T21:58:17.745Z",
+  "status": 404,
+  "retryAfter": null,
+  "contentType": "application/json",
+  "trimmed": [],
+  "body": {
+    "success": false,
+    "message": "The requested committee version was not found",
+    "responseType": "error",
+    "errorCode": 42,
+    "errorData": {
+      "chamber": "SENATE",
+      "name": "Nonexistent Committee",
+      "sessionYear": 2025
+    },
+    "errorDataType": "committee-session-id"
+  }
+}

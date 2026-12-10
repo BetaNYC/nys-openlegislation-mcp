@@ -208,12 +208,14 @@ async function syncUpdates() {
           totalProcessed++;
           await sleep(DELAY_MS);
 
-        } else if (type === "calendar" && id.calNo && id.year) {
-          const { result: cal } = await apiFetch(`/calendars/${id.year}/${id.calNo}`);
+        } else if (type === "calendar" && id.calendarNumber && id.year) {
+          // A calendar update's id is { year, calendarNumber } (recorded 2026-12-09). Reading
+          // id.calNo matched nothing, so the sync never stored a calendar (#63).
+          const { result: cal } = await apiFetch(`/calendars/${id.year}/${id.calendarNumber}`);
           if (!DRY_RUN) {
             upsertCalendar.run({
               year: id.year,
-              calendar_no: id.calNo,
+              calendar_no: id.calendarNumber,
               cal_date: cal.calDate ?? null,
               raw_json: JSON.stringify(cal),
             });

@@ -1,0 +1,34 @@
+{
+  "request": "GET /committees/2025/senate?limit=2&offset=1",
+  "recorded": "2026-12-09T21:58:11.533Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "committee-version-id list",
+    "total": 41,
+    "offsetStart": 1,
+    "offsetEnd": 2,
+    "limit": 2,
+    "result": {
+      "items": [
+        {
+          "chamber": "SENATE",
+          "name": "Aging",
+          "sessionYear": 2025,
+          "referenceDate": "2025-05-27T15:57:47.012730"
+        },
+        {
+          "chamber": "SENATE",
+          "name": "Agriculture",
+          "sessionYear": 2025,
+          "referenceDate": "2025-01-14T09:33:15.868871"
+        }
+      ],
+      "size": 2
+    }
+  }
+}

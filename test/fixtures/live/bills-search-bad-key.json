@@ -1,0 +1,14 @@
+{
+  "request": "GET /bills/2025/search?term=tenant&limit=1&__key=not-a-real-key",
+  "recorded": "2026-12-09T21:57:11.151Z",
+  "status": 401,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": false,
+    "message": "A valid API key is needed to fulfill this request.",
+    "responseType": "error",
+    "errorCode": 701
+  }
+}

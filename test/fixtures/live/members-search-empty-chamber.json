@@ -1,0 +1,74 @@
+{
+  "request": "GET /members/2025/search?term=chamber%3AASSEMBLY&full=true&limit=1&offset=1",
+  "recorded": "2026-12-09T21:58:10.507Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "member-sessions list",
+    "total": 153,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 1,
+    "result": {
+      "items": [
+        {
+          "memberId": 1533,
+          "chamber": "ASSEMBLY",
+          "incumbent": true,
+          "fullName": "George Alvarez",
+          "shortName": "ALVAREZ",
+          "imgName": "no_image.jpg",
+          "sessionMemberId": 2458,
+          "sessionYear": 2025,
+          "districtCode": 78,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2023": [
+              {
+                "sessionMemberId": 2088,
+                "shortName": "ALVAREZ",
+                "sessionYear": 2023,
+                "districtCode": 78,
+                "alternate": false,
+                "memberId": 1533
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2458,
+                "shortName": "ALVAREZ",
+                "sessionYear": 2025,
+                "districtCode": 78,
+                "alternate": false,
+                "memberId": 1533
+              }
+            ]
+          },
+          "person": {
+            "personId": 1346,
+            "fullName": "George Alvarez",
+            "firstName": "George",
+            "middleName": "",
+            "lastName": "Alvarez",
+            "email": null,
+            "prefix": "Assembly Member",
+            "suffix": "",
+            "verified": true,
+            "imgName": "no_image.jpg"
+          }
+        }
+      ],
+      "size": 1
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "request": "GET /members/2025/house?limit=1",
+  "recorded": "2026-12-09T21:58:06.348Z",
+  "status": 400,
+  "retryAfter": null,
+  "contentType": "application/json",
+  "trimmed": [],
+  "body": {
+    "success": false,
+    "message": "One or more of the provided request parameters was not valid",
+    "responseType": "error",
+    "errorCode": 1,
+    "errorData": {
+      "parameterConstraint": {
+        "name": "chamber",
+        "type": "string",
+        "constraint": "SENATE|ASSEMBLY"
+      },
+      "receivedValue": "house"
+    },
+    "errorDataType": "invalid-parameter"
+  }
+}

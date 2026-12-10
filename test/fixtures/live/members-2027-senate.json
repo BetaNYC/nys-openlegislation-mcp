@@ -1,0 +1,30 @@
+{
+  "request": "GET /members/2027/senate?limit=2&offset=1",
+  "recorded": "2026-12-09T21:58:03.233Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "member-session list",
+    "total": 1,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 2,
+    "result": {
+      "items": [
+        {
+          "sessionMemberId": 2539,
+          "shortName": "KAWAS",
+          "sessionYear": 2027,
+          "districtCode": 12,
+          "alternate": false,
+          "memberId": 1578
+        }
+      ],
+      "size": 1
+    }
+  }
+}

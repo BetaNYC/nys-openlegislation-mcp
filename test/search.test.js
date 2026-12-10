@@ -95,12 +95,10 @@ test("session year scopes bills search by path, and only bills", async () => {
 
   mock.restoreAll();
   calls = installFetchMock();
-  await search(API_KEY, "tourism", "laws", 2025);
-  assert.strictEqual(
-    new URL(calls[0]).searchParams.get("session"),
-    null,
-    "session is a bills-only param and must not be sent to /laws/search"
-  );
+  // Laws are not filed by year. A year used to be dropped without a word, which answers a
+  // different question (#59); it is now refused before any request.
+  await assert.rejects(() => search(API_KEY, "tourism", "laws", 2025), /does not apply to type "laws"/);
+  assert.strictEqual(calls.length, 0, "no request for a filter that cannot be applied");
 });
 
 test("resolutions gives an actionable redirect, not a fetch", async () => {

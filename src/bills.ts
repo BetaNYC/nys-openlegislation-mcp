@@ -81,12 +81,14 @@ export function billSearchPath(sessionYear?: number): string {
   return sessionYear ? `/bills/${sessionYear}/search` : "/bills/search";
 }
 
+// A print number is one path segment (#58): encoded, a `/`, `?`, `#` or `..` in it cannot reach
+// another endpoint; the API then checks it against its own pattern, ([ASLREJKBC])([0-9]{1,5}).
 export async function getBill(
   apiKey: ApiKey,
   sessionYear: number,
   printNo: string
 ): Promise<Bill & { url: string }> {
-  const url = buildUrl(`/bills/${sessionYear}/${printNo}`, apiKey);
+  const url = buildUrl(`/bills/${sessionYear}/${encodeURIComponent(printNo)}`, apiKey);
   const bill = await apiFetch<Bill>(url);
   return withBillUrl(bill, sessionYear);
 }
@@ -139,7 +141,7 @@ export async function getBillVotes(
   sessionYear: number,
   printNo: string
 ): Promise<{ items: BillVote[]; size: number }> {
-  const url = buildUrl(`/bills/${sessionYear}/${printNo}`, apiKey, { view: "no_fulltext" });
+  const url = buildUrl(`/bills/${sessionYear}/${encodeURIComponent(printNo)}`, apiKey, { view: "no_fulltext" });
   const bill = await apiFetch<Bill>(url);
   // The docs say votes appear "if there are any"; normalize absence to empty.
   return bill.votes ?? { items: [], size: 0 };

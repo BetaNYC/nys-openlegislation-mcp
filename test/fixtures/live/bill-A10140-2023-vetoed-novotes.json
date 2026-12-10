@@ -1,0 +1,1032 @@
+{
+  "request": "GET /bills/2023/A10140?view=no_fulltext",
+  "recorded": "2026-12-09T21:57:55.968Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [
+    "body.result.votes.items[0].memberVotes.items.AYE.items: array 53 items",
+    "body.result.vetoMessages.items[0].memoText: string 1739 chars"
+  ],
+  "body": {
+    "success": true,
+    "message": "Data for bill A10140-2023",
+    "responseType": "bill",
+    "result": {
+      "basePrintNo": "A10140",
+      "session": 2023,
+      "basePrintNoStr": "A10140-2023",
+      "printNo": "A10140",
+      "billType": {
+        "chamber": "ASSEMBLY",
+        "desc": "Assembly",
+        "resolution": false
+      },
+      "title": "Prohibits the taking of horseshoe crabs for commercial and biomedical purposes",
+      "activeVersion": "",
+      "year": 2024,
+      "publishedDateTime": "2024-05-09T16:28:06.239329",
+      "substitutedBy": null,
+      "sponsor": {
+        "member": {
+          "memberId": 519,
+          "chamber": "ASSEMBLY",
+          "incumbent": true,
+          "fullName": "Deborah Glick",
+          "shortName": "GLICK",
+          "imgName": "519_deborah_glick.jpg",
+          "sessionMemberId": 2133,
+          "sessionYear": 2023,
+          "districtCode": 66,
+          "alternate": false
+        },
+        "budget": false,
+        "rules": true,
+        "redistricting": false
+      },
+      "reprintOf": null,
+      "summary": "Prohibits the taking of horseshoe crabs for commercial and biomedical purposes.",
+      "signed": false,
+      "adopted": false,
+      "vetoed": true,
+      "status": {
+        "statusType": "VETOED",
+        "statusDesc": "Vetoed",
+        "actionDate": "2024-12-13",
+        "committeeName": null,
+        "billCalNo": null
+      },
+      "milestones": {
+        "items": [
+          {
+            "statusType": "IN_ASSEMBLY_COMM",
+            "statusDesc": "In Assembly Committee",
+            "actionDate": "2024-05-22",
+            "committeeName": "Rules",
+            "billCalNo": null
+          },
+          {
+            "statusType": "ASSEMBLY_FLOOR",
+            "statusDesc": "Assembly Floor Calendar",
+            "actionDate": "2024-06-04",
+            "committeeName": null,
+            "billCalNo": 416
+          },
+          {
+            "statusType": "PASSED_ASSEMBLY",
+            "statusDesc": "Passed Assembly",
+            "actionDate": "2024-06-07",
+            "committeeName": null,
+            "billCalNo": null
+          },
+          {
+            "statusType": "IN_SENATE_COMM",
+            "statusDesc": "In Senate Committee",
+            "actionDate": "2024-06-07",
+            "committeeName": "Rules",
+            "billCalNo": null
+          },
+          {
+            "statusType": "SENATE_FLOOR",
+            "statusDesc": "Senate Floor Calendar",
+            "actionDate": "2024-06-07",
+            "committeeName": null,
+            "billCalNo": 638
+          },
+          {
+            "statusType": "PASSED_SENATE",
+            "statusDesc": "Passed Senate",
+            "actionDate": "2024-06-07",
+            "committeeName": null,
+            "billCalNo": null
+          },
+          {
+            "statusType": "DELIVERED_TO_GOV",
+            "statusDesc": "Delivered to Governor",
+            "actionDate": "2024-12-02",
+            "committeeName": null,
+            "billCalNo": null
+          },
+          {
+            "statusType": "VETOED",
+            "statusDesc": "Vetoed",
+            "actionDate": "2024-12-13",
+            "committeeName": null,
+            "billCalNo": null
+          }
+        ],
+        "size": 8
+      },
+      "actions": {
+        "items": [
+          {
+            "billId": {
+              "basePrintNo": "A10140",
+              "session": 2023,
+              "basePrintNoStr": "A10140-2023",
+              "printNo": "A10140",
+              "version": ""
+            },
+            "date": "2024-05-09",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 1,
+            "text": "REFERRED TO ENVIRONMENTAL CONSERVATION"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10140",
+              "session": 2023,
+              "basePrintNoStr": "A10140-2023",
+              "printNo": "A10140",
+              "version": ""
+            },
+            "date": "2024-05-14",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 2,
+            "text": "REPORTED REFERRED TO CODES"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10140",
+              "session": 2023,
+              "basePrintNoStr": "A10140-2023",
+              "printNo": "A10140",
+              "version": ""
+            },
+            "date": "2024-05-22",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 3,
+            "text": "REPORTED REFERRED TO RULES"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10140",
+              "session": 2023,
+              "basePrintNoStr": "A10140-2023",
+              "printNo": "A10140",
+              "version": ""
+            },
+            "date": "2024-06-04",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 4,
+            "text": "REPORTED"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10140",
+              "session": 2023,
+              "basePrintNoStr": "A10140-2023",
+              "printNo": "A10140",
+              "version": ""
+            },
+            "date": "2024-06-04",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 5,
+            "text": "RULES REPORT CAL.416"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10140",
+              "session": 2023,
+              "basePrintNoStr": "A10140-2023",
+              "printNo": "A10140",
+              "version": ""
+            },
+            "date": "2024-06-04",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 6,
+            "text": "ORDERED TO THIRD READING RULES CAL.416"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10140",
+              "session": 2023,
+              "basePrintNoStr": "A10140-2023",
+              "printNo": "A10140",
+              "version": ""
+            },
+            "date": "2024-06-07",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 7,
+            "text": "PASSED ASSEMBLY"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10140",
+              "session": 2023,
+              "basePrintNoStr": "A10140-2023",
+              "printNo": "A10140",
+              "version": ""
+            },
+            "date": "2024-06-07",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 8,
+            "text": "DELIVERED TO SENATE"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10140",
+              "session": 2023,
+              "basePrintNoStr": "A10140-2023",
+              "printNo": "A10140",
+              "version": ""
+            },
+            "date": "2024-06-07",
+            "chamber": "SENATE",
+            "sequenceNo": 9,
+            "text": "REFERRED TO RULES"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10140",
+              "session": 2023,
+              "basePrintNoStr": "A10140-2023",
+              "printNo": "A10140",
+              "version": ""
+            },
+            "date": "2024-06-07",
+            "chamber": "SENATE",
+            "sequenceNo": 10,
+            "text": "SUBSTITUTED FOR S3185A"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10140",
+              "session": 2023,
+              "basePrintNoStr": "A10140-2023",
+              "printNo": "A10140",
+              "version": ""
+            },
+            "date": "2024-06-07",
+            "chamber": "SENATE",
+            "sequenceNo": 11,
+            "text": "3RD READING CAL.638"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10140",
+              "session": 2023,
+              "basePrintNoStr": "A10140-2023",
+              "printNo": "A10140",
+              "version": ""
+            },
+            "date": "2024-06-07",
+            "chamber": "SENATE",
+            "sequenceNo": 12,
+            "text": "PASSED SENATE"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10140",
+              "session": 2023,
+              "basePrintNoStr": "A10140-2023",
+              "printNo": "A10140",
+              "version": ""
+            },
+            "date": "2024-06-07",
+            "chamber": "SENATE",
+            "sequenceNo": 13,
+            "text": "RETURNED TO ASSEMBLY"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10140",
+              "session": 2023,
+              "basePrintNoStr": "A10140-2023",
+              "printNo": "A10140",
+              "version": ""
+            },
+            "date": "2024-12-02",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 14,
+            "text": "DELIVERED TO GOVERNOR"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10140",
+              "session": 2023,
+              "basePrintNoStr": "A10140-2023",
+              "printNo": "A10140",
+              "version": ""
+            },
+            "date": "2024-12-13",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 15,
+            "text": "VETOED MEMO.112"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10140",
+              "session": 2023,
+              "basePrintNoStr": "A10140-2023",
+              "printNo": "A10140",
+              "version": ""
+            },
+            "date": "2024-12-13",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 16,
+            "text": "TABLED"
+          }
+        ],
+        "size": 16
+      },
+      "publishStatusMap": {
+        "items": {
+          "": {
+            "version": "",
+            "published": true,
+            "effectDateTime": "2024-05-09T16:32:00.332295"
+          }
+        },
+        "size": 1
+      },
+      "programInfo": null,
+      "amendmentVersions": {
+        "items": [
+          ""
+        ],
+        "size": 1
+      },
+      "amendments": {
+        "items": {
+          "": {
+            "basePrintNo": "A10140",
+            "session": 2023,
+            "basePrintNoStr": "A10140-2023",
+            "printNo": "A10140",
+            "version": "",
+            "publishDate": "2024-05-09",
+            "sameAs": {
+              "items": [
+                {
+                  "basePrintNo": "S3185",
+                  "session": 2023,
+                  "basePrintNoStr": "S3185-2023",
+                  "printNo": "S3185A",
+                  "version": "A"
+                }
+              ],
+              "size": 1
+            },
+            "memo": "",
+            "lawSection": "Environmental Conservation Law",
+            "lawCode": "Amd §13-0331, En Con L",
+            "actClause": "AN ACT to amend the environmental conservation law, in relation to prohibiting\nthe taking of horseshoe crabs for commercial and biomedical purposes",
+            "fullTextFormats": [],
+            "fullText": "",
+            "fullTextHtml": "",
+            "fullTextTemplate": "",
+            "coSponsors": {
+              "items": [
+                {
+                  "memberId": 1478,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Chris Burdick",
+                  "shortName": "BURDICK",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2207,
+                  "sessionYear": 2023,
+                  "districtCode": 93,
+                  "alternate": false
+                },
+                {
+                  "memberId": 484,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "David Weprin",
+                  "shortName": "WEPRIN",
+                  "imgName": "484_david_weprin.jpg",
+                  "sessionMemberId": 2189,
+                  "sessionYear": 2023,
+                  "districtCode": 24,
+                  "alternate": false
+                },
+                {
+                  "memberId": 907,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Jo Anne Simon",
+                  "shortName": "SIMON",
+                  "imgName": "907_jo_anne_simon.jpg",
+                  "sessionMemberId": 2174,
+                  "sessionYear": 2023,
+                  "districtCode": 52,
+                  "alternate": false
+                }
+              ],
+              "size": 3
+            },
+            "multiSponsors": {
+              "items": [],
+              "size": 0
+            },
+            "uniBill": false,
+            "relatedLaws": {
+              "items": {},
+              "size": 0
+            },
+            "stricken": false
+          }
+        },
+        "size": 1
+      },
+      "votes": {
+        "items": [
+          {
+            "billId": {
+              "basePrintNo": "A10140",
+              "session": 2023,
+              "basePrintNoStr": "A10140-2023",
+              "printNo": "A10140",
+              "version": ""
+            },
+            "version": "",
+            "voteType": "FLOOR",
+            "voteDate": "2024-06-07",
+            "sequenceNo": 1,
+            "committee": null,
+            "memberVotes": {
+              "items": {
+                "EXC": {
+                  "items": [
+                    {
+                      "memberId": 439,
+                      "chamber": "SENATE",
+                      "incumbent": false,
+                      "fullName": "Simcha Felder",
+                      "shortName": "FELDER",
+                      "imgName": "439_simcha_felder.jpg",
+                      "sessionMemberId": 2009,
+                      "sessionYear": 2023,
+                      "districtCode": 22,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1523,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Mark Walczyk",
+                      "shortName": "WALCZYK",
+                      "imgName": "1067_Mark_Walczyk.jpg",
+                      "sessionMemberId": 1886,
+                      "sessionYear": 2023,
+                      "districtCode": 49,
+                      "alternate": false
+                    }
+                  ],
+                  "size": 2
+                },
+                "NAY": {
+                  "items": [
+                    {
+                      "memberId": 393,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Joseph A. Griffo",
+                      "shortName": "GRIFFO",
+                      "imgName": "393_joseph_a._griffo.jpg",
+                      "sessionMemberId": 2013,
+                      "sessionYear": 2023,
+                      "districtCode": 53,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 409,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Andrew J. Lanza",
+                      "shortName": "LANZA",
+                      "imgName": "409_andrew_j_lanza.jpg",
+                      "sessionMemberId": 2021,
+                      "sessionYear": 2023,
+                      "districtCode": 24,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 885,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Robert Ortt",
+                      "shortName": "ORTT",
+                      "imgName": "885_robert_ortt.jpg",
+                      "sessionMemberId": 2027,
+                      "sessionYear": 2023,
+                      "districtCode": 62,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1489,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Anthony H. Palumbo",
+                      "shortName": "PALUMBO",
+                      "imgName": "666_anthony_h._palumbo.jpg",
+                      "sessionMemberId": 2041,
+                      "sessionYear": 2023,
+                      "districtCode": 1,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1516,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Steve Rhoads",
+                      "shortName": "RHOADS",
+                      "imgName": "1333_Steve_Rhoads.jpg",
+                      "sessionMemberId": 1879,
+                      "sessionYear": 2023,
+                      "districtCode": 5,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1232,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "James Skoufis",
+                      "shortName": "SKOUFIS",
+                      "imgName": "672_james_skoufis.jpg",
+                      "sessionMemberId": 2036,
+                      "sessionYear": 2023,
+                      "districtCode": 42,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1490,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Dan Stec",
+                      "shortName": "STEC",
+                      "imgName": "674_dan_stec.jpg",
+                      "sessionMemberId": 2042,
+                      "sessionYear": 2023,
+                      "districtCode": 45,
+                      "alternate": false
+                    }
+                  ],
+                  "size": 7
+                },
+                "AYE": {
+                  "items": [
+                    {
+                      "memberId": 384,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Joseph P. Addabbo Jr.",
+                      "shortName": "ADDABBO",
+                      "imgName": "384_joseph_p._addabbo_jr.jpg",
+                      "sessionMemberId": 2004,
+                      "sessionYear": 2023,
+                      "districtCode": 15,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1522,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jake Ashby",
+                      "shortName": "ASHBY",
+                      "imgName": "971_Jake_Ashby.jpg",
+                      "sessionMemberId": 1885,
+                      "sessionYear": 2023,
+                      "districtCode": 43,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1102,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jamaal Bailey",
+                      "shortName": "BAILEY",
+                      "imgName": "924_Jamaal_Bailey.jpg",
+                      "sessionMemberId": 2005,
+                      "sessionYear": 2023,
+                      "districtCode": 36,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1370,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "George Borrello",
+                      "shortName": "BORRELLO",
+                      "imgName": "57_george_borrello.jpg",
+                      "sessionMemberId": 2006,
+                      "sessionYear": 2023,
+                      "districtCode": 57,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 372,
+                      "chamber": "SENATE",
+                      "incumbent": false,
+                      "fullName": "Neil D. Breslin",
+                      "shortName": "BRESLIN",
+                      "imgName": "372_neil_d._breslin.jpg",
+                      "sessionMemberId": 2007,
+                      "sessionYear": 2023,
+                      "districtCode": 46,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1494,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jabari Brisport",
+                      "shortName": "BRISPORT",
+                      "imgName": "1311_Jabari_Brisport.jpg",
+                      "sessionMemberId": 2046,
+                      "sessionYear": 2023,
+                      "districtCode": 25,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1500,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Samra Brouk",
+                      "shortName": "BROUK",
+                      "imgName": "1317_Samra_Brouk.jpg",
+                      "sessionMemberId": 2050,
+                      "sessionYear": 2023,
+                      "districtCode": 55,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1517,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Patricia Canzoneri-Fitzpatrick",
+                      "shortName": "CANZONERI-FITZPATRICK",
+                      "imgName": "1334_Patricia_Canzoneri-Fitzpatrick.jpg",
+                      "sessionMemberId": 1880,
+                      "sessionYear": 2023,
+                      "districtCode": 9,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1514,
+                      "chamber": "SENATE",
+                      "incumbent": false,
+                      "fullName": "Iwen Chu",
+                      "shortName": "CHU",
+                      "imgName": "1331_Iwen_Chu.jpg",
+                      "sessionMemberId": 1877,
+                      "sessionYear": 2023,
+                      "districtCode": 17,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1504,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Cordell Cleare",
+                      "shortName": "CLEARE",
+                      "imgName": "Cordell Cleare.jpg",
+                      "sessionMemberId": 2056,
+                      "sessionYear": 2023,
+                      "districtCode": 30,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 888,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Leroy Comrie",
+                      "shortName": "COMRIE",
+                      "imgName": "888_leroy_comrie.jpg",
+                      "sessionMemberId": 2008,
+                      "sessionYear": 2023,
+                      "districtCode": 14,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1501,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jeremy Cooney",
+                      "shortName": "COONEY",
+                      "imgName": "1318_Jeremy_Cooney.jpg",
+                      "sessionMemberId": 2051,
+                      "sessionYear": 2023,
+                      "districtCode": 56,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1520,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Nathalia Fernandez",
+                      "shortName": "FERNANDEZ",
+                      "imgName": "966_Nathalia_Fernandez.jpg",
+                      "sessionMemberId": 1883,
+                      "sessionYear": 2023,
+                      "districtCode": 34,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 427,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Patrick M. Gallivan",
+                      "shortName": "GALLIVAN",
+                      "imgName": "427_patrick_m._gallivan.jpg",
+                      "sessionMemberId": 2010,
+                      "sessionYear": 2023,
+                      "districtCode": 60,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 383,
+                      "chamber": "SENATE",
+                      "incumbent": false,
+                      "fullName": "Michael Gianaris",
+                      "shortName": "GIANARIS",
+                      "imgName": "383_michael_gianaris.jpg",
+                      "sessionMemberId": 2011,
+                      "sessionYear": 2023,
+                      "districtCode": 12,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1513,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Kristen Gonzalez",
+                      "shortName": "GONZALEZ",
+                      "imgName": "1330_Kristen_Gonzalez.jpg",
+                      "sessionMemberId": 1876,
+                      "sessionYear": 2023,
+                      "districtCode": 59,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1229,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Andrew Gounardes",
+                      "shortName": "GOUNARDES",
+                      "imgName": "1049_Andrew_Gounardes.jpg",
+                      "sessionMemberId": 2012,
+                      "sessionYear": 2023,
+                      "districtCode": 26,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1233,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Pete Harckham",
+                      "shortName": "HARCKHAM",
+                      "imgName": "1053_Pete_Harckham.jpg",
+                      "sessionMemberId": 2014,
+                      "sessionYear": 2023,
+                      "districtCode": 40,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 951,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Pamela Helming",
+                      "shortName": "HELMING",
+                      "imgName": "773_Pamela_Helming.jpg",
+                      "sessionMemberId": 2015,
+                      "sessionYear": 2023,
+                      "districtCode": 54,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1497,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Michelle Hinchey",
+                      "shortName": "HINCHEY",
+                      "imgName": "1314_Michelle_Hinchey.jpg",
+                      "sessionMemberId": 2047,
+                      "sessionYear": 2023,
+                      "districtCode": 41,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 438,
+                      "chamber": "SENATE",
+                      "incumbent": false,
+                      "fullName": "Brad Hoylman-Sigal",
+                      "shortName": "HOYLMAN-SIGAL",
+                      "imgName": "438_brad_hoylman.jpg",
+                      "sessionMemberId": 2313,
+                      "sessionYear": 2023,
+                      "districtCode": 47,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1230,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Robert Jackson",
+                      "shortName": "JACKSON",
+                      "imgName": "1050_Robert_Jackson.jpg",
+                      "sessionMemberId": 2017,
+                      "sessionYear": 2023,
+                      "districtCode": 31,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1140,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Brian Kavanagh",
+                      "shortName": "KAVANAGH",
+                      "imgName": "526_brian_kavanagh.jpg",
+                      "sessionMemberId": 2018,
+                      "sessionYear": 2023,
+                      "districtCode": 27,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 401,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Liz Krueger",
+                      "shortName": "KRUEGER",
+                      "imgName": "401_liz_krueger.jpg",
+                      "sessionMemberId": 2020,
+                      "sessionYear": 2023,
+                      "districtCode": 28,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1225,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "John Liu",
+                      "shortName": "LIU",
+                      "imgName": "1045_John_Liu.jpg",
+                      "sessionMemberId": 2022,
+                      "sessionYear": 2023,
+                      "districtCode": 16,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1498,
+                      "chamber": "SENATE",
+                      "incumbent": false,
+                      "fullName": "John Mannion",
+                      "shortName": "MANNION",
+                      "imgName": "1315_John_Mannion.jpg",
+                      "sessionMemberId": 2048,
+                      "sessionYear": 2023,
+                      "districtCode": 50,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1221,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Monica Martinez",
+                      "shortName": "MARTINEZ",
+                      "imgName": "1041_Monica_Martinez.jpg",
+                      "sessionMemberId": 1874,
+                      "sessionYear": 2023,
+                      "districtCode": 4,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 397,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jack M. Martins",
+                      "shortName": "MARTINS",
+                      "imgName": "397_jack_m._martins.jpg",
+                      "sessionMemberId": 1873,
+                      "sessionYear": 2023,
+                      "districtCode": 7,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1492,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Mario Mattera",
+                      "shortName": "MATTERA",
+                      "imgName": "1309_Mario_Mattera.jpg",
+                      "sessionMemberId": 2044,
+                      "sessionYear": 2023,
+                      "districtCode": 2,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1237,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Rachel May",
+                      "shortName": "MAY",
+                      "imgName": "1057_Rachel_May.jpg",
+                      "sessionMemberId": 2023,
+                      "sessionYear": 2023,
+                      "districtCode": 48,
+                      "alternate": false
+                    }
+                  ],
+                  "size": 53
+                }
+              },
+              "size": 3
+            },
+            "attendance": {
+              "remote": {
+                "items": [
+                  {
+                    "memberId": 1501,
+                    "chamber": "SENATE",
+                    "incumbent": true,
+                    "fullName": "Jeremy Cooney",
+                    "shortName": "COONEY",
+                    "imgName": "1318_Jeremy_Cooney.jpg",
+                    "sessionMemberId": 2051,
+                    "sessionYear": 2023,
+                    "districtCode": 56,
+                    "alternate": false
+                  }
+                ],
+                "size": 1
+              }
+            }
+          }
+        ],
+        "size": 1
+      },
+      "vetoMessages": {
+        "items": [
+          {
+            "billId": {
+              "basePrintNo": "A10140",
+              "session": 2023,
+              "basePrintNoStr": "A10140-2023",
+              "printNo": "A10140",
+              "version": ""
+            },
+            "year": 2024,
+            "vetoNumber": 112,
+            "memoText": " \n                         VETO MESSAGE - No. 112\n \nTO THE ASSEMBLY:\n \nI am returning herewith, without my approval, the following bill:\n \nAssembly Bill Number 10140, entitled:\n \n    \"AN  ACT to amend the environmental conservation law, in relation to\n      prohibiting the taking  of  horseshoe  crabs  for  commercial  and\n      biomedical purposes\"\n \n    NOT APPROVED\n \n  This  bill would prohibit the taking of horseshoe crabs for commercial\nor biomedical purposes and also extend the authority of  the  Department\nof Environmental Conservation (DEC) to manage crabs.\n \n  DEC  has  significant  rules  and regulations regarding commercial and\nrecreational fishing in the State and adheres  to  the  Atlantic  States\nMarine  Fisheries  Commission management plans to ensure healthy coastal\nfishery resources. DEC has already announced four lunar closures for the\nupcoming year to address concerns  about  overharvesting  the  horseshoe\ncrab  population.  This  bill  could have unintended consequences on the\nmanagement of other species such as whelk and eel, and  could  harm  the\ncommercial  fishing  industry  and impair advancements in the biomedical\nfield.\n \n  While this bill is well intentioned, the management of marine  species\nis  better  left to the experts at DEC. To that end, I urge the Legisla-\nture to restore DEC's specific  authority  to  regulate  crabs,  and  am\ndirecting  DEC to evaluate and implement further administrative measures\nto protect this species pursuant to its b",
+            "vetoType": "STANDARD",
+            "chapter": 0,
+            "billPage": 0,
+            "lineStart": 0,
+            "lineEnd": 0,
+            "signer": "KATHY HOCHUL",
+            "signedDate": null
+          }
+        ],
+        "size": 1
+      },
+      "approvalMessage": null,
+      "additionalSponsors": {
+        "items": [],
+        "size": 0
+      },
+      "pastCommittees": {
+        "items": [
+          {
+            "chamber": "ASSEMBLY",
+            "name": "Codes",
+            "sessionYear": 2023,
+            "referenceDate": "2024-05-14T00:00"
+          },
+          {
+            "chamber": "ASSEMBLY",
+            "name": "Environmental Conservation",
+            "sessionYear": 2023,
+            "referenceDate": "2024-05-09T00:00"
+          },
+          {
+            "chamber": "ASSEMBLY",
+            "name": "Rules",
+            "sessionYear": 2023,
+            "referenceDate": "2024-05-22T00:00"
+          },
+          {
+            "chamber": "SENATE",
+            "name": "Rules",
+            "sessionYear": 2023,
+            "referenceDate": "2024-06-07T00:00"
+          }
+        ],
+        "size": 4
+      },
+      "previousVersions": {
+        "items": [],
+        "size": 0
+      },
+      "committeeAgendas": {
+        "items": [],
+        "size": 0
+      },
+      "calendars": {
+        "items": [],
+        "size": 0
+      }
+    }
+  }
+}

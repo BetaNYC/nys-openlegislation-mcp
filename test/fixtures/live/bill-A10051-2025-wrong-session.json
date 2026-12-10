@@ -1,0 +1,188 @@
+{
+  "request": "GET /bills/2025/A10051?view=info",
+  "recorded": "2026-12-09T21:57:53.798Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "Data for bill A10051-2025",
+    "responseType": "bill-info",
+    "result": {
+      "basePrintNo": "A10051",
+      "session": 2025,
+      "basePrintNoStr": "A10051-2025",
+      "printNo": "A10051",
+      "billType": {
+        "chamber": "ASSEMBLY",
+        "desc": "Assembly",
+        "resolution": false
+      },
+      "title": "Establishes the Clarence Center Volunteer Exempt Firefighter's Benevolent Association",
+      "activeVersion": "",
+      "year": 2026,
+      "publishedDateTime": "2026-01-30T13:52:27.604035",
+      "substitutedBy": {
+        "basePrintNo": "S8953",
+        "session": 2025,
+        "basePrintNoStr": "S8953-2025"
+      },
+      "sponsor": {
+        "member": {
+          "memberId": 1568,
+          "chamber": "ASSEMBLY",
+          "incumbent": true,
+          "fullName": "Paula Bologna",
+          "shortName": "BOLOGNA",
+          "imgName": "no_image.jpg",
+          "sessionMemberId": 2524,
+          "sessionYear": 2025,
+          "districtCode": 144,
+          "alternate": false
+        },
+        "budget": false,
+        "rules": false,
+        "redistricting": false
+      },
+      "reprintOf": null,
+      "summary": "Establishes the Clarence Center Volunteer Exempt Firefighter's Benevolent Association; provides for eligibility of membership, purpose, powers and duties, organization meeting and by-laws, the control and disposal of funds and property and the precept for payment of foreign fire insurance premium taxes.",
+      "signed": false,
+      "adopted": false,
+      "vetoed": false,
+      "status": {
+        "statusType": "ASSEMBLY_FLOOR",
+        "statusDesc": "Assembly Floor Calendar",
+        "actionDate": "2026-06-05",
+        "committeeName": null,
+        "billCalNo": 576
+      },
+      "milestones": {
+        "items": [
+          {
+            "statusType": "IN_ASSEMBLY_COMM",
+            "statusDesc": "In Assembly Committee",
+            "actionDate": "2026-06-01",
+            "committeeName": "Rules",
+            "billCalNo": null
+          },
+          {
+            "statusType": "ASSEMBLY_FLOOR",
+            "statusDesc": "Assembly Floor Calendar",
+            "actionDate": "2026-06-05",
+            "committeeName": null,
+            "billCalNo": 576
+          }
+        ],
+        "size": 2
+      },
+      "actions": {
+        "items": [
+          {
+            "billId": {
+              "basePrintNo": "A10051",
+              "session": 2025,
+              "basePrintNoStr": "A10051-2025",
+              "printNo": "A10051",
+              "version": ""
+            },
+            "date": "2026-01-30",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 1,
+            "text": "REFERRED TO LOCAL GOVERNMENTS"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10051",
+              "session": 2025,
+              "basePrintNoStr": "A10051-2025",
+              "printNo": "A10051",
+              "version": ""
+            },
+            "date": "2026-05-27",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 2,
+            "text": "REPORTED REFERRED TO WAYS AND MEANS"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10051",
+              "session": 2025,
+              "basePrintNoStr": "A10051-2025",
+              "printNo": "A10051",
+              "version": ""
+            },
+            "date": "2026-06-01",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 3,
+            "text": "REPORTED REFERRED TO RULES"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10051",
+              "session": 2025,
+              "basePrintNoStr": "A10051-2025",
+              "printNo": "A10051",
+              "version": ""
+            },
+            "date": "2026-06-05",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 4,
+            "text": "REPORTED"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10051",
+              "session": 2025,
+              "basePrintNoStr": "A10051-2025",
+              "printNo": "A10051",
+              "version": ""
+            },
+            "date": "2026-06-05",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 5,
+            "text": "RULES REPORT CAL.576"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10051",
+              "session": 2025,
+              "basePrintNoStr": "A10051-2025",
+              "printNo": "A10051",
+              "version": ""
+            },
+            "date": "2026-06-05",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 6,
+            "text": "ORDERED TO THIRD READING RULES CAL.576"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A10051",
+              "session": 2025,
+              "basePrintNoStr": "A10051-2025",
+              "printNo": "A10051",
+              "version": ""
+            },
+            "date": "2026-06-05",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 7,
+            "text": "SUBSTITUTED BY S8953"
+          }
+        ],
+        "size": 7
+      },
+      "publishStatusMap": {
+        "items": {
+          "": {
+            "version": "",
+            "published": true,
+            "effectDateTime": "2026-01-30T14:18:26.346901"
+          }
+        },
+        "size": 1
+      },
+      "programInfo": null
+    }
+  }
+}

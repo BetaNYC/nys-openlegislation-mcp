@@ -504,7 +504,9 @@ async function fetchCalendars() {
         for (const c of calendars) {
           upsertCalendar.run({
             year,
-            calendar_no: c.calendarNo,
+            // The API's field is calendarNumber (calendars.html; recorded 2026-12-09). Reading
+            // calendarNo saved NULL into a NOT NULL column, so no calendar was ever stored (#63).
+            calendar_no: c.calendarNumber,
             cal_date: c.calDate ?? null,
             raw_json: JSON.stringify(c),
           });

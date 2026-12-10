@@ -1,0 +1,30 @@
+{
+  "request": "GET /hearings/2025?limit=2&offset=1",
+  "recorded": "2026-12-09T21:58:35.550Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "hearing-id list",
+    "total": 15,
+    "offsetStart": 1,
+    "offsetEnd": 2,
+    "limit": 2,
+    "result": {
+      "items": [
+        {
+          "id": 330,
+          "filename": "11-18-2025 NYS Senate Hearing FINAL dmr-dcc.txt"
+        },
+        {
+          "id": 324,
+          "filename": "Taxes2025.txt"
+        }
+      ],
+      "size": 2
+    }
+  }
+}

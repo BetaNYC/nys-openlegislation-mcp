@@ -1,0 +1,14 @@
+{
+  "request": "GET /members/2025/999999",
+  "recorded": "2026-12-09T22:00:20.530Z",
+  "status": 404,
+  "retryAfter": null,
+  "contentType": "application/json",
+  "trimmed": [],
+  "body": {
+    "success": false,
+    "message": "The member was not found",
+    "responseType": "error",
+    "errorCode": 151
+  }
+}

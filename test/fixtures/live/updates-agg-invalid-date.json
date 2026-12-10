@@ -1,0 +1,23 @@
+{
+  "request": "GET /updates/2025-02-30T00:00:00/2025-03-05T00:00:00?limit=1&offset=1&order=desc",
+  "recorded": "2026-12-09T21:59:49.664Z",
+  "status": 400,
+  "retryAfter": null,
+  "contentType": "application/json",
+  "trimmed": [],
+  "body": {
+    "success": false,
+    "message": "One or more of the provided request parameters was not valid",
+    "responseType": "error",
+    "errorCode": 1,
+    "errorData": {
+      "parameterConstraint": {
+        "name": "from",
+        "type": "date-time",
+        "constraint": "ISO 8601 date and time formatted string e.g. 2014-10-27T09:44:55 for October 27, 2014 9:44:55 AM"
+      },
+      "receivedValue": "2025-02-30T00:00:00"
+    },
+    "errorDataType": "invalid-parameter"
+  }
+}

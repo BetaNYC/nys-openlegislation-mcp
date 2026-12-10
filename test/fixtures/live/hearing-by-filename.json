@@ -1,0 +1,37 @@
+{
+  "request": "GET /hearings/Taxes2025.txt",
+  "recorded": "2026-12-09T22:00:16.292Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [
+    "body.result.text: string 223645 chars"
+  ],
+  "body": {
+    "success": true,
+    "message": "Data for hearing with filename Taxes2025.txt",
+    "responseType": "hearing",
+    "result": {
+      "id": 324,
+      "filename": "Taxes2025.txt",
+      "title": "JOINT LEGISLATIVE HEARING In the Matter of the 2025-2026 EXECUTIVE BUDGET ON TAXES",
+      "address": "Hearing Room B\nLegislative Office Building\nAlbany, New York",
+      "startTime": "09:35",
+      "endTime": "11:57",
+      "date": "2025-02-27",
+      "committees": [
+        {
+          "chamber": "SENATE",
+          "type": "COMMITTEE",
+          "name": "FINANCE"
+        },
+        {
+          "chamber": "ASSEMBLY",
+          "type": "COMMITTEE",
+          "name": "WAYS AND MEANS"
+        }
+      ],
+      "text": "                                                                   1\r\n\r\n 1  BEFORE THE NEW YORK STATE SENATE FINANCE\r\n    AND ASSEMBLY WAYS AND MEANS COMMITTEES\r\n 2  ------------------------------------------------------\r\n\r\n 3          JOINT LEGISLATIVE HEARING\r\n\r\n 4             In the Matter of the\r\n            2025-2026 EXECUTIVE BUDGET\r\n 5                   ON TAXES \r\n    \r\n 6  ------------------------------------------------------\r\n\r\n 7                              Hearing Room B\r\n                                Legislative Office Building\r\n 8                              Albany, New York\r\n    \r\n 9                             February 27, 2025\r\n                               9:35 a.m.  \r\n10  \r\n\r\n11  PRESIDING:\r\n\r\n12            Assemblyman G. Gary Pretlow\r\n              Chair, Assembly Ways & Means Committee\r\n13  \r\n              Senator Liz Krueger \r\n14            Chair, Senate Finance Committee \r\n    \r\n15  PRESENT:\r\n\r\n16            Senator Thomas F. O'Mara\r\n              Senate Finance Committee (RM)\r\n17  \r\n              Assemblyman Edward P. Ra \r\n18            Assembly Ways & Means Committee (RM)\r\n    \r\n19            Assemblywoman Jaime R. Williams \r\n              Chair, Committee on Real Property Taxation\r\n20  \r\n              Senator Andrew Gounardes\r\n21            Chair, Senate Committee on Budget and Revenue\r\n    \r\n22            Assemblyman Brian D. Miller\r\n    \r\n23            Senator John C. Liu\r\n    \r\n24\r\n\r\n\r\n\f                                                        "
+    }
+  }
+}

@@ -250,7 +250,7 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "list_members",
     description:
       "List all members of the NYS Senate or Assembly for a given session year. " +
-      "Returns member IDs, names, districts, and contact information.",
+      "Rows are summaries (ID, short name, district); for full name and contact use get_member or search_members.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -331,7 +331,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "list_committees",
     description:
-      "List all committees in the NYS Senate or Assembly for a given session year.",
+      "List NYS Senate committees for a session year. The API has no Assembly committees, so 'assembly' returns none.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -354,7 +354,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_committee",
     description:
-      "Get details for a specific NYS committee — chair, meeting schedule, location, and subcommittees.",
+      "Get a NYS Senate committee: chair, schedule, members. Assembly ones are not in the API.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -450,8 +450,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "list_agendas",
     description:
-      "List committee agendas for a given year. " +
-      "Agendas show committee meeting schedules and which bills were considered.",
+      "List Senate committee agendas for a year (no Assembly ones). Rows are summaries; get_agenda has the bills.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -468,7 +467,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_agenda",
     description:
-      "Get a specific committee agenda by year and agenda number. " +
+      "Get a specific Senate committee agenda by year and agenda number. " +
       "Returns committee meetings, bills considered, and vote records.",
     inputSchema: {
       additionalProperties: false,
@@ -491,7 +490,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "list_floor_transcripts",
     description:
-      "List NYS Senate floor session transcripts for a given year.",
+      "List NYS Senate floor session transcripts for a year (no Assembly ones).",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -525,7 +524,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "list_hearing_transcripts",
     description:
-      "List NYS Senate public hearing transcripts for a given year.",
+      "List public hearing transcripts for a year. Most Assembly hearings are not in the API.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -550,7 +549,7 @@ const DOMAIN_TOOLS: Tool[] = [
       properties: {
         filename: {
           type: "string",
-          description: "Hearing transcript filename (from list_hearing_transcripts)",
+          description: "Filename or id, from list_hearing_transcripts",
         },
       },
       required: ["filename"],
@@ -623,7 +622,8 @@ const DOMAIN_TOOLS: Tool[] = [
         },
         session_year: {
           type: "number",
-          description: "Filter bills to a specific session year (odd year, e.g. 2025; optional)",
+          description:
+            "Bills: session year (odd year, e.g. 2025). Agendas, calendars, transcripts, hearings: calendar year. Not for laws.",
         },
         limit: { type: "number", description: "Max results (default 25, max 100)" },
         offset: { type: "number", description: "Results to skip (default 0)" },

@@ -1,0 +1,21 @@
+{
+  "request": "GET /committees/2027/senate?limit=2&offset=1",
+  "recorded": "2026-12-09T21:58:13.611Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "empty list",
+    "total": 0,
+    "offsetStart": 1,
+    "offsetEnd": 0,
+    "limit": 2,
+    "result": {
+      "items": [],
+      "size": 0
+    }
+  }
+}

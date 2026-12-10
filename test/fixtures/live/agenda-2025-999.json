@@ -1,0 +1,19 @@
+{
+  "request": "GET /agendas/2025/999",
+  "recorded": "2026-12-09T21:58:30.335Z",
+  "status": 404,
+  "retryAfter": null,
+  "contentType": "application/json",
+  "trimmed": [],
+  "body": {
+    "success": false,
+    "message": "The requested agenda was not found",
+    "responseType": "error",
+    "errorCode": 61,
+    "errorData": {
+      "number": 999,
+      "year": 2025
+    },
+    "errorDataType": "agenda-id"
+  }
+}

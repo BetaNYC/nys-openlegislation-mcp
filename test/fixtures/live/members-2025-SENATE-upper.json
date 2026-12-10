@@ -1,0 +1,30 @@
+{
+  "request": "GET /members/2025/SENATE?limit=1",
+  "recorded": "2026-12-09T21:58:05.308Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "member-session list",
+    "total": 67,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 1,
+    "result": {
+      "items": [
+        {
+          "sessionMemberId": 2332,
+          "shortName": "ADDABBO",
+          "sessionYear": 2025,
+          "districtCode": 15,
+          "alternate": false,
+          "memberId": 384
+        }
+      ],
+      "size": 1
+    }
+  }
+}

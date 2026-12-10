@@ -1,0 +1,46 @@
+{
+  "request": "GET /agendas/2026?limit=2&offset=1",
+  "recorded": "2026-12-09T21:58:27.102Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "agenda-summary list",
+    "total": 20,
+    "offsetStart": 1,
+    "offsetEnd": 2,
+    "limit": 2,
+    "result": {
+      "items": [
+        {
+          "id": {
+            "number": 1,
+            "year": 2026
+          },
+          "weekOf": "2026-01-12",
+          "publishedDateTime": "2026-01-12T15:40:27.746591",
+          "totalAddendum": 1,
+          "totalBillsConsidered": 56,
+          "totalBillsVotedOn": 56,
+          "totalCommittees": 2
+        },
+        {
+          "id": {
+            "number": 2,
+            "year": 2026
+          },
+          "weekOf": "2026-01-19",
+          "publishedDateTime": "2026-01-15T17:00:21.491775",
+          "totalAddendum": 3,
+          "totalBillsConsidered": 95,
+          "totalBillsVotedOn": 95,
+          "totalCommittees": 7
+        }
+      ],
+      "size": 2
+    }
+  }
+}

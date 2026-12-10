@@ -1,0 +1,23 @@
+{
+  "request": "GET /updates/2025-03-05T00:00:00/2025-03-04T00:00:00?limit=2&offset=1&order=desc",
+  "recorded": "2026-12-09T21:59:45.476Z",
+  "status": 400,
+  "retryAfter": null,
+  "contentType": "application/json",
+  "trimmed": [],
+  "body": {
+    "success": false,
+    "message": "One or more of the provided request parameters was not valid",
+    "responseType": "error",
+    "errorCode": 1,
+    "errorData": {
+      "parameterConstraint": {
+        "name": "from, to",
+        "type": "range",
+        "constraint": "Range start must not exceed range end"
+      },
+      "receivedValue": "[2025-03-05T00:00 - 2025-03-04T00:00)"
+    },
+    "errorDataType": "invalid-parameter"
+  }
+}

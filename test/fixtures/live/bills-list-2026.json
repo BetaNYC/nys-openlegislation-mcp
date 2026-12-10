@@ -1,0 +1,318 @@
+{
+  "request": "GET /bills/2026?limit=1&offset=1",
+  "recorded": "2026-12-09T21:56:48.552Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "bill-info list",
+    "total": 25555,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 1,
+    "result": {
+      "items": [
+        {
+          "basePrintNo": "S11",
+          "session": 2025,
+          "basePrintNoStr": "S11-2025",
+          "printNo": "S11",
+          "billType": {
+            "chamber": "SENATE",
+            "desc": "Senate",
+            "resolution": false
+          },
+          "title": "Requires disclosure of information concerning non-invasive prenatal screening for chromosomal abnormalities",
+          "activeVersion": "",
+          "year": 2026,
+          "publishedDateTime": "2024-12-16T11:18:19.285395",
+          "substitutedBy": null,
+          "sponsor": {
+            "member": {
+              "memberId": 1232,
+              "chamber": "SENATE",
+              "incumbent": true,
+              "fullName": "James Skoufis",
+              "shortName": "SKOUFIS",
+              "imgName": "672_james_skoufis.jpg",
+              "sessionMemberId": 2359,
+              "sessionYear": 2025,
+              "districtCode": 42,
+              "alternate": false
+            },
+            "budget": false,
+            "rules": false,
+            "redistricting": false
+          },
+          "reprintOf": null,
+          "summary": "Requires disclosure of information concerning non-invasive prenatal screening for chromosomal abnormalities including the benefits and limitations of non-invasive prenatal testing, the difference between non-invasive prenatal testing and prenatal diagnostic testing, and current recommendations from the American College of Obstetricians and Gynecologists (ACOG), the Society for Maternal Fetal Medicine, and the American College of Medical Genetics and Genomics (ACMG).",
+          "signed": false,
+          "adopted": false,
+          "vetoed": false,
+          "status": {
+            "statusType": "IN_ASSEMBLY_COMM",
+            "statusDesc": "In Assembly Committee",
+            "actionDate": "2026-02-03",
+            "committeeName": "Health",
+            "billCalNo": null
+          },
+          "milestones": {
+            "items": [
+              {
+                "statusType": "IN_SENATE_COMM",
+                "statusDesc": "In Senate Committee",
+                "actionDate": "2026-01-07",
+                "committeeName": "Health",
+                "billCalNo": null
+              },
+              {
+                "statusType": "SENATE_FLOOR",
+                "statusDesc": "Senate Floor Calendar",
+                "actionDate": "2026-01-29",
+                "committeeName": null,
+                "billCalNo": 164
+              },
+              {
+                "statusType": "PASSED_SENATE",
+                "statusDesc": "Passed Senate",
+                "actionDate": "2026-02-03",
+                "committeeName": null,
+                "billCalNo": null
+              },
+              {
+                "statusType": "IN_ASSEMBLY_COMM",
+                "statusDesc": "In Assembly Committee",
+                "actionDate": "2026-02-03",
+                "committeeName": "Health",
+                "billCalNo": null
+              }
+            ],
+            "size": 4
+          },
+          "actions": {
+            "items": [
+              {
+                "billId": {
+                  "basePrintNo": "S11",
+                  "session": 2025,
+                  "basePrintNoStr": "S11-2025",
+                  "printNo": "S11",
+                  "version": ""
+                },
+                "date": "2025-01-08",
+                "chamber": "SENATE",
+                "sequenceNo": 1,
+                "text": "REFERRED TO HEALTH"
+              },
+              {
+                "billId": {
+                  "basePrintNo": "S11",
+                  "session": 2025,
+                  "basePrintNoStr": "S11-2025",
+                  "printNo": "S11",
+                  "version": ""
+                },
+                "date": "2025-02-04",
+                "chamber": "SENATE",
+                "sequenceNo": 2,
+                "text": "1ST REPORT CAL.269"
+              },
+              {
+                "billId": {
+                  "basePrintNo": "S11",
+                  "session": 2025,
+                  "basePrintNoStr": "S11-2025",
+                  "printNo": "S11",
+                  "version": ""
+                },
+                "date": "2025-02-05",
+                "chamber": "SENATE",
+                "sequenceNo": 3,
+                "text": "2ND REPORT CAL."
+              },
+              {
+                "billId": {
+                  "basePrintNo": "S11",
+                  "session": 2025,
+                  "basePrintNoStr": "S11-2025",
+                  "printNo": "S11",
+                  "version": ""
+                },
+                "date": "2025-02-10",
+                "chamber": "SENATE",
+                "sequenceNo": 4,
+                "text": "ADVANCED TO THIRD READING"
+              },
+              {
+                "billId": {
+                  "basePrintNo": "S11",
+                  "session": 2025,
+                  "basePrintNoStr": "S11-2025",
+                  "printNo": "S11",
+                  "version": ""
+                },
+                "date": "2025-03-03",
+                "chamber": "SENATE",
+                "sequenceNo": 5,
+                "text": "PASSED SENATE"
+              },
+              {
+                "billId": {
+                  "basePrintNo": "S11",
+                  "session": 2025,
+                  "basePrintNoStr": "S11-2025",
+                  "printNo": "S11",
+                  "version": ""
+                },
+                "date": "2025-03-03",
+                "chamber": "SENATE",
+                "sequenceNo": 6,
+                "text": "DELIVERED TO ASSEMBLY"
+              },
+              {
+                "billId": {
+                  "basePrintNo": "S11",
+                  "session": 2025,
+                  "basePrintNoStr": "S11-2025",
+                  "printNo": "S11",
+                  "version": ""
+                },
+                "date": "2025-03-03",
+                "chamber": "ASSEMBLY",
+                "sequenceNo": 7,
+                "text": "REFERRED TO HEALTH"
+              },
+              {
+                "billId": {
+                  "basePrintNo": "S11",
+                  "session": 2025,
+                  "basePrintNoStr": "S11-2025",
+                  "printNo": "S11",
+                  "version": ""
+                },
+                "date": "2026-01-07",
+                "chamber": "ASSEMBLY",
+                "sequenceNo": 8,
+                "text": "DIED IN ASSEMBLY"
+              },
+              {
+                "billId": {
+                  "basePrintNo": "S11",
+                  "session": 2025,
+                  "basePrintNoStr": "S11-2025",
+                  "printNo": "S11",
+                  "version": ""
+                },
+                "date": "2026-01-07",
+                "chamber": "ASSEMBLY",
+                "sequenceNo": 9,
+                "text": "RETURNED TO SENATE"
+              },
+              {
+                "billId": {
+                  "basePrintNo": "S11",
+                  "session": 2025,
+                  "basePrintNoStr": "S11-2025",
+                  "printNo": "S11",
+                  "version": ""
+                },
+                "date": "2026-01-07",
+                "chamber": "SENATE",
+                "sequenceNo": 10,
+                "text": "REFERRED TO HEALTH"
+              },
+              {
+                "billId": {
+                  "basePrintNo": "S11",
+                  "session": 2025,
+                  "basePrintNoStr": "S11-2025",
+                  "printNo": "S11",
+                  "version": ""
+                },
+                "date": "2026-01-27",
+                "chamber": "SENATE",
+                "sequenceNo": 11,
+                "text": "1ST REPORT CAL.164"
+              },
+              {
+                "billId": {
+                  "basePrintNo": "S11",
+                  "session": 2025,
+                  "basePrintNoStr": "S11-2025",
+                  "printNo": "S11",
+                  "version": ""
+                },
+                "date": "2026-01-28",
+                "chamber": "SENATE",
+                "sequenceNo": 12,
+                "text": "2ND REPORT CAL."
+              },
+              {
+                "billId": {
+                  "basePrintNo": "S11",
+                  "session": 2025,
+                  "basePrintNoStr": "S11-2025",
+                  "printNo": "S11",
+                  "version": ""
+                },
+                "date": "2026-01-29",
+                "chamber": "SENATE",
+                "sequenceNo": 13,
+                "text": "ADVANCED TO THIRD READING"
+              },
+              {
+                "billId": {
+                  "basePrintNo": "S11",
+                  "session": 2025,
+                  "basePrintNoStr": "S11-2025",
+                  "printNo": "S11",
+                  "version": ""
+                },
+                "date": "2026-02-03",
+                "chamber": "SENATE",
+                "sequenceNo": 14,
+                "text": "PASSED SENATE"
+              },
+              {
+                "billId": {
+                  "basePrintNo": "S11",
+                  "session": 2025,
+                  "basePrintNoStr": "S11-2025",
+                  "printNo": "S11",
+                  "version": ""
+                },
+                "date": "2026-02-03",
+                "chamber": "SENATE",
+                "sequenceNo": 15,
+                "text": "DELIVERED TO ASSEMBLY"
+              },
+              {
+                "billId": {
+                  "basePrintNo": "S11",
+                  "session": 2025,
+                  "basePrintNoStr": "S11-2025",
+                  "printNo": "S11",
+                  "version": ""
+                },
+                "date": "2026-02-03",
+                "chamber": "ASSEMBLY",
+                "sequenceNo": 16,
+                "text": "REFERRED TO HEALTH"
+              }
+            ],
+            "size": 16
+          },
+          "publishStatusMap": {
+            "items": {},
+            "size": 0
+          },
+          "programInfo": null
+        }
+      ],
+      "size": 1
+    }
+  }
+}

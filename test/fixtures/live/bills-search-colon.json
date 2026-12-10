@@ -1,0 +1,16 @@
+{
+  "request": "GET /bills/2025/search?term=title%3A&limit=1",
+  "recorded": "2026-12-09T21:56:58.348Z",
+  "status": 400,
+  "retryAfter": null,
+  "contentType": "application/json",
+  "trimmed": [],
+  "body": {
+    "success": false,
+    "message": "There was error retrieving your search results. Make sure that the query is valid.",
+    "responseType": "error",
+    "errorCode": 100,
+    "errorData": "[es/search] failed: [search_phase_execution_exception] all shards failed; root cause: [query_shard_exception] Failed to parse query [title:]",
+    "errorDataType": "string"
+  }
+}

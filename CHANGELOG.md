@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.0.1] - unreleased
 
+Hardening pass before the 2027 session (#57). package.json is not bumped; 3.0.1 also carries the committee meetings fix (#55, PR #56).
+
 ### Fixed
 
 - **`get_committee_meetings` failed on every call (#55).** It requested
@@ -24,6 +26,107 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and, when nothing matches, `betanyc.committeesWithMeetings` lists the names that did meet. An
   Assembly committee gets an empty list and a note: the Senate publishes agendas for Senate
   committees only. Docs: https://legislation.nysenate.gov/static/docs/html/agendas.html
+
+- **Identifiers are one path segment and never empty (#58).** `print_no` (get_bill,
+  get_bill_votes), `law_id` and `location_id` went into the request path unencoded, so `/`, `?`,
+  `#` and `..` changed the endpoint: `get_bill {print_no: "../../laws/EDN"}` returned the Education
+  Law tree, `get_law_section {location_id: "6233/updates"}` the section's update feed, and
+  `print_no: "S11?view=info"` changed `view`. They are now `encodeURIComponent`ed, like the
+  committee, transcript and hearing names already were. An empty identifier still reached a
+  listing (`get_bill {print_no: ""}` returned `/bills/2025`, 50 bills; `get_committee` with no
+  name the committee list; `get_floor_transcript` with no date every transcript;
+  `get_law_section` with no location the whole law; `get_bill_updates` with no dates the last
+  seven days). Identifiers and update dates are now trimmed and must not be empty, `.` or `..`
+  (a URL reads those as folders even encoded). Recorded live, 2026-12-09.
+- **Years and IDs must be whole numbers (#64).** `session_year` and `year` must be whole
+  four-digit numbers; `member_id`, `calendar_no` and `agenda_no` whole numbers, 0 or more. A
+  fraction or a negative was sent and came back as "nothing at that address" (the API's own
+  reply: "No API endpoint matches this path"). Even session years stay valid (API Conventions,
+  "Session years").
+
+- **`search` applied `session_year` only to bills (#59).** For agendas, calendars, transcripts
+  and hearings it was dropped without a word (recorded: agendas "Finance" 2,501 in all years,
+  120 at `/agendas/2025/search`). Those four now use `/{type}/{year}/search` (agendas.html,
+  calendars.html, migration.html); there the number is a calendar year, and the parameter's
+  description says so. Laws have no year (`/laws/search`, laws.html): a year is refused with a
+  `SearchFilterError` instead of being dropped. The old test that sent a year to `/laws/search`
+  now expects the refusal.
+- **Assembly coverage stated plainly (#60).** committees.html: "Assembly committee data is
+  currently not sent to us at this time. chamber must be 'senate'." `list_committees` for the
+  Assembly adds `betanyc.note` to its empty list, and `get_committee`'s 404 for the Assembly says
+  the API has no Assembly committees instead of "nothing at that address". Descriptions now say
+  agendas and floor transcripts are Senate-only, most Assembly hearings are missing
+  (transcripts_ph.html), and `list_members` rows are summaries without a full name or contact
+  details (members.html: `full` defaults to false). The tool list is 28,499 characters of its
+  28,500 budget.
+
+- **An unreadable or empty answer is a plain error (#61).** A 200 whose body is not JSON (a
+  maintenance page, a cut-off body) gave `get_bill failed: Unexpected token '<'…`; `result: null`
+  gave `Cannot read properties of null`; and `result: {}` came back from `get_bill` as a bill
+  holding only `url`. `http.ts` now reports an unparseable 200 as `UpstreamError` kind
+  `unreadable`, and `apiFetch` refuses a body that is not the documented envelope, a `result` that
+  is missing or empty, and a `… list` without `items` (API Conventions, "Response envelope"),
+  with `UnexpectedAnswerError`. Both say there is no data and to try again. Every recorded 200
+  answer passes these checks (test).
+- **A 400 says why (#61).** `badRequestSentence` reads the API's `errorCode` and `errorData`
+  (API Conventions, "Errors"): an `invalid-parameter` names the parameter, the value and its rule
+  (`printNo` `([ASLREJKBC])([0-9]{1,5})`, `from, to` "Range start must not exceed range end");
+  errorCode 100 is invalid search syntax, or, when `errorData` says so, an offset past the API's
+  result window (recorded: 500,000).
+
+- **The local copy finds a bill the way the API does (#62).** `localGetBill` looked up the print
+  number and year as typed; the copy keys bills on the base print number and the odd session
+  year. It now removes spaces, upper-cases, drops an amendment letter (`localPrintNo`, prefixes
+  `ASLREJKBC` per the API's `printNo` constraint) and maps an even year to its session
+  (`sessionOf`; API Conventions, "Session years", "Bill print numbers"). The session mapping also
+  applies to the local bill search and list, members and committees; a committee name matches
+  without case, as the API does (recorded). Without a key, `S1234A`, `S 1234` and 2026 were
+  "not in the local copy"; with a key they cost a live call.
+- **The corpus scripts store calendars (#63).** `fetch-data.js` read `c.calendarNo` and
+  `sync.js` `id.calNo`; the API's field is `calendarNumber` in calendar lists, calendars and
+  update ids (calendars.html; recorded). `fetch-data.js` wrote NULL into a NOT NULL column and its
+  bare `catch {}` (#54) skipped the year; `sync.js` matched no calendar update. The office corpus
+  synced 2026-12-09 had 0 calendars. After updating, run `fetch-data.js --types=calendars`.
+
+### Changed
+
+- **An empty list for a year says to try another year (#57; operator decision 2026-12-09).**
+  From January 1, 2027 a tool given no year asks the 2027 session (`currentSessionYear`), which
+  has no bills until they are introduced; the answer was only "No results." It now adds, for
+  example, "No session_year was given, so this asked the current session, 2027. Try another
+  year, such as 2025." (`tryAnotherYear`). The example is computed from the year asked, never
+  fixed: the session before for `list_bills`, `list_members`, `list_committees`,
+  `search_members` and `get_committee_meetings`; the calendar year before for `list_calendars`,
+  `list_agendas`, `list_floor_transcripts` and `list_hearing_transcripts`. A listing given a
+  year says "Nothing for {year}." with the same hint. A search or one committee's meetings can be
+  empty in a full session, so they add it only when no year was given; the Assembly committee
+  list keeps its #60 note instead. Without a key, a default year not in the local copy gets the
+  hint too. Not added after a past-the-end offset, which keeps its own line.
+- **Tool-list size budget raised from 28,500 to 29,500 characters** (`test/tool-list.test.js`,
+  operator decision). It measured 28,499 after #60's coverage notes, so the next description fix
+  would have had to cut another. Still a ceiling, with a dated comment saying why.
+- **Not changed, by decision:** `list_members` does not ask the API for full member records
+  (`full=true`; about 1.9 KB a member). Its description says rows are summaries (#60);
+  `get_member` and `search_members` give full records.
+
+### Tests
+
+- Recorded API answers in `test/fixtures/live/` (by `test/live/record-fixtures.js`, key never
+  saved) and `test/helpers/fixtures.js`, which serves them as `fetch` replies.
+  `test/identifiers.test.js`: 42 tests, 37 of which fail on 3.0.0.
+- `test/search-year-and-coverage.test.js`: 13 tests.
+- `test/unexpected-answers.test.js`: 18 tests, 15 of which fail before this fix; one runs every recorded 200 answer through the new checks. All recorded answers from the hardening pass are now in `test/fixtures/live/` (149 files, 1.3 MB).
+- `test/local-copy.test.js`: 5 tests; runs `fetch-data.js` and `sync.js` against recorded answers. 3 fail before this fix.
+- `test/routes-and-defaults.test.js`: 36 tests written from the first mutation run's survivors:
+  each tool's request path and parameters, the default session year (including January 2027),
+  retry timing and Retry-After, and two small parsers.
+- `test/live/contract.test.js`: 23 opt-in live checks of the response shapes the code reads
+  (`npm run test:live`; never in CI).
+- Mutation testing: `npm run mutate` (Stryker 10.1.1, dev dependency; `stryker.config.json`,
+  `test/mutation-run.mjs`). Score 63.84% on 3.0.0; 69.72% after this pass.
+- `test/empty-year-hint.test.js`: 12 tests, 9 of which fail before the change (3 guard what
+  must not get a hint).
+- Report: `docs/testing/2026-12-hardening-report.md`.
 
 ## [3.0.0] - 2026-11-19
 

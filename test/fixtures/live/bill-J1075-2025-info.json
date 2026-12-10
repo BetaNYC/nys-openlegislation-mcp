@@ -1,0 +1,125 @@
+{
+  "request": "GET /bills/2025/J1075?view=info",
+  "recorded": "2026-12-09T21:57:58.020Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "Data for bill J1075-2025",
+    "responseType": "bill-info",
+    "result": {
+      "basePrintNo": "J1075",
+      "session": 2025,
+      "basePrintNoStr": "J1075-2025",
+      "printNo": "J1075",
+      "billType": {
+        "chamber": "SENATE",
+        "desc": "Regular and Joint",
+        "resolution": true
+      },
+      "title": "Congratulating Morgan Doan upon the occasion of receiving the distinguished rank of Eagle Scout, the most prestigious of Scouting honors, on June 14, 2025",
+      "activeVersion": "",
+      "year": 2025,
+      "publishedDateTime": "2025-05-20T13:24:05.831164",
+      "substitutedBy": null,
+      "sponsor": {
+        "member": {
+          "memberId": 397,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Jack M. Martins",
+          "shortName": "MARTINS",
+          "imgName": "397_jack_m._martins.jpg",
+          "sessionMemberId": 2324,
+          "sessionYear": 2025,
+          "districtCode": 7,
+          "alternate": false
+        },
+        "budget": false,
+        "rules": false,
+        "redistricting": false
+      },
+      "reprintOf": null,
+      "summary": "",
+      "signed": false,
+      "adopted": true,
+      "vetoed": false,
+      "status": {
+        "statusType": "ADOPTED",
+        "statusDesc": "Adopted",
+        "actionDate": "2025-05-28",
+        "committeeName": null,
+        "billCalNo": null
+      },
+      "milestones": {
+        "items": [
+          {
+            "statusType": "ADOPTED",
+            "statusDesc": "Adopted",
+            "actionDate": "2025-05-28",
+            "committeeName": null,
+            "billCalNo": null
+          }
+        ],
+        "size": 1
+      },
+      "actions": {
+        "items": [
+          {
+            "billId": {
+              "basePrintNo": "J1075",
+              "session": 2025,
+              "basePrintNoStr": "J1075-2025",
+              "printNo": "J1075",
+              "version": ""
+            },
+            "date": "2025-05-20",
+            "chamber": "SENATE",
+            "sequenceNo": 1,
+            "text": "REFERRED TO FINANCE"
+          },
+          {
+            "billId": {
+              "basePrintNo": "J1075",
+              "session": 2025,
+              "basePrintNoStr": "J1075-2025",
+              "printNo": "J1075",
+              "version": ""
+            },
+            "date": "2025-05-28",
+            "chamber": "SENATE",
+            "sequenceNo": 2,
+            "text": "REPORTED TO CALENDAR FOR CONSIDERATION"
+          },
+          {
+            "billId": {
+              "basePrintNo": "J1075",
+              "session": 2025,
+              "basePrintNoStr": "J1075-2025",
+              "printNo": "J1075",
+              "version": ""
+            },
+            "date": "2025-05-28",
+            "chamber": "SENATE",
+            "sequenceNo": 3,
+            "text": "ADOPTED"
+          }
+        ],
+        "size": 3
+      },
+      "publishStatusMap": {
+        "items": {
+          "": {
+            "version": "",
+            "published": true,
+            "effectDateTime": "2025-05-20T13:24:05.892630"
+          }
+        },
+        "size": 1
+      },
+      "programInfo": null
+    }
+  }
+}

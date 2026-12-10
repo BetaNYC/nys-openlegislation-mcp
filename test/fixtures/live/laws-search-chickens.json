@@ -1,0 +1,43 @@
+{
+  "request": "GET /laws/search?term=chickens&limit=2&offset=1",
+  "recorded": "2026-12-09T21:58:48.214Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "search-results list",
+    "total": 1,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 2,
+    "result": {
+      "items": [
+        {
+          "result": {
+            "lawId": "AGM",
+            "lawName": "Agriculture & Markets",
+            "locationId": "90-B",
+            "title": "Definitions",
+            "docType": "SECTION",
+            "publishedDates": [
+              "2014-09-22",
+              "2024-08-30"
+            ],
+            "docLevelId": "90-B",
+            "activeDate": "2024-08-30"
+          },
+          "rank": 1,
+          "highlights": {
+            "text": [
+              "The term \"poultry\" means a domesticated fowl including <em>chickens</em>,\\nturkeys, waterfowl, guinea fowl and"
+            ]
+          }
+        }
+      ],
+      "size": 1
+    }
+  }
+}

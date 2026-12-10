@@ -1,0 +1,19 @@
+{
+  "request": "GET /laws/edn",
+  "recorded": "2026-12-09T21:58:40.732Z",
+  "status": 404,
+  "retryAfter": null,
+  "contentType": "application/json",
+  "trimmed": [],
+  "body": {
+    "success": false,
+    "message": "The requested law tree was not found",
+    "responseType": "error",
+    "errorCode": 22,
+    "errorData": {
+      "lawId": "edn",
+      "endDate": "2026-12-09"
+    },
+    "errorDataType": "law-id-query"
+  }
+}

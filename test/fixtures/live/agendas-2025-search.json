@@ -1,0 +1,40 @@
+{
+  "request": "GET /agendas/2025/search?term=Finance&limit=1&offset=1",
+  "recorded": "2026-12-09T22:00:25.989Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "search-results list",
+    "total": 120,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 1,
+    "result": {
+      "items": [
+        {
+          "result": {
+            "agendaId": {
+              "number": 2,
+              "year": 2025
+            },
+            "committeeId": {
+              "chamber": "SENATE",
+              "name": "Finance"
+            },
+            "weekOf": "2025-01-20",
+            "totalAddendum": 1,
+            "totalBillsConsidered": 7,
+            "totalBillsVotedOn": 7
+          },
+          "rank": 1,
+          "highlights": {}
+        }
+      ],
+      "size": 1
+    }
+  }
+}

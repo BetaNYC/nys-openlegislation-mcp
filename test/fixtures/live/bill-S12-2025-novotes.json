@@ -1,0 +1,511 @@
+{
+  "request": "GET /bills/2025/S12?view=no_fulltext",
+  "recorded": "2026-12-09T21:57:54.865Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [
+    "body.result.amendments.items..memo: string 1648 chars",
+    "body.result.calendars.items: array 55 items"
+  ],
+  "body": {
+    "success": true,
+    "message": "Data for bill S12-2025",
+    "responseType": "bill",
+    "result": {
+      "basePrintNo": "S12",
+      "session": 2025,
+      "basePrintNoStr": "S12-2025",
+      "printNo": "S12",
+      "billType": {
+        "chamber": "SENATE",
+        "desc": "Senate",
+        "resolution": false
+      },
+      "title": "Relates to the rights of public employees related to suspension or demotion upon the abolition or reduction of positions",
+      "activeVersion": "",
+      "year": 2025,
+      "publishedDateTime": "2024-12-16T12:41:53.589251",
+      "substitutedBy": {
+        "basePrintNo": "A779",
+        "session": 2025,
+        "basePrintNoStr": "A779-2025"
+      },
+      "sponsor": {
+        "member": {
+          "memberId": 1230,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Robert Jackson",
+          "shortName": "JACKSON",
+          "imgName": "1050_Robert_Jackson.jpg",
+          "sessionMemberId": 2348,
+          "sessionYear": 2025,
+          "districtCode": 31,
+          "alternate": false
+        },
+        "budget": false,
+        "rules": false,
+        "redistricting": false
+      },
+      "reprintOf": null,
+      "summary": "Provides that no provision of section eighty of the civil service law shall modify, replace or supersede any provision of a collective bargaining agreement that provides for greater rights than required by such section.",
+      "signed": false,
+      "adopted": false,
+      "vetoed": false,
+      "status": {
+        "statusType": "SENATE_FLOOR",
+        "statusDesc": "Senate Floor Calendar",
+        "actionDate": "2025-02-24",
+        "committeeName": null,
+        "billCalNo": 286
+      },
+      "milestones": {
+        "items": [
+          {
+            "statusType": "IN_SENATE_COMM",
+            "statusDesc": "In Senate Committee",
+            "actionDate": "2025-01-08",
+            "committeeName": "Civil Service And Pensions",
+            "billCalNo": null
+          },
+          {
+            "statusType": "SENATE_FLOOR",
+            "statusDesc": "Senate Floor Calendar",
+            "actionDate": "2025-02-24",
+            "committeeName": null,
+            "billCalNo": 286
+          }
+        ],
+        "size": 2
+      },
+      "actions": {
+        "items": [
+          {
+            "billId": {
+              "basePrintNo": "S12",
+              "session": 2025,
+              "basePrintNoStr": "S12-2025",
+              "printNo": "S12",
+              "version": ""
+            },
+            "date": "2025-01-08",
+            "chamber": "SENATE",
+            "sequenceNo": 1,
+            "text": "REFERRED TO CIVIL SERVICE AND PENSIONS"
+          },
+          {
+            "billId": {
+              "basePrintNo": "S12",
+              "session": 2025,
+              "basePrintNoStr": "S12-2025",
+              "printNo": "S12",
+              "version": ""
+            },
+            "date": "2025-02-11",
+            "chamber": "SENATE",
+            "sequenceNo": 2,
+            "text": "1ST REPORT CAL.286"
+          },
+          {
+            "billId": {
+              "basePrintNo": "S12",
+              "session": 2025,
+              "basePrintNoStr": "S12-2025",
+              "printNo": "S12",
+              "version": ""
+            },
+            "date": "2025-02-12",
+            "chamber": "SENATE",
+            "sequenceNo": 3,
+            "text": "2ND REPORT CAL."
+          },
+          {
+            "billId": {
+              "basePrintNo": "S12",
+              "session": 2025,
+              "basePrintNoStr": "S12-2025",
+              "printNo": "S12",
+              "version": ""
+            },
+            "date": "2025-02-24",
+            "chamber": "SENATE",
+            "sequenceNo": 4,
+            "text": "ADVANCED TO THIRD READING"
+          },
+          {
+            "billId": {
+              "basePrintNo": "S12",
+              "session": 2025,
+              "basePrintNoStr": "S12-2025",
+              "printNo": "S12",
+              "version": ""
+            },
+            "date": "2025-06-11",
+            "chamber": "SENATE",
+            "sequenceNo": 5,
+            "text": "SUBSTITUTED BY A779"
+          }
+        ],
+        "size": 5
+      },
+      "publishStatusMap": {
+        "items": {
+          "": {
+            "version": "",
+            "published": true,
+            "effectDateTime": "2024-12-16T12:41:53.589251"
+          }
+        },
+        "size": 1
+      },
+      "programInfo": null,
+      "amendmentVersions": {
+        "items": [
+          ""
+        ],
+        "size": 1
+      },
+      "amendments": {
+        "items": {
+          "": {
+            "basePrintNo": "S12",
+            "session": 2025,
+            "basePrintNoStr": "S12-2025",
+            "printNo": "S12",
+            "version": "",
+            "publishDate": "2024-12-16",
+            "sameAs": {
+              "items": [
+                {
+                  "basePrintNo": "A779",
+                  "session": 2025,
+                  "basePrintNoStr": "A779-2025",
+                  "printNo": "A779",
+                  "version": ""
+                }
+              ],
+              "size": 1
+            },
+            "memo": " \nBILL NUMBER: S12\n\nSPONSOR: JACKSON\n \nTITLE OF BILL:\n\nAn act to amend the civil service law, in relation to the rights of\npublic employees related to suspension or demotion upon the abolition or\nreduction of positions\n\n \nPURPOSE OR GENERAL IDEA OF BILL:\n\nThe purpose of this legislation is to ensure section 80 of the civil\nservice law does not supersede collective bargaining agreements.\n\n \nSUMMARY OF PROVISIONS:\n\nSection 1: Amends § 80 of the Civil Service Law by adding a new\nsubsection 10 to prevent section 80 from superseding collective bargain-\ning agreements that provide layoff rights that exceed what is authorized\nin section 80.\n\nSection 2: Provides that the act shall take effect immediately.\n\n \nJUSTIFICATION:\n\nPrior to Chapter 676 of the Laws of 2023, non-competitive and labor\nclass employees in local governments and school districts did not have\nany layoff rights under the law. Due to this, some school districts and\nmunicipalities had negotiated layoff procedures in collective bargaining\nagreements with employee organizations to provide such rights. However,\nthe New York State Department of Civil Service has interpreted Chapter\n676 of the Laws of 2023 as superseding these collective bargaining\nagreements, even when the language exceeds what is required by section\n80.\n\nThis legislation would ensure that section 80 is the floor for layoff\nrights, not the ceiling, and would allow employers and unions t o nego-\ntiate layoff rights that exceed what is in law.\n\n \nPRIOR LEGIS",
+            "lawSection": "Civil Service Law",
+            "lawCode": "Amd §80, Civ Serv L",
+            "actClause": "AN ACT to amend the civil service law, in relation to the rights of public\nemployees related to suspension or demotion upon the abolition or reduction of\npositions",
+            "fullTextFormats": [],
+            "fullText": "",
+            "fullTextHtml": "",
+            "fullTextTemplate": "",
+            "coSponsors": {
+              "items": [],
+              "size": 0
+            },
+            "multiSponsors": {
+              "items": [],
+              "size": 0
+            },
+            "uniBill": false,
+            "relatedLaws": {
+              "items": {
+                "AMEND": {
+                  "items": [
+                    "CVS80"
+                  ],
+                  "size": 1
+                }
+              },
+              "size": 1
+            },
+            "stricken": false
+          }
+        },
+        "size": 1
+      },
+      "votes": {
+        "items": [
+          {
+            "billId": {
+              "basePrintNo": "S12",
+              "session": 2025,
+              "basePrintNoStr": "S12-2025",
+              "printNo": "S12",
+              "version": ""
+            },
+            "version": "",
+            "voteType": "COMMITTEE",
+            "voteDate": "2025-02-11",
+            "sequenceNo": 1,
+            "committee": {
+              "chamber": "SENATE",
+              "name": "Civil Service And Pensions"
+            },
+            "memberVotes": {
+              "items": {
+                "AYE": {
+                  "items": [
+                    {
+                      "memberId": 1501,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jeremy Cooney",
+                      "shortName": "COONEY",
+                      "imgName": "1318_Jeremy_Cooney.jpg",
+                      "sessionMemberId": 2373,
+                      "sessionYear": 2025,
+                      "districtCode": 56,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1513,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Kristen Gonzalez",
+                      "shortName": "GONZALEZ",
+                      "imgName": "1330_Kristen_Gonzalez.jpg",
+                      "sessionMemberId": 2376,
+                      "sessionYear": 2025,
+                      "districtCode": 59,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1230,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Robert Jackson",
+                      "shortName": "JACKSON",
+                      "imgName": "1050_Robert_Jackson.jpg",
+                      "sessionMemberId": 2348,
+                      "sessionYear": 2025,
+                      "districtCode": 31,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1492,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Mario Mattera",
+                      "shortName": "MATTERA",
+                      "imgName": "1309_Mario_Mattera.jpg",
+                      "sessionMemberId": 2319,
+                      "sessionYear": 2025,
+                      "districtCode": 2,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 416,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Kevin S. Parker",
+                      "shortName": "PARKER",
+                      "imgName": "416_kevin_s._parker.jpg",
+                      "sessionMemberId": 2338,
+                      "sessionYear": 2025,
+                      "districtCode": 21,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1512,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Jessica Scarcella-Spanton",
+                      "shortName": "SCARCELLA-SPANTON",
+                      "imgName": "1329_Jessica_Scarcella-Spanton.jpg",
+                      "sessionMemberId": 2340,
+                      "sessionYear": 2025,
+                      "districtCode": 23,
+                      "alternate": false
+                    },
+                    {
+                      "memberId": 1493,
+                      "chamber": "SENATE",
+                      "incumbent": true,
+                      "fullName": "Alexis Weik",
+                      "shortName": "WEIK",
+                      "imgName": "1310_Alexis_Weik.jpg",
+                      "sessionMemberId": 2325,
+                      "sessionYear": 2025,
+                      "districtCode": 8,
+                      "alternate": false
+                    }
+                  ],
+                  "size": 7
+                }
+              },
+              "size": 1
+            },
+            "attendance": {
+              "remote": {
+                "items": [],
+                "size": 0
+              }
+            }
+          }
+        ],
+        "size": 1
+      },
+      "vetoMessages": {
+        "items": [],
+        "size": 0
+      },
+      "approvalMessage": null,
+      "additionalSponsors": {
+        "items": [],
+        "size": 0
+      },
+      "pastCommittees": {
+        "items": [
+          {
+            "chamber": "SENATE",
+            "name": "Civil Service And Pensions",
+            "sessionYear": 2025,
+            "referenceDate": "2025-01-08T00:00"
+          }
+        ],
+        "size": 1
+      },
+      "previousVersions": {
+        "items": [],
+        "size": 0
+      },
+      "committeeAgendas": {
+        "items": [
+          {
+            "agendaId": {
+              "number": 5,
+              "year": 2025
+            },
+            "committeeId": {
+              "chamber": "SENATE",
+              "name": "Civil Service And Pensions"
+            }
+          }
+        ],
+        "size": 1
+      },
+      "calendars": {
+        "items": [
+          {
+            "year": 2025,
+            "calendarNumber": 12
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 13
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 14
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 15
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 16
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 17
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 18
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 19
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 20
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 21
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 22
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 23
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 24
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 25
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 26
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 27
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 28
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 29
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 30
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 31
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 32
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 33
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 34
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 35
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 36
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 37
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 38
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 39
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 40
+          },
+          {
+            "year": 2025,
+            "calendarNumber": 41
+          }
+        ],
+        "size": 55
+      }
+    }
+  }
+}

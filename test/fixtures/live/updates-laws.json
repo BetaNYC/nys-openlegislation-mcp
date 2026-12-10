@@ -1,0 +1,44 @@
+{
+  "request": "GET /laws/updates/2025-01-01T00:00:00/2025-02-01T00:00:00?limit=2&offset=1&order=desc",
+  "recorded": "2026-12-09T22:00:06.356Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "update-token list",
+    "total": 43,
+    "offsetStart": 1,
+    "offsetEnd": 2,
+    "limit": 2,
+    "result": {
+      "items": [
+        {
+          "id": {
+            "lawId": "LAB",
+            "activeDate": "2025-01-31"
+          },
+          "contentType": "LAW",
+          "sourceId": "20250131.UPDATE",
+          "sourceDateTime": "2025-01-31T00:00:00",
+          "processedDateTime": "2025-01-31T08:51:11.026396"
+        },
+        {
+          "id": {
+            "lawId": "AGM",
+            "activeDate": "2025-01-31"
+          },
+          "contentType": "LAW",
+          "sourceId": "20250131.UPDATE",
+          "sourceDateTime": "2025-01-31T00:00:00",
+          "processedDateTime": "2025-01-31T08:51:09.593108"
+        }
+      ],
+      "size": 2
+    },
+    "fromDateTime": "2025-01-01T00:00:00",
+    "toDateTime": "2025-01-31T23:59:59.999999"
+  }
+}

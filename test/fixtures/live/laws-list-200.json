@@ -1,0 +1,204 @@
+{
+  "request": "GET /laws?limit=200&offset=1",
+  "recorded": "2026-12-09T22:00:34.786Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [
+    "body.result.items: array 137 items"
+  ],
+  "body": {
+    "success": true,
+    "message": "Listing of consolidated and unconsolidated NYS Laws",
+    "responseType": "law-info list",
+    "total": 137,
+    "offsetStart": 1,
+    "offsetEnd": 137,
+    "limit": 200,
+    "result": {
+      "items": [
+        {
+          "lawId": "ABC",
+          "name": "Alcoholic Beverage Control",
+          "lawType": "CONSOLIDATED",
+          "chapter": "3-B"
+        },
+        {
+          "lawId": "ABP",
+          "name": "Abandoned Property",
+          "lawType": "CONSOLIDATED",
+          "chapter": "1"
+        },
+        {
+          "lawId": "ACA",
+          "name": "Arts and Cultural Affairs",
+          "lawType": "CONSOLIDATED",
+          "chapter": "11-C"
+        },
+        {
+          "lawId": "ACG",
+          "name": "Alternative County Government",
+          "lawType": "CONSOLIDATED",
+          "chapter": "11-B"
+        },
+        {
+          "lawId": "AGM",
+          "name": "Agriculture & Markets",
+          "lawType": "CONSOLIDATED",
+          "chapter": "69"
+        },
+        {
+          "lawId": "BAT",
+          "name": "Bridges and Tunnels New York/New Jersey 47/31",
+          "lawType": "UNCONSOLIDATED",
+          "chapter": ""
+        },
+        {
+          "lawId": "BNK",
+          "name": "Banking",
+          "lawType": "CONSOLIDATED",
+          "chapter": "2"
+        },
+        {
+          "lawId": "BSC",
+          "name": "Business Corporation",
+          "lawType": "CONSOLIDATED",
+          "chapter": "4"
+        },
+        {
+          "lawId": "BSW",
+          "name": "Boxing, Sparring and Wrestling Ch. 912/20",
+          "lawType": "UNCONSOLIDATED",
+          "chapter": ""
+        },
+        {
+          "lawId": "BVO",
+          "name": "Benevolent Orders",
+          "lawType": "CONSOLIDATED",
+          "chapter": "3"
+        },
+        {
+          "lawId": "CAL",
+          "name": "Canal",
+          "lawType": "CONSOLIDATED",
+          "chapter": "5"
+        },
+        {
+          "lawId": "CAN",
+          "name": "Cannabis",
+          "lawType": "CONSOLIDATED",
+          "chapter": "7-A"
+        },
+        {
+          "lawId": "CCA",
+          "name": "New York City Civil Court",
+          "lawType": "COURT_ACTS",
+          "chapter": "693"
+        },
+        {
+          "lawId": "CCO",
+          "name": "Cooperative Corporations",
+          "lawType": "CONSOLIDATED",
+          "chapter": "77"
+        },
+        {
+          "lawId": "CCT",
+          "name": "Cigarettes, Cigars, Tobacco 235/52",
+          "lawType": "UNCONSOLIDATED",
+          "chapter": ""
+        },
+        {
+          "lawId": "CMA",
+          "name": "Assembly Rules",
+          "lawType": "RULES",
+          "chapter": ""
+        },
+        {
+          "lawId": "CMS",
+          "name": "Senate Rules",
+          "lawType": "RULES",
+          "chapter": ""
+        },
+        {
+          "lawId": "CNS",
+          "name": "Constitution",
+          "lawType": "MISC",
+          "chapter": ""
+        },
+        {
+          "lawId": "CNT",
+          "name": "County",
+          "lawType": "CONSOLIDATED",
+          "chapter": "11"
+        },
+        {
+          "lawId": "COM",
+          "name": "Economic Development Law",
+          "lawType": "CONSOLIDATED",
+          "chapter": "15"
+        },
+        {
+          "lawId": "COR",
+          "name": "Correction",
+          "lawType": "CONSOLIDATED",
+          "chapter": "43"
+        },
+        {
+          "lawId": "CPL",
+          "name": "Criminal Procedure",
+          "lawType": "CONSOLIDATED",
+          "chapter": "11-A"
+        },
+        {
+          "lawId": "CRC",
+          "name": "New York City Criminal Court Act",
+          "lawType": "COURT_ACTS",
+          "chapter": "697"
+        },
+        {
+          "lawId": "CTC",
+          "name": "Court of Claims",
+          "lawType": "COURT_ACTS",
+          "chapter": "860"
+        },
+        {
+          "lawId": "CVP",
+          "name": "Civil Practice Law & Rules",
+          "lawType": "CONSOLIDATED",
+          "chapter": "8"
+        },
+        {
+          "lawId": "CVR",
+          "name": "Civil Rights",
+          "lawType": "CONSOLIDATED",
+          "chapter": "6"
+        },
+        {
+          "lawId": "CVS",
+          "name": "Civil Service",
+          "lawType": "CONSOLIDATED",
+          "chapter": "7"
+        },
+        {
+          "lawId": "DCD",
+          "name": "Debtor & Creditor",
+          "lawType": "CONSOLIDATED",
+          "chapter": "12"
+        },
+        {
+          "lawId": "DEA",
+          "name": "Defense Emergency Act 1951 784/51",
+          "lawType": "UNCONSOLIDATED",
+          "chapter": "784-51"
+        },
+        {
+          "lawId": "DOM",
+          "name": "Domestic Relations",
+          "lawType": "CONSOLIDATED",
+          "chapter": "14"
+        }
+      ],
+      "size": 137
+    }
+  }
+}

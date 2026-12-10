@@ -15,9 +15,9 @@ Built by [BetaNYC](https://beta.nyc) as part of a suite of civic data MCP server
 | **Bills** | Search, get by print number, list by session, get votes, track updates |
 | **Laws** | List all law bodies, browse law trees, retrieve section text |
 | **Members** | List and search Senate and Assembly members |
-| **Committees** | List committees, get details and meeting history |
+| **Committees** | List Senate committees, get details and meeting history (the API has no Assembly committees) |
 | **Floor Calendars** | List and get Senate floor calendars |
-| **Agendas** | List and get committee agendas with vote records |
+| **Agendas** | List and get Senate committee agendas with vote records |
 | **Transcripts** | Floor session and public hearing transcripts |
 | **Updates** | Aggregate change feed across all content types |
 | **Search** | Full-text ElasticSearch within a content type (bills, laws, agendas, calendars, transcripts, hearings) |
@@ -158,6 +158,7 @@ Law section text and transcript full text fall back to the API unless `--include
 
 ### Known limitations
 
+- **Calendars were never saved before 3.0.1.** The scripts read the calendar number under the wrong name (#63). A copy built earlier has no calendars: run `fetch-data.js --types=calendars` once.
 - **Committees go stale between full fetches.** The incremental sync consumes the aggregate updates feed, which only carries `AGENDA` / `BILL` / `CALENDAR` / `LAW` content types — committee changes never appear in it. Re-run `fetch-data.js --types=committees` periodically (it is a quick fetch) to refresh committee data.
 - **Laws, members and transcripts** are not incrementally synced either; re-run `fetch-data.js --types=laws` (or `members`, `transcripts`) periodically. Since this release `fetch-data.js` records when it downloaded each type, and answers give that date.
 - **Member full names** come from bill sponsor records already in the corpus, filled in by `npm run sync` and `fetch-data.js` (no extra API calls). A corpus built before this change gains the `members.full_name` column on its next sync. A member who has never prime-sponsored a bill in the corpus has no full name locally.
@@ -172,6 +173,12 @@ Passing an undeclared key returns an error naming both the offending key and the
 parameters that tool accepts. This is deliberate: silently dropping a filter
 returns real, correctly-sourced data that answers a *different* question, and
 nothing in the response would signal it.
+
+Identifiers (a print number, law ID, section, committee name, transcript date or
+filename, update dates) must not be empty, and each is sent as one encoded part of
+the request path, so a `/`, `?` or `#` in it cannot reach a different endpoint. Years
+are whole four-digit numbers and IDs whole numbers; an even session year, such as
+2026, means the session it falls in, as the API reads it.
 
 Every tool is marked read-only (`readOnlyHint: true`); none changes anything. The
 Open Legislation tools are also marked `openWorldHint: true`, since they may call
@@ -210,7 +217,7 @@ new doc type in a browser before adding it.
 
 | Tool | Description |
 |---|---|
-| `list_members` | List Senate or Assembly members for a session year |
+| `list_members` | List Senate or Assembly members for a session year (summaries: ID, short name, district) |
 | `get_member` | Get a specific legislator by member ID; errors if the member sits in the other chamber from `chamber` |
 | `search_members` | Search legislators by name; every row carries `chamber`, and `fullName` where known (a locally served member who has never prime-sponsored a bill has none). Defaults to the current session. Served from the local corpus when present (works without a key) |
 
@@ -218,7 +225,7 @@ new doc type in a browser before adding it.
 
 | Tool | Description |
 |---|---|
-| `list_committees` | List Senate or Assembly committees |
+| `list_committees` | List Senate committees (the API has no Assembly committees; an Assembly request says so) |
 | `get_committee` | Get committee details — chair, schedule, location |
 | `get_committee_meetings` | Get a Senate committee's meetings in a session (bills and votes: `get_agenda`) |
 
@@ -245,7 +252,7 @@ new doc type in a browser before adding it.
 | Tool | Description |
 |---|---|
 | `get_updates` | Aggregate change feed for a date range. `type` selects the timestamp the range filters on (`processed` or `published`); `content_type` restricts to `bills`, `agendas`, `calendars`, or `laws` |
-| `search` | Full-text search within one content type — `bills` (default), `laws`, `agendas`, `calendars`, `transcripts`, `hearings`. One type per call; the upstream API has no unified search endpoint. Search resolutions via `type: "bills"`. |
+| `search` | Full-text search within one content type — `bills` (default), `laws`, `agendas`, `calendars`, `transcripts`, `hearings`. One type per call; the upstream API has no unified search endpoint. Search resolutions via `type: "bills"`. `session_year` is the session year for bills and the calendar year for agendas, calendars, transcripts and hearings; laws take none. |
 
 ### About this server
 
@@ -304,7 +311,9 @@ npm run test:live   # real calls to the NYS Open Legislation API; needs a key
 
 `npm test` covers everything under `test/`. It never touches the network, **regardless of whether `NYS_LEGISLATION_API_KEY` is set** — that is enforced by a directory boundary (`test/live/` is outside the default glob) and guarded by `test/offline-by-default.test.js`.
 
-`npm run test:live` runs the smoke tests in `test/live/`, which make one read-only GET per searchable type. Without a key it fails with setup instructions rather than skipping, because reaching it means you asked for it.
+`npm run test:live` runs the tests in `test/live/`: one read-only GET per searchable type, and the contract suite (`test/live/contract.test.js`, about 45 calls, one per second), which checks that the API still returns the shapes this code reads and says how much data the newest session has. Run it before a session opens or a release ships. Without a key it fails with setup instructions rather than skipping, because reaching it means you asked for it.
+
+Offline tests use real API answers recorded in `test/fixtures/live/` (by `node test/live/record-fixtures.js plan.json`, which never saves the key) and served by `test/helpers/fixtures.js`. `npm run mutate` runs mutation testing with Stryker (`stryker.config.json`; about 20 minutes; report in `reports/mutation/`). The 2026 hardening pass, with its coverage matrix and scores, is in [docs/testing/2026-12-hardening-report.md](docs/testing/2026-12-hardening-report.md).
 
 `npm run eval` runs the evaluation set in `eval/questions.json`: 12 questions a person would ask (who sponsored a bill, how a member voted, the second page of a listing, which link to cite for a law article), each with a known answer, written before scoring. It runs offline: each answer comes from a fixture copied from the example responses in the API's own documentation, so it checks that each tool sends the documented request path and parameters, passes through the fields the question asks about (a sponsor, a status, a vote) from the fixture, and ends with the right paging line and source line, and that bad requests fail with the right error. It does not check a fact against the live service, and it does not test a model's choice of tool. Results go to `eval/runs/`. `npm test` runs the same set (`test/eval.test.js`), and `test/stdout.test.js` checks that the server writes only protocol messages to stdout.
 

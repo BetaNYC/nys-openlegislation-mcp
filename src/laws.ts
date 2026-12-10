@@ -89,7 +89,8 @@ export async function getLawTree(
   apiKey: ApiKey,
   lawId: string
 ): Promise<LawTree> {
-  const url = buildUrl(`/laws/${lawId}`, apiKey);
+  // One path segment each (#58): `6233/updates` must not reach the update feed.
+  const url = buildUrl(`/laws/${encodeURIComponent(lawId)}`, apiKey);
   return apiFetch<LawTree>(url);
 }
 
@@ -98,6 +99,6 @@ export async function getLawSection(
   lawId: string,
   locationId: string
 ): Promise<LawDocument & { nysenate_url: string | null }> {
-  const url = buildUrl(`/laws/${lawId}/${locationId}`, apiKey);
+  const url = buildUrl(`/laws/${encodeURIComponent(lawId)}/${encodeURIComponent(locationId)}`, apiKey);
   return withNysenateUrl(await apiFetch<LawDocument>(url));
 }

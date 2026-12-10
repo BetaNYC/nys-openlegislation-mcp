@@ -1,0 +1,44 @@
+{
+  "request": "GET /laws/EDN/search?term=charter&limit=1&offset=1",
+  "recorded": "2026-12-09T21:58:49.328Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "search-results list",
+    "total": 103,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 1,
+    "result": {
+      "items": [
+        {
+          "result": {
+            "lawId": "EDN",
+            "lawName": "Education",
+            "locationId": "409-L",
+            "title": "Posting child abuse hotline telephone number",
+            "docType": "SECTION",
+            "publishedDates": [
+              "2016-07-29",
+              "2017-01-20",
+              "2017-08-18"
+            ],
+            "docLevelId": "409-L",
+            "activeDate": "2017-08-18"
+          },
+          "rank": 1,
+          "highlights": {
+            "text": [
+              "Every public\\nschool including <em>charter</em> schools shall post in English and in Spanish\\nthe toll-free telephone"
+            ]
+          }
+        }
+      ],
+      "size": 1
+    }
+  }
+}

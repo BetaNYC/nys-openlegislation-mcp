@@ -1,0 +1,22 @@
+{
+  "request": "GET /transcripts/2010-11-29T16:08",
+  "recorded": "2026-12-09T22:00:14.055Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [
+    "body.result.text: string 47759 chars"
+  ],
+  "body": {
+    "success": true,
+    "message": "Data for transcript 2010-11-29T16:08",
+    "responseType": "transcript",
+    "result": {
+      "dateTime": "2010-11-29T16:08",
+      "sessionType": "Extraordinary Session III",
+      "location": "ALBANY, NEW YORK",
+      "dayType": "SESSION",
+      "text": "                                                        8428\r\n\r\n\r\n\r\n         1                 NEW YORK STATE SENATE\r\n\r\n         2\r\n\r\n         3\r\n\r\n         4                THE STENOGRAPHIC RECORD\r\n\r\n         5\r\n\r\n         6\r\n\r\n         7\r\n\r\n         8\r\n\r\n         9                   ALBANY, NEW YORK\r\n\r\n        10                   November 29, 2010\r\n\r\n        11                       4:08 p.m.\r\n\r\n        12\r\n\r\n        13\r\n\r\n        14               EXTRAORDINARY SESSION III\r\n\r\n        15\r\n\r\n        16\r\n\r\n        17\r\n\r\n        18  SENATOR DIANE SAVINO, Acting President\r\n\r\n        19  ANGELO J. APONTE, Secretary\r\n\r\n        20\r\n\r\n        21\r\n\r\n        22\r\n\r\n        23\r\n\r\n        24\r\n\r\n        25\r\n\r\n\r\n\r\n                      Candyco Transcription Service, Inc.\r\n\f                                                        8429\r\n\r\n\r\n\r\n         1                 P R O C E E D I N G S\r\n\r\n         2                  ACTING PRESIDENT SAVINO:    The\r\n\r\n         3       Senate will please come to order.\r\n\r\n         4                  I ask everyone present to rise and\r\n\r\n         5       recite with me the Pledge of Allegiance.\r\n\r\n         6                  (Whereupon, the assemblage recited\r\n\r\n         7       the Pledge of Allegiance to the Flag.)\r\n\r\n         8                  ACTING PRESIDENT SAVINO:    In the\r\n\r\n         9       absence of clergy, may we all bow our heads\r\n\r\n        10       for a moment of silence.\r\n\r\n        11                  (Whereupon, the assemblage\r\n\r\n       "
+    }
+  }
+}

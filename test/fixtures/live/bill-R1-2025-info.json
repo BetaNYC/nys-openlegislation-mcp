@@ -1,0 +1,99 @@
+{
+  "request": "GET /bills/2025/R1?view=info",
+  "recorded": "2026-12-09T21:56:40.327Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "Data for bill R1-2025",
+    "responseType": "bill-info",
+    "result": {
+      "basePrintNo": "R1",
+      "session": 2025,
+      "basePrintNoStr": "R1-2025",
+      "printNo": "R1",
+      "billType": {
+        "chamber": "SENATE",
+        "desc": "Rules and Extraordinary Session",
+        "resolution": true
+      },
+      "title": "Providing for the election of Senator Andrea Stewart-Cousins as Temporary President of the Senate for 2025-2026",
+      "activeVersion": "",
+      "year": 2025,
+      "publishedDateTime": "2025-01-08T12:43:40.67142",
+      "substitutedBy": null,
+      "sponsor": {
+        "member": {
+          "memberId": 383,
+          "chamber": "SENATE",
+          "incumbent": false,
+          "fullName": "Michael Gianaris",
+          "shortName": "GIANARIS",
+          "imgName": "383_michael_gianaris.jpg",
+          "sessionMemberId": 2329,
+          "sessionYear": 2025,
+          "districtCode": 12,
+          "alternate": false
+        },
+        "budget": false,
+        "rules": false,
+        "redistricting": false
+      },
+      "reprintOf": null,
+      "summary": "",
+      "signed": false,
+      "adopted": true,
+      "vetoed": false,
+      "status": {
+        "statusType": "ADOPTED",
+        "statusDesc": "Adopted",
+        "actionDate": "2025-01-08",
+        "committeeName": null,
+        "billCalNo": null
+      },
+      "milestones": {
+        "items": [
+          {
+            "statusType": "ADOPTED",
+            "statusDesc": "Adopted",
+            "actionDate": "2025-01-08",
+            "committeeName": null,
+            "billCalNo": null
+          }
+        ],
+        "size": 1
+      },
+      "actions": {
+        "items": [
+          {
+            "billId": {
+              "basePrintNo": "R1",
+              "session": 2025,
+              "basePrintNoStr": "R1-2025",
+              "printNo": "R1",
+              "version": ""
+            },
+            "date": "2025-01-08",
+            "chamber": "SENATE",
+            "sequenceNo": 1,
+            "text": "ADOPTED"
+          }
+        ],
+        "size": 1
+      },
+      "publishStatusMap": {
+        "items": {
+          "": {
+            "version": "",
+            "published": true,
+            "effectDateTime": "2025-01-08T12:43:40.671420"
+          }
+        },
+        "size": 1
+      },
+      "programInfo": null
+    }
+  }
+}

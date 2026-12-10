@@ -1,0 +1,35 @@
+{
+  "request": "GET /updates/2009-01-01T00:00:00/2026-12-01T00:00:00?limit=1&offset=1&order=desc",
+  "recorded": "2026-12-09T21:59:59.039Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "update-token list",
+    "total": 233458,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 1,
+    "result": {
+      "items": [
+        {
+          "id": {
+            "basePrintNo": "A1045",
+            "session": 2025,
+            "basePrintNoStr": "A1045-2025"
+          },
+          "contentType": "BILL",
+          "sourceId": "2026-11-30-13.24.27.831921_LDSPON_A01045.XML-1-LDSPON",
+          "sourceDateTime": "2026-11-30T13:24:27.831921",
+          "processedDateTime": "2026-11-30T13:26:01.425611"
+        }
+      ],
+      "size": 1
+    },
+    "fromDateTime": "2009-01-01T00:00:00",
+    "toDateTime": "2026-11-30T23:59:59.999999"
+  }
+}

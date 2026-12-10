@@ -12,6 +12,7 @@ import {
   currentSessionYear,
   MissingApiKeyError,
   ApiFailureError,
+  UnexpectedAnswerError,
   type ApiKey,
 } from "./api.js";
 import { UpstreamError, timing } from "./http.js";
@@ -45,7 +46,7 @@ import {
   annotateLocalResult,
   notInLocalCorpus,
 } from "./localResult.js";
-import { search } from "./search.js";
+import { search, SearchFilterError } from "./search.js";
 import {
   localGetBill,
   localSearchBills,
@@ -66,6 +67,7 @@ import {
   localGetFloorTranscript,
   localListHearingTranscripts,
   localGetHearingTranscript,
+  sessionOf,
 } from "./db.js";
 
 /** A list's page. `lowered`: the caller asked for more than the tool's maximum, so `limit` is
@@ -80,10 +82,38 @@ const OFFSET_RULE = "must be a whole number, 0 or more (0 starts at the first re
 const LIMIT = z.number({ invalid_type_error: LIMIT_RULE }).int(LIMIT_RULE).min(1, LIMIT_RULE).optional();
 const OFFSET = z.number({ invalid_type_error: OFFSET_RULE }).int(OFFSET_RULE).min(0, OFFSET_RULE).optional();
 
+/** Identifiers and numbers (#58, #64). An identifier is sent as one path segment, so it must not
+ * be empty: an empty print number, law section, committee, transcript or date made the API answer
+ * a different request (a list, a whole law, a week of updates), which came back as if it were the
+ * thing asked for. Years and IDs must be whole numbers: a fraction or a negative went into the
+ * path and came back as "nothing at that address". An even session year stays valid: the API reads
+ * it as the session it falls in (API Conventions, "Session years"). */
+const ID = (what: string) =>
+  z.string().trim().min(1, `must not be empty: give ${what}`)
+    // A URL reads a segment of "." or ".." (or %2e) as "this folder" or "the folder above", even
+    // encoded, so one would still change the endpoint.
+    .refine((v) => !/^\.{1,2}$/.test(v), `must not be "." or "..": give ${what}`);
+const YEAR_RULE = "must be a whole four-digit year, such as 2025";
+const YEAR = z.number({ invalid_type_error: YEAR_RULE }).int(YEAR_RULE).min(1000, YEAR_RULE).max(9999, YEAR_RULE);
+const WHOLE_RULE = "must be a whole number, 0 or more";
+const WHOLE = z.number({ invalid_type_error: WHOLE_RULE }).int(WHOLE_RULE).min(0, WHOLE_RULE);
+const PRINT_NO = ID("a bill print number, such as S1234");
+const FROM = ID("a start date and time, such as 2025-01-01T00:00:00");
+const TO = ID("an end date and time, such as 2025-01-02T00:00:00");
+
 export function pageOf(limit: number | undefined, offset: number | undefined, dflt: number, max: number): Page {
   const asked = limit ?? dflt;
   return asked > max ? { limit: max, offset: offset ?? 0, lowered: true } : { limit: asked, offset: offset ?? 0 };
 }
+
+/** Why an Assembly committee answer is empty (#60): committees.html, "Get a current committee
+ * version": "Assembly committee data is currently not sent to us at this time. chamber must be
+ * 'senate'." Recorded live 2026-12-09: /committees/2025/assembly is an empty list, and
+ * /committees/2025/assembly/Codes a 404. */
+export const ASSEMBLY_COMMITTEES_NOTE =
+  "The Senate's Open Legislation API does not publish Assembly committees (its documentation says " +
+  "Assembly committee data is not sent to it), so this does not mean the Assembly has no such committee. " +
+  "The Assembly lists its committees on its own website, nyassembly.gov.";
 
 /** Where a person can check any record from this server (DATA-SOURCES.json verify_at). */
 export const VERIFY_AT = "https://legislation.nysenate.gov/";
@@ -93,7 +123,7 @@ export const VERIFY_AT = "https://legislation.nysenate.gov/";
  * Live answers carry the API's `total`; the local copy has none, so a full page says more may
  * be available, and a short one says it is all the local copy has (not all there are).
  */
-export function pagingLine(payload: unknown, page: Page, local = false): string | null {
+export function pagingLine(payload: unknown, page: Page, local = false, emptyHint?: string | null): string | null {
   const items = (payload as { items?: unknown })?.items;
   if (!Array.isArray(items)) return null;
   const n = items.length;
@@ -104,7 +134,7 @@ export function pagingLine(payload: unknown, page: Page, local = false): string 
   if (n === 0) {
     return typeof total === "number" && total > 0
       ? `No results at offset ${page.offset}${lowered}: there are ${total} in all. Use an offset below ${total}.`
-      : `No results${lowered}.`;
+      : `No results${lowered}.${emptyHint ? ` ${emptyHint}` : ""}`;
   }
   const shown = `Showing results ${first}–${last}${lowered}`;
   if (typeof total === "number") {
@@ -115,6 +145,24 @@ export function pagingLine(payload: unknown, page: Page, local = false): string 
   return n >= page.limit
     ? `${shown}. More may be available: call again with offset ${last}.`
     : `${shown}: all ${local ? "the local copy has" : "there are"}.`;
+}
+
+/**
+ * What an empty list for a year adds (#57, operator decision 2026-12-09). From January 1, 2027
+ * a tool given no year asks the 2027 session (currentSessionYear), which has no bills until they
+ * are introduced, and "No results." alone reads as if there were none. The example is computed
+ * from the year asked, never fixed: the session before (API Conventions, "Session years": a
+ * session is two years, named by its odd year), or the calendar year before for the tools whose
+ * year is a calendar year (calendars, agendas, transcripts, hearings).
+ */
+export function tryAnotherYear(year: number, given: boolean, kind: "session" | "year"): string {
+  const earlier = kind === "session" ? sessionOf(year) - 2 : year - 1;
+  const asked = given
+    ? `Nothing for ${year}.`
+    : kind === "session"
+      ? `No session_year was given, so this asked the current session, ${year}.`
+      : `No year was given, so this asked this year, ${year}.`;
+  return `${asked} Try another year, such as ${earlier}.`;
 }
 
 /** What BetaNYC did to a live answer: the same as about_data's "live" source (DATA-SOURCES.json,
@@ -149,7 +197,7 @@ export const LOCAL_SEARCH_ORDER =
  * data, corpusDates.ts: the sync time only for the types the sync refreshes), saying what
  * BetaNYC did to the data (changedByBetanyc, as about_data says it), and the caveat.
  */
-export async function answer(payload: unknown, from: "live" | CorpusDate, page?: Page, order?: string): Promise<CallToolResult> {
+export async function answer(payload: unknown, from: "live" | CorpusDate, page?: Page, order?: string, emptyHint?: string | null): Promise<CallToolResult> {
   const local = from !== "live";
   const p = provenance({
     sourceName: "Open Legislation API",
@@ -160,7 +208,7 @@ export async function answer(payload: unknown, from: "live" | CorpusDate, page?:
     changedByBetanyc: local ? LOCAL_CHANGES : LIVE_CHANGES,
   });
   const lines = [
-    page ? pagingLine(payload, page, local) : null,
+    page ? pagingLine(payload, page, local, emptyHint) : null,
     local && page ? order ?? null : null,
     p.text,
     local ? from.note : null,
@@ -197,11 +245,12 @@ export async function callTool(
    * live data to fall through to, so they get an explicit not-found-in-corpus
    * response instead of a bare empty payload (issue #13).
    */
-  async function localResponse(local: unknown, type: CorpusType, page?: Page, order?: string): Promise<CallToolResult | null> {
+  async function localResponse(local: unknown, type: CorpusType, page?: Page, order?: string, emptyHint?: string | null): Promise<CallToolResult | null> {
     if (local == null || isEmptyLocalResult(local)) {
       if (apiKey) return null;
       const date = await corpusDateFor(type);
-      return answer(await notInLocalCorpus(date), date);
+      const nf = await notInLocalCorpus(date);
+      return answer(emptyHint ? { ...nf, message: `${nf.message} ${emptyHint}` } : nf, date);
     }
     const date = await corpusDateFor(type);
     const annotated = await annotateLocalResult(local as object, !apiKey, date);
@@ -214,7 +263,7 @@ export async function callTool(
       case "search_bills": {
         const { term, session_year, limit, offset } = parseArgs(name, {
           term: z.string(),
-          session_year: z.number().optional(),
+          session_year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
@@ -227,7 +276,7 @@ export async function callTool(
       }
 
       case "get_bill": {
-        const { print_no, session_year } = parseArgs(name, { print_no: z.string(), session_year: z.number().optional() }, args);
+        const { print_no, session_year } = parseArgs(name, { print_no: PRINT_NO, session_year: YEAR.optional() }, args);
         const year = session_year ?? currentSessionYear();
         const local = await localGetBill(year, print_no);
         const localResp = await localResponse(local, "bills");
@@ -238,21 +287,22 @@ export async function callTool(
 
       case "list_bills": {
         const { session_year, limit, offset } = parseArgs(name, {
-          session_year: z.number().optional(),
+          session_year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 25, 500);
         const year = session_year ?? currentSessionYear();
+        const hint = tryAnotherYear(year, session_year !== undefined, "session");
         const local = await localListBills(year, page.limit, page.offset);
-        const localResp = await localResponse(local, "bills", page, localOrderLine("newest published first"));
+        const localResp = await localResponse(local, "bills", page, localOrderLine("newest published first"), hint);
         if (localResp) return localResp;
         const results = await listBills(apiKey, year, page.limit, page.offset);
-        return answer(results, "live", page);
+        return answer(results, "live", page, undefined, hint);
       }
 
       case "get_bill_votes": {
-        const { print_no, session_year } = parseArgs(name, { print_no: z.string(), session_year: z.number().optional() }, args);
+        const { print_no, session_year } = parseArgs(name, { print_no: PRINT_NO, session_year: YEAR.optional() }, args);
         // Votes always fetched live — they change frequently. They come from
         // the bill response; there is no separate votes endpoint (issue #20).
         const results = await getBillVotes(apiKey, session_year ?? currentSessionYear(), print_no);
@@ -261,8 +311,8 @@ export async function callTool(
 
       case "get_bill_updates": {
         const { from, to, limit, offset } = parseArgs(name, {
-          from: z.string(),
-          to: z.string(),
+          from: FROM,
+          to: TO,
           limit: LIMIT,
           offset: OFFSET,
         }, args);
@@ -286,7 +336,7 @@ export async function callTool(
       }
 
       case "get_law_tree": {
-        const { law_id } = parseArgs(name, { law_id: z.string() }, args);
+        const { law_id } = parseArgs(name, { law_id: ID("a law ID, such as EDN") }, args);
         const local = await localGetLawTree(law_id);
         const localResp = await localResponse(local, "laws");
         if (localResp) return localResp;
@@ -295,7 +345,7 @@ export async function callTool(
       }
 
       case "get_law_section": {
-        const { law_id, location_id } = parseArgs(name, { law_id: z.string(), location_id: z.string() }, args);
+        const { law_id, location_id } = parseArgs(name, { law_id: ID("a law ID, such as EDN"), location_id: ID("a location ID from get_law_tree, such as 6233") }, args);
         const local = await localGetLawSection(law_id, location_id);
         const localResp = await localResponse(local && withNysenateUrl(local), "laws");
         if (localResp) return localResp;
@@ -307,24 +357,25 @@ export async function callTool(
       case "list_members": {
         const { chamber, session_year, limit, offset } = parseArgs(name, {
           chamber: z.enum(["senate", "assembly"]),
-          session_year: z.number().optional(),
+          session_year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 100, 200);
         const year = session_year ?? currentSessionYear();
+        const hint = tryAnotherYear(year, session_year !== undefined, "session");
         const local = await localListMembers(year, chamber, page.limit, page.offset);
-        const localResp = await localResponse(local, "members", page, localOrderLine("by short name"));
+        const localResp = await localResponse(local, "members", page, localOrderLine("by short name"), hint);
         if (localResp) return localResp;
         const results = await listMembers(apiKey, year, chamber, page.limit, page.offset);
-        return answer(results, "live", page);
+        return answer(results, "live", page, undefined, hint);
       }
 
       case "get_member": {
         const { member_id, chamber, session_year } = parseArgs(name, {
-          member_id: z.number(),
+          member_id: WHOLE,
           chamber: z.enum(["senate", "assembly"]),
-          session_year: z.number().optional(),
+          session_year: YEAR.optional(),
         }, args);
         const year = session_year ?? currentSessionYear();
         const local = await localGetMember(year, chamber, member_id);
@@ -340,7 +391,7 @@ export async function callTool(
         const { term, chamber, session_year, limit, offset } = parseArgs(name, {
           term: z.string(),
           chamber: z.enum(["senate", "assembly"]).optional(),
-          session_year: z.number().optional(),
+          session_year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
@@ -351,83 +402,100 @@ export async function callTool(
         // Unscoped, one legislator appears once per session served, which is
         // the near-duplicate list the disambiguation rule cannot work from.
         const year = session_year ?? currentSessionYear();
+        // A search can be empty in a full session, so the hint is only for a year not given.
+        const hint = session_year === undefined ? tryAnotherYear(year, false, "session") : null;
         const local = await localSearchMembers(term, year, chamber, page.limit, page.offset);
-        const localResp = await localResponse(local, "members", page, localOrderLine("newest session first, then by short name"));
+        const localResp = await localResponse(local, "members", page, localOrderLine("newest session first, then by short name"), hint);
         if (localResp) return localResp;
         const results = await searchMembers(apiKey, term, year, chamber, page.limit, page.offset);
-        return answer(results, "live", page);
+        return answer(results, "live", page, undefined, hint);
       }
 
       // ── Committees ──────────────────────────────────────────────────────────
       case "list_committees": {
         const { chamber, session_year, limit, offset } = parseArgs(name, {
           chamber: z.enum(["senate", "assembly"]),
-          session_year: z.number().optional(),
+          session_year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 100, 200);
         const year = session_year ?? currentSessionYear();
+        // The Assembly is empty in every year (#60): its note, not a year hint.
+        const hint = chamber === "senate" ? tryAnotherYear(year, session_year !== undefined, "session") : null;
         const local = await localListCommittees(year, chamber, page.limit, page.offset);
-        const localResp = await localResponse(local, "committees", page, localOrderLine("by name"));
+        const localResp = await localResponse(local, "committees", page, localOrderLine("by name"), hint);
         if (localResp) return localResp;
         const results = await listCommittees(apiKey, year, chamber, page.limit, page.offset);
-        return answer(results, "live", page);
+        if (chamber === "assembly" && results.items?.length === 0) {
+          return answer({ ...results, betanyc: { note: ASSEMBLY_COMMITTEES_NOTE } }, "live", page);
+        }
+        return answer(results, "live", page, undefined, hint);
       }
 
       case "get_committee": {
         const { committee_name, chamber, session_year } = parseArgs(name, {
-          committee_name: z.string(),
+          committee_name: ID("a committee name, such as Finance"),
           chamber: z.enum(["senate", "assembly"]),
-          session_year: z.number().optional(),
+          session_year: YEAR.optional(),
         }, args);
         const year = session_year ?? currentSessionYear();
         const local = await localGetCommittee(year, chamber, committee_name);
         const localResp = await localResponse(local, "committees");
         if (localResp) return localResp;
-        const result = await getCommittee(apiKey, year, chamber, committee_name);
-        return answer(result, "live");
+        try {
+          return answer(await getCommittee(apiKey, year, chamber, committee_name), "live");
+        } catch (err) {
+          // Not found in the Assembly says nothing about the Assembly: the API has none (#60).
+          if (chamber === "assembly" && err instanceof UpstreamError && err.status === 404) {
+            return toolError(`The Open Legislation API has no Assembly committee named '${committee_name}'. ${ASSEMBLY_COMMITTEES_NOTE}`, { secrets: [apiKey] });
+          }
+          throw err;
+        }
       }
 
       case "get_committee_meetings": {
         const { committee_name, chamber, session_year, limit, offset } = parseArgs(name, {
-          committee_name: z.string(),
+          committee_name: ID("a committee name, such as Finance"),
           chamber: z.enum(["senate", "assembly"]),
-          session_year: z.number().optional(),
+          session_year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 25, 100);
         // Meeting history is always fetched live — schedule changes frequently
+        const year = session_year ?? currentSessionYear();
         const results = await getCommitteeMeetings(
           apiKey,
-          session_year ?? currentSessionYear(),
+          year,
           chamber,
           committee_name,
           page.limit,
           page.offset
         );
-        return answer(results, "live", page);
+        // One committee can have no meetings in a full session: the hint only for a year not given.
+        return answer(results, "live", page, undefined, session_year === undefined ? tryAnotherYear(year, false, "session") : null);
       }
 
       // ── Calendars ───────────────────────────────────────────────────────────
       case "list_calendars": {
         const { year, limit, offset } = parseArgs(name, {
-          year: z.number().optional(),
+          year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 50, 200);
         const calYear = year ?? new Date().getFullYear();
+        const hint = tryAnotherYear(calYear, year !== undefined, "year");
         const local = await localListCalendars(calYear, page.limit, page.offset);
-        const localResp = await localResponse(local, "calendars", page, localOrderLine("highest calendar number first"));
+        const localResp = await localResponse(local, "calendars", page, localOrderLine("highest calendar number first"), hint);
         if (localResp) return localResp;
         const results = await listCalendars(apiKey, calYear, page.limit, page.offset);
-        return answer(results, "live", page);
+        return answer(results, "live", page, undefined, hint);
       }
 
       case "get_calendar": {
-        const { year, calendar_no } = parseArgs(name, { year: z.number(), calendar_no: z.number() }, args);
+        const { year, calendar_no } = parseArgs(name, { year: YEAR, calendar_no: WHOLE }, args);
         const local = await localGetCalendar(year, calendar_no);
         const localResp = await localResponse(local, "calendars");
         if (localResp) return localResp;
@@ -438,21 +506,22 @@ export async function callTool(
       // ── Agendas ─────────────────────────────────────────────────────────────
       case "list_agendas": {
         const { year, limit, offset } = parseArgs(name, {
-          year: z.number().optional(),
+          year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 50, 200);
         const agYear = year ?? new Date().getFullYear();
+        const hint = tryAnotherYear(agYear, year !== undefined, "year");
         const local = await localListAgendas(agYear, page.limit, page.offset);
-        const localResp = await localResponse(local, "agendas", page, localOrderLine("highest agenda number first"));
+        const localResp = await localResponse(local, "agendas", page, localOrderLine("highest agenda number first"), hint);
         if (localResp) return localResp;
         const results = await listAgendas(apiKey, agYear, page.limit, page.offset);
-        return answer(results, "live", page);
+        return answer(results, "live", page, undefined, hint);
       }
 
       case "get_agenda": {
-        const { year, agenda_no } = parseArgs(name, { year: z.number(), agenda_no: z.number() }, args);
+        const { year, agenda_no } = parseArgs(name, { year: YEAR, agenda_no: WHOLE }, args);
         const local = await localGetAgenda(year, agenda_no);
         const localResp = await localResponse(local, "agendas");
         if (localResp) return localResp;
@@ -463,21 +532,22 @@ export async function callTool(
       // ── Transcripts ─────────────────────────────────────────────────────────
       case "list_floor_transcripts": {
         const { year, limit, offset } = parseArgs(name, {
-          year: z.number().optional(),
+          year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 50, 200);
         const ftYear = year ?? new Date().getFullYear();
+        const hint = tryAnotherYear(ftYear, year !== undefined, "year");
         const local = await localListFloorTranscripts(ftYear, page.limit, page.offset);
-        const localResp = await localResponse(local, "transcripts", page, localOrderLine("newest first"));
+        const localResp = await localResponse(local, "transcripts", page, localOrderLine("newest first"), hint);
         if (localResp) return localResp;
         const results = await listFloorTranscripts(apiKey, ftYear, page.limit, page.offset);
-        return answer(results, "live", page);
+        return answer(results, "live", page, undefined, hint);
       }
 
       case "get_floor_transcript": {
-        const { date_time } = parseArgs(name, { date_time: z.string() }, args);
+        const { date_time } = parseArgs(name, { date_time: ID("a date and time from list_floor_transcripts, such as 2025-06-12T13:38") }, args);
         // Returns null from local if text wasn't fetched (--include-transcript-text not used)
         const local = await localGetFloorTranscript(date_time);
         const localResp = await localResponse(local, "transcripts");
@@ -488,21 +558,22 @@ export async function callTool(
 
       case "list_hearing_transcripts": {
         const { year, limit, offset } = parseArgs(name, {
-          year: z.number().optional(),
+          year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 50, 200);
         const htYear = year ?? new Date().getFullYear();
+        const hint = tryAnotherYear(htYear, year !== undefined, "year");
         const local = await localListHearingTranscripts(htYear, page.limit, page.offset);
-        const localResp = await localResponse(local, "transcripts", page, localOrderLine("newest first"));
+        const localResp = await localResponse(local, "transcripts", page, localOrderLine("newest first"), hint);
         if (localResp) return localResp;
         const results = await listHearingTranscripts(apiKey, htYear, page.limit, page.offset);
-        return answer(results, "live", page);
+        return answer(results, "live", page, undefined, hint);
       }
 
       case "get_hearing_transcript": {
-        const { filename } = parseArgs(name, { filename: z.string() }, args);
+        const { filename } = parseArgs(name, { filename: ID("a filename or id from list_hearing_transcripts") }, args);
         // Returns null from local if text wasn't fetched (--include-transcript-text not used)
         const local = await localGetHearingTranscript(filename);
         const localResp = await localResponse(local, "transcripts");
@@ -514,8 +585,8 @@ export async function callTool(
       // ── Updates ─────────────────────────────────────────────────────────────
       case "get_updates": {
         const { from, to, type, content_type, limit, offset } = parseArgs(name, {
-          from: z.string(),
-          to: z.string(),
+          from: FROM,
+          to: TO,
           type: z.enum(["processed", "published"]).optional(),
           content_type: z.enum(["bills", "agendas", "calendars", "laws"]).optional(),
           limit: LIMIT,
@@ -539,7 +610,7 @@ export async function callTool(
         const { term, type, session_year, limit, offset } = parseArgs(name, {
           term: z.string(),
           type: z.string().optional(),
-          session_year: z.number().optional(),
+          session_year: YEAR.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
@@ -567,6 +638,40 @@ export async function callTool(
 
 const API = "The Open Legislation API";
 
+/**
+ * What a 400 was about, in words, from the API's own errorCode and errorData (#61; API
+ * Conventions, "Errors"): errorCode 100 is a search that could not run, usually invalid search
+ * syntax; "invalid-parameter" names the parameter, its rule and the value received. Falls back to
+ * the general sentence when the body says neither.
+ */
+export function badRequestSentence(body: string | undefined): string {
+  const general = `${API} did not accept this request (HTTP 400). Check the arguments, such as the print number, session year, dates or search syntax, and try again.`;
+  let e: { errorCode?: unknown; errorData?: unknown; errorDataType?: unknown } | null = null;
+  try {
+    e = body ? JSON.parse(body) : null;
+  } catch {
+    return general;
+  }
+  if (!e || typeof e !== "object") return general;
+  if (e.errorDataType === "invalid-parameter" && e.errorData && typeof e.errorData === "object") {
+    const d = e.errorData as { parameterConstraint?: { name?: unknown; constraint?: unknown }; receivedValue?: unknown };
+    const param = d.parameterConstraint?.name;
+    if (typeof param === "string" && param) {
+      const rule = typeof d.parameterConstraint?.constraint === "string" ? ` It must match: ${d.parameterConstraint.constraint}.` : "";
+      const got = typeof d.receivedValue === "string" ? ` '${d.receivedValue}'` : "";
+      return `${API} did not accept the value${got} for ${param} (HTTP 400).${rule} Fix it and try again.`;
+    }
+  }
+  if (e.errorCode === 100) {
+    const window = typeof e.errorData === "string" ? /result window of (\d+)/.exec(e.errorData) : null;
+    if (window) {
+      return `${API} pages only through its first ${window[1]} results (HTTP 400). Use a smaller offset, or narrow the request.`;
+    }
+    return `${API} could not run this search (HTTP 400): the term is not valid search syntax. Check for an unbalanced parenthesis or quote, a field name with nothing after its colon, or a character such as / that must be inside quotes.`;
+  }
+  return general;
+}
+
 /** A failure as one plain sentence, what to try, and at most 500 characters of upstream body
  * (shared toolError), with the API key redacted (#37, #38). */
 export function errorResult(name: string, err: unknown, apiKey: ApiKey): CallToolResult {
@@ -577,7 +682,7 @@ export function errorResult(name: string, err: unknown, apiKey: ApiKey): CallToo
     // whose "Error: " prefix would read as the generic failure this message replaced.
     return { content: [{ type: "text", text: `Tool '${name}' requires the live NYS Open Legislation API. ${err.message}` }], isError: true };
   }
-  if (err instanceof ParseArgsError) {
+  if (err instanceof ParseArgsError || err instanceof SearchFilterError) {
     // Already names the tool and what it accepts: passed on once, not wrapped in "<tool> failed:".
     return toolError(err.message, { secrets });
   }
@@ -588,6 +693,14 @@ export function errorResult(name: string, err: unknown, apiKey: ApiKey): CallToo
   if (err instanceof ApiFailureError) {
     return toolError(`${API} reported a failure for ${name}. Check the arguments and try again.`, { upstreamBody: err.message, secrets });
   }
+  if (err instanceof UnexpectedAnswerError || (err instanceof UpstreamError && err.kind === "unreadable")) {
+    const why = err instanceof UnexpectedAnswerError ? err.message : "it was not JSON";
+    return toolError(
+      `${API} sent an answer for ${name} that this server could not read (${why}), so there is no data to give. ` +
+        "Try again in a few minutes. If it keeps happening, report it at https://github.com/BetaNYC/nys-openlegislation-mcp/issues.",
+      { secrets }
+    );
+  }
   if (err instanceof UpstreamError) {
     const body = { upstreamBody: err.body, secrets };
     if (err.kind === "timeout") {
@@ -597,7 +710,7 @@ export function errorResult(name: string, err: unknown, apiKey: ApiKey): CallToo
       return toolError(`Could not reach the Open Legislation API (${err.message}). Check the network connection and try again.`, { secrets });
     }
     const s = err.status ?? 0;
-    if (s === 400) return toolError(`${API} did not accept this request (HTTP 400). Check the arguments, such as the print number, session year, dates or search syntax, and try again.`, body);
+    if (s === 400) return toolError(badRequestSentence(err.body), body);
     if (s === 401) return toolError(`${API} refused the API key (HTTP 401). Check that NYS_LEGISLATION_API_KEY holds a valid key from https://legislation.nysenate.gov/register.`, body);
     if (s === 404) return toolError(`${API} has nothing at that address (HTTP 404). Check the identifier and the session year or year; a list or search tool can find the right one.`, body);
     if (s === 429) return toolError(`${API}'s rate limit was reached (HTTP 429). Try again in ${err.retryAfterSec ?? 10} seconds.`, body);

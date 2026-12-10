@@ -82,7 +82,9 @@ test("the default limit applies; a limit over the maximum is lowered to it, and 
   const lists = {
     search_bills: [{ term: "x" }, 100], list_bills: [{}, 500], get_bill_updates: [{ from: "2025-01-01", to: "2025-01-02" }, 500],
     list_members: [{ chamber: "senate" }, 200], search_members: [{ term: "x" }, 100], list_committees: [{ chamber: "senate" }, 200],
-    get_committee_meetings: [{ committee_name: "Finance", chamber: "senate" }, 100], list_calendars: [{}, 200], list_agendas: [{}, 200],
+    // get_committee_meetings is not here: it asks the API for whole pages of every committee's
+    // meetings and pages through one committee's itself (#55). test/committee-meetings.test.js.
+    list_calendars: [{}, 200], list_agendas: [{}, 200],
     list_floor_transcripts: [{}, 200], list_hearing_transcripts: [{}, 200], get_updates: [{ from: "2025-01-01", to: "2025-01-02" }, 500],
     search: [{ term: "x" }, 100],
   };

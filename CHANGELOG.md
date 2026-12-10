@@ -7,9 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.0.1] - unreleased
 
-Hardening pass before the 2027 session (#57). package.json is not bumped; 3.0.1 follows PR #56.
+Hardening pass before the 2027 session (#57). package.json is not bumped; 3.0.1 also carries the committee meetings fix (#55, PR #56).
 
 ### Fixed
+
+- **`get_committee_meetings` failed on every call (#55).** It requested
+  `/committees/{session}/{chamber}/{name}/meetings`, an endpoint the Open Legislation API does not
+  have. The API matched it to `/committees/{session}/{chamber}/{name}/{ISODateTime}` (a committee
+  version at a given time) and rejected `meetings` as a date: errorCode 1, `referenceDateTime`,
+  `receivedValue: "meetings"`. The tool now reads `GET /agendas/meetings/{from}/{to}` (Senate
+  Agenda API) for the session, January 1 of the session year to December 31 of the next, in pages
+  of 1,000, and keeps the meetings of the named committee and chamber, matching the name without
+  case. `limit` and `offset` page through that committee's meetings; `total` is its count.
+  Results are earliest first, as the API orders them. Each item is the API's own meeting record
+  (`agendaId`, `committeeId`, `addendum`, `weekOf`, `meeting`); the old `CommitteeMeeting` type
+  described a shape the API never returned. Bills and votes are not in this endpoint: the answer
+  points to `get_agenda` with the meeting's `agendaId`. A `betanyc.note` says what was filtered,
+  and, when nothing matches, `betanyc.committeesWithMeetings` lists the names that did meet. An
+  Assembly committee gets an empty list and a note: the Senate publishes agendas for Senate
+  committees only. Docs: https://legislation.nysenate.gov/static/docs/html/agendas.html
 
 - **Identifiers are one path segment and never empty (#58).** `print_no` (get_bill,
   get_bill_votes), `law_id` and `location_id` went into the request path unencoded, so `/`, `?`,

@@ -5,9 +5,9 @@ All notable changes to `@betanyc/nys-openlegislation-mcp` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.0.1] - unreleased
+## [3.0.1] - 2026-12-09
 
-Hardening pass before the 2027 session (#57). package.json is not bumped; 3.0.1 also carries the committee meetings fix (#55, PR #56).
+Hardening pass before the 2027 session (#57). 3.0.1 also carries the committee meetings fix (#55, PR #56).
 
 ### Fixed
 

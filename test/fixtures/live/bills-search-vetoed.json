@@ -1,0 +1,350 @@
+{
+  "request": "GET /bills/2023/search?term=status.statusType%3AVETOED&limit=1",
+  "recorded": "2026-12-09T21:57:05.916Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "search-results list",
+    "total": 240,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 1,
+    "result": {
+      "items": [
+        {
+          "result": {
+            "basePrintNo": "A10140",
+            "session": 2023,
+            "basePrintNoStr": "A10140-2023",
+            "printNo": "A10140",
+            "billType": {
+              "chamber": "ASSEMBLY",
+              "desc": "Assembly",
+              "resolution": false
+            },
+            "title": "Prohibits the taking of horseshoe crabs for commercial and biomedical purposes",
+            "activeVersion": "",
+            "year": 2024,
+            "publishedDateTime": "2024-05-09T16:28:06.239329",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 519,
+                "chamber": "ASSEMBLY",
+                "incumbent": true,
+                "fullName": "Deborah Glick",
+                "shortName": "GLICK",
+                "imgName": "519_deborah_glick.jpg",
+                "sessionMemberId": 2133,
+                "sessionYear": 2023,
+                "districtCode": 66,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": true,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "Prohibits the taking of horseshoe crabs for commercial and biomedical purposes.",
+            "signed": false,
+            "adopted": false,
+            "vetoed": true,
+            "status": {
+              "statusType": "VETOED",
+              "statusDesc": "Vetoed",
+              "actionDate": "2024-12-13",
+              "committeeName": null,
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "IN_ASSEMBLY_COMM",
+                  "statusDesc": "In Assembly Committee",
+                  "actionDate": "2024-05-22",
+                  "committeeName": "Rules",
+                  "billCalNo": null
+                },
+                {
+                  "statusType": "ASSEMBLY_FLOOR",
+                  "statusDesc": "Assembly Floor Calendar",
+                  "actionDate": "2024-06-04",
+                  "committeeName": null,
+                  "billCalNo": 416
+                },
+                {
+                  "statusType": "PASSED_ASSEMBLY",
+                  "statusDesc": "Passed Assembly",
+                  "actionDate": "2024-06-07",
+                  "committeeName": null,
+                  "billCalNo": null
+                },
+                {
+                  "statusType": "IN_SENATE_COMM",
+                  "statusDesc": "In Senate Committee",
+                  "actionDate": "2024-06-07",
+                  "committeeName": "Rules",
+                  "billCalNo": null
+                },
+                {
+                  "statusType": "SENATE_FLOOR",
+                  "statusDesc": "Senate Floor Calendar",
+                  "actionDate": "2024-06-07",
+                  "committeeName": null,
+                  "billCalNo": 638
+                },
+                {
+                  "statusType": "PASSED_SENATE",
+                  "statusDesc": "Passed Senate",
+                  "actionDate": "2024-06-07",
+                  "committeeName": null,
+                  "billCalNo": null
+                },
+                {
+                  "statusType": "DELIVERED_TO_GOV",
+                  "statusDesc": "Delivered to Governor",
+                  "actionDate": "2024-12-02",
+                  "committeeName": null,
+                  "billCalNo": null
+                },
+                {
+                  "statusType": "VETOED",
+                  "statusDesc": "Vetoed",
+                  "actionDate": "2024-12-13",
+                  "committeeName": null,
+                  "billCalNo": null
+                }
+              ],
+              "size": 8
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "A10140",
+                    "session": 2023,
+                    "basePrintNoStr": "A10140-2023",
+                    "printNo": "A10140",
+                    "version": ""
+                  },
+                  "date": "2024-05-09",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO ENVIRONMENTAL CONSERVATION"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A10140",
+                    "session": 2023,
+                    "basePrintNoStr": "A10140-2023",
+                    "printNo": "A10140",
+                    "version": ""
+                  },
+                  "date": "2024-05-14",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 2,
+                  "text": "REPORTED REFERRED TO CODES"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A10140",
+                    "session": 2023,
+                    "basePrintNoStr": "A10140-2023",
+                    "printNo": "A10140",
+                    "version": ""
+                  },
+                  "date": "2024-05-22",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 3,
+                  "text": "REPORTED REFERRED TO RULES"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A10140",
+                    "session": 2023,
+                    "basePrintNoStr": "A10140-2023",
+                    "printNo": "A10140",
+                    "version": ""
+                  },
+                  "date": "2024-06-04",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 4,
+                  "text": "REPORTED"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A10140",
+                    "session": 2023,
+                    "basePrintNoStr": "A10140-2023",
+                    "printNo": "A10140",
+                    "version": ""
+                  },
+                  "date": "2024-06-04",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 5,
+                  "text": "RULES REPORT CAL.416"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A10140",
+                    "session": 2023,
+                    "basePrintNoStr": "A10140-2023",
+                    "printNo": "A10140",
+                    "version": ""
+                  },
+                  "date": "2024-06-04",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 6,
+                  "text": "ORDERED TO THIRD READING RULES CAL.416"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A10140",
+                    "session": 2023,
+                    "basePrintNoStr": "A10140-2023",
+                    "printNo": "A10140",
+                    "version": ""
+                  },
+                  "date": "2024-06-07",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 7,
+                  "text": "PASSED ASSEMBLY"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A10140",
+                    "session": 2023,
+                    "basePrintNoStr": "A10140-2023",
+                    "printNo": "A10140",
+                    "version": ""
+                  },
+                  "date": "2024-06-07",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 8,
+                  "text": "DELIVERED TO SENATE"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A10140",
+                    "session": 2023,
+                    "basePrintNoStr": "A10140-2023",
+                    "printNo": "A10140",
+                    "version": ""
+                  },
+                  "date": "2024-06-07",
+                  "chamber": "SENATE",
+                  "sequenceNo": 9,
+                  "text": "REFERRED TO RULES"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A10140",
+                    "session": 2023,
+                    "basePrintNoStr": "A10140-2023",
+                    "printNo": "A10140",
+                    "version": ""
+                  },
+                  "date": "2024-06-07",
+                  "chamber": "SENATE",
+                  "sequenceNo": 10,
+                  "text": "SUBSTITUTED FOR S3185A"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A10140",
+                    "session": 2023,
+                    "basePrintNoStr": "A10140-2023",
+                    "printNo": "A10140",
+                    "version": ""
+                  },
+                  "date": "2024-06-07",
+                  "chamber": "SENATE",
+                  "sequenceNo": 11,
+                  "text": "3RD READING CAL.638"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A10140",
+                    "session": 2023,
+                    "basePrintNoStr": "A10140-2023",
+                    "printNo": "A10140",
+                    "version": ""
+                  },
+                  "date": "2024-06-07",
+                  "chamber": "SENATE",
+                  "sequenceNo": 12,
+                  "text": "PASSED SENATE"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A10140",
+                    "session": 2023,
+                    "basePrintNoStr": "A10140-2023",
+                    "printNo": "A10140",
+                    "version": ""
+                  },
+                  "date": "2024-06-07",
+                  "chamber": "SENATE",
+                  "sequenceNo": 13,
+                  "text": "RETURNED TO ASSEMBLY"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A10140",
+                    "session": 2023,
+                    "basePrintNoStr": "A10140-2023",
+                    "printNo": "A10140",
+                    "version": ""
+                  },
+                  "date": "2024-12-02",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 14,
+                  "text": "DELIVERED TO GOVERNOR"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A10140",
+                    "session": 2023,
+                    "basePrintNoStr": "A10140-2023",
+                    "printNo": "A10140",
+                    "version": ""
+                  },
+                  "date": "2024-12-13",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 15,
+                  "text": "VETOED MEMO.112"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A10140",
+                    "session": 2023,
+                    "basePrintNoStr": "A10140-2023",
+                    "printNo": "A10140",
+                    "version": ""
+                  },
+                  "date": "2024-12-13",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 16,
+                  "text": "TABLED"
+                }
+              ],
+              "size": 16
+            },
+            "publishStatusMap": {
+              "items": {},
+              "size": 0
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        }
+      ],
+      "size": 1
+    }
+  }
+}

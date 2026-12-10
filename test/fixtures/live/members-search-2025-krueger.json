@@ -1,0 +1,151 @@
+{
+  "request": "GET /members/2025/search?term=%28krueger%29+AND+chamber%3ASENATE&full=true&limit=2&offset=1",
+  "recorded": "2026-12-09T21:58:07.425Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "member-sessions list",
+    "total": 1,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 2,
+    "result": {
+      "items": [
+        {
+          "memberId": 401,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Liz Krueger",
+          "shortName": "KRUEGER",
+          "imgName": "401_liz_krueger.jpg",
+          "sessionMemberId": 2345,
+          "sessionYear": 2025,
+          "districtCode": 28,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2009,
+              2011,
+              2013,
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2009": [
+              {
+                "sessionMemberId": 31,
+                "shortName": "KRUEGER",
+                "sessionYear": 2009,
+                "districtCode": 26,
+                "alternate": false,
+                "memberId": 401
+              }
+            ],
+            "2011": [
+              {
+                "sessionMemberId": 95,
+                "shortName": "KRUEGER",
+                "sessionYear": 2011,
+                "districtCode": 26,
+                "alternate": false,
+                "memberId": 401
+              }
+            ],
+            "2013": [
+              {
+                "sessionMemberId": 129,
+                "shortName": "KRUEGER",
+                "sessionYear": 2013,
+                "districtCode": 28,
+                "alternate": false,
+                "memberId": 401
+              }
+            ],
+            "2015": [
+              {
+                "sessionMemberId": 707,
+                "shortName": "KRUEGER",
+                "sessionYear": 2015,
+                "districtCode": 28,
+                "alternate": false,
+                "memberId": 401
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 935,
+                "shortName": "KRUEGER",
+                "sessionYear": 2017,
+                "districtCode": 28,
+                "alternate": false,
+                "memberId": 401
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1206,
+                "shortName": "KRUEGER",
+                "sessionYear": 2019,
+                "districtCode": 28,
+                "alternate": false,
+                "memberId": 401
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1820,
+                "shortName": "KRUEGER",
+                "sessionYear": 2021,
+                "districtCode": 28,
+                "alternate": false,
+                "memberId": 401
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2020,
+                "shortName": "KRUEGER",
+                "sessionYear": 2023,
+                "districtCode": 28,
+                "alternate": false,
+                "memberId": 401
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2345,
+                "shortName": "KRUEGER",
+                "sessionYear": 2025,
+                "districtCode": 28,
+                "alternate": false,
+                "memberId": 401
+              }
+            ]
+          },
+          "person": {
+            "personId": 220,
+            "fullName": "Liz Krueger",
+            "firstName": "Liz",
+            "middleName": "",
+            "lastName": "Krueger",
+            "email": "lkrueger@senate.state.ny.us",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "401_liz_krueger.jpg"
+          }
+        }
+      ],
+      "size": 1
+    }
+  }
+}

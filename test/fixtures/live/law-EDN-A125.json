@@ -1,0 +1,118 @@
+{
+  "request": "GET /laws/EDN/A125",
+  "recorded": "2026-12-09T21:58:42.938Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [
+    "body.result.text: string 2223 chars",
+    "body.result.parents[0].publishedDates: array 44 items"
+  ],
+  "body": {
+    "success": true,
+    "message": "Law document for location A125 in EDN law.",
+    "responseType": "law-doc-info-detail",
+    "result": {
+      "lawId": "EDN",
+      "lawName": "Education",
+      "locationId": "A125",
+      "title": "City University of New York",
+      "docType": "ARTICLE",
+      "publishedDates": [
+        "2014-09-22"
+      ],
+      "docLevelId": "125",
+      "activeDate": "2014-09-22",
+      "text": "                               ARTICLE 125\\n                       CITY UNIVERSITY OF NEW YORK\\nSection 6201.   Legislative findings and intent.\\n        6202.   Definitions.\\n        6203.   City university of New York.\\n        6204.   Board of trustees.\\n        6204-a. College opportunity to prepare for employment.\\n        6205.   Liability of board of trustees and liability of city\\n                  university of New York.\\n        6206.   Powers and duties.\\n        6207.   Administration of civil service.\\n        6208.   Collective negotiation.\\n        6209.   Investments in designated obligations; indemnification.\\n        6210.   Non-Instructional positions.\\n        6211.   College presidents emeriti; appointments, duties,\\n                  qualifications, salary.\\n        6212.   Tenure.\\n        6213.   Establishment of collegiate centers.\\n        6214.   Retirement systems.\\n        6215.   Fees.\\n        6216.   State aid.\\n        6218.   Contracts and purchases.\\n        6219.   Conveyance of property.\\n        6220.   Salary schedules in certain public institutions of\\n                  higher learning.\\n        6221.   Financing of the city university of New York.\\n        6222.   Admission of non-residents of the city of New York to\\n                  each community college of the city university.\\n        6223.   Deferred education payments.\\n        6224.   Claims against city university.\\n        6225.   Pending actions and proceedings.\\n        62",
+      "parentLocationIds": [
+        "-CH16",
+        "T7"
+      ],
+      "parents": [
+        {
+          "lawId": "EDN",
+          "lawName": "Education",
+          "locationId": "-CH16",
+          "title": "Education",
+          "docType": "CHAPTER",
+          "publishedDates": [
+            "2014-09-22",
+            "2015-04-24",
+            "2015-05-01",
+            "2015-07-10",
+            "2015-07-17",
+            "2016-04-08",
+            "2016-08-19",
+            "2016-12-02",
+            "2017-01-13",
+            "2017-04-21",
+            "2017-08-18",
+            "2018-04-20",
+            "2018-04-27",
+            "2018-11-09",
+            "2019-01-04",
+            "2019-04-19",
+            "2019-07-19",
+            "2019-11-01",
+            "2020-12-28",
+            "2021-01-29",
+            "2021-10-29",
+            "2021-11-12",
+            "2021-12-17",
+            "2022-01-07",
+            "2022-03-25",
+            "2022-04-15",
+            "2022-05-06",
+            "2022-06-17",
+            "2022-08-19",
+            "2022-11-04"
+          ],
+          "docLevelId": "16",
+          "activeDate": "2026-11-27"
+        },
+        {
+          "lawId": "EDN",
+          "lawName": "Education",
+          "locationId": "T7",
+          "title": "State and City Colleges and Institutions--cornell University",
+          "docType": "TITLE",
+          "publishedDates": [
+            "2014-09-22",
+            "2015-04-24",
+            "2015-07-10",
+            "2015-07-17",
+            "2015-07-24",
+            "2026-08-28"
+          ],
+          "docLevelId": "7",
+          "activeDate": "2026-08-28"
+        }
+      ],
+      "prevSibling": {
+        "lawId": "EDN",
+        "lawName": "Education",
+        "locationId": "A123",
+        "title": "The New York State College of Ceramics At Alfred University",
+        "docType": "ARTICLE",
+        "publishedDates": [
+          "2014-09-22"
+        ],
+        "docLevelId": "123",
+        "activeDate": "2014-09-22"
+      },
+      "nextSibling": {
+        "lawId": "EDN",
+        "lawName": "Education",
+        "locationId": "A125-A",
+        "title": "Board of Higher Education Optional Retirement Program",
+        "docType": "ARTICLE",
+        "publishedDates": [
+          "2014-09-22",
+          "2021-12-17"
+        ],
+        "docLevelId": "125-A",
+        "activeDate": "2021-12-17"
+      }
+    }
+  }
+}

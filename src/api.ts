@@ -108,11 +108,36 @@ export class ApiFailureError extends Error {
   }
 }
 
+/**
+ * A 200 answer that is not the API's documented envelope, or whose `result` is missing or empty
+ * (#61). Building an answer from it would present nothing as data: an empty `result` once came
+ * back from get_bill as a "bill" holding only a link.
+ */
+export class UnexpectedAnswerError extends Error {
+  constructor(detail: string) {
+    super(detail);
+    this.name = "UnexpectedAnswerError";
+  }
+}
+
 /** One API request (timeout, User-Agent, pacing and retry in http.ts), unwrapped from its envelope. */
 export async function apiFetch<T>(url: string): Promise<T> {
   const data = (await getJson(url)) as ApiEnvelope<T>;
+  // Every JSON response has success, message, responseType and result (API Conventions,
+  // "Response envelope").
+  if (data === null || typeof data !== "object" || Array.isArray(data) || typeof data.success !== "boolean") {
+    throw new UnexpectedAnswerError("it was not the API's usual answer");
+  }
   if (!data.success) {
     throw new ApiFailureError(data.message || "no message");
+  }
+  const result = data.result as unknown;
+  if (result === null || typeof result !== "object" || Object.keys(result).length === 0) {
+    throw new UnexpectedAnswerError("it said it succeeded but held no data");
+  }
+  // A list's result holds `items`; an empty list is still `items: []` (API Conventions).
+  if (/list$/.test(String(data.responseType ?? "")) && !Array.isArray((result as { items?: unknown }).items)) {
+    throw new UnexpectedAnswerError("a list came back without its items");
   }
   // Paginated responses carry their totals on the envelope; returning only
   // `result` used to drop them, so a caller saw 25 items and no hint of 600 more.

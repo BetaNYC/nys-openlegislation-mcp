@@ -1,0 +1,38 @@
+{
+  "request": "GET /transcripts/search?term=budget&limit=1&offset=1",
+  "recorded": "2026-12-09T22:00:29.348Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "search-results list",
+    "total": 1284,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 1,
+    "result": {
+      "items": [
+        {
+          "result": {
+            "dateTime": "2026-06-04T13:51",
+            "sessionType": "Regular Session",
+            "location": "ALBANY, NEW YORK",
+            "dayType": "SESSION"
+          },
+          "rank": 1,
+          "highlights": {
+            "text": [
+              "12    Andrea Stewart-Cousins, for putting over a \r\n\r\n13    hundred million dollars into this <em>budget</em>",
+              "This \r\n\r\n 9    year, obviously, with the <em>budget</em> being so late \r\n\r\n10    and the end of session being",
+              "Liz, who certainly \r\n\r\n23    brought us through year after year of <em>budget</em>, was \r\n\r\n24    not here."
+            ]
+          }
+        }
+      ],
+      "size": 1
+    }
+  }
+}

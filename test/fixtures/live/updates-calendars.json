@@ -1,0 +1,44 @@
+{
+  "request": "GET /calendars/updates/2025-01-01T00:00:00/2025-02-01T00:00:00?limit=2&offset=1&order=desc",
+  "recorded": "2026-12-09T22:00:05.322Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "update-token list",
+    "total": 7,
+    "offsetStart": 1,
+    "offsetEnd": 2,
+    "limit": 2,
+    "result": {
+      "items": [
+        {
+          "id": {
+            "year": 2025,
+            "calendarNumber": 7
+          },
+          "contentType": "CALENDAR",
+          "sourceId": "2025-01-30-15.00.24.737929_SENCAL_00007.XML-1-CALENDAR",
+          "sourceDateTime": "2025-01-30T15:00:24.737929",
+          "processedDateTime": "2025-01-30T15:06:02.633132"
+        },
+        {
+          "id": {
+            "year": 2025,
+            "calendarNumber": 6
+          },
+          "contentType": "CALENDAR",
+          "sourceId": "2025-01-27-19.00.20.797551_SENCALAL_6.XML-1-CALENDAR_ACTIVE",
+          "sourceDateTime": "2025-01-27T19:00:20.797551",
+          "processedDateTime": "2025-01-27T19:06:02.740409"
+        }
+      ],
+      "size": 2
+    },
+    "fromDateTime": "2025-01-01T00:00:00",
+    "toDateTime": "2025-01-31T23:59:59.999999"
+  }
+}

@@ -1,0 +1,120 @@
+// The local copy finds a bill however the API would (#62), and the corpus scripts store calendars
+// (#63). Offline: the scripts run with fetch answered from recorded API replies
+// (test/fixtures/live) through a preload; the key is a dummy.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { fixture } from "./helpers/fixtures.js";
+
+let Database = null;
+try {
+  ({ default: Database } = await import("better-sqlite3"));
+} catch {
+  Database = null;
+}
+const skip = Database ? false : "better-sqlite3 unavailable — the corpus scripts need it";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const FIXTURES = join(ROOT, "test", "fixtures", "live");
+const tmp = mkdtempSync(join(tmpdir(), "nys-local-copy-"));
+process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
+const CORPUS = join(tmp, "corpus.db");
+process.env.NYS_CORPUS_DB = CORPUS; // db.ts binds its path at module load
+
+// Routes a script's requests to recorded answers. A page past the first is an empty list, as the
+// API answers an offset past the end (API Conventions, "Paging"). Anything else is an error, so
+// a test cannot pass on a request it did not expect.
+const PRELOAD = join(tmp, "recorded-api.mjs");
+writeFileSync(PRELOAD, `
+import { readFileSync } from "node:fs";
+const dir = ${JSON.stringify(FIXTURES)};
+const body = (name) => JSON.parse(readFileSync(dir + "/" + name + ".json", "utf8")).body;
+const ok = (b) => ({ ok: true, status: 200, statusText: "OK", json: async () => b });
+const empty = { success: true, message: "", responseType: "empty list", total: 0, offsetStart: 0, offsetEnd: 0, limit: 0, result: { items: [], size: 0 } };
+globalThis.fetch = async (url) => {
+  const u = new URL(String(url));
+  const p = u.pathname.replace(/^\\/api\\/3/, "");
+  const offset = Number(u.searchParams.get("offset") ?? 1);
+  if (offset > 1) return ok(empty);
+  if (p === "/calendars/2025") return ok({ ...body("calendars-2025"), total: 2 });
+  if (p === "/calendars/2026") return ok(empty);
+  if (p.startsWith("/updates/")) return ok({ ...body("updates-agg-calendar-type"), total: 2 });
+  if (p === "/calendars/2025/7") return ok(body("calendar-2025-7"));
+  if (p === "/calendars/2025/6") return ok(body("calendar-2025-6"));
+  throw new Error("unexpected request " + p);
+};
+`);
+
+function run(script, args) {
+  const r = spawnSync(process.execPath, ["--import", pathToFileURL(PRELOAD).href, join(ROOT, "scripts", script), ...args, "--delay-ms=0"], {
+    env: { ...process.env, NYS_LEGISLATION_API_KEY: "not-a-real-key-offline", NYS_CORPUS_DB: CORPUS },
+    encoding: "utf8",
+  });
+  assert.equal(r.status, 0, `${script} failed:\n${r.stdout}\n${r.stderr}`);
+  return r;
+}
+const rows = (sql) => {
+  const db = new Database(CORPUS, { readonly: true });
+  try { return db.prepare(sql).all(); } finally { db.close(); }
+};
+
+// ── #63 ───────────────────────────────────────────────────────────────────────
+
+test("the recorded API names it calendarNumber, in a list, a calendar and an update id", () => {
+  assert.equal(typeof fixture("calendars-2025").body.result.items[0].calendarNumber, "number");
+  assert.equal(fixture("calendars-2025").body.result.items[0].calendarNo, undefined);
+  assert.equal(fixture("calendar-2025-7").body.result.calendarNumber, 7);
+  assert.deepEqual(fixture("updates-agg-calendar-type").body.result.items[0].id, { year: 2025, calendarNumber: 7 });
+});
+
+test("fetch-data.js stores calendars (it stored none: it read calendarNo)", { skip }, () => {
+  run("fetch-data.js", ["--types=calendars", "--start-year=2025"]);
+  const got = rows("SELECT year, calendar_no FROM calendars ORDER BY calendar_no");
+  assert.deepEqual(got, [{ year: 2025, calendar_no: 1 }, { year: 2025, calendar_no: 2 }]);
+});
+
+test("sync.js stores a calendar from the update feed (it matched none: it read id.calNo)", { skip }, () => {
+  const r = run("sync.js", ["--from=2025-01-01T00:00:00"]);
+  const got = rows("SELECT calendar_no, cal_date FROM calendars WHERE calendar_no IN (6, 7) ORDER BY calendar_no");
+  assert.deepEqual(got.map((x) => x.calendar_no), [6, 7], r.stdout);
+  assert.equal(got[1].cal_date, fixture("calendar-2025-7").body.result.calDate);
+});
+
+// ── #62 ───────────────────────────────────────────────────────────────────────
+
+test("the local copy finds a bill typed with an amendment letter, a space, lower case or an even year", { skip }, async () => {
+  // The bill as the API recorded it, keyed as the scripts key it (base print number, odd year).
+  const bill = fixture("bill-S11-2025-default").body.result;
+  const db = new Database(CORPUS);
+  db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, raw_json) VALUES (?, ?, ?, ?, ?)")
+    .run(bill.session, bill.basePrintNo, bill.basePrintNo, bill.title, JSON.stringify(bill));
+  db.prepare("INSERT INTO committees (session_year, chamber, name, raw_json) VALUES (?, ?, ?, ?)")
+    .run(2025, "SENATE", "Finance", JSON.stringify(fixture("committee-2025-senate-Finance").body.result));
+  db.close();
+
+  const { callTool } = await import("../dist/handlers.js");
+  const { localPrintNo, sessionOf } = await import("../dist/db.js");
+  for (const [print_no, session_year] of [["S11", 2025], ["S11A", 2025], ["s11b", 2025], ["S 11", 2025], ["S11", 2026], ["s11a", 2026]]) {
+    const r = await callTool(null, "get_bill", { print_no, session_year }); // no key: the local copy only
+    const p = JSON.parse(r.content[0].text.split("\n\n---\n")[0]);
+    assert.equal(p.basePrintNo, "S11", `${print_no} ${session_year}: ${r.content[0].text.slice(0, 200)}`);
+  }
+  const r = await callTool(null, "get_committee", { committee_name: "finance", chamber: "senate", session_year: 2026 });
+  assert.equal(JSON.parse(r.content[0].text.split("\n\n---\n")[0]).name, "Finance");
+
+  assert.equal(localPrintNo(" a10051a "), "A10051");
+  assert.equal(localPrintNo("J1075"), "J1075", "a resolution without a letter is unchanged");
+  assert.equal(localPrintNo("X1A"), "X1A", "not a print number: upper-cased, otherwise as given");
+  assert.equal(sessionOf(2026), 2025);
+  assert.equal(sessionOf(2027), 2027);
+});
+
+test("a bill that is not in the copy is still 'not in the local copy', not another bill", { skip }, async () => {
+  const { callTool } = await import("../dist/handlers.js");
+  const r = await callTool(null, "get_bill", { print_no: "S12", session_year: 2025 });
+  assert.doesNotMatch(r.content[0].text, /"basePrintNo": "S11"/);
+});

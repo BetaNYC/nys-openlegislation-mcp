@@ -1,0 +1,106 @@
+{
+  "request": "GET /bills/2025/E1?view=info",
+  "recorded": "2026-12-09T21:56:38.276Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "Data for bill E1-2025",
+    "responseType": "bill-info",
+    "result": {
+      "basePrintNo": "E1",
+      "session": 2025,
+      "basePrintNoStr": "E1-2025",
+      "printNo": "E1",
+      "billType": {
+        "chamber": "ASSEMBLY",
+        "desc": "Rules and Extraordinary Session",
+        "resolution": true
+      },
+      "title": "Provides for procedure for election of Speaker",
+      "activeVersion": "",
+      "year": 2025,
+      "publishedDateTime": "2025-01-08T09:38:58.277299",
+      "substitutedBy": null,
+      "sponsor": {
+        "member": {
+          "memberId": 519,
+          "chamber": "ASSEMBLY",
+          "incumbent": true,
+          "fullName": "Deborah Glick",
+          "shortName": "GLICK",
+          "imgName": "519_deborah_glick.jpg",
+          "sessionMemberId": 2446,
+          "sessionYear": 2025,
+          "districtCode": 66,
+          "alternate": false
+        },
+        "budget": false,
+        "rules": false,
+        "redistricting": false
+      },
+      "reprintOf": null,
+      "summary": "",
+      "signed": false,
+      "adopted": true,
+      "vetoed": false,
+      "status": {
+        "statusType": "ADOPTED",
+        "statusDesc": "Adopted",
+        "actionDate": "2025-01-08",
+        "committeeName": null,
+        "billCalNo": null
+      },
+      "milestones": {
+        "items": [
+          {
+            "statusType": "ADOPTED",
+            "statusDesc": "Adopted",
+            "actionDate": "2025-01-08",
+            "committeeName": null,
+            "billCalNo": null
+          }
+        ],
+        "size": 1
+      },
+      "actions": {
+        "items": [
+          {
+            "billId": {
+              "basePrintNo": "E1",
+              "session": 2025,
+              "basePrintNoStr": "E1-2025",
+              "printNo": "E1",
+              "version": ""
+            },
+            "date": "2025-01-08",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 1,
+            "text": "INTRODUCED"
+          },
+          {
+            "billId": {
+              "basePrintNo": "E1",
+              "session": 2025,
+              "basePrintNoStr": "E1-2025",
+              "printNo": "E1",
+              "version": ""
+            },
+            "date": "2025-01-08",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 2,
+            "text": "ADOPTED"
+          }
+        ],
+        "size": 2
+      },
+      "publishStatusMap": {
+        "items": {},
+        "size": 0
+      },
+      "programInfo": null
+    }
+  }
+}

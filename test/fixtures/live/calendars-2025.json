@@ -1,0 +1,74 @@
+{
+  "request": "GET /calendars/2025?limit=2&offset=1",
+  "recorded": "2026-12-09T21:58:19.822Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "calendar-simple list",
+    "total": 68,
+    "offsetStart": 1,
+    "offsetEnd": 2,
+    "limit": 2,
+    "result": {
+      "items": [
+        {
+          "year": 2025,
+          "calendarNumber": 1,
+          "floorCalendar": {
+            "year": 2025,
+            "calendarNumber": 1,
+            "version": "floor",
+            "calDate": "2025-01-13",
+            "releaseDateTime": "2025-01-13T15:37:00",
+            "totalEntries": 9
+          },
+          "supplementalCalendars": {
+            "items": {},
+            "size": 0
+          },
+          "activeLists": {
+            "items": {},
+            "size": 0
+          },
+          "calDate": "2025-01-13"
+        },
+        {
+          "year": 2025,
+          "calendarNumber": 2,
+          "floorCalendar": {
+            "year": 2025,
+            "calendarNumber": 2,
+            "version": "floor",
+            "calDate": "2025-01-14",
+            "releaseDateTime": "2025-01-13T17:27:00",
+            "totalEntries": 89
+          },
+          "supplementalCalendars": {
+            "items": {},
+            "size": 0
+          },
+          "activeLists": {
+            "items": {
+              "0": {
+                "year": 2025,
+                "calendarNumber": 2,
+                "sequenceNumber": 0,
+                "calDate": "2025-01-14",
+                "releaseDateTime": "2025-01-13T19:00:16",
+                "notes": "",
+                "totalEntries": 11
+              }
+            },
+            "size": 1
+          },
+          "calDate": "2025-01-14"
+        }
+      ],
+      "size": 2
+    }
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "request": "GET /members/2027/1578",
+  "recorded": "2026-12-09T22:00:21.559Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "member-sessions",
+    "result": {
+      "memberId": 1578,
+      "chamber": "SENATE",
+      "incumbent": true,
+      "fullName": "Aber Kawas",
+      "shortName": "KAWAS",
+      "imgName": "no_image.jpg",
+      "sessionMemberId": 2539,
+      "sessionYear": 2027,
+      "districtCode": 12,
+      "alternate": false,
+      "service": {
+        "sessionYearsServed": [
+          2025,
+          2027
+        ]
+      },
+      "sessionShortNameMap": {
+        "2025": [
+          {
+            "sessionMemberId": 2540,
+            "shortName": "KAWAS",
+            "sessionYear": 2025,
+            "districtCode": 12,
+            "alternate": false,
+            "memberId": 1578
+          }
+        ],
+        "2027": [
+          {
+            "sessionMemberId": 2539,
+            "shortName": "KAWAS",
+            "sessionYear": 2027,
+            "districtCode": 12,
+            "alternate": false,
+            "memberId": 1578
+          }
+        ]
+      },
+      "person": {
+        "personId": 1390,
+        "fullName": "Aber Kawas",
+        "firstName": "Aber",
+        "middleName": "",
+        "lastName": "Kawas",
+        "email": "kawas@nysenate.gov",
+        "prefix": "Senator",
+        "suffix": "",
+        "verified": true,
+        "imgName": "no_image.jpg"
+      }
+    }
+  }
+}

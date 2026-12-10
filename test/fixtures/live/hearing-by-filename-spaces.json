@@ -1,0 +1,42 @@
+{
+  "request": "GET /hearings/11-18-2025%20NYS%20Senate%20Hearing%20FINAL%20dmr-dcc.txt",
+  "recorded": "2026-12-09T22:00:17.432Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [
+    "body.result.text: string 711156 chars"
+  ],
+  "body": {
+    "success": true,
+    "message": "Data for hearing with filename 11-18-2025 NYS Senate Hearing FINAL dmr-dcc.txt",
+    "responseType": "hearing",
+    "result": {
+      "id": 330,
+      "filename": "11-18-2025 NYS Senate Hearing FINAL dmr-dcc.txt",
+      "title": "JOINT PUBLIC HEARING: TO ANALYZE ALL ASPECTS OF THE PROPERTY/CASUALTY AND LIABILITY INSURANCE MARKETS FOR RESIDENTIAL PROPERTIES IN NEW YORK, AND TO CONSIDER LEGISLATIVE AND POLICY CHANGES TO PROMOTE ACCESS AND AFFORDABILITY FOR ALL PROPERTY OWNERS AND THE LONG-TERM STABILITY OF INSURANCE MARKETS",
+      "address": "Location:  Hearing Room 250\n250 Broadway, 19th Floor\nNew York, New York 10007",
+      "startTime": "10:00",
+      "endTime": null,
+      "date": "2025-11-18",
+      "committees": [
+        {
+          "chamber": "SENATE",
+          "type": "COMMITTEE",
+          "name": "INSURANCE"
+        },
+        {
+          "chamber": "SENATE",
+          "type": "COMMITTEE",
+          "name": "INVESTIGATIONS AND GOVERNMENT OPERATIONS"
+        },
+        {
+          "chamber": "SENATE",
+          "type": "COMMITTEE",
+          "name": "HOUSING, CONSTRUCTION AND COMMUNITY DEVELOPMENT"
+        }
+      ],
+      "text": "\r\n\r\n\r\n 1      BEFORE THE NEW YORK STATE SENATE\r\n        STANDING COMMITTEE ON HOUSING, CONSTRUCTION & COMMUNITY\r\n 2      DEVELOPMENT\r\n        AND\r\n 3      STANDING COMMITTEE ON INVESTIGATIONS & GOVERNMENT\r\n        OPERATIONS\r\n 4      AND\r\n        STANDING COMMITTEE ON INSURANCE\r\n 5      ----------------------------------------------------\r\n\r\n 6                     JOINT PUBLIC HEARING:\r\n\r\n 7      TO ANALYZE ALL ASPECTS OF THE PROPERTY/CASUALTY AND\r\n            LIABILITY INSURANCE MARKETS FOR RESIDENTIAL\r\n 8      PROPERTIES IN NEW YORK, AND TO CONSIDER LEGISLATIVE\r\n             AND POLICY CHANGES TO PROMOTE ACCESS AND\r\n 9         AFFORDABILITY FOR ALL PROPERTY OWNERS AND THE\r\n              LONG-TERM STABILITY OF INSURANCE MARKETS\r\n10\r\n        ----------------------------------------------------\r\n11\r\n                         Location:  Hearing Room 250\r\n12                                  250 Broadway, 19th Floor\r\n                                    New York, New York 10007\r\n13\r\n                             Date:  November 18, 2025\r\n14                           Time:  10:00 a.m.\r\n\r\n15      PRESIDING:\r\n\r\n16         Senator Brian Kavanagh, Chairman\r\n           NYS Senate Standing Committee on Housing,\r\n17         Construction & Community Development\r\n\r\n18         Senator James Skoufis, Chairman\r\n           NYS Senate Standing Committee on\r\n19         Investigations and Government Operations\r\n\r\n20         Senator Jamaal Bailey, Chairman\r\n           NYS Senate Standing Committee on"
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "request": "GET /agendas/2025?limit=2&offset=1",
+  "recorded": "2026-12-09T21:58:26.076Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "agenda-summary list",
+    "total": 21,
+    "offsetStart": 1,
+    "offsetEnd": 2,
+    "limit": 2,
+    "result": {
+      "items": [
+        {
+          "id": {
+            "number": 1,
+            "year": 2025
+          },
+          "weekOf": "2025-01-13",
+          "publishedDateTime": "2025-01-13T15:21:28.027862",
+          "totalAddendum": 1,
+          "totalBillsConsidered": 98,
+          "totalBillsVotedOn": 0,
+          "totalCommittees": 1
+        },
+        {
+          "id": {
+            "number": 2,
+            "year": 2025
+          },
+          "weekOf": "2025-01-20",
+          "publishedDateTime": "2025-01-16T17:00:23.23708",
+          "totalAddendum": 2,
+          "totalBillsConsidered": 66,
+          "totalBillsVotedOn": 33,
+          "totalCommittees": 7
+        }
+      ],
+      "size": 2
+    }
+  }
+}

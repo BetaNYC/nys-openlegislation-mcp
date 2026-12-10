@@ -53,7 +53,8 @@
     "sync": "node scripts/sync.js",
     "test": "npm run build && node --test test/*.test.js",
     "test:live": "npm run build && node --test test/live/*.test.js",
-    "eval": "npm run build && node eval/run.js"
+    "eval": "npm run build && node eval/run.js",
+    "mutate": "env -u NYS_LEGISLATION_API_KEY -u NYS_CORPUS_DB stryker run"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",
@@ -63,6 +64,7 @@
     "hono": ">=4.12.25 <5"
   },
   "devDependencies": {
+    "@stryker-mutator/core": "10.1.1",
     "@types/node": "^22.0.0",
     "typescript": "^5.5.0"
   },

@@ -1,0 +1,14 @@
+{
+  "request": "GET /bills/0/S1?view=info",
+  "recorded": "2026-12-09T21:56:42.373Z",
+  "status": 404,
+  "retryAfter": null,
+  "contentType": "application/json",
+  "trimmed": [],
+  "body": {
+    "success": false,
+    "message": "No API endpoint matches this path",
+    "responseType": "error",
+    "errorCode": 4
+  }
+}

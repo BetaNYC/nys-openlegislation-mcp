@@ -7,3 +7,7 @@ data/corpus.db
 data/corpus.db-shm
 data/corpus.db-wal
 __pycache__/
+
+# Mutation testing (npm run mutate)
+reports/
+.stryker-tmp/

@@ -16,6 +16,7 @@ export const LIVE_SOURCE_LINE = new RegExp(
   "^BetaNYC modified this data: passed on as the Senate's Open Legislation API returns it, with additions that change no value: " +
     "the API's paging totals, links to nysenate.gov, an empty vote list for a bill with no votes, and a " +
     "note where the API lacks what was asked, such as an Assembly bill's votes or sponsor memo\\. " +
+    "Member records are read as of the session asked, and member lists are cut to summaries\\. " +
     "This copy should not be considered the official record\\. " +
     "Fetched from the source for this answer at (\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}) E[SD]T \\(New York time\\)\\. " +
     "Official record: Open Legislation API \\(New York State Senate\\), https://legislation\\.nysenate\\.gov/$",

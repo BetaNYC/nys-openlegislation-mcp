@@ -43,6 +43,8 @@ globalThis.fetch = async (url) => {
   if (p === "/calendars/2025") return ok({ ...body("calendars-2025"), total: 2 });
   if (p === "/calendars/2026") return ok(empty);
   if (p.startsWith("/updates/")) return ok({ ...body("updates-agg-calendar-type"), total: 2 });
+  // The law, floor transcript and hearing feeds (#75): nothing changed in the window.
+  if (/^\\/(laws\\/updates|laws\\/tree\\/updates|transcripts\\/updates|hearings\\/updates)\\//.test(p) || p === "/laws/repealed") return ok(empty);
   if (p === "/calendars/2025/7") return ok(body("calendar-2025-7"));
   if (p === "/calendars/2025/6") return ok(body("calendar-2025-6"));
   throw new Error("unexpected request " + p);
@@ -117,4 +119,21 @@ test("a bill that is not in the copy is still 'not in the local copy', not anoth
   const { callTool } = await import("../dist/handlers.js");
   const r = await callTool(null, "get_bill", { print_no: "S12", session_year: 2025 });
   assert.doesNotMatch(r.content[0].text, /"basePrintNo": "S11"/);
+});
+
+// ── hearing list order ────────────────────────────────────────────────────────
+
+test("the local copy lists its hearings, newest first (it sorted by a column the table lacks)", { skip }, async () => {
+  run("fetch-data.js", ["--types=calendars", "--start-year=2025"]); // the scripts' own schema
+  const db = new Database(CORPUS);
+  const ins = db.prepare("INSERT OR REPLACE INTO hearing_transcripts (filename, year, has_text, raw_json) VALUES (?, 2025, 0, ?)");
+  ins.run("Old.txt", JSON.stringify({ id: 301, filename: "Old.txt", date: "2025-01-27" }));
+  ins.run("New.txt", JSON.stringify({ id: 330, filename: "New.txt", date: "2025-11-18" }));
+  ins.run("ListOnly.txt", JSON.stringify({ id: 320, filename: "ListOnly.txt" })); // from a list: no date
+  db.close();
+  assert.ok(!rows("PRAGMA table_info(hearing_transcripts)").some((c) => c.name === "date"), "the real table has no date column");
+  const { callTool } = await import("../dist/handlers.js");
+  const r = await callTool(null, "list_hearing_transcripts", { year: 2025 }); // no key: the local copy only
+  const p = JSON.parse(r.content[0].text.split("\n\n---\n")[0]);
+  assert.deepEqual(p.items.map((h) => h.filename), ["New.txt", "Old.txt", "ListOnly.txt"], r.content[0].text.slice(0, 300));
 });

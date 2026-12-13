@@ -26,9 +26,10 @@
 #   1. plan (no permissions): picks the mode and the build's time limit.
 #   2. build (contents: read, and the only job with the Senate API key): installs the newest
 #      release with scripts/pull-corpus.sh (SHA-256, quick_check), syncs, refreshes what the mode
-#      asks for, checks freshness (scripts/check-freshness.js, #88), builds the release
-#      (scripts/build-release.js: VACUUM INTO, journal_mode=DELETE, integrity_check, zstd -19
-#      --long=27, manifest.json), checks it (scripts/verify-release.js, row-count floors against
+#      asks for, loads the reviewed roster snapshots (scripts/load-snapshots.js, #91), checks
+#      freshness (scripts/check-freshness.js, #88), builds the release (scripts/build-release.js:
+#      VACUUM INTO, journal_mode=DELETE, integrity_check, zstd -19 --long=27, manifest.json),
+#      checks it (scripts/verify-release.js, row-count floors against
 #      the last release's manifest), lists the releases to prune, and hands the files to publish.
 #   3. publish (contents: write, only this job; no API key, no npm install, no repository code
 #      run): checks the SHA-256 again, refuses a build that is not newer than the newest
@@ -241,8 +242,14 @@ jobs:
             echo "::warning::The district shapes could not be downloaded; the corpus keeps the copy it had (or none)."
           fi
 
-      # The reviewed member and committee roster snapshots (#91) are loaded here once that
-      # change adds its loader.
+      # The person-reviewed roster (#91): served_from, served_until and source_url from
+      # data/snapshots/member-terms.json on this commit, into member_sessions. No file, or a
+      # corpus without member_sessions, loads nothing; a file that is not valid fails the build
+      # (CI checks the file before it can merge).
+      - name: Load the reviewed roster snapshots
+        env:
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+        run: node scripts/load-snapshots.js --db "$NYS_CORPUS_DB"
 
       - name: Build the release files
         run: node scripts/build-release.js "$RUNNER_TEMP/corpus/corpus.db" "$RUNNER_TEMP/release"

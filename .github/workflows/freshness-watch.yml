@@ -1,0 +1,131 @@
+# Watch the corpus releases for stale data and keep one `data-stale` issue open while they are
+# (#92; epic #79). README.md, "Freshness watcher", has the whole story.
+#
+# When: every day at 13:53 UTC, and by hand (Actions > Freshness watch > Run workflow).
+#
+#   1. List the releases (public API) and pick the newest corpus-* release.
+#   2. Download its manifest.json (no API key) and run scripts/check-freshness.js --manifest on it
+#      (#88), when this commit has that script.
+#   3. scripts/freshness-watch.js decides: stale (a type over its limit, or no release in 36
+#      hours) with no open issue opens one labeled data-stale; still stale comments on it; fresh
+#      again comments and closes it.
+#
+# Quiet until corpus releases are published: while the repository variable CORPUS_AUTO_PUBLISH is
+# not "true", or before the first corpus-* release, it opens no issue and stops green.
+#
+# The Discord alert is not here: the bot token lives in BetaNYC's private workspace, whose own
+# daily job reads this issue and the newest release date from the public API. That job also
+# catches the case this one cannot: GitHub turns off scheduled workflows on a public repository
+# after 60 days without activity.
+#
+# Actions are pinned by commit (the version in a comment), as this workflow can write issues.
+
+name: Freshness watch
+
+on:
+  schedule:
+    - cron: "53 13 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: freshness-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Check the newest corpus release
+    if: github.repository == 'BetaNYC/nys-openlegislation-mcp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # list releases, download the manifest
+      issues: write # the data-stale label and issue
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.x"
+
+      # No npm install: these scripts use Node's own modules only (better-sqlite3 is needed for
+      # check-freshness.js --db, not --manifest).
+      - name: Gather the inputs
+        id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          W="$RUNNER_TEMP/watch"
+          mkdir -p "$W"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[]' | jq -s . > "$W/releases.json"
+          ARGS=(--releases "$W/releases.json")
+          set +e
+          LATEST=$(node scripts/lib/corpus-release.js latest-release "$W/releases.json")
+          rc=$?
+          set -e
+          if [ "$rc" -eq 0 ] && [ -f scripts/check-freshness.js ]; then
+            URL=$(jq -r .manifest_url <<< "$LATEST")
+            if curl -fsSL --retry 3 --retry-delay 5 -o "$W/manifest.json" "$URL"; then
+              set +e
+              node scripts/check-freshness.js --manifest "$W/manifest.json" --json > "$W/freshness.json" 2> "$W/freshness.err"
+              frc=$?
+              set -e
+              if [ "$frc" -gt 1 ]; then
+                jq -n --arg e "$(tr '\n' ' ' < "$W/freshness.err")" '{error: $e}' > "$W/freshness.json"
+              fi
+            else
+              jq -n --arg e "the manifest could not be downloaded from $URL" '{error: $e}' > "$W/freshness.json"
+            fi
+            ARGS+=(--freshness "$W/freshness.json")
+          fi
+          OPEN=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label data-stale --limit 1 --json number --jq '.[0].number // empty' || true)
+          if [ -n "$OPEN" ]; then ARGS+=(--open-issue "$OPEN"); fi
+          printf '%s\n' "${ARGS[@]}" > "$W/args.txt"
+          echo "open=$OPEN" >> "$GITHUB_OUTPUT"
+
+      - name: Decide
+        id: decide
+        env:
+          AUTO_PUBLISH: ${{ vars.CORPUS_AUTO_PUBLISH }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          W="$RUNNER_TEMP/watch"
+          mapfile -t ARGS < "$W/args.txt"
+          node scripts/freshness-watch.js "${ARGS[@]}" --auto-publish "$AUTO_PUBLISH" --run-url "$RUN_URL" > "$W/decision.json"
+          jq -r .body "$W/decision.json" > "$W/body.md"
+          ACTION=$(jq -r .action "$W/decision.json")
+          echo "action=$ACTION" >> "$GITHUB_OUTPUT"
+          echo "Decision: $ACTION. $(jq -r .reason "$W/decision.json")" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Open, comment on, or close the data-stale issue
+        if: steps.decide.outputs.action != 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTION: ${{ steps.decide.outputs.action }}
+          OPEN: ${{ steps.inputs.outputs.open }}
+        run: |
+          set -euo pipefail
+          W="$RUNNER_TEMP/watch"
+          case "$ACTION" in
+            open)
+              gh label create data-stale --repo "$GITHUB_REPOSITORY" --color B60205 \
+                --description "The corpus data releases are stale (opened by freshness-watch.yml)" --force
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$(jq -r .title "$W/decision.json")" \
+                --label data-stale --body-file "$W/body.md"
+              ;;
+            comment)
+              gh issue comment "$OPEN" --repo "$GITHUB_REPOSITORY" --body-file "$W/body.md"
+              ;;
+            close)
+              gh issue comment "$OPEN" --repo "$GITHUB_REPOSITORY" --body-file "$W/body.md"
+              gh issue close "$OPEN" --repo "$GITHUB_REPOSITORY" --reason completed
+              ;;
+            *) echo "::error::unknown action '$ACTION'"; exit 1 ;;
+          esac

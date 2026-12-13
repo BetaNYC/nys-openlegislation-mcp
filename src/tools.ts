@@ -79,6 +79,8 @@ export const SERVER_INSTRUCTIONS =
   "fields (title:\"climate\" AND sponsor:Krueger). " +
   "Lists take limit (each tool gives its default and maximum) and offset, the number of results to skip; " +
   "each list answer says which results it shows and the offset for the next page. " +
+  // #76: said once here for the four tools with long text.
+  "Long text comes in parts: pass betanyc.text_page.next_text_offset as text_offset for the next. " +
   "Every data answer ends with its source, a link and how current it is. " +
   BETANYC_INSTRUCTIONS;
 
@@ -89,8 +91,10 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "search_bills",
     description:
-      "Search NYS legislation by keyword using ElasticSearch syntax. " +
-      "Searches bill titles, summaries, and full text. Optionally filter by session year.",
+      "Search NYS bills and resolutions by keyword (ElasticSearch syntax), optionally in one session year. " +
+      "A phrase goes in double quotes; a hyphenated word such as e-commerce is one phrase; a leading - means NOT. " +
+      "A local copy, when present, answers first, searching titles, summaries and sponsor names only, and says " +
+      "how it read the term; otherwise the Senate's search covers whole bills, full text included.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -110,8 +114,8 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "get_bill",
     description:
       "Get a specific NYS bill by print number and session year. " +
-      "Print numbers are in the format S1234 (Senate) or A1234 (Assembly). " +
-      "Returns full bill details including status, sponsor, summary, actions, and votes.",
+      "Returns status, sponsor, summary, actions, amendments with the active version's memo, Senate vote counts. " +
+      "Text only with full_text. The API has no Assembly votes or Assembly memos; betanyc.note says so and links nyassembly.gov.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -124,6 +128,14 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "number",
           description: "Session year (odd year, e.g. 2025). Defaults to the current session.",
         },
+        full_text: {
+          type: "boolean",
+          description: "true: the active version's text instead of the record (default false)",
+        },
+        text_offset: {
+          type: "number",
+          description: "With full_text: where the text part starts (default 0)",
+        },
       },
       required: ["print_no"],
     },
@@ -131,7 +143,8 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "list_bills",
     description:
-      "List bills introduced in a given NYS legislative session year, in order of introduction.",
+      "List the bills in a NYS legislative session year. Live, earliest published first (the API's order); " +
+      "from the local copy, newest published first. Each answer says whose order it is.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -148,9 +161,9 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_bill_votes",
     description:
-      "Get all recorded votes on a specific NYS bill, including committee and floor votes. " +
-      "Returns each member's vote grouped by vote code (AYE, NAY, EXC, ABS, etc.). " +
-      "These are the `votes` from the bill record; a bill with no recorded votes returns an empty list.",
+      "Get the Senate committee and floor votes on a NYS bill, each member's vote grouped by vote code " +
+      "(AYE, NAY, EXC, ABS, etc.). The API has no Assembly votes: for a bill that has " +
+      "been in the Assembly, betanyc.note says so and links them on nyassembly.gov; an empty list is not \"no votes\".",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -195,8 +208,9 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "list_laws",
     description:
-      "List all law bodies in New York State — the Consolidated Laws, the NYC Administrative Code, " +
-      "the state Constitution, and other codified bodies. Returns law IDs and names.",
+      "List the law bodies in the API: the State's Consolidated Laws, unconsolidated laws, court acts, " +
+      "the Senate and Assembly rules, and the State Constitution. Returns law IDs, names and types. " +
+      "New York City's Administrative Code is not among them.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -207,15 +221,24 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "get_law_tree",
     description:
       "Get the hierarchical table of contents for a specific NYS law body. " +
-      "Use list_laws to find the law ID (e.g. 'EDN' for Education Law, 'LAB' for Labor Law). " +
-      "Returns the document tree with titles and location IDs for each section.",
+      "Law IDs come from list_laws. " +
+      "Returns the document tree with titles and location IDs for each section. " +
+      "Big laws show top levels; open a node with betanyc.documents_not_shown by its location_id.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
       properties: {
         law_id: {
           type: "string",
-          description: "Law body identifier, e.g. 'EDN' (Education), 'LAB' (Labor), 'ENV' (Environmental). Use list_laws to find IDs.",
+          description: "Law body ID, e.g. 'EDN'",
+        },
+        location_id: {
+          type: "string",
+          description: "Start at this document, e.g. 'A125' (default: the top)",
+        },
+        depth: {
+          type: "number",
+          description: "Levels to show (default: as many as fit)",
         },
       },
       required: ["law_id"],
@@ -239,6 +262,10 @@ const DOMAIN_TOOLS: Tool[] = [
         location_id: {
           type: "string",
           description: "Section location ID from the law tree, e.g. 'A1S1' or '701'",
+        },
+        text_offset: {
+          type: "number",
+          description: "Where the text part starts (default 0)",
         },
       },
       required: ["law_id", "location_id"],
@@ -274,7 +301,9 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "get_member",
     description:
       "Get a specific NYS legislator by their member ID. " +
-      "Returns full profile including name, district, contact info, and party. " +
+      "Live, returns the member's full and short name, district, chamber, sessions served and, under " +
+      "person, name parts and an email address; the API has no party, phone or office address. " +
+      "From the local copy the record may have only the short name and district. " +
       "Errors if the member sits in the other chamber from `chamber`.",
     inputSchema: {
       additionalProperties: false,
@@ -301,11 +330,9 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "search_members",
     description:
       "Search for NYS legislators by name. Every result carries `chamber`, and `fullName` where known " +
-      "(a locally served member who has never prime-sponsored a bill has none), so similar names can be " +
+      "(a local member who never sponsored a bill has none), so similar names can be " +
       "told apart. Optionally filter by chamber or session year. " +
-      "Served from the local corpus when present (substring match on short and full name, " +
-      "works without an API key); otherwise, or when nothing matches locally, from the live " +
-      "API, where ElasticSearch field queries such as 'districtCode:20' also work.",
+      "A local copy, when present, matches short and full names; the live API also takes field queries such as 'districtCode:20'.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -468,7 +495,7 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "get_agenda",
     description:
       "Get a specific Senate committee agenda by year and agenda number. " +
-      "Returns committee meetings, bills considered, and vote records.",
+      "Returns committee meetings, bills considered, and the Senate committees' vote records.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -517,6 +544,10 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "string",
           description: "Session datetime, ISO-8601 format: 'YYYY-MM-DDTHH:MM:SS'",
         },
+        text_offset: {
+          type: "number",
+          description: "Where the text part starts (default 0)",
+        },
       },
       required: ["date_time"],
     },
@@ -551,6 +582,10 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "string",
           description: "Filename or id, from list_hearing_transcripts",
         },
+        text_offset: {
+          type: "number",
+          description: "Where the text part starts (default 0)",
+        },
       },
       required: ["filename"],
     },
@@ -560,8 +595,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_updates",
     description:
-      "Get aggregate updates across all NYS Open Legislation content types for a date range. " +
-      "Useful for polling what changed — new bills, amendments, votes, agendas, etc. " +
+      "Get updates across all NYS Open Legislation content types for a date range. " +
       "Optionally restrict to one content type via content_type: bills, agendas, calendars, laws.",
     inputSchema: {
       additionalProperties: false,
@@ -579,9 +613,7 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "string",
           enum: ["processed", "published"],
           description:
-            "Which timestamp the date range filters on: 'processed' (when Open Legislation " +
-            "processed the change) or 'published' (when the source data was published). " +
-            "Not a content-type filter — use content_type for that. (optional)",
+            "Which time the range filters on: 'processed' (by Open Legislation) or 'published' (by the source); not a content filter (optional)",
         },
         content_type: {
           type: "string",
@@ -600,10 +632,9 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "search",
     description:
       "Full-text search within one NYS Open Legislation content type using ElasticSearch syntax. " +
-      "The upstream API has no unified search endpoint — each content type is searched separately, " +
-      "so this tool searches a single type per call (defaults to bills). " +
+      "The API searches one type per call (default bills). " +
       "Supported types: bills, laws, agendas, calendars, transcripts, hearings. " +
-      "To search resolutions, use type 'bills' (they share the bills index). " +
+      "Resolutions are under type 'bills'. " +
       "Results of type laws carry nysenate_url (SECTION and ARTICLE only, otherwise null).",
     inputSchema: {
       additionalProperties: false,
@@ -616,8 +647,7 @@ const DOMAIN_TOOLS: Tool[] = [
         type: {
           type: "string",
           description:
-            "Content type to search: bills (default), laws, agendas, calendars, transcripts, hearings. " +
-            "One type per call.",
+            "Content type (default bills)",
           enum: ["bills", "laws", "agendas", "calendars", "transcripts", "hearings"],
         },
         session_year: {

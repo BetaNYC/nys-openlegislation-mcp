@@ -72,7 +72,8 @@ test("get_bill: '?' and '#' cannot add a query or cut the path", async () => {
   const urls = serveFixtures(() => "bill-X1-2025");
   await callTool(KEY, "get_bill", { print_no: "S11?view=info", session_year: 2025 });
   assert.equal(urls[0].pathname, "/api/3/bills/2025/S11%3Fview%3Dinfo");
-  assert.equal(urls[0].searchParams.get("view"), null, "no view smuggled in");
+  // get_bill asks for view=no_fulltext itself (#53); nothing from the print number is added.
+  assert.deepEqual(urls[0].searchParams.getAll("view"), ["no_fulltext"], "no view smuggled in");
   await callTool(KEY, "get_bill", { print_no: "S11#x", session_year: 2025 });
   assert.equal(urls[1].pathname, "/api/3/bills/2025/S11%23x");
 });

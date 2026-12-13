@@ -8,6 +8,7 @@
 import { existsSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
+import { toFts5 } from "./searchTerms.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 // NYS_CORPUS_DB overrides the corpus location; default is data/corpus.db in the package.
@@ -122,28 +123,57 @@ export function localGetBill(sessionYear: number, printNo: string) {
   return one("SELECT raw_json FROM bills WHERE session_year=? AND print_no=? LIMIT 1", sessionOf(sessionYear), localPrintNo(printNo));
 }
 
+/** Why a local search_bills answer reads a term the way it does (#77), for a term with syntax in it. */
+export function localSearchNote(fts: string): string {
+  return `The local copy's search read this term as ${fts} (SQLite FTS5 over bill titles, summaries and ` +
+    "sponsor names, not full text). Each word or quoted phrase is matched as written, so a word with a " +
+    "hyphen or other punctuation inside, such as e-commerce, is one phrase; AND, OR, NOT and parentheses " +
+    "work as in the Senate's syntax, a leading - means NOT, and word* matches words that start with word.";
+}
+
+/** A term with characters or words that are search syntax, so its answer says how it was read. */
+const HAS_SYNTAX = /[-:"()*+]|\b(?:AND|OR|NOT)\b/;
+
 export function localSearchBills(
   term: string,
   sessionYear?: number,
   limit = 25,
   offset = 0
-): Promise<Rows | null> {
+): Promise<(Rows & { betanyc?: { note: string } }) | null> {
+  // The term is never handed to FTS5 as is (#77): an FTS5 syntax error used to be swallowed here,
+  // sending the term to the Senate's search, where a hyphen can mean NOT. toFts5 reads it in the
+  // Senate's syntax; null means the local copy cannot answer it (an unindexed field).
+  const fts = toFts5(term);
+  if (!fts) return Promise.resolve(null);
   return query((db) => {
-    const rows = db
-      .prepare(
-        `SELECT b.raw_json, bfts.rank
-         FROM bills_fts bfts
-         JOIN bills b ON b.rowid = bfts.rowid
-         WHERE bills_fts MATCH ?${sessionYear ? " AND b.session_year = ?" : ""}
-         ORDER BY bfts.rank
-         LIMIT ? OFFSET ?`
-      )
-      .all(term, ...(sessionYear ? [sessionOf(sessionYear)] : []), limit, offset) as Array<{ raw_json: string; rank: number }>;
+    const stmt = db.prepare(
+      `SELECT b.raw_json, bfts.rank
+       FROM bills_fts bfts
+       JOIN bills b ON b.rowid = bfts.rowid
+       WHERE bills_fts MATCH ?${sessionYear ? " AND b.session_year = ?" : ""}
+       ORDER BY bfts.rank
+       LIMIT ? OFFSET ?`
+    );
+    const run = (q: string) =>
+      stmt.all(q, ...(sessionYear ? [sessionOf(sessionYear)] : []), limit, offset) as Array<{ raw_json: string; rank: number }>;
+    let used = fts.query;
+    let rows: Array<{ raw_json: string; rank: number }>;
+    try {
+      rows = run(used);
+    } catch (err) {
+      // FTS5 could not parse it (an operator with nothing beside it, an unbalanced parenthesis):
+      // the plainer query, every word required. If that fails too, query() returns null.
+      if (!fts.fallback) throw err;
+      used = fts.fallback;
+      rows = run(used);
+    }
     // The Senate's own search results carry a `rank` (bills.html, "Search for bills"). This
     // score is BetaNYC's local full-text match (SQLite FTS5; lower is a closer match), so it is
     // kept apart, under `betanyc`, never under the Senate's field name.
     const items = rows.map((r) => ({ result: JSON.parse(r.raw_json), betanyc: { search_score: r.rank } }));
-    return { items, size: items.length };
+    return HAS_SYNTAX.test(term) || used !== fts.query
+      ? { items, size: items.length, betanyc: { note: localSearchNote(used) } }
+      : { items, size: items.length };
   });
 }
 

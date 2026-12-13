@@ -5,7 +5,7 @@ All notable changes to `@betanyc/nys-openlegislation-mcp` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## [3.0.2] - Unreleased
 
 ### Added
 
@@ -30,13 +30,98 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`get_bill_votes` let an empty list read as "no votes" for the Assembly (#80).** Every vote
+  record in the Open Legislation API is a Senate vote (bills.html documents `votes` with a Senate
+  example only; checked against the data: no Assembly vote records on 2025 bills, though 1,015
+  Assembly bills that session passed the Assembly). For an Assembly bill, or a bill whose status,
+  milestones or actions show it in the Assembly, the answer now carries `betanyc.note` saying the
+  API has no Assembly votes and linking
+  `https://nyassembly.gov/leg/?bn=<A|S + 5 digits>&term=<odd year>&Committee%26nbspVotes=Y&Floor%26nbspVotes=Y`.
+  The note turns itself off when the votes include an Assembly vote (`src/assembly.ts`). The bill
+  is still read with `view=no_fulltext`; `getBillForVotes` returns the record, `votesOf` its votes.
+  The tool description now says "Senate committee and floor votes".
+- **`get_bill` said nothing about an Assembly bill's sponsor memo (#84).** bills.html: the memo is
+  "Only available for senate bills." An Assembly bill's answer, live or local, now carries
+  `betanyc.note` with a link to the memo on nyassembly.gov (`&Memo=Y`), plus the votes note above
+  when it applies.
+- **`search_bills` sent a term the local search could not parse to the live search, where a hyphen
+  means NOT (#77).** `e-commerce` made FTS5 throw ("no such column: commerce"), `query()` in
+  `src/db.ts` swallowed it, and the live search returned 21,981 unrelated bills. The term is no
+  longer passed to FTS5 as is: `src/searchTerms.ts` reads it in the Senate's syntax and writes an
+  FTS5 query in which every word and phrase is an FTS5 string (so punctuation inside a word is
+  text), keeping AND, OR, NOT, parentheses, `word*`, `-word` (NOT) and the `title:`, `summary:` and
+  `sponsor:` fields; another field goes live. A query FTS5 still cannot parse is retried with every
+  word required. A term with syntax in it gets `betanyc.note` saying how it was read. The live
+  search gets each hyphenated word, outside quotes, in double quotes, and the answer says so.
+- **`get_committee_meetings` for an Assembly committee ended with "Try another year" (#83).** The
+  hint is now skipped for the Assembly, as `list_committees` does.
 - `fetch-data.js` skipped a failed year of agendas or calendars without a word, still saved that type's download date, and exited 0 (#54). A failed year now counts as a failed item, like the other types: no date for that type, and a non-zero exit. A 400 fails the run. An empty year (or the API's 404) is still fine.
+
+### Changed
+
+- **Tool descriptions match what the API and the local copy give (#78).** `get_member` no longer
+  promises contact information and party (live: names, district, chamber, sessions served, and an
+  email under `person`; no party or phone); `list_laws` no longer lists the NYC Administrative
+  Code, which is not among the API's law bodies; `search_bills` says the local copy searches
+  titles, summaries and sponsor names, not full text, and how phrases and hyphens are read;
+  `get_bill` says its votes are the Senate's and names the missing Assembly votes and memos;
+  `list_bills` gives each source's order (live: earliest published first, the API's default
+  `publishedDateTime:ASC`) instead of "in order of introduction"; `get_agenda`'s vote records are
+  the Senate committees'. DATA-SOURCES.json and data.json say the same.
+- `scripts/fetch-data.js` and `scripts/sync.js` send every request through one shared client, `scripts/lib/api-client.js` (#87). It sends one request at a time, at least `NYS_API_MIN_INTERVAL_MS` apart (default 500 ms). On a 429 it waits `Retry-After` plus jitter and retries; on a 502, 503, 504 or network error it backs off exponentially with jitter. It gives up after four retries and never retries a 400 or other 4xx. Before, one 429 or 503 lost the item. The key is removed from every error message and log line.
+- `scripts/sync.js` now exits non-zero when an item fails or the updates list cannot be read. It already left the sync time unchanged; now a scheduled job also sees the failure.
+- **No answer is larger than about 25,000 bytes (#76, #53).** In the 2026-12-12 QA pass,
+  `list_bills` with `limit: 5` from the local copy was 110,769 characters (synced bills are the
+  whole `/bills/{session}/{printNo}` record, with every amendment's full text: up to 417,906
+  characters for S2026-2025), a `search_bills` answer 55.7 KB, `get_floor_transcript` 912,806
+  characters, and `get_law_tree` up to 3 MB (PBA). Claude Code refused the first two inline; it
+  documents a 25,000-token ceiling per MCP answer and warns above 10,000 tokens. `ANSWER_BUDGET`
+  (`src/limits.ts`) is 25,000 UTF-8 bytes, about 7,000–8,000 tokens of JSON. Measured on real
+  records from the local copy, before → after: `list_bills` limit 5, 111,078 → 8,796 bytes;
+  `list_bills` default 25, 427,848 → 24,995 (21 rows shown, next offset given); the search above,
+  57,272 → 4,650; `get_bill` S2026, 424,021 → 24,534; `get_bill` S1327 (8 votes), 168,070 →
+  20,316; the floor transcript, 914,111 → 21,591 per part; PBA's tree, 3,077,347 → 15,540; PBH
+  §2807-C, 547,858 → 24,945 per part.
+  - `list_bills` and `search_bills` rows keep the bill summary fields that identify a bill and say
+    where it stands (`BILL_ROW_FIELDS`: `basePrintNo`, `session`, `basePrintNoStr`, `printNo`,
+    `billType`, `title`, `activeVersion`, `year`, `publishedDateTime`, `substitutedBy`, `sponsor`,
+    `summary`, `signed`, `adopted`, `vetoed`, `status`, `programInfo`, `url`), live or local; the
+    payload's `betanyc.rows` says so. A live row also dropped `actions`, `milestones`,
+    `publishStatusMap` and `reprintOf` (a recorded live row was about 5,700 bytes).
+  - `get_bill` asks the API for `view=no_fulltext` ("identical to the default response except the
+    full text will be omitted", bills.html) and, live or local, leaves out every amendment's
+    `fullText`, `fullTextHtml` and `fullTextTemplate`, the memo of each version but the active one,
+    and the member lists in `votes` (each vote code keeps its `size`). New parameters:
+    `full_text` (default false) gives the bill's identity and the active version's `fullText`
+    instead, and `text_offset` (characters, with `full_text` only) pages through it.
+    `betanyc.left_out` and `betanyc.text_page` say what was left out and where the next part
+    starts.
+  - `get_bill_votes` keeps each member's `memberId`, `shortName`, `fullName` and `districtCode`
+    (`betanyc.members` says so): S1327-2025's eight votes were 61 KB without indentation.
+  - `get_floor_transcript`, `get_hearing_transcript` and `get_law_section` take `text_offset` and
+    give the `text` one part at a time (`betanyc.text_page`: `text_offset`, `characters_shown`,
+    `characters_total`, `next_text_offset`, `note`). A part is as large as fits the budget
+    (up to 20,000 characters).
+  - `get_law_tree` takes `location_id` (start at that document, found without case) and `depth`
+    (levels to show). By default it shows the deepest view that fits, every field before slim
+    nodes at each depth (`LAW_NODE_FIELDS`: `locationId`, `title`, `docType`, `docLevelId`,
+    `fromSection`, `toSection`, `repealed`); a document at the edge carries
+    `betanyc.documents_not_shown`. A `location_id` not in the tree is an error (keyless) or is
+    asked live (with a key).
+  - The backstop, for every data tool (not `whats_changed`, `about_betanyc`, `about_data`): an
+    answer over the budget is sent as JSON without indentation; a list then keeps the results that
+    fit and its paging line says the next offset; anything still over is cut, keeping the source
+    lines, with a note giving the original size and how to ask for less (`capAnswer`).
+  - DATA-SOURCES.json: both sources add the `fields-removed` step, and their `changes.detail`
+    says what is left out; the source line of every answer says so in short. data.json
+    regenerated.
 
 ### Tests
 
 - `test/api-client.test.js`: 429 with `Retry-After` (seconds and HTTP date), 503 backoff, 400 and other 4xx not retried, giving up, pacing, one request at a time, and the key never in a message or log.
 - `test/fetch-data-dates.test.js`: a failed, 400 or 404 year of agendas and calendars.
 - `test/sync-failures.test.js`: `sync.js` exit code and sync time when an item or the updates list fails.
+- `test/answer-size.test.js`: oversized bills, transcripts, a law section and a law tree stay under the 25,000-byte budget, with notes; `full_text` and `text_offset` page through text; the backstop cuts and keeps the source lines (#76).
 
 ## [3.0.1] - 2026-12-09
 

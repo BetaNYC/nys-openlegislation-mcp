@@ -23,8 +23,11 @@ import {
   getBill,
   searchBills,
   listBills,
-  getBillVotes,
+  getBillForVotes,
+  votesOf,
 } from "./bills.js";
+import { assemblyVotesNote, withAssemblyNotes } from "./assembly.js";
+import { quoteHyphenated } from "./searchTerms.js";
 import { listLaws, getLawTree, getLawSection, withNysenateUrl } from "./laws.js";
 import { listMembers, getMember, searchMembers } from "./members.js";
 import {
@@ -47,6 +50,20 @@ import {
   notInLocalCorpus,
 } from "./localResult.js";
 import { search, SearchFilterError } from "./search.js";
+import {
+  ANSWER_BUDGET,
+  BUDGET_WORDS,
+  FOOTER_SEP,
+  byteLength,
+  billRows,
+  billRecord,
+  slimVoteMembers,
+  withTextPage,
+  fitText,
+  fitDepth,
+  lawTreeView,
+  capAnswer,
+} from "./limits.js";
 import {
   localGetBill,
   localSearchBills,
@@ -71,8 +88,9 @@ import {
 } from "./db.js";
 
 /** A list's page. `lowered`: the caller asked for more than the tool's maximum, so `limit` is
- * the maximum. */
-type Page = { limit: number; offset: number; lowered?: boolean };
+ * the maximum. `cut`: the page held this many results, more than fit one answer (#76), so only
+ * the first ones are shown (answer). */
+type Page = { limit: number; offset: number; lowered?: boolean; cut?: number };
 
 /** A list's `limit` and `offset` (#35). A whole-number `limit` above the tool's maximum is
  * lowered to the maximum (pageOf), and the paging line says so. A `limit` under 1, a negative
@@ -98,6 +116,11 @@ const YEAR = z.number({ invalid_type_error: YEAR_RULE }).int(YEAR_RULE).min(1000
 const WHOLE_RULE = "must be a whole number, 0 or more";
 const WHOLE = z.number({ invalid_type_error: WHOLE_RULE }).int(WHOLE_RULE).min(0, WHOLE_RULE);
 const PRINT_NO = ID("a bill print number, such as S1234");
+/** Where a page of long text starts (#76): characters from the start, 0 for the first page. */
+const TEXT_OFFSET_RULE = "must be a whole number, 0 or more (0 starts at the beginning of the text)";
+const TEXT_OFFSET = z.number({ invalid_type_error: TEXT_OFFSET_RULE }).int(TEXT_OFFSET_RULE).min(0, TEXT_OFFSET_RULE).optional();
+const DEPTH_RULE = "must be a whole number, 1 or more (1 shows one level)";
+const DEPTH = z.number({ invalid_type_error: DEPTH_RULE }).int(DEPTH_RULE).min(1, DEPTH_RULE).optional();
 const FROM = ID("a start date and time, such as 2025-01-01T00:00:00");
 const TO = ID("an end date and time, such as 2025-01-02T00:00:00");
 
@@ -115,6 +138,12 @@ export const ASSEMBLY_COMMITTEES_NOTE =
   "Assembly committee data is not sent to it), so this does not mean the Assembly has no such committee. " +
   "The Assembly lists its committees on its own website, nyassembly.gov.";
 
+/** How a search_bills term was sent to the Senate's search when it was changed (#77). */
+export function liveSearchNote(sent: string): string {
+  return `Sent to the Senate's search as ${sent}: a word with a hyphen inside is searched as one phrase, ` +
+    "so the hyphen is not read as NOT. A leading - (as in -tax) still means NOT.";
+}
+
 /** Where a person can check any record from this server (DATA-SOURCES.json verify_at). */
 export const VERIFY_AT = "https://legislation.nysenate.gov/";
 
@@ -131,6 +160,13 @@ export function pagingLine(payload: unknown, page: Page, local = false, emptyHin
   const first = page.offset + 1;
   const last = page.offset + n;
   const lowered = page.lowered ? ` (limit lowered to ${page.limit}, the most this tool returns)` : "";
+  if (page.cut && n > 0 && n < page.cut) {
+    // #76: the page was cut to fit one answer, so a short page does not mean the last one.
+    const cut = `Showing results ${first}–${last}${lowered}: ${n} of the ${page.cut} on this page, to keep the answer under ${BUDGET_WORDS}.`;
+    return typeof total === "number"
+      ? `${cut} There are ${total} in all. For the next ones, call again with offset ${last}.`
+      : `${cut} For the next ones, call again with offset ${last}.`;
+  }
   if (n === 0) {
     return typeof total === "number" && total > 0
       ? `No results at offset ${page.offset}${lowered}: there are ${total} in all. Use an offset below ${total}.`
@@ -169,15 +205,18 @@ export function tryAnotherYear(year: number, given: boolean, kind: "session" | "
  * changes: reshaped), so the answer and about_data agree. */
 export const LIVE_CHANGES: ChangedByBetanyc = {
   kind: "modified-by-betanyc",
-  detail: "passed on as the Senate's Open Legislation API returns it, with additions that change no value: " +
-    "the API's paging totals, links to nysenate.gov, and an empty vote list for a bill with no votes",
+  detail: "passed on as the Senate's Open Legislation API returns it, with additions that change no value " +
+    "(the API's paging totals, links to nysenate.gov, an empty vote list for a bill with no votes, and a note " +
+    "where the API lacks what was asked, such as an Assembly bill's votes or sponsor memo) and, to keep answers " +
+    "small, some fields left out and long text given in parts, as each answer's betanyc notes say",
 };
 
 /** What BetaNYC did to an answer from the local copy (about_data's "corpus" source). */
 export const LOCAL_CHANGES: ChangedByBetanyc = {
   kind: "modified-by-betanyc",
   detail: "a copy of the Senate's Open Legislation data that BetaNYC saved and indexed on this machine; " +
-    "searching it and the order of its lists are BetaNYC's own, not the Senate's",
+    "searching it and the order of its lists are BetaNYC's own, not the Senate's; to keep answers small, " +
+    "some fields are left out and long text is given in parts, as each answer's betanyc notes say",
 };
 
 /** The order line for a list answered from the local copy: BetaNYC chose the order, so its
@@ -207,17 +246,59 @@ export async function answer(payload: unknown, from: "live" | CorpusDate, page?:
     ...(local ? { asOf: from.asOf } : {}),
     changedByBetanyc: local ? LOCAL_CHANGES : LIVE_CHANGES,
   });
-  const lines = [
-    page ? pagingLine(payload, page, local, emptyHint) : null,
-    local && page ? order ?? null : null,
-    p.text,
-    local ? from.note : null,
-    CAVEAT,
-  ].filter(Boolean);
-  return { content: [{ type: "text", text: `${JSON.stringify(payload, null, 2)}\n\n---\n${lines.join("\n")}` }] };
+  const build = (pl: unknown, pg: Page | undefined, pretty: boolean, cutNote?: string) => {
+    const lines = [
+      pg ? pagingLine(pl, pg, local, emptyHint) : null,
+      cutNote ?? null,
+      local && pg ? order ?? null : null,
+      p.text,
+      local ? from.note : null,
+      CAVEAT,
+    ].filter(Boolean);
+    return `${pretty ? JSON.stringify(pl, null, 2) : JSON.stringify(pl)}${FOOTER_SEP}${lines.join("\n")}`;
+  };
+  let text = build(payload, page, true);
+  // #76: over the budget, the same JSON without indentation; then a list keeps the results that
+  // fit and says how to get the rest. Anything still over is cut by capAnswer.
+  if (byteLength(text) > ANSWER_BUDGET) text = build(payload, page, false);
+  if (byteLength(text) > ANSWER_BUDGET) text = fitList(payload, page, build) ?? text;
+  return { content: [{ type: "text", text }] };
 }
 
-export async function callTool(
+/** A list answer with as many of its results as fit ANSWER_BUDGET (at least one), or null when
+ * the payload is not a list of two or more. */
+function fitList(
+  payload: unknown,
+  page: Page | undefined,
+  build: (pl: unknown, pg: Page | undefined, pretty: boolean, cutNote?: string) => string
+): string | null {
+  const items = (payload as { items?: unknown })?.items;
+  if (!Array.isArray(items) || items.length < 2) return null;
+  const n = items.length;
+  const withK = (k: number) => {
+    const pl = { ...(payload as object), items: items.slice(0, k), ...(typeof (payload as { size?: unknown }).size === "number" ? { size: k } : {}) };
+    // A list with no paging (get_bill_votes, list_laws) says what it left out.
+    const note = page ? undefined : `Showing ${k} of ${n} results, to keep the answer under ${BUDGET_WORDS}; the rest are left out.`;
+    return build(pl, page ? { ...page, cut: n } : undefined, false, note);
+  };
+  let lo = 1;
+  let hi = n - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (byteLength(withK(mid)) <= ANSWER_BUDGET) lo = mid;
+    else hi = mid - 1;
+  }
+  return withK(lo);
+}
+
+/** Every tool call. A data answer over ANSWER_BUDGET is cut by capAnswer, the backstop (#76);
+ * BetaNYC's shared tools (whats_changed, about_betanyc, about_data) page their own answers. */
+export async function callTool(apiKey: ApiKey, name: string, args: unknown): Promise<CallToolResult> {
+  const r = await callToolUncapped(apiKey, name, args);
+  return betanyc.handles(name) ? r : capAnswer(name, r);
+}
+
+async function callToolUncapped(
   apiKey: ApiKey,
   name: string,
   args: unknown
@@ -269,20 +350,35 @@ export async function callTool(
         }, args);
         const page = pageOf(limit, offset, 25, 100);
         const local = await localSearchBills(term, session_year, page.limit, page.offset);
-        const localResp = await localResponse(local, "bills", page, LOCAL_SEARCH_ORDER);
+        const localResp = await localResponse(billRows(local), "bills", page, LOCAL_SEARCH_ORDER);
         if (localResp) return localResp;
-        const results = await searchBills(apiKey, term, session_year, page.limit, page.offset);
-        return answer(results, "live", page);
+        // A hyphenated word goes to the Senate's search as a phrase, not as a word and a NOT (#77).
+        const sent = quoteHyphenated(term);
+        const results = await searchBills(apiKey, sent, session_year, page.limit, page.offset);
+        return answer(billRows(sent === term ? results : { ...results, betanyc: { note: liveSearchNote(sent) } }), "live", page);
       }
 
       case "get_bill": {
-        const { print_no, session_year } = parseArgs(name, { print_no: PRINT_NO, session_year: YEAR.optional() }, args);
+        const { print_no, session_year, full_text, text_offset } = parseArgs(name, {
+          print_no: PRINT_NO,
+          session_year: YEAR.optional(),
+          full_text: z.boolean().optional(),
+          text_offset: TEXT_OFFSET,
+        }, args);
+        if (text_offset !== undefined && !full_text) {
+          return toolError("get_bill: text_offset pages through a bill's text, so it needs full_text: true. Call get_bill again with full_text true and text_offset.");
+        }
         const year = session_year ?? currentSessionYear();
+        // #53, #76: the record without text by default; with full_text, the text one part at a time.
+        const view = (bill: unknown, size: number) => billRecord(bill, { fullText: full_text, textOffset: text_offset, size });
         const local = await localGetBill(year, print_no);
-        const localResp = await localResponse(local, "bills");
+        // An Assembly bill's memo and votes are not in the API: the answer says so (#80, #84). The
+        // notes are read from the whole record, before billRecord leaves fields out.
+        const localResp = await fitText((size) => localResponse(local && view(withAssemblyNotes(local, print_no, year), size), "bills"));
         if (localResp) return localResp;
-        const result = await getBill(apiKey, year, print_no);
-        return answer(result, "live");
+        const result = await getBill(apiKey, year, print_no, full_text === true);
+        const noted = withAssemblyNotes(result, print_no, year);
+        return (await fitText((size) => answer(view(noted, size), "live")))!;
       }
 
       case "list_bills": {
@@ -295,18 +391,24 @@ export async function callTool(
         const year = session_year ?? currentSessionYear();
         const hint = tryAnotherYear(year, session_year !== undefined, "session");
         const local = await localListBills(year, page.limit, page.offset);
-        const localResp = await localResponse(local, "bills", page, localOrderLine("newest published first"), hint);
+        const localResp = await localResponse(billRows(local), "bills", page, localOrderLine("newest published first"), hint);
         if (localResp) return localResp;
         const results = await listBills(apiKey, year, page.limit, page.offset);
-        return answer(results, "live", page, undefined, hint);
+        return answer(billRows(results), "live", page, undefined, hint);
       }
 
       case "get_bill_votes": {
         const { print_no, session_year } = parseArgs(name, { print_no: PRINT_NO, session_year: YEAR.optional() }, args);
         // Votes always fetched live — they change frequently. They come from
         // the bill response; there is no separate votes endpoint (issue #20).
-        const results = await getBillVotes(apiKey, session_year ?? currentSessionYear(), print_no);
-        return answer(results, "live");
+        const year = session_year ?? currentSessionYear();
+        const bill = await getBillForVotes(apiKey, year, print_no);
+        const votes = votesOf(bill);
+        // The API has Senate votes only: for a bill that has been in the Assembly, the answer says
+        // so and links the Assembly's votes, so an empty list is not read as "no votes" (#80).
+        const note = assemblyVotesNote(bill, votes, print_no, year);
+        // #76: each member by who they are (slimVoteMembers keeps the note).
+        return answer(slimVoteMembers(note ? { ...votes, betanyc: { note } } : votes), "live");
       }
 
       case "get_bill_updates": {
@@ -336,21 +438,46 @@ export async function callTool(
       }
 
       case "get_law_tree": {
-        const { law_id } = parseArgs(name, { law_id: ID("a law ID, such as EDN") }, args);
+        const { law_id, location_id, depth } = parseArgs(name, {
+          law_id: ID("a law ID, such as EDN"),
+          location_id: ID("a location ID from get_law_tree, such as A125").optional(),
+          depth: DEPTH,
+        }, args);
+        // #76: a whole law's tree is up to 1.2 MB, so the answer shows as many levels as fit
+        // (or `depth`), from the top or from `location_id`, with slim nodes when the full ones
+        // do not fit.
+        const treeAnswer = (tree: unknown, respond: (view: unknown) => Promise<CallToolResult>) => {
+          const probe = lawTreeView(tree, { locationId: location_id, depth: 0 }) as { betanyc?: { depth_total?: number } } | null;
+          if (probe === null) return null;
+          const full = probe.betanyc?.depth_total ?? 1;
+          return fitDepth(full, (d, slim) => respond(lawTreeView(tree, { locationId: location_id, depth: d, slim })), depth);
+        };
         const local = await localGetLawTree(law_id);
-        const localResp = await localResponse(local, "laws");
-        if (localResp) return localResp;
+        if (local) {
+          const localTree = treeAnswer(local, (v) => localResponse(v, "laws") as Promise<CallToolResult>);
+          if (localTree) return localTree;
+          // A location the local copy lacks may be newer than the copy: asked live, with a key.
+          if (!apiKey) {
+            return toolError(`${law_id} has no document with location_id '${location_id}' in the local copy. Call get_law_tree without location_id to see its top levels and their location IDs.`);
+          }
+        } else {
+          const localResp = await localResponse(local, "laws");
+          if (localResp) return localResp;
+        }
         const result = await getLawTree(apiKey, law_id.toUpperCase());
-        return answer(result, "live");
+        const liveTree = treeAnswer(result, (v) => answer(v, "live"));
+        return liveTree ?? toolError(`${law_id} has no document with location_id '${location_id}'. Call get_law_tree without location_id to see its top levels and their location IDs.`);
       }
 
       case "get_law_section": {
-        const { law_id, location_id } = parseArgs(name, { law_id: ID("a law ID, such as EDN"), location_id: ID("a location ID from get_law_tree, such as 6233") }, args);
+        const { law_id, location_id, text_offset } = parseArgs(name, { law_id: ID("a law ID, such as EDN"), location_id: ID("a location ID from get_law_tree, such as 6233"), text_offset: TEXT_OFFSET }, args);
+        // #76: a section's text is up to about 534,000 characters (PBH 2807-C), so it comes in parts.
+        const part = (doc: unknown, size: number) => withTextPage(doc, "text", text_offset ?? 0, size, "get_law_section with text_offset");
         const local = await localGetLawSection(law_id, location_id);
-        const localResp = await localResponse(local && withNysenateUrl(local), "laws");
+        const localResp = await fitText((size) => localResponse(local && part(withNysenateUrl(local), size), "laws"));
         if (localResp) return localResp;
         const result = await getLawSection(apiKey, law_id.toUpperCase(), location_id);
-        return answer(result, "live");
+        return (await fitText((size) => answer(part(result, size), "live")))!;
       }
 
       // ── Members ─────────────────────────────────────────────────────────────
@@ -474,7 +601,9 @@ export async function callTool(
           page.offset
         );
         // One committee can have no meetings in a full session: the hint only for a year not given.
-        return answer(results, "live", page, undefined, session_year === undefined ? tryAnotherYear(year, false, "session") : null);
+        // Never for the Assembly, which has none in any year (#83); its note says why.
+        const hint = chamber === "senate" && session_year === undefined ? tryAnotherYear(year, false, "session") : null;
+        return answer(results, "live", page, undefined, hint);
       }
 
       // ── Calendars ───────────────────────────────────────────────────────────
@@ -547,13 +676,15 @@ export async function callTool(
       }
 
       case "get_floor_transcript": {
-        const { date_time } = parseArgs(name, { date_time: ID("a date and time from list_floor_transcripts, such as 2025-06-12T13:38") }, args);
+        const { date_time, text_offset } = parseArgs(name, { date_time: ID("a date and time from list_floor_transcripts, such as 2025-06-12T13:38"), text_offset: TEXT_OFFSET }, args);
+        // #76: a day's transcript is up to about 900,000 characters, so it comes in parts.
+        const part = (t: unknown, size: number) => withTextPage(t, "text", text_offset ?? 0, size, "get_floor_transcript with text_offset");
         // Returns null from local if text wasn't fetched (--include-transcript-text not used)
         const local = await localGetFloorTranscript(date_time);
-        const localResp = await localResponse(local, "transcripts");
+        const localResp = await fitText((size) => localResponse(local && part(local, size), "transcripts"));
         if (localResp) return localResp;
         const result = await getFloorTranscript(apiKey, date_time);
-        return answer(result, "live");
+        return (await fitText((size) => answer(part(result, size), "live")))!;
       }
 
       case "list_hearing_transcripts": {
@@ -573,13 +704,15 @@ export async function callTool(
       }
 
       case "get_hearing_transcript": {
-        const { filename } = parseArgs(name, { filename: ID("a filename or id from list_hearing_transcripts") }, args);
+        const { filename, text_offset } = parseArgs(name, { filename: ID("a filename or id from list_hearing_transcripts"), text_offset: TEXT_OFFSET }, args);
+        // #76: a hearing transcript is long too, so it comes in parts.
+        const part = (t: unknown, size: number) => withTextPage(t, "text", text_offset ?? 0, size, "get_hearing_transcript with text_offset");
         // Returns null from local if text wasn't fetched (--include-transcript-text not used)
         const local = await localGetHearingTranscript(filename);
-        const localResp = await localResponse(local, "transcripts");
+        const localResp = await fitText((size) => localResponse(local && part(local, size), "transcripts"));
         if (localResp) return localResp;
         const result = await getHearingTranscript(apiKey, filename);
-        return answer(result, "live");
+        return (await fitText((size) => answer(part(result, size), "live")))!;
       }
 
       // ── Updates ─────────────────────────────────────────────────────────────

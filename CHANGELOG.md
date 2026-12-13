@@ -70,7 +70,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each row as it arrives and skips rows already full, so a stopped run resumes; it exits non-zero
   on any failed item, stops after 10 failures in a row, and on a clean pass writes
   `sync_state.detail_at_<type>_<session>`. Only the client's pacing applies (`--delay-ms` only when
-  given). Bills are about 25,000 calls a session.
+  given). Bills are about 25,000 calls a session. `--no-text` asks each bill with
+  `view=no_fulltext` (bills.html), so the copy stays smaller; the default matches `sync.js`, text
+  included. The row is still `full`; `get_bill` with `full_text` on such a row (active version's
+  `fullTextFormats` is `[]`, recorded) asks the API with a key, and says the copy has no text
+  without one (`betanyc.text_note`).
 - `fetch-data.js` run with `--types` no longer overwrites `start_year`, and writes
   `include_law_text` or `include_transcript_text` only when it fetched laws or transcripts, so a
   weekly committees refresh does not change how the copy describes its laws.
@@ -85,12 +89,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the Senate committees'. DATA-SOURCES.json and data.json say the same.
 - `scripts/fetch-data.js` and `scripts/sync.js` send every request through one shared client, `scripts/lib/api-client.js` (#87). It sends one request at a time, at least `NYS_API_MIN_INTERVAL_MS` apart (default 500 ms). On a 429 it waits `Retry-After` plus jitter and retries; on a 502, 503, 504 or network error it backs off exponentially with jitter. It gives up after four retries and never retries a 400 or other 4xx. Before, one 429 or 503 lost the item. The key is removed from every error message and log line.
 - `scripts/sync.js` now exits non-zero when an item fails or the updates list cannot be read. It already left the sync time unchanged; now a scheduled job also sees the failure.
+- **No answer is larger than about 25,000 bytes (#76, #53).** In the 2026-12-12 QA pass,
+  `list_bills` with `limit: 5` from the local copy was 110,769 characters (synced bills are the
+  whole `/bills/{session}/{printNo}` record, with every amendment's full text: up to 417,906
+  characters for S2026-2025), a `search_bills` answer 55.7 KB, `get_floor_transcript` 912,806
+  characters, and `get_law_tree` up to 3 MB (PBA). Claude Code refused the first two inline; it
+  documents a 25,000-token ceiling per MCP answer and warns above 10,000 tokens. `ANSWER_BUDGET`
+  (`src/limits.ts`) is 25,000 UTF-8 bytes, about 7,000–8,000 tokens of JSON. Measured on real
+  records from the local copy, before → after: `list_bills` limit 5, 111,078 → 8,796 bytes;
+  `list_bills` default 25, 427,848 → 24,995 (21 rows shown, next offset given); the search above,
+  57,272 → 4,650; `get_bill` S2026, 424,021 → 24,534; `get_bill` S1327 (8 votes), 168,070 →
+  20,316; the floor transcript, 914,111 → 21,591 per part; PBA's tree, 3,077,347 → 15,540; PBH
+  §2807-C, 547,858 → 24,945 per part.
+  - `list_bills` and `search_bills` rows keep the bill summary fields that identify a bill and say
+    where it stands (`BILL_ROW_FIELDS`: `basePrintNo`, `session`, `basePrintNoStr`, `printNo`,
+    `billType`, `title`, `activeVersion`, `year`, `publishedDateTime`, `substitutedBy`, `sponsor`,
+    `summary`, `signed`, `adopted`, `vetoed`, `status`, `programInfo`, `url`), live or local; the
+    payload's `betanyc.rows` says so. A live row also dropped `actions`, `milestones`,
+    `publishStatusMap` and `reprintOf` (a recorded live row was about 5,700 bytes).
+  - `get_bill` asks the API for `view=no_fulltext` ("identical to the default response except the
+    full text will be omitted", bills.html) and, live or local, leaves out every amendment's
+    `fullText`, `fullTextHtml` and `fullTextTemplate`, the memo of each version but the active one,
+    and the member lists in `votes` (each vote code keeps its `size`). New parameters:
+    `full_text` (default false) gives the bill's identity and the active version's `fullText`
+    instead, and `text_offset` (characters, with `full_text` only) pages through it.
+    `betanyc.left_out` and `betanyc.text_page` say what was left out and where the next part
+    starts.
+  - `get_bill_votes` keeps each member's `memberId`, `shortName`, `fullName` and `districtCode`
+    (`betanyc.members` says so): S1327-2025's eight votes were 61 KB without indentation.
+  - `get_floor_transcript`, `get_hearing_transcript` and `get_law_section` take `text_offset` and
+    give the `text` one part at a time (`betanyc.text_page`: `text_offset`, `characters_shown`,
+    `characters_total`, `next_text_offset`, `note`). A part is as large as fits the budget
+    (up to 20,000 characters).
+  - `get_law_tree` takes `location_id` (start at that document, found without case) and `depth`
+    (levels to show). By default it shows the deepest view that fits, every field before slim
+    nodes at each depth (`LAW_NODE_FIELDS`: `locationId`, `title`, `docType`, `docLevelId`,
+    `fromSection`, `toSection`, `repealed`); a document at the edge carries
+    `betanyc.documents_not_shown`. A `location_id` not in the tree is an error (keyless) or is
+    asked live (with a key).
+  - The backstop, for every data tool (not `whats_changed`, `about_betanyc`, `about_data`): an
+    answer over the budget is sent as JSON without indentation; a list then keeps the results that
+    fit and its paging line says the next offset; anything still over is cut, keeping the source
+    lines, with a note giving the original size and how to ask for less (`capAnswer`).
+  - DATA-SOURCES.json: both sources add the `fields-removed` step, and their `changes.detail`
+    says what is left out; the source line of every answer says so in short. data.json
+    regenerated.
 
 ### Tests
 
 - `test/api-client.test.js`: 429 with `Retry-After` (seconds and HTTP date), 503 backoff, 400 and other 4xx not retried, giving up, pacing, one request at a time, and the key never in a message or log.
 - `test/fetch-data-dates.test.js`: a failed, 400 or 404 year of agendas and calendars.
 - `test/sync-failures.test.js`: `sync.js` exit code and sync time when an item or the updates list fails.
+- `test/answer-size.test.js`: oversized bills, transcripts, a law section and a law tree stay under the 25,000-byte budget, with notes; `full_text` and `text_offset` page through text; the backstop cuts and keeps the source lines (#76).
 
 ## [3.0.1] - 2026-12-09
 

@@ -123,3 +123,21 @@ export function calendarListRow(rec: Record<string, unknown>): Record<string, un
   };
   return strip(rec) as Record<string, unknown>;
 }
+
+/**
+ * True when a full bill record was saved without its text: `fetch-data.js --detail --no-text`
+ * asks view=no_fulltext, whose active version has `fullTextFormats: []` and an empty `fullText`
+ * (recorded: bill-S11-2025-no-fulltext.json; the default view lists the formats it carries, such
+ * as ["PLAIN"], in bill-S11-2025-default.json).
+ */
+export function billTextOmitted(rec: unknown): boolean {
+  if (!isObj(rec) || !isObj(rec.amendments) || !isObj(rec.amendments.items)) return false;
+  const active = typeof rec.activeVersion === "string" ? rec.activeVersion : "";
+  const version = (rec.amendments.items as Record<string, unknown>)[active];
+  return isObj(version) && Array.isArray(version.fullTextFormats) && version.fullTextFormats.length === 0;
+}
+
+/** The note on a bill from a copy saved without text, asked for its text with no API key. */
+export const BILL_TEXT_OMITTED_NOTE =
+  "This local copy saved the bill without its text. For the text, set NYS_LEGISLATION_API_KEY " +
+  "(free: https://legislation.nysenate.gov/register) and ask again, or read it on the bill's page (url).";

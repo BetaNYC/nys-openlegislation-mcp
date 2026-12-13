@@ -30,6 +30,10 @@
  *                              (detail_level 'full'). Nothing else is downloaded. Resumable: rows
  *                              already full are skipped, and each row is saved as it arrives, so a
  *                              stopped run loses nothing. Bills: about 25,000 calls a session.
+ *   --no-text                  Bills only: fetch each bill with view=no_fulltext (bills.html: "Identical
+ *                              to the default response except the full text will be omitted"), to keep
+ *                              the copy smaller. The default matches scripts/sync.js, which saves the
+ *                              default view, text included.
  *   --session=YYYY             The session (an even year means the session it falls in). Agendas
  *                              and calendars cover both of its calendar years.
  *   Requests are paced by scripts/lib/api-client.js only (NYS_API_MIN_INTERVAL_MS, default 500
@@ -78,9 +82,14 @@ const DETAIL = args.includes("--detail");
 const DETAIL_TYPES = ["bills", "agendas", "calendars"];
 const TYPES = new Set(TYPES_GIVEN ?? (DETAIL ? DETAIL_TYPES : ALL_TYPES));
 const SESSION_ARG = getArg("--session=");
+const NO_TEXT = args.includes("--no-text");
 
 // --detail and --session go together, and --detail covers only the types with a list summary.
 let DETAIL_SESSION = null;
+if (NO_TEXT && !DETAIL) {
+  console.error("Error: --no-text works only with --detail (node scripts/fetch-data.js --detail --session=YYYY --types=bills --no-text).");
+  process.exit(2);
+}
 if (DETAIL || SESSION_ARG !== undefined) {
   if (!DETAIL) {
     console.error("Error: --session works only with --detail (node scripts/fetch-data.js --detail --session=YYYY).");
@@ -745,6 +754,9 @@ const DETAIL_SPECS = {
       db.prepare("SELECT session_year, print_no FROM bills WHERE session_year = ? AND detail_level IS NOT 'full' ORDER BY print_no")
         .all(session),
     path: (r) => `/bills/${r.session_year}/${encodeURIComponent(r.print_no)}`,
+    // --no-text: the whole bill but its text (bills.html, view=no_fulltext). Still 'full': it has
+    // its amendments, votes and actions; get_bill's full_text then asks the live API.
+    params: () => (NO_TEXT ? { view: "no_fulltext" } : {}),
     label: (r) => `${r.print_no}-${r.session_year}`,
     save: (_r, bill) => upsertBill.run(billRow(bill, "full")),
   },
@@ -780,7 +792,7 @@ async function fetchDetail(type, session) {
   let inARow = 0;
   for (const r of rows) {
     try {
-      const { result } = await apiFetch(spec.path(r));
+      const { result } = await apiFetch(spec.path(r), spec.params?.() ?? {});
       spec.save(r, result);
       saved++;
       inARow = 0;
@@ -805,6 +817,7 @@ if (DETAIL) {
   console.log("NYS Open Legislation — detail backfill");
   console.log(`  Session: ${DETAIL_SESSION}`);
   console.log(`  Types:   ${[...TYPES].join(", ")}`);
+  if (NO_TEXT) console.log("  Bills:   without text (view=no_fulltext)");
   console.log(`  DB:      ${DB_PATH}`);
   const started = Date.now();
   const failed = [];
@@ -831,7 +844,7 @@ if (DETAIL) {
     console.error(
       `\n✖ ${failed.map((f) => `${f.type}: ${f.count}`).join(", ")} item(s) failed after ${Math.floor(secs / 60)}m ${secs % 60}s. ` +
         "Rows already saved are kept. Run the same command again to fetch the rest: " +
-        `node scripts/fetch-data.js --detail --session=${DETAIL_SESSION} --types=${[...TYPES].join(",")}`
+        `node scripts/fetch-data.js --detail --session=${DETAIL_SESSION} --types=${[...TYPES].join(",")}${NO_TEXT ? " --no-text" : ""}`
     );
     process.exit(1);
   }

@@ -128,7 +128,7 @@ const failPath = process.env.FAIL_PATH ? new RegExp(process.env.FAIL_PATH) : nul
 globalThis.fetch = async (url) => {
   const u = new URL(String(url));
   const p = decodeURIComponent(u.pathname.replace(/^\\/api\\/3/, ""));
-  if (process.env.LOG_FILE) appendFileSync(process.env.LOG_FILE, p + (u.searchParams.get("full") ? "?full=" + u.searchParams.get("full") : "") + "\\n");
+  if (process.env.LOG_FILE) appendFileSync(process.env.LOG_FILE, p + (u.searchParams.get("full") ? "?full=" + u.searchParams.get("full") : "") + (u.searchParams.get("view") ? "?view=" + u.searchParams.get("view") : "") + "\\n");
   if (failPath && failPath.test(p)) return { ok: false, status: 500, statusText: "Failed", json: async () => ({ success: false, message: "fake failure" }) };
   if (Number(u.searchParams.get("offset") ?? 1) > 1) return ok(empty);
   if (p === "/committees/2025/senate") {
@@ -137,7 +137,7 @@ globalThis.fetch = async (url) => {
   }
   if (p === "/committees/2025/senate/Finance/history") return ok(body("committee-2025-senate-Finance-history-full"));
   if (p === "/committees/2025/senate/Internet And Technology/history") return ok(body("committee-2025-senate-IT-history-full"));
-  if (p === "/bills/2025/S11") return ok(body("bill-S11-2025-default"));
+  if (p === "/bills/2025/S11") return ok(body(u.searchParams.get("view") === "no_fulltext" ? "bill-S11-2025-no-fulltext" : "bill-S11-2025-default"));
   if (p === "/agendas/2025/1") return ok(body("agenda-2025-1"));
   if (p === "/calendars/2025/6") return ok(body("calendar-2025-6"));
   if (p === "/calendars/2025/7") return ok(body("calendar-2025-7"));
@@ -307,7 +307,7 @@ test("--detail stops after 10 failures in a row, keeping what it saved", { skip 
 
 test("--detail needs --session, --session needs --detail, and --detail takes no other type", { skip }, () => {
   const db = join(tmp, "args.db");
-  for (const args of [["--detail"], ["--session=2025"], ["--detail", "--session=2025", "--types=members"]]) {
+  for (const args of [["--detail"], ["--session=2025"], ["--detail", "--session=2025", "--types=members"], ["--no-text"]]) {
     const r = run("fetch-data.js", args, db);
     assert.equal(r.status, 2, args.join(" "));
     assert.deepEqual(r.asked, []);
@@ -337,4 +337,18 @@ test("a dry-run sync on an older corpus without detail_level writes nothing", { 
   const r = run("sync.js", ["--delay-ms=0", "--dry-run", "--from=2025-01-01T00:00:00"], db);
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
   assert.equal(all(db, "PRAGMA table_info(calendars)").some((col) => col.name === "detail_level"), false);
+});
+
+test("--detail --no-text asks each bill with view=no_fulltext and still saves it as a full record", { skip }, () => {
+  const db = summaryCorpus("detail-notext.db");
+  const r = run("fetch-data.js", ["--detail", "--session=2025", "--types=bills", "--no-text"], db, { FAIL_PATH: "^/bills/2025/S12$" });
+  assert.deepEqual(r.asked, ["/bills/2025/S11?view=no_fulltext", "/bills/2025/S12?view=no_fulltext"]);
+  assert.match(r.stderr, /--types=bills --no-text/, "the rerun command keeps --no-text");
+  const row = all(db, "SELECT raw_json, detail_level FROM bills WHERE session_year = 2025 AND print_no = 'S11'")[0];
+  assert.equal(row.detail_level, "full");
+  assert.deepEqual(JSON.parse(row.raw_json).amendments.items[""].fullTextFormats, []);
+  // Without --no-text, the default view, as sync.js saves it.
+  const db2 = summaryCorpus("detail-text.db");
+  const r2 = run("fetch-data.js", ["--detail", "--session=2025", "--types=bills"], db2, { FAIL_PATH: "^/bills/2025/S12$" });
+  assert.equal(r2.asked[0], "/bills/2025/S11");
 });

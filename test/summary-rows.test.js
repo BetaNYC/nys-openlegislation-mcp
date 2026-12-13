@@ -46,6 +46,9 @@ if (Database) {
   `);
   db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, raw_json, published_date, detail_level) VALUES (2025, 'S11', 'S11', ?, '2025-01-08', 'summary')")
     .run(j(result("bills-list-2025").items[0]));
+  // A full bill saved without its text (fetch-data.js --detail --no-text), filed under 2023 here.
+  db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, raw_json, published_date, detail_level) VALUES (2023, 'S11', 'S11', ?, '2025-01-08', 'full')")
+    .run(j(result("bill-S11-2025-no-fulltext")));
   db.prepare("INSERT INTO committees VALUES (2025, 'SENATE', 'Internet And Technology', ?)").run(j(IT_FULL));
   db.prepare("INSERT INTO committees VALUES (2025, 'SENATE', 'Finance', ?)").run(j(FINANCE_SUMMARY));
   db.prepare("INSERT INTO agendas VALUES (2025, 1, NULL, ?, 'summary')").run(j(result("agendas-2025").items[0]));
@@ -144,16 +147,19 @@ test("get_bill with a summary row: live with a key, labeled with none", { skip }
 
 test("get_agenda: a summary row goes live with a key; a full row is answered from the copy", { skip }, async () => {
   const urls = serveFixtures(() => "agenda-2025-1");
-  const live = payload(await callTool(KEY, "get_agenda", { year: 2025, agenda_no: 1 }));
+  // A whole agenda can be over the answer size limit (#76), which cuts its JSON: read the text.
+  const live = text(await callTool(KEY, "get_agenda", { year: 2025, agenda_no: 1 }));
   assert.equal(urls.length, 1);
   assert.equal(urls[0].pathname, "/api/3/agendas/2025/1");
-  assert.ok(live.committeeAgendas);
+  assert.match(live, /"committeeAgendas"/);
+  assert.doesNotMatch(live, /local corpus/);
 
   mock.restoreAll();
   const none = noFetch();
-  const full = payload(await callTool(KEY, "get_agenda", { year: 2025, agenda_no: 2 }));
+  const full = text(await callTool(KEY, "get_agenda", { year: 2025, agenda_no: 2 }));
   assert.equal(none.length, 0, "a full row needs no live call, even with a key");
-  assert.ok(full.committeeAgendas);
+  assert.match(full, /"committeeAgendas"/);
+  assert.doesNotMatch(full, /"summary_note"/);
   const sum = payload(await callTool(null, "get_agenda", { year: 2025, agenda_no: 1 }));
   assert.equal(sum.betanyc.detail_level, "summary");
   assert.match(sum.betanyc.summary_note, /committee meetings, bills and votes \(it has counts only\)/);
@@ -162,16 +168,18 @@ test("get_agenda: a summary row goes live with a key; a full row is answered fro
 
 test("get_calendar on a corpus with no detail_level column: the record's shape decides", { skip }, async () => {
   const urls = serveFixtures(() => "calendar-2025-1");
-  const live = payload(await callTool(KEY, "get_calendar", { year: 2025, calendar_no: 1 }));
+  const live = text(await callTool(KEY, "get_calendar", { year: 2025, calendar_no: 1 }));
   assert.equal(urls.length, 1);
   assert.equal(urls[0].pathname, "/api/3/calendars/2025/1");
-  assert.ok(live.floorCalendar.entriesBySection);
+  assert.match(live, /"entriesBySection"/);
+  assert.doesNotMatch(live, /local corpus/);
 
   mock.restoreAll();
   const none = noFetch();
-  const full = payload(await callTool(KEY, "get_calendar", { year: 2025, calendar_no: 6 }));
+  const full = text(await callTool(KEY, "get_calendar", { year: 2025, calendar_no: 6 }));
   assert.equal(none.length, 0);
-  assert.ok(full.floorCalendar.entriesBySection);
+  assert.match(full, /"entriesBySection"/);
+  assert.doesNotMatch(full, /"summary_note"/);
   const s = payload(await callTool(null, "get_calendar", { year: 2025, calendar_no: 1 }));
   assert.equal(s.betanyc.detail_level, "summary");
   assert.match(s.betanyc.summary_note, /--detail --session=2025 --types=calendars/);
@@ -186,4 +194,21 @@ test("list_agendas and list_calendars from the copy give list items, without a f
   assert.equal(cals.items.length, 2);
   assert.equal(JSON.stringify(cals.items).includes("entriesBySection"), false);
   assert.equal(cals.items.find((c) => c.calendarNumber === 6).floorCalendar.totalEntries, result("calendar-2025-6").floorCalendar.totalEntries);
+});
+
+test("get_bill full_text on a bill saved without text: live with a key, a plain note with none", { skip }, async () => {
+  const urls = serveFixtures(() => "bill-S11-2025-default");
+  const live = await callTool(KEY, "get_bill", { print_no: "S11", session_year: 2023, full_text: true });
+  assert.equal(urls.length, 1, "asked live for the text");
+  assert.ok(payload(live).amendments.items[""].fullText.length > 0);
+
+  mock.restoreAll();
+  const none = noFetch();
+  const p = payload(await callTool(null, "get_bill", { print_no: "S11", session_year: 2023, full_text: true }));
+  assert.equal(none.length, 0);
+  assert.match(p.betanyc.text_note, /saved the bill without its text/);
+  // Without full_text the record is whole enough: answered from the copy, even with a key.
+  const rec = payload(await callTool(KEY, "get_bill", { print_no: "S11", session_year: 2023 }));
+  assert.equal(none.length, 0);
+  assert.equal(rec.betanyc?.text_note, undefined);
 });

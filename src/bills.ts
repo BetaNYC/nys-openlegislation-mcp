@@ -83,12 +83,17 @@ export function billSearchPath(sessionYear?: number): string {
 
 // A print number is one path segment (#58): encoded, a `/`, `?`, `#` or `..` in it cannot reach
 // another endpoint; the API then checks it against its own pattern, ([ASLREJKBC])([0-9]{1,5}).
+//
+// `view=no_fulltext` is "identical to the default response except the full text will be omitted"
+// (bills.html, "Get a single bill", View options), so get_bill asks for the text only when the
+// caller wants it (#53).
 export async function getBill(
   apiKey: ApiKey,
   sessionYear: number,
-  printNo: string
+  printNo: string,
+  fullText = false
 ): Promise<Bill & { url: string }> {
-  const url = buildUrl(`/bills/${sessionYear}/${encodeURIComponent(printNo)}`, apiKey);
+  const url = buildUrl(`/bills/${sessionYear}/${encodeURIComponent(printNo)}`, apiKey, fullText ? {} : { view: "no_fulltext" });
   const bill = await apiFetch<Bill>(url);
   return withBillUrl(bill, sessionYear);
 }

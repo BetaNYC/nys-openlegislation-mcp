@@ -35,7 +35,10 @@ test("live list_members for a past session reads each row as of that session (Pr
   // The recorded 2025 list stands in for the 2009 one: the API gives the same latest records.
   serveFixtures(() => "members-2025-assembly-full-all");
   const p = payload(await callTool(KEY, "list_members", { chamber: "assembly", session_year: 2009, limit: 200 }));
-  const pretlow = p.items.find((i) => i.memberId === 539);
+  // 153 summaries are over the answer budget (#76), so the page is cut; a seat lookup finds Pretlow.
+  assert.ok(p.items.length > 0 && p.items.length < 153);
+  const seat = payload(await callTool(KEY, "list_members", { chamber: "assembly", session_year: 2009, district: 87 }));
+  const pretlow = seat.items.find((i) => i.memberId === 539);
   assert.equal(pretlow.sessionYear, 2009);
   assert.equal(pretlow.districtCode, 87);
   assert.equal("incumbent" in pretlow, false);

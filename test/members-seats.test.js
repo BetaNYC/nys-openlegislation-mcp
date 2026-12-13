@@ -44,6 +44,19 @@ if (Database) {
 const { callTool } = await import("../dist/handlers.js");
 const text = (r) => r.content[0].text;
 const payload = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+// Every row of a list, page by page: a list over the answer budget gives the rows that fit (#76).
+async function allRows(args) {
+  const items = [];
+  for (let guard = 0; guard < 20; guard++) {
+    const r = await callTool(null, "list_members", { ...args, offset: items.length });
+    // Past the last row the answer is a plain "no results" message, not JSON.
+    if (r.isError || !text(r).startsWith("{")) return { items };
+    const p = payload(r);
+    if (!p.items?.length) return { items };
+    items.push(...p.items);
+  }
+  throw new Error("list_members paging did not end");
+}
 const at = (now) => mock.timers.enable({ apis: ["Date"], now });
 afterEach(() => { mock.timers.reset(); mock.restoreAll(); });
 
@@ -94,8 +107,9 @@ test("AD-90, current session: Sayegh flagged former, and the hint points forward
 
 test("Assembly 2025 now: 153 rows, 150 seats, 149 serving, the 4 former members flagged", { skip }, async () => {
   at(DEC_2026);
-  const r = await callTool(null, "list_members", { chamber: "assembly", limit: 200 });
-  const p = payload(r);
+  const p = payload(await callTool(null, "list_members", { chamber: "assembly", limit: 200 }));
+  assert.ok(p.items.length < 153, "153 summaries are over the answer budget, so the first page is cut");
+  p.items = (await allRows({ chamber: "assembly", limit: 200 })).items;
   assert.equal(p.items.length, 153);
   assert.equal(new Set(p.items.map((i) => i.districtCode)).size, 150);
   assert.equal(p.items.filter((i) => i.incumbent === true).length, 149);
@@ -127,7 +141,7 @@ test("January 2027 with no 2027 roster yet: a sensible hint, and 2025 kept as hi
   // The copy has only the two 2027 members the API had in December; Senate has Kawas only.
   const cur = payload(await callTool(null, "list_members", { chamber: "senate" }));
   assert.deepEqual(cur.items.map((i) => [i.shortName, i.sessionYear, i.incumbent]), [["KAWAS", 2027, true]]);
-  const old = payload(await callTool(null, "list_members", { chamber: "assembly", session_year: 2025, limit: 200 }));
+  const old = await allRows({ chamber: "assembly", session_year: 2025, limit: 200 });
   assert.equal(old.items.length, 153);
   assert.equal(old.items.some((i) => "incumbent" in i), false, "a past session's rows make no claim about who serves now");
   const seat = payload(await callTool(null, "list_members", { chamber: "assembly", session_year: 2025, district: 36 }));

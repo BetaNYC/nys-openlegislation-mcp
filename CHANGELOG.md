@@ -7,8 +7,155 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.0.2] - Unreleased
 
+### Added
+
+- **Corpus data releases (#89, #90).** `.github/workflows/corpus-build.yml` builds the local
+  corpus in GitHub Actions every day (weekly members and committees, monthly laws; `bootstrap` and
+  `bill-detail` by hand), checks it, and publishes it as a `corpus-YYYY-MM-DD-<sha7>` release
+  that is never marked latest. Publishing is off until the repository variable
+  `CORPUS_AUTO_PUBLISH` is `true`; the build needs the Actions secret `NYS_LEGISLATION_API_KEY`.
+  New scripts: `scripts/build-release.js` (`VACUUM INTO`, `journal_mode=DELETE`,
+  `integrity_check`, `zstd -19 --long=27`, `manifest.json`), `scripts/verify-release.js`
+  (checksums, `quick_check`, row-count floors against the last release), and
+  `scripts/pull-corpus.sh`, which installs the newest release on a host with no API key:
+  checksums before and after decompressing, `quick_check`, refuses an older or stale build, and
+  swaps the `data/corpus.db` symlink in one rename, keeping the previous file and moving older
+  ones to `data/.trash/`. README: "Data releases (corpus-*)". CI installs `zstd` if a runner
+  lacks it and runs on changes to shell scripts and the new workflow.
+- **Who held a seat (#82).** `list_members` takes `district`: every member with a row for that
+  chamber, session and district, oldest first. Two or more rows get `betanyc.note` saying the
+  seat changed hands mid-session and that exact dates are on nyassembly.gov or nysenate.gov, not
+  in the API. With no one marked as serving in the current session, the note names a later
+  session that has the seat. Live, it filters the session's full list by each member's
+  `sessionShortNameMap` entry.
+- **`member_sessions` table (#81, #82).** One row per member, chamber, session and district:
+  `session_member_id`, names, `alternate`, `incumbent_as_of_fetch` (current session only),
+  `first_seen_at`, `last_seen_at`, and `left_observed_at`, the first fetch that saw `incumbent`
+  false: BetaNYC's observation, not an official end date. Upsert only; never deleted.
+  `served_from`, `served_until` and `source_url` are left empty for the reviewed roster (#91).
+- `fetch-data.js --start-year=current`: the session current that day, so the weekly members and
+  committees refresh, `fetch-data.js --types=members,committees --start-year=current`, moves to
+  2027 on January 1.
+- README "New session (January 2027)": what runs on its own, what a person reviews, and the
+  daily members and committees refresh from January 1 to February 15, 2027 (#93).
+
+### Changed
+
+- **`fetch-data.js --detail --session=YYYY [--types=bills,agendas,calendars]` (#73).** Fetches
+  each of a session's summary rows from its own endpoint (`/bills/{session}/{printNo}`,
+  `/agendas/{year}/{no}`, `/calendars/{year}/{no}`, as `sync.js` does) and saves it whole. Agendas
+  and calendars cover both calendar years of the session; an even year means its session. It saves
+  each row as it arrives and skips rows already full, so a stopped run resumes; it exits non-zero
+  on any failed item, stops after 10 failures in a row, and on a clean pass writes
+  `sync_state.detail_at_<type>_<session>`. Only the client's pacing applies (`--delay-ms` only when
+  given). Bills are about 25,000 calls a session. `--no-text` asks each bill with
+  `view=no_fulltext` (bills.html), so the copy stays smaller; the default matches `sync.js`, text
+  included. The row is still `full`; `get_bill` with `full_text` on such a row (active version's
+  `fullTextFormats` is `[]`, recorded) asks the API with a key, and says the copy has no text
+  without one (`betanyc.text_note`).
+- `start_year` describes the full load: a `fetch-data.js` run with `--types` never writes it, and
+  a full run never moves it later, so the weekly members and committees refresh leaves it alone.
+- `scripts/fetch-data.js` and `scripts/sync.js` send every request through one shared client, `scripts/lib/api-client.js` (#87). It sends one request at a time, at least `NYS_API_MIN_INTERVAL_MS` apart (default 500 ms). On a 429 it waits `Retry-After` plus jitter and retries; on a 502, 503, 504 or network error it backs off exponentially with jitter. It gives up after four retries and never retries a 400 or other 4xx. Before, one 429 or 503 lost the item. The key is removed from every error message and log line.
+- `scripts/sync.js` now exits non-zero when an item fails or the updates list cannot be read. It already left the sync time unchanged; now a scheduled job also sees the failure.
+- **Tool descriptions match what the API and the local copy give (#78).** `get_member` no longer
+  promises contact information and party (live: names, district, chamber, sessions served, and an
+  email under `person`; no party or phone); `list_laws` no longer lists the NYC Administrative
+  Code, which is not among the API's law bodies; `search_bills` says the local copy searches
+  titles, summaries and sponsor names, not full text, and how phrases and hyphens are read;
+  `get_bill` says its votes are the Senate's and names the missing Assembly votes and memos;
+  `list_bills` gives each source's order (live: earliest published first, the API's default
+  `publishedDateTime:ASC`) instead of "in order of introduction"; `get_agenda`'s vote records are
+  the Senate committees'. DATA-SOURCES.json and data.json say the same.
+- **No answer is larger than about 25,000 bytes (#76, #53).** In the 2026-12-12 QA pass,
+  `list_bills` with `limit: 5` from the local copy was 110,769 characters (synced bills are the
+  whole `/bills/{session}/{printNo}` record, with every amendment's full text: up to 417,906
+  characters for S2026-2025), a `search_bills` answer 55.7 KB, `get_floor_transcript` 912,806
+  characters, and `get_law_tree` up to 3 MB (PBA). Claude Code refused the first two inline; it
+  documents a 25,000-token ceiling per MCP answer and warns above 10,000 tokens. `ANSWER_BUDGET`
+  (`src/limits.ts`) is 25,000 UTF-8 bytes, about 7,000–8,000 tokens of JSON. Measured on real
+  records from the local copy, before → after: `list_bills` limit 5, 111,078 → 8,796 bytes;
+  `list_bills` default 25, 427,848 → 24,995 (21 rows shown, next offset given); the search above,
+  57,272 → 4,650; `get_bill` S2026, 424,021 → 24,534; `get_bill` S1327 (8 votes), 168,070 →
+  20,316; the floor transcript, 914,111 → 21,591 per part; PBA's tree, 3,077,347 → 15,540; PBH
+  §2807-C, 547,858 → 24,945 per part.
+  - `list_bills` and `search_bills` rows keep the bill summary fields that identify a bill and say
+    where it stands (`BILL_ROW_FIELDS`: `basePrintNo`, `session`, `basePrintNoStr`, `printNo`,
+    `billType`, `title`, `activeVersion`, `year`, `publishedDateTime`, `substitutedBy`, `sponsor`,
+    `summary`, `signed`, `adopted`, `vetoed`, `status`, `programInfo`, `url`), live or local; the
+    payload's `betanyc.rows` says so. A live row also dropped `actions`, `milestones`,
+    `publishStatusMap` and `reprintOf` (a recorded live row was about 5,700 bytes).
+  - `get_bill` asks the API for `view=no_fulltext` ("identical to the default response except the
+    full text will be omitted", bills.html) and, live or local, leaves out every amendment's
+    `fullText`, `fullTextHtml` and `fullTextTemplate`, the memo of each version but the active one,
+    and the member lists in `votes` (each vote code keeps its `size`). New parameters:
+    `full_text` (default false) gives the bill's identity and the active version's `fullText`
+    instead, and `text_offset` (characters, with `full_text` only) pages through it.
+    `betanyc.left_out` and `betanyc.text_page` say what was left out and where the next part
+    starts.
+  - `get_bill_votes` keeps each member's `memberId`, `shortName`, `fullName` and `districtCode`
+    (`betanyc.members` says so): S1327-2025's eight votes were 61 KB without indentation.
+  - `get_floor_transcript`, `get_hearing_transcript` and `get_law_section` take `text_offset` and
+    give the `text` one part at a time (`betanyc.text_page`: `text_offset`, `characters_shown`,
+    `characters_total`, `next_text_offset`, `note`). A part is as large as fits the budget
+    (up to 20,000 characters).
+  - `get_law_tree` takes `location_id` (start at that document, found without case) and `depth`
+    (levels to show). By default it shows the deepest view that fits, every field before slim
+    nodes at each depth (`LAW_NODE_FIELDS`: `locationId`, `title`, `docType`, `docLevelId`,
+    `fromSection`, `toSection`, `repealed`); a document at the edge carries
+    `betanyc.documents_not_shown`. A `location_id` not in the tree is an error (keyless) or is
+    asked live (with a key).
+  - The backstop, for every data tool (not `whats_changed`, `about_betanyc`, `about_data`): an
+    answer over the budget is sent as JSON without indentation; a list then keeps the results that
+    fit and its paging line says the next offset; anything still over is cut, keeping the source
+    lines, with a note giving the original size and how to ask for less (`capAnswer`).
+  - DATA-SOURCES.json: both sources add the `fields-removed` step, and their `changes.detail`
+    says what is left out; the source line of every answer says so in short. data.json
+    regenerated.
+- **A date for every type, and a freshness check (#88).** `sync.js` writes
+  `sync_state.fresh_at_<type>` for `bills`, `agendas`, `calendars`, `laws`, `floor_transcripts` and
+  `hearing_transcripts`: the window's end, only when that type's feed had no failed item and the
+  window started no later than the type's previous date (an older copy's undated laws get none
+  until `fetch-data.js --types=laws` runs once). A failure in one type no longer holds back the
+  others' dates; `last_synced_at` still moves only when every feed worked. Both scripts write
+  `schema_version` (`2`, `scripts/lib/corpus-schema.js`). `src/corpusDates.ts`: `CorpusType`
+  splits `transcripts` into `floor_transcripts` and `hearing_transcripts`; `SYNCED_TYPES` covers
+  every type with a feed; a type's date is the latest of its keys (`scripts/lib/freshness.js`
+  holds the same table); `about_data` names the corpus release (`build_id`, `build_created_at`)
+  and gives every type's date. New `scripts/check-freshness.js` (`npm run check-freshness`):
+  `--db=<path>` or `--manifest=<path>`, `--now`, `--json`; prints type, date, age, limit, ok; exit
+  0 fresh, 1 stale or undated, 2 usage or unreadable. Limits: bills, agendas, calendars 2 days;
+  laws and transcripts 3; members and committees 9, or 2 from January 1 to February 15 of an odd
+  year.
+- **`list_members` rows are summaries read as of the session asked (#82)**: ID, short and full
+  name, chamber, district, `sessionYearsServed`, and `incumbent` for the current session. Live,
+  the list asks for `full=true` and cuts each record back to that.
 ### Fixed
 
+- **`get_committee` gave a Senate committee's name and date only: no chair, members, or meeting
+  day, time and place (#72).** `fetch-data.js` saved the committee list's summaries, and
+  `get_committee` answered any row it found. `fetch-data.js` now asks the list with `full=true`
+  (documented in committees.html, checked live 2026-12-13: 41 Senate committees for 2025), so each
+  row is the whole committee: `committeeMembers` with each member's `title` (`CHAIR_PERSON`,
+  `VICE_CHAIR`, `MEMBER`), `meetDay`, `meetTime`, `location`, `referenceDate`, `reformed`. It also
+  saves every version from `/committees/{session}/senate/{name}/history?full=true` in a new
+  `committee_versions` table (key `session_year, chamber, name, reference_date`; columns
+  `reformed`, `raw_json`), and drops a committee that is no longer in the session's current list.
+  Senate only: the API has no Assembly committees (#60), so it no longer asks for them. About 42
+  calls a session; `node scripts/fetch-data.js --types=committees --start-year=<session>` refreshes
+  one session and writes `fetched_at_committees` on a clean run. `list_committees` from the copy
+  still gives the four list fields, not the members. The `Committee` type in
+  `src/committees.ts` now matches the API (no `chair` field: the chair is the member titled so).
+- **`get_bill`, `get_agenda` and `get_calendar` answered list summaries from the local copy as if
+  they were whole records (#73).** `bills`, `agendas` and `calendars` gain a `detail_level`
+  column, `summary` or `full`: `fetch-data.js`'s list downloads write `summary`; `sync.js` and the
+  new `fetch-data.js --detail` write `full`. Rows from before the column are given a level once,
+  from their shape (a bill with `amendments`, an agenda with `committeeAgendas`, a calendar with
+  its entries; `scripts/lib/detail-level.js`, recorded in `sync_state.detail_level_inferred`); the
+  server reads a missing level the same way (`src/detailLevel.ts`). With an API key, a summary row
+  counts as missing and the answer comes live. With none, the summary is answered with
+  `betanyc.detail_level: "summary"` and `betanyc.summary_note` saying what it leaves out and how to
+  get the whole record. The same goes for a committee row without members. Local `list_agendas`
+  and `list_calendars` give each row in the list item's shape, so full rows do not swell a list.
 - **`get_bill_votes` let an empty list read as "no votes" for the Assembly (#80).** Every vote
   record in the Open Legislation API is a Senate vote (bills.html documents `votes` with a Senate
   example only; checked against the data: no Assembly vote records on 2025 bills, though 1,015
@@ -54,50 +201,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `get_member` point forward when only a later session has the member, not back to 2023.
 - A members-only `fetch-data.js` run overwrote `start_year` and set `include_law_text` and
   `include_transcript_text` to `0`, which would have stopped the sync fetching law text. Now
-  `start_year` keeps the earliest year, and each text setting is written only by a run that
-  fetched that type.
+  it leaves `start_year` alone, and each text setting is written only by a run that fetched that
+  type.
 - `fetch-data.js` skipped a failed year of agendas or calendars without a word, still saved that type's download date, and exited 0 (#54). A failed year now counts as a failed item, like the other types: no date for that type, and a non-zero exit. A 400 fails the run. An empty year (or the API's 404) is still fine.
-
-### Added
-
-- **Who held a seat (#82).** `list_members` takes `district`: every member with a row for that
-  chamber, session and district, oldest first. Two or more rows get `betanyc.note` saying the
-  seat changed hands mid-session and that exact dates are on nyassembly.gov or nysenate.gov, not
-  in the API. With no one marked as serving in the current session, the note names a later
-  session that has the seat. Live, it filters the session's full list by each member's
-  `sessionShortNameMap` entry.
-- **`member_sessions` table (#81, #82).** One row per member, chamber, session and district:
-  `session_member_id`, names, `alternate`, `incumbent_as_of_fetch` (current session only),
-  `first_seen_at`, `last_seen_at`, and `left_observed_at`, the first fetch that saw `incumbent`
-  false: BetaNYC's observation, not an official end date. Upsert only; never deleted.
-  `served_from`, `served_until` and `source_url` are left empty for the reviewed roster (#91).
-- `fetch-data.js --start-year=current`: the session current that day, so the weekly members
-  refresh, `fetch-data.js --types=members --start-year=current`, moves to 2027 on January 1.
-- README "New session (January 2027)": what runs on its own, what a person reviews, and the
-  daily members and committees refresh from January 1 to February 15, 2027 (#93).
-
-### Changed
-
-- **`list_members` rows are summaries read as of the session asked (#82)**: ID, short and full
-  name, chamber, district, `sessionYearsServed`, and `incumbent` for the current session. Live,
-  the list asks for `full=true` and cuts each record back to that.
-- **Tool descriptions match what the API and the local copy give (#78).** `get_member` no longer
-  promises contact information and party (live: names, district, chamber, sessions served, and an
-  email under `person`; no party or phone); `list_laws` no longer lists the NYC Administrative
-  Code, which is not among the API's law bodies; `search_bills` says the local copy searches
-  titles, summaries and sponsor names, not full text, and how phrases and hyphens are read;
-  `get_bill` says its votes are the Senate's and names the missing Assembly votes and memos;
-  `list_bills` gives each source's order (live: earliest published first, the API's default
-  `publishedDateTime:ASC`) instead of "in order of introduction"; `get_agenda`'s vote records are
-  the Senate committees'. DATA-SOURCES.json and data.json say the same.
-- `scripts/fetch-data.js` and `scripts/sync.js` send every request through one shared client, `scripts/lib/api-client.js` (#87). It sends one request at a time, at least `NYS_API_MIN_INTERVAL_MS` apart (default 500 ms). On a 429 it waits `Retry-After` plus jitter and retries; on a 502, 503, 504 or network error it backs off exponentially with jitter. It gives up after four retries and never retries a 400 or other 4xx. Before, one 429 or 503 lost the item. The key is removed from every error message and log line.
-- `scripts/sync.js` now exits non-zero when an item fails or the updates list cannot be read. It already left the sync time unchanged; now a scheduled job also sees the failure.
+- **Laws and floor transcripts in a local copy were months behind, with no date (#75).** The sync
+  read only the aggregate updates feed, so laws and transcripts changed only when `fetch-data.js`
+  ran again. `scripts/sync.js` now reads every update list the API has: `/laws/updates/{from}/{to}?detail=true`
+  (each changed law's tree is fetched again, and on a copy built with `--include-law-text` each
+  changed document with its text), `/laws/tree/updates/{from}/{to}` (that tree again; a row that
+  holds a section's text keeps it), `/laws/repealed?fromDate=&toDate=` (sets the new
+  `law_sections.repealed_date`; this list filters on the publication date, so the range reaches
+  31 days back), `/transcripts/updates/{from}/{to}` and `/hearings/updates/{from}/{to}` (each
+  changed transcript fetched again; its text kept only on a copy built with
+  `--include-transcript-text`). Paths, parameters and answers checked against laws.html,
+  transcripts_floor.html and transcripts_ph.html and once live on 2026-12-13.
+- `fetch-data.js` rewrote `include_law_text` and `include_transcript_text` from its own flags on
+  every run, so `--types=members` turned a copy with law text into one marked without. It now
+  writes each only when that run downloaded laws or transcripts.
+- `list_hearing_transcripts` never answered from a local copy: `localListHearingTranscripts`
+  sorted by a `date` column that `hearing_transcripts` does not have, the query failed and
+  `query()` returned null, so the tool went live (or, with no key, said the copy had none). It
+  now sorts by the hearing's `date` in its JSON, then its `id`.
 
 ### Tests
 
 - `test/api-client.test.js`: 429 with `Retry-After` (seconds and HTTP date), 503 backoff, 400 and other 4xx not retried, giving up, pacing, one request at a time, and the key never in a message or log.
 - `test/fetch-data-dates.test.js`: a failed, 400 or 404 year of agendas and calendars.
 - `test/sync-failures.test.js`: `sync.js` exit code and sync time when an item or the updates list fails.
+- `test/answer-size.test.js`: oversized bills, transcripts, a law section and a law tree stay under the 25,000-byte budget, with notes; `full_text` and `text_offset` page through text; the backstop cuts and keeps the source lines (#76).
+- `test/sync-feeds.test.js`: each new feed, text kept or dropped, a tree that keeps a section's
+  text, repeals, a failure in one type withholding only that type's `fresh_at`, the gap rule, and
+  `fetch-data.js` leaving the text flags alone.
+- `test/check-freshness.test.js`: dates, limits and the seating window, the CLI on a database and
+  a manifest, exit codes, and the server's type table matching the script's.
+- `test/corpus-dates.test.js`: a date for every type, and the release in `about_data`.
+- `test/local-copy.test.js`: the local copy lists its hearings, newest first, from the scripts' own schema.
 - `test/fetch-data-members.test.js`, `test/members-seats.test.js`, `test/members-api-answers.test.js`: member rows per session from recorded full lists (Pretlow 2009 AD-87, Brian Miller AD-101 in 2019, AD-36 Mamdani then Moreno, AD-90 and the 2027 hint, 150 Assembly seats with 4 former members), re-runs, the 2027 rollover with a fixed clock, and the `full=true` fallback. `test/live/contract.test.js` checks that `full=true` still works on the member list.
 
 ## [3.0.1] - 2026-12-09

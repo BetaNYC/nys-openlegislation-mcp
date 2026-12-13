@@ -63,7 +63,7 @@ test("#80 a Senate bill never in the Assembly gets no note", async () => {
   // S12-2025, recorded: a Senate bill with no Assembly status, milestone or action.
   serveBill("bill-S12-2025-novotes");
   const p = payload(await callTool(KEY, "get_bill_votes", { print_no: "S12", session_year: 2025 }));
-  assert.equal(p.betanyc, undefined);
+  assert.equal(p.betanyc?.note, undefined); // betanyc.members (#76) may be there; no Assembly note
 });
 
 test("#80 an empty list for an Assembly bill says it does not mean no votes", () => {
@@ -113,7 +113,7 @@ test("#84 an Assembly bill says its sponsor memo is not in the API and links it"
 test("#84 a Senate bill gets no memo note", async () => {
   serveBill("bill-S12-2025-novotes");
   const p = payload(await callTool(KEY, "get_bill", { print_no: "S12", session_year: 2025 }));
-  assert.equal(p.betanyc, undefined);
+  assert.equal(p.betanyc?.note, undefined); // betanyc.left_out (#76) may be there; no memo note
 });
 
 // ─── #83 get_committee_meetings ──────────────────────────────────────────────

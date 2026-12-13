@@ -1,0 +1,21 @@
+{
+  "request": "GET /hearings/2025/search?term=date%3A2025-12-25&limit=100",
+  "recorded": "2026-12-13T13:21:01.241Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "empty list",
+    "total": 0,
+    "offsetStart": 1,
+    "offsetEnd": 0,
+    "limit": 100,
+    "result": {
+      "items": [],
+      "size": 0
+    }
+  }
+}

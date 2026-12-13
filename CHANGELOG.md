@@ -5,6 +5,25 @@ All notable changes to `@betanyc/nys-openlegislation-mcp` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Epic #134. Not yet in a version: the version and release are BetaNYC's call.
+
+### Added
+
+- **`find_bill_video` and `find_video_by_date` (#123).** For a bill: every committee meeting,
+  floor session and public hearing where it came up, in both chambers, oldest first, each with
+  date, time and place where the record gives them, what happened, the official record and the
+  video. For a day: every floor session, committee meeting and hearing. Assembly floor video comes
+  with its Granicus time stamp (links only, from nyassembly.gov bill pages); Assembly hearings with
+  their committee page's video link; everything else says where that chamber's video lives and
+  what is missing. Senate events come from the bill record (`committeeAgendas`, `votes`,
+  `calendars`, `actions`), `GET /agendas/meetings/{from}/{to}`, the floor transcript list and the
+  hearing search by `date:`; keyless, from the local copy. Senate video is not linked: an optional
+  YouTube Data API lookup is built **off by default** (`NYS_SENATE_VIDEO=youtube`,
+  `YOUTUBE_API_KEY`, `NYS_SENATE_YOUTUBE_CHANNEL_ID`), waiting for BetaNYC's decision.
+- `fetchMeetings` in `src/committees.ts`, shared by `get_committee_meetings` and the video finder.
+
 ## [4.0.0] - Unreleased
 
 Everything merged on epic #79 since 3.0.1. Answers say what the Senate's Open Legislation API

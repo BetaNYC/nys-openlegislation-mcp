@@ -461,7 +461,7 @@ test("about_data names nyassembly.gov for get_bill_votes and get_bill", { skip }
   assert.match(text(r), /modified/i);
   const ds = JSON.parse(readFileSync(join(ROOT, "DATA-SOURCES.json"), "utf8"));
   const src = ds.sources.find((s) => s.id === "nyassembly");
-  assert.deepEqual(src.tools.sort(), ["get_bill", "get_bill_votes"]);
+  assert.deepEqual(src.tools.sort(), ["find_bill_video", "find_video_by_date", "get_bill", "get_bill_votes"]); // + the video finder (#123)
   assert.equal(src.changes.changed, true);
 });
 

@@ -1,0 +1,496 @@
+{
+ "request": "GET /agendas/meetings/2025-01-01T00:00:00/2026-12-31T23:59:59?limit=1000&offset=1",
+ "recorded": "2026-12-13T13:20:46.294Z",
+ "status": 200,
+ "retryAfter": null,
+ "contentType": "application/json;charset=UTF-8",
+ "trimmed": [
+  "body.result.items[299].meeting.notes: string 4101 chars",
+  "body.result.items[609].meeting.notes: string 2377 chars",
+  "body.result.items: array 612 items (kept the 10 first and every meeting of agenda 2025-21)"
+ ],
+ "body": {
+  "success": true,
+  "message": "",
+  "responseType": "agenda-meeting-detail list",
+  "total": 612,
+  "offsetStart": 1,
+  "offsetEnd": 612,
+  "limit": 1000,
+  "result": {
+   "items": [
+    {
+     "agendaId": {
+      "number": 21,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Finance"
+     },
+     "addendum": "",
+     "weekOf": "2025-06-09",
+     "meeting": {
+      "chair": "Liz Krueger",
+      "location": "Room 124 CAP",
+      "meetingDateTime": "2025-06-09T00:00:00",
+      "notes": "\nThis meeting will be called OFF THE FLOOR.\n\nThe committee will consider the following nominations:\n\nAPPEARING\n\nAs members of the Workers' Compensation Board:\n\nGina Sillitti\nMaria Matos\nPeter De Jesus\nRobert Bergin\n\nNOT APPEARING\n\nElizabeth Velez, Member, Dormitory Authority of the State of New York\nJessica Lappin, Member, New York Convention Center Operating Corporation\nMelanie LaRocca, Member, New York Convention Center Operating Corporation\nPeter Rivera, Member, New York Convention Center Operating Corporation\nJulie Coker, Member, New York Convention Center Operating Corporation\nJessica Walker, Member, New York Convention Center Operating Corporation\nGigi Loizzo, Member, Olympic Regional Development Authority\nHon. Billy Jones, Member, Olympic Regional Development Authority\nMarc Block, Member, Roosevelt Island Operating Corporation\nMelissa Wade, Member, Roosevelt Island Operating Corpor\nation\nChristie Peale, Member, State of New York Mortgage Agency\nJamie Kowalczk, Member, Central New York State Park\nAlexander Durst, Member, City of New York State Park\nRegina Myer, Member, City of New York State Park\nStephen Levin, Member, City of New York State Park\nKelly Makosch, Member, Finger Lakes State Park Commission\nEnrico Nardone, Member, Long Island State Park\nKevin Gershowitz, Member, Long Island State Park\nRichard Remmer, Member, Long Island State Park\nErica Fee, Member, New York State Council on the Arts\nJose Calvar, Member, New York State Council on the Arts\nMalia Du Mont, Mem"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 21,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Rules"
+     },
+     "addendum": "D",
+     "weekOf": "2025-06-09",
+     "meeting": {
+      "chair": "Andrea Stewart-Cousins",
+      "location": "332 CAP",
+      "meetingDateTime": "2025-06-09T00:00:00",
+      "notes": "\nThis meeting will be called OFF THE FLOOR.\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 21,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Rules"
+     },
+     "addendum": "E",
+     "weekOf": "2025-06-09",
+     "meeting": {
+      "chair": "Andrea Stewart-Cousins",
+      "location": "332 CAP",
+      "meetingDateTime": "2025-06-09T00:00:00",
+      "notes": "\nThis meeting will be called OFF THE FLOOR.\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 21,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Judiciary"
+     },
+     "addendum": "",
+     "weekOf": "2025-06-09",
+     "meeting": {
+      "chair": "Brad Hoylman-Sigal",
+      "location": "Hearing Room A, LOB",
+      "meetingDateTime": "2025-06-09T12:00:00",
+      "notes": "\nThe committee will consider the following nominations:\n\nAPPEARING\n\nAs Judges of the Court of Claims:\n\nMonica Wallace\nGregory McCaffrey\nJohn Bringewatt\nAbby Perer\nNoel Mendez\nNatacha Carbajal-Evangelista\nMary Lynn Nicolas-Brewster\nErin Guven\nMenachem Mirocznik\nJay Kim\nDenis Reo\nIlene Fern\nDarlene Goldberg\nGordon Cuffy\nJames Ferreira\nRhonda Tomlinson\nCheryl Joseph\n\nAs Interim Supreme Court Justices:\n\nJ. David Sampson\nDenise Hartman\nWalter Rivera\nMichael Kitsis\nJonathan Svetkey\n\nAs Interim Family Court Judges:\n\nTonia Ettinger\nJessica Wilcox\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 21,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Rules"
+     },
+     "addendum": "F",
+     "weekOf": "2025-06-09",
+     "meeting": {
+      "chair": "Andrea Stewart-Cousins",
+      "location": "332 CAP",
+      "meetingDateTime": "2025-06-10T00:00:00",
+      "notes": "\nThis meeting will be called OFF THE FLOOR.\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 21,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Civil Service And Pensions"
+     },
+     "addendum": "",
+     "weekOf": "2025-06-09",
+     "meeting": {
+      "chair": "Robert Jackson",
+      "location": "Room 124 CAP",
+      "meetingDateTime": "2025-06-10T10:30:00",
+      "notes": "\nThe Committee on Civil Service & Pensions will meet jointly with the Committee on Finance to consider the following nominations:\n\nAPPEARING\n\nTimothy Connick, Member and Chair, Public Employment Relations Board\n\nNOT APPEARING\n\nBarbara Deinhardt, Member, Public Employment Relations Board\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 21,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Finance"
+     },
+     "addendum": "A",
+     "weekOf": "2025-06-09",
+     "meeting": {
+      "chair": "Liz Krueger",
+      "location": "Room 124 CAP",
+      "meetingDateTime": "2025-06-10T10:30:00",
+      "notes": "\nThe Committee on Finance will meet jointly with the Committee on Civil Service & Pensions to consider the following nominations:\n\nAPPEARING\n\nTimothy Connick, Member and Chair, Public Employment Relations Board\n\nNOT APPEARING\n\nBarbara Deinhardt, Member, Public Employment Relations Board\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 21,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Rules"
+     },
+     "addendum": "G",
+     "weekOf": "2025-06-09",
+     "meeting": {
+      "chair": "Andrea Stewart-Cousins",
+      "location": "332 CAP",
+      "meetingDateTime": "2025-06-11T00:00:00",
+      "notes": "\nThis meeting will be called OFF THE FLOOR.\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 21,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Crime Victims, Crime And Correction"
+     },
+     "addendum": "",
+     "weekOf": "2025-06-09",
+     "meeting": {
+      "chair": "Julia Salazar",
+      "location": "Room 124 CAP",
+      "meetingDateTime": "2025-06-11T10:00:00",
+      "notes": "\nThe Crime Victims, Crime, and Correction will meet jointly with the Committee on Finance to consider the following nominations:\n\nAPPEARING\n\nAs Commissioners of the Board of Parole:\n\nDaniel J. O'Donnell\nDarlene Grant Bruce\nElizabeth Kase\nJose Gomerez\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 21,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Finance"
+     },
+     "addendum": "B",
+     "weekOf": "2025-06-09",
+     "meeting": {
+      "chair": "Liz Krueger",
+      "location": "Room 124 CAP",
+      "meetingDateTime": "2025-06-11T10:00:00",
+      "notes": "\nThe Committee on Finance will meet jointly with the Committee on Crime Victims, Crime, and Correction to consider the following nominations:\n\nAPPEARING\n\nAs Commissioners of the Board of Parole:\n\nDaniel J. O'Donnell\nDarlene Grant Bruce\nElizabeth Kase\nJose Gomerez\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 21,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Corporations, Authorities And Commissions"
+     },
+     "addendum": "",
+     "weekOf": "2025-06-09",
+     "meeting": {
+      "chair": "Leroy Comrie",
+      "location": "Room 124 CAP",
+      "meetingDateTime": "2025-06-11T12:00:00",
+      "notes": "\nThe Committee on Corporations, Authorities & Commissions will meet jointly with the Committee on Finance and the Committee on Transportation to consider the following nominations:\n\nAPPEARING\n\nMelva Miller, Member, Metropolitan Transportation Authority\nJames O\u2019Donnell, Member, Metropolitan Transportation Authority \nMarie Therese Dominguez, Member, Port Authority of New York & New Jersey\n\nNOT APPEARING \n\nAndrew Albert, Member (Non-Voting), Metropolitan Transportation Authority \nGerard Bringmann, Member (Non-Voting), Metropolitan Transportation Authority \nRandolph Glucksman, Member (Non-Voting), Metropolitan Transportation Authority \nFreddimir Garcia, Member, New York State Bridge Authority\nRoger Higgins, Member, New York State Bridge Authority\nHeather Snow, Member, Central New York Regional Transportation Authority\nWesley Hicks Jr., Member, Niagara Frontier Transportation Authority\nJamie M\netcalf, Member, Port of Oswego Authority\nJenna La Pietra, Member, Port of Oswego Authority\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 21,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Transportation"
+     },
+     "addendum": "",
+     "weekOf": "2025-06-09",
+     "meeting": {
+      "chair": "Jeremy A. Cooney",
+      "location": "Room 124 CAP",
+      "meetingDateTime": "2025-06-11T12:00:00",
+      "notes": "\nThe Committee on Transportation will meet jointly with the Committee on Finance and the Committee on Corporations, Authorities & Commissions to consider the following nominations:\n\nAPPEARING\n\nMelva Miller, Member, Metropolitan Transportation Authority\nJames O\u2019Donnell, Member, Metropolitan Transportation Authority\nMarie Therese Dominguez, Member, Port Authority of New York & New Jersey\n\nNOT APPEARING\n\nAndrew Albert, Member (Non-Voting), Metropolitan Transportation Authority\nGerard Bringmann, Member (Non-Voting), Metropolitan Transportation Authority\nRandolph Glucksman, Member (Non-Voting), Metropolitan Transportation Authority\nFreddimir Garcia, Member, New York State Bridge Authority\nRoger Higgins, Member, New York State Bridge Authority\nHeather Snow, Member, Central New York Regional Transportation Authority\nWesley Hicks Jr., Member, Niagara Frontier Transportation Authority\nJamie Metcal\nf, Member, Port of Oswego Authority\nJenna La Pietra, Member, Port of Oswego Authority\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 21,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Finance"
+     },
+     "addendum": "C",
+     "weekOf": "2025-06-09",
+     "meeting": {
+      "chair": "Liz Krueger",
+      "location": "Room 124 CAP",
+      "meetingDateTime": "2025-06-11T12:00:00",
+      "notes": "\nThe Committee on Finance will meet jointly with the Committee on Corporations, Authorities & Commissions and the Committee on Transportation to consider the following nominations:\n\nAPPEARING\n\nMelva Miller, Member, Metropolitan Transportation Authority\nJames O\u2019Donnell, Member, Metropolitan Transportation Authority \nMarie Therese Dominguez, Member, Port Authority of New York & New Jersey\n\nNOT APPEARING \n\nAndrew Albert, Member (Non-Voting), Metropolitan Transportation Authority \nGerard Bringmann, Member (Non-Voting), Metropolitan Transportation Authority \nRandolph Glucksman, Member (Non-Voting), Metropolitan Transportation Authority \nFreddimir Garcia, Member, New York State Bridge Authority\nRoger Higgins. Member, New York State Bridge Authority\nHeather Snow, Member, Central New York Regional Transportation Authority\nWesley Hicks Jr., Member, Niagara Frontier Transportation Authority\nJamie M\netcalf, Member, Port of Oswego Authority\nJenna La Pietra, Member, Port of Oswego Authority\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 21,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Rules"
+     },
+     "addendum": "H",
+     "weekOf": "2025-06-09",
+     "meeting": {
+      "chair": "Andrea Stewart-Cousins",
+      "location": "332 CAP",
+      "meetingDateTime": "2025-06-12T00:00:00",
+      "notes": "\nThis meeting will be called OFF THE FLOOR.\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 21,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Rules"
+     },
+     "addendum": "I",
+     "weekOf": "2025-06-09",
+     "meeting": {
+      "chair": "Andrea Stewart-Cousins",
+      "location": "332 CAP",
+      "meetingDateTime": "2025-06-12T00:00:00",
+      "notes": "\nThis meeting will be called OFF THE FLOOR.\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 21,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Rules"
+     },
+     "addendum": "J",
+     "weekOf": "2025-06-09",
+     "meeting": {
+      "chair": "Andrea Stewart-Cousins",
+      "location": "332 CAP",
+      "meetingDateTime": "2025-06-13T00:00:00",
+      "notes": "\nThis meeting will be called OFF THE FLOOR.\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 1,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Rules"
+     },
+     "addendum": "",
+     "weekOf": "2025-01-13",
+     "meeting": {
+      "chair": "Andrea Stewart-Cousins",
+      "location": "332 CAP",
+      "meetingDateTime": "2025-01-13T00:00:00",
+      "notes": "\nThis meeting will be held OFF THE FLOOR.\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 2,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Rules"
+     },
+     "addendum": "A",
+     "weekOf": "2025-01-20",
+     "meeting": {
+      "chair": "Andrea Stewart-Cousins",
+      "location": "332 CAP",
+      "meetingDateTime": "2025-01-21T00:00:00",
+      "notes": "\nThis meeting will be called OFF THE FLOOR.\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 2,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Finance"
+     },
+     "addendum": "",
+     "weekOf": "2025-01-20",
+     "meeting": {
+      "chair": "Liz Krueger",
+      "location": "Room 124 CAP",
+      "meetingDateTime": "2025-01-21T11:00:00",
+      "notes": "\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 2,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Environmental Conservation"
+     },
+     "addendum": "",
+     "weekOf": "2025-01-20",
+     "meeting": {
+      "chair": "Peter Harckham",
+      "location": "Room 124 CAP",
+      "meetingDateTime": "2025-01-21T11:30:00",
+      "notes": "\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 2,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Health"
+     },
+     "addendum": "",
+     "weekOf": "2025-01-20",
+     "meeting": {
+      "chair": "Gustavo Rivera",
+      "location": "Room 124 CAP",
+      "meetingDateTime": "2025-01-21T12:00:00",
+      "notes": "\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 2,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Energy And Telecommunications"
+     },
+     "addendum": "",
+     "weekOf": "2025-01-20",
+     "meeting": {
+      "chair": "Kevin S. Parker",
+      "location": "Room 124 CAP",
+      "meetingDateTime": "2025-01-21T13:00:00",
+      "notes": "\nLaurie Wheelock, Executive Director and General Counsel of the Public Utility Law Project, will appear and address the Committee.\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 2,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Children And Families"
+     },
+     "addendum": "",
+     "weekOf": "2025-01-20",
+     "meeting": {
+      "chair": "Jabari Brisport",
+      "location": "Room 804 LOB",
+      "meetingDateTime": "2025-01-21T13:30:00",
+      "notes": "\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 2,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Social Services"
+     },
+     "addendum": "",
+     "weekOf": "2025-01-20",
+     "meeting": {
+      "chair": "Roxanne J. Persaud",
+      "location": "Room 410 LOB",
+      "meetingDateTime": "2025-01-22T10:00:00",
+      "notes": "\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 3,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Rules"
+     },
+     "addendum": "E",
+     "weekOf": "2025-01-27",
+     "meeting": {
+      "chair": "Andrea Stewart-Cousins",
+      "location": "332 CAP",
+      "meetingDateTime": "2025-01-27T00:00:00",
+      "notes": "\nThis meeting will be called OFF THE FLOOR.\n"
+     }
+    },
+    {
+     "agendaId": {
+      "number": 3,
+      "year": 2025
+     },
+     "committeeId": {
+      "chamber": "SENATE",
+      "name": "Housing, Construction And Community Development"
+     },
+     "addendum": "",
+     "weekOf": "2025-01-27",
+     "meeting": {
+      "chair": "Brian P. Kavanagh",
+      "location": "Room 512 LOB",
+      "meetingDateTime": "2025-01-27T11:00:00",
+      "notes": "\n"
+     }
+    }
+   ],
+   "size": 26
+  },
+  "fromDateTime": "2025-01-01T00:00:00",
+  "toDateTime": "2026-12-31T23:59:58.999999"
+ }
+}

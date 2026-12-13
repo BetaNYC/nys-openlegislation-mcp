@@ -92,7 +92,9 @@
         "list_hearing_transcripts",
         "get_hearing_transcript",
         "get_updates",
-        "search"
+        "search",
+        "find_bill_video",
+        "find_video_by_date"
       ],
       "caveats": [
         "Bill text, status, votes and law text are official legislative data but may be corrected or amended later. Check anything important at legislation.nysenate.gov.",
@@ -172,7 +174,9 @@
         "list_hearing_transcripts",
         "get_hearing_transcript",
         "find_district",
-        "find_bill_discussion"
+        "find_bill_discussion",
+        "find_bill_video",
+        "find_video_by_date"
       ],
       "caveats": [
         "Not found in the local copy is not the same as does not exist: the copy may not have synced that item. With an API key, an empty answer from the copy is checked against the live API.",
@@ -344,7 +348,9 @@
       },
       "tools": [
         "get_bill_votes",
-        "get_bill"
+        "get_bill",
+        "find_bill_video",
+        "find_video_by_date"
       ],
       "caveats": [
         "The Assembly's site, not the Senate's API, is the source of these votes and memos; BetaNYC read and reshaped them, so the copy here is not the official record. Check anything important on the bill's page on nyassembly.gov.",
@@ -399,7 +405,9 @@
       "tools": [
         "list_floor_transcripts",
         "get_floor_transcript",
-        "find_bill_discussion"
+        "find_bill_discussion",
+        "find_bill_video",
+        "find_video_by_date"
       ],
       "caveats": [
         "Transcripts can be corrected after they are posted. Check anything important against the transcript's own link.",
@@ -457,7 +465,9 @@
         "list_committees",
         "get_committee",
         "get_committee_meetings",
-        "get_legislature_schedule"
+        "get_legislature_schedule",
+        "find_bill_video",
+        "find_video_by_date"
       ],
       "caveats": [
         "Collected and reshaped by BetaNYC; nyassembly.gov is the official record. Check anything important there.",

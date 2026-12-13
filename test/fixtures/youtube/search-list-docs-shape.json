@@ -1,0 +1,40 @@
+{
+  "_note": "NOT a recorded answer. The shape of a YouTube Data API v3 search.list response as documented at https://developers.google.com/youtube/v3/docs/search/list and https://developers.google.com/youtube/v3/docs/search (resource representation), read 2026-12-13. No live call was made: the YouTube source is off by default and waits for BetaNYC's approval (#123). Video IDs, titles and the channel ID are placeholders.",
+  "kind": "youtube#searchListResponse",
+  "etag": "placeholder-etag",
+  "regionCode": "US",
+  "pageInfo": { "totalResults": 2, "resultsPerPage": 25 },
+  "items": [
+    {
+      "kind": "youtube#searchResult",
+      "etag": "placeholder-etag-1",
+      "id": { "kind": "youtube#video", "videoId": "PLACEHOLDR1" },
+      "snippet": {
+        "publishedAt": "2025-06-12T17:40:00Z",
+        "channelId": "UC_PLACEHOLDER_CHANNEL",
+        "title": "Placeholder title one",
+        "description": "",
+        "thumbnails": {},
+        "channelTitle": "Placeholder channel",
+        "liveBroadcastContent": "none",
+        "publishTime": "2025-06-12T17:40:00Z"
+      }
+    },
+    {
+      "kind": "youtube#searchResult",
+      "etag": "placeholder-etag-2",
+      "id": { "kind": "youtube#video", "videoId": "PLACEHOLDR2" },
+      "snippet": {
+        "publishedAt": "2025-06-12T14:05:00Z",
+        "channelId": "UC_PLACEHOLDER_CHANNEL",
+        "title": "Placeholder title two",
+        "description": "",
+        "thumbnails": {},
+        "channelTitle": "Placeholder channel",
+        "liveBroadcastContent": "none",
+        "publishTime": "2025-06-12T14:05:00Z"
+      }
+    },
+    { "kind": "youtube#searchResult", "etag": "placeholder-etag-3", "id": { "kind": "youtube#channel", "channelId": "UC_PLACEHOLDER_CHANNEL" }, "snippet": { "title": "A channel result, not a video: skipped" } }
+  ]
+}

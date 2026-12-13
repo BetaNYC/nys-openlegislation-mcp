@@ -11,7 +11,9 @@
  *
  * Options:
  *   --from=YYYY-MM-DDTHH:MM:SS   Override the start, in New York local time (default: last_synced_at from DB)
- *   --delay-ms=N                  Delay between API calls in ms (default: 150)
+ *   --delay-ms=N                  Extra pause after each API call in ms (default: 150). Requests
+ *                                 are also paced by scripts/lib/api-client.js: one at a time, at
+ *                                 least NYS_API_MIN_INTERVAL_MS apart (default 500)
  *   --dry-run                     Print what would be synced without writing to DB
  */
 
@@ -19,6 +21,7 @@ import { existsSync } from "fs";
 import { START_OFFSET, nextOffset, isLastPage, basePrintNo } from "./lib/api-helpers.js";
 import { backfillMemberFullNames } from "./lib/members.js";
 import { nyStamp, nyWallTime, rangeEnd, resolveFrom } from "./lib/ny-time.js";
+import { createApiClient } from "./lib/api-client.js";
 
 let Database;
 try {
@@ -36,7 +39,6 @@ import { dirname, join } from "path";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = join(__dirname, "..", "data");
 const DB_PATH = process.env.NYS_CORPUS_DB ?? join(DATA_DIR, "corpus.db");
-const BASE_URL = "https://legislation.nysenate.gov/api/3";
 
 // ─── CLI args ─────────────────────────────────────────────────────────────────
 
@@ -91,14 +93,12 @@ const toDateTime = nyWallTime(rangeEndInstant); // New York wall time, as the AP
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Every request goes through the shared client (#87): one at a time, paced, 429/503 retried,
+// the key kept out of every message. It throws ApiError on a non-2xx answer or success: false.
+const api = createApiClient({ apiKey: API_KEY });
+
 async function apiFetch(path, params = {}) {
-  const url = new URL(`${BASE_URL}${path}`);
-  url.searchParams.set("key", API_KEY);
-  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
-  const res = await fetch(url.toString());
-  if (!res.ok) throw new Error(`API ${res.status} ${res.statusText} — ${path}`);
-  const data = await res.json();
-  if (!data.success) throw new Error(`API failure: ${data.message} — ${path}`);
+  const data = await api.get(path, params);
   // Top-level `total` is the full match count; result.size is just the page size.
   return { result: data.result, total: data.total ?? null };
 }
@@ -253,7 +253,17 @@ console.log(`  To:   ${toDateTime}`);
 console.log(`  DB:   ${DB_PATH}`);
 
 const startTime = Date.now();
-const { totalProcessed: count, totalFailed: failed } = await syncUpdates();
+let count = 0;
+let failed = 0;
+try {
+  ({ totalProcessed: count, totalFailed: failed } = await syncUpdates());
+} catch (e) {
+  // The updates list itself could not be read (after the client's retries): nothing past this
+  // point is known, so the watermark stays where it was and the run fails.
+  console.error(`\n✖ The updates list could not be read: ${e.message}`);
+  db.close();
+  process.exit(1);
+}
 
 if (!DRY_RUN) {
   // Fill members.full_name from bill sponsor blocks (issue #17). Adds the
@@ -276,5 +286,12 @@ if (!DRY_RUN) {
 db.close();
 
 const elapsed = Math.round((Date.now() - startTime) / 1000);
-console.log(`\n✅ Synced ${count} records in ${elapsed}s${failed ? ` (${failed} failed)` : ""}`);
+if (failed) {
+  // A failed item fails the run (#54), so a scheduled job sees it. The watermark was not
+  // advanced, so the next run retries the same window.
+  console.error(`\n✖ Synced ${count} records in ${elapsed}s; ${failed} failed`);
+  process.exitCode = 1;
+} else {
+  console.log(`\n✅ Synced ${count} records in ${elapsed}s`);
+}
 if (DRY_RUN) console.log("   (dry run — DB not updated)");

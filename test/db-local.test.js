@@ -86,7 +86,10 @@ test("laws: list, tree_json only, sections only with text", { skip }, async () =
 
 test("members and committees", { skip }, async () => {
   const members = await db.localListMembers(2025, "senate");
-  assert.deepEqual(members.items, [{ memberId: 2 }, { memberId: 1 }]);
+  // List rows are summaries read as of the session asked (#82); an old corpus (no member_sessions
+  // table, no detail_level) still answers.
+  assert.deepEqual(members.items.map((m) => m.memberId), [2, 1]);
+  assert.deepEqual(members.items[0], { memberId: 2, shortName: null, fullName: null, chamber: null, sessionYear: 2025, districtCode: null });
   assert.deepEqual(await db.localGetMember(2025, "senate", 1), { memberId: 1 });
   assert.equal(await db.localGetMember(2025, "assembly", 1), null);
   assert.deepEqual((await db.localListCommittees(2025, "senate")).items, [{ name: "Finance" }]);

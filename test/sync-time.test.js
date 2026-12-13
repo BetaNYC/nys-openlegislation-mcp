@@ -18,6 +18,7 @@ import {
   rangeEnd,
   resolveFrom,
   initialWatermark,
+  nyWallToInstant,
 } from "../scripts/lib/ny-time.js";
 import { syncedAtWithZone } from "../dist/syncTime.js";
 
@@ -98,4 +99,13 @@ test("readers: the sync time is shown with its zone, old values as UTC", () => {
   assert.equal(syncedAtWithZone("not a time"), "not a time", "passed on, so about_data reports it unreadable");
   assert.equal(syncedAtWithZone(""), null);
   assert.equal(syncedAtWithZone(undefined), null);
+});
+
+test("nyWallToInstant: a New York wall time (as --from takes it) is the right instant in EST and EDT", () => {
+  assert.equal(nyWallToInstant("2026-12-05T00:00:00").toISOString(), "2026-12-05T05:00:00.000Z");
+  assert.equal(nyWallToInstant("2026-07-01T09:30").toISOString(), "2026-07-01T13:30:00.000Z");
+  assert.equal(nyWallToInstant("2026-07-01").toISOString(), "2026-07-01T04:00:00.000Z");
+  assert.equal(nyWallToInstant("2026-03-08T02:30:00"), null, "a time skipped when clocks go forward");
+  assert.equal(nyWallToInstant("2026-11-01T01:30:00").toISOString(), "2026-11-01T05:30:00.000Z", "the repeated hour: the earlier instant");
+  assert.equal(nyWallToInstant("not a time"), null);
 });

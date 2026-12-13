@@ -5,7 +5,7 @@
  * Reads Assembly committees, rosters, leadership, members, agendas, floor calendars, hearings and
  * the session calendar from nyassembly.gov into the local corpus (#98, #99, #100; part of #85).
  * The Senate's Open Legislation API has none of these for the Assembly, and the site shows only
- * the current state, so BetaNYC keeps its own history: scripts/lib/assembly-store.js.
+ * the current state, so BetaNYC keeps its own history: scripts/lib/assembly-site-store.js.
  *
  * Every request goes through scripts/assembly/fetch.js: one at a time, at least 4 seconds apart
  * across processes, robots.txt obeyed, an honest User-Agent, and a stop at once on 403, 429 or a
@@ -85,7 +85,7 @@ import {
   storeMembersSite,
   storeRoster,
   storeSessionCalendar,
-} from "./lib/assembly-store.js";
+} from "./lib/assembly-site-store.js";
 import { nyStamp } from "./lib/ny-time.js";
 import { SCHEMA_VERSION } from "./lib/corpus-schema.js";
 

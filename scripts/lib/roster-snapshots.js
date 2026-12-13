@@ -354,7 +354,7 @@ export const rowsChanged = (oldRows, newRows) => JSON.stringify(oldRows ?? []) !
 
 /**
  * The Assembly members nyassembly.gov lists today (#98), from BetaNYC's copy of the site
- * (scripts/lib/assembly-store.js, assembly_members_site: each district's latest version, not
+ * (scripts/lib/assembly-site-store.js, assembly_members_site: each district's latest version, not
  * removed). { asOf, rows: [{ district, name }] }, or null when the corpus has no copy of it.
  */
 export function assemblySiteRowsFromDb(db, state = {}) {

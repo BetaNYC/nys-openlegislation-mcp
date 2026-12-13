@@ -13,9 +13,10 @@ import { z } from "zod";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { createRequire } from "node:module";
 import { BETANYC_INSTRUCTIONS, FRESHNESS_NOT_FETCHED, annotateTools, createBetanycTools } from "./betanyc-tools.js";
-import { getSyncState, hasLocalCorpus } from "./db.js";
+import { assemblyLastReadAt, getSyncState, hasLocalCorpus } from "./db.js";
 import { syncedAtWithZone } from "./syncTime.js";
 import { lobbyingDownloadedAt } from "./lobbying.js";
+import { ASSEMBLY_SITE_PARTS, fetchedAtKey as siteFetchedAtKey } from "./assemblySite.js";
 
 /** package.json's version, the one npm published (index.ts reads it the same way for serverInfo). */
 export const PACKAGE_VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
@@ -57,6 +58,30 @@ export async function districtsFetchedAt(): Promise<string | typeof FRESHNESS_NO
   return syncedAtWithZone((await getSyncState())?.fetched_at_districts) ?? FRESHNESS_NOT_FETCHED;
 }
 
+/** What about_data says for the nyassembly.gov source when there is no local copy to hold it. */
+export const ASSEMBLY_UNAVAILABLE_REASON =
+  "no local copy on this server; Assembly votes and memos are read into a local copy at build time " +
+  "(scripts/fetch-assembly-bills.js), never fetched when asked";
+
+/**
+ * When the local copy last read a bill page on nyassembly.gov, for about_data's `nyassembly`
+ * source (#95, #96): the latest read time; "not fetched yet" when it has read none.
+ */
+export async function assemblyReadAt(): Promise<string | { readonly notFetched: true } | null> {
+  return (await assemblyLastReadAt()) ?? FRESHNESS_NOT_FETCHED;
+}
+
+/** What about_data says for the Assembly floor transcripts when there is no local copy. */
+export const ASSEMBLY_TRANSCRIPTS_UNAVAILABLE_REASON =
+  "no local copy on this server (Assembly floor transcripts come only from a copy built with scripts/fetch-assembly-transcripts.js)";
+
+/** When the local copy last read the Assembly's floor transcripts (#97): sync_state
+ * fetched_at_assembly_transcripts, written by scripts/fetch-assembly-transcripts.js; null when
+ * the copy has none. */
+export async function assemblyTranscriptsReadAt(): Promise<string | null> {
+  return syncedAtWithZone((await getSyncState())?.fetched_at_assembly_transcripts);
+}
+
 /** What about_data says for the copy of nyassembly.gov when there is no local copy at all. */
 export const ASSEMBLY_SITE_UNAVAILABLE_REASON =
   "no local copy on this server (the nyassembly.gov tables are filled by scripts/fetch-assembly-site.js; see the README)";
@@ -64,14 +89,16 @@ export const ASSEMBLY_SITE_UNAVAILABLE_REASON =
 /**
  * How current the copy of nyassembly.gov is, for about_data's `assembly-site` source (#98, #99,
  * #100): the oldest of the dates its parts were last read whole (sync_state
- * fetched_at_assembly_<part>, scripts/lib/assembly-store.js), so every part read is at least that
+ * fetched_at_assembly_<part>, scripts/lib/assembly-site-store.js), so every part read is at least that
  * current. Parts never read are left out; not fetched when none was.
  */
 export async function assemblySiteReadAt(): Promise<string | typeof FRESHNESS_NOT_FETCHED> {
   const state = (await getSyncState()) ?? {};
-  const dates = Object.entries(state)
-    .filter(([k, v]) => k.startsWith("fetched_at_assembly_") && v)
-    .map(([, v]) => syncedAtWithZone(v))
+  // Only the site's parts: fetched_at_assembly_bills and _transcripts belong to the other
+  // Assembly sources (#95, #97).
+  const dates = ASSEMBLY_SITE_PARTS.map((part) => state[siteFetchedAtKey(part)])
+    .filter((v): v is string => Boolean(v))
+    .map((v) => syncedAtWithZone(v))
     .filter((v): v is string => Boolean(v) && !Number.isNaN(Date.parse(v as string)));
   if (dates.length === 0) return FRESHNESS_NOT_FETCHED;
   return dates.reduce((a, b) => (Date.parse(a) <= Date.parse(b) ? a : b));
@@ -83,7 +110,11 @@ export async function assemblySiteReadAt(): Promise<string | typeof FRESHNESS_NO
 export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSourcesText?: string }) {
   const unavailable: Record<string, string> = {
     ...(ctx.hasKey ? {} : { live: LIVE_UNAVAILABLE_REASON }),
-    ...(ctx.hasCorpus ? {} : { corpus: CORPUS_UNAVAILABLE_REASON, districts: DISTRICTS_UNAVAILABLE_REASON, lobbying: LOBBYING_UNAVAILABLE_REASON, "assembly-site": ASSEMBLY_SITE_UNAVAILABLE_REASON }),
+    ...(ctx.hasCorpus ? {} : {
+      corpus: CORPUS_UNAVAILABLE_REASON, districts: DISTRICTS_UNAVAILABLE_REASON, lobbying: LOBBYING_UNAVAILABLE_REASON,
+      nyassembly: ASSEMBLY_UNAVAILABLE_REASON, "assembly-transcripts": ASSEMBLY_TRANSCRIPTS_UNAVAILABLE_REASON,
+      "assembly-site": ASSEMBLY_SITE_UNAVAILABLE_REASON,
+    }),
   };
   return createBetanycTools({
     serverName: "nys-openlegislation-mcp",
@@ -95,8 +126,10 @@ export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSou
     freshness: {
       corpus_synced: corpusSyncedAt,
       districts_fetched: districtsFetchedAt,
-      // When the lobbying copy was downloaded; "not fetched" when it never was on this machine.
+      assembly_read: assemblyReadAt,
+      assembly_transcripts_read: assemblyTranscriptsReadAt,
       assembly_site_read: assemblySiteReadAt,
+      // When the lobbying copy was downloaded; "not fetched" when it never was on this machine.
       lobbying_downloaded: async () => (await lobbyingDownloadedAt()) ?? FRESHNESS_NOT_FETCHED,
     },
     ...(Object.keys(unavailable).length ? { unavailableSources: unavailable } : {}),
@@ -155,7 +188,7 @@ const DOMAIN_TOOLS: Tool[] = [
     description:
       "Get a specific NYS bill by print number and session year. " +
       "Returns status, sponsor, summary, actions, amendments with the active version's memo, Senate vote counts. " +
-      "Text only with full_text. The API has no Assembly votes or Assembly memos; betanyc.note says so and links nyassembly.gov.",
+      "Text only with full_text. An Assembly bill's memo is from nyassembly.gov if the local copy has it, else betanyc.note links it.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -201,9 +234,9 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_bill_votes",
     description:
-      "Get the Senate committee and floor votes on a NYS bill, each member's vote grouped by vote code " +
-      "(AYE, NAY, EXC, ABS, etc.). The API has no Assembly votes: for a bill that has " +
-      "been in the Assembly, betanyc.note says so and links them on nyassembly.gov; an empty list is not \"no votes\".",
+      "Get the Senate committee and floor votes on a NYS bill, members grouped by vote code (AYE, NAY, EXC, etc.), " +
+      "plus Assembly votes from nyassembly.gov if the local copy has them (chamber ASSEMBLY, site codes); " +
+      "else betanyc.note links them. An empty list is not \"no votes\".",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -576,7 +609,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "list_floor_transcripts",
     description:
-      "List NYS Senate floor session transcripts for a year (no Assembly ones).",
+      "List floor transcripts for a year: Senate, or Assembly from a local copy.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -585,6 +618,7 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "number",
           description: "Year of the transcripts (e.g. 2025). Defaults to current year.",
         },
+        chamber: { type: "string", enum: ["senate", "assembly"] },
         limit: { type: "number", description: "Max results (default 50, max 200)" },
         offset: { type: "number", description: "Results to skip (default 0)" },
       },
@@ -593,16 +627,16 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_floor_transcript",
     description:
-      "Get a specific NYS Senate floor session transcript by its datetime. " +
-      "Use list_floor_transcripts to find datetime values.",
+      "Get one floor transcript; date_time from list_floor_transcripts.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
       properties: {
         date_time: {
           type: "string",
-          description: "Session datetime, ISO-8601 format: 'YYYY-MM-DDTHH:MM:SS'",
+          description: "Senate: 'YYYY-MM-DDTHH:MM:SS'. Assembly: 'YYYY-MM-DD'",
         },
+        chamber: { type: "string", enum: ["senate", "assembly"] },
         text_offset: {
           type: "number",
           description: "Where the text part starts (default 0)",
@@ -631,8 +665,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_hearing_transcript",
     description:
-      "Get a specific NYS Senate public hearing transcript by its filename. " +
-      "Use list_hearing_transcripts to find filenames.",
+      "Get one NYS Senate public hearing transcript; filename from list_hearing_transcripts.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -673,12 +706,27 @@ const DOMAIN_TOOLS: Tool[] = [
     },
   },
 
+  {
+    name: "find_bill_discussion",
+    description:
+      "What was said about a bill: passages from Senate floor and hearing transcripts that mention it, " +
+      "and links to the Assembly floor transcripts and video where it was taken up. Passages and links only.",
+    inputSchema: {
+      additionalProperties: false,
+      type: "object",
+      properties: {
+        print_no: { type: "string", description: "Senate or Assembly print number, e.g. S6953 or A11560" },
+        session_year: { type: "number", description: "Session year (odd year, e.g. 2025). Defaults to current session." },
+      },
+      required: ["print_no"],
+    },
+  },
+
   // ── Updates ───────────────────────────────────────────────────────────────
   {
     name: "get_updates",
     description:
-      "Get updates across all NYS Open Legislation content types for a date range. " +
-      "Optionally restrict to one content type via content_type: bills, agendas, calendars, laws.",
+      "Get updates across NYS Open Legislation content types for a date range; content_type picks one: bills, agendas, calendars, laws.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -713,7 +761,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "search",
     description:
-      "Full-text search within one NYS Open Legislation content type using ElasticSearch syntax. " +
+      "Full-text search within one NYS Open Legislation content type. " +
       "The API searches one type per call (default bills). " +
       "Supported types: bills, laws, agendas, calendars, transcripts, hearings. " +
       "Resolutions are under type 'bills'. " +

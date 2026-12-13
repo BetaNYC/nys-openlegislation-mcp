@@ -15,7 +15,7 @@
  * shows the Assembly's votes on it), and `term` is the odd year a session starts. Both forms were
  * read on the site on 2026-12-12 (BetaNYC research notes).
  */
-import { localPrintNo, sessionOf } from "./db.js";
+import { localPrintNo, sessionOf, type AssemblyBillData, type AssemblyVoteRow } from "./db.js";
 
 /** The parts of a bill record these notes read (bills.html, "Get a single bill"). */
 export type BillLike = {
@@ -33,6 +33,8 @@ export type BillLike = {
 
 /** A vote record: a committee vote names its committee's chamber; each member carries one too. */
 export type VoteLike = {
+  /** Set on the Assembly votes this server adds from nyassembly.gov (#95). */
+  chamber?: string;
   committee?: { chamber?: string } | null;
   memberVotes?: { items?: Record<string, { items?: Array<{ chamber?: string }> }> } | null;
 };
@@ -78,6 +80,7 @@ export function hasAssemblyAction(bill: BillLike | null | undefined): boolean {
 
 /** The chamber a vote was taken in: its committee's, else its first member's. */
 export function voteChamber(v: VoteLike): string | null {
+  if (typeof v?.chamber === "string") return v.chamber.toUpperCase();
   if (v?.committee?.chamber) return v.committee.chamber.toUpperCase();
   for (const group of Object.values(v?.memberVotes?.items ?? {})) {
     const c = group?.items?.[0]?.chamber;
@@ -96,12 +99,18 @@ export function assemblyVotesNote(
   bill: BillLike | null | undefined,
   votes: unknown,
   printNo: string,
-  sessionYear: number
+  sessionYear: number,
+  assemblyRead?: { read_at: string } | null
 ): string | null {
   const items = itemsOf<VoteLike>(votes);
   if (items.some((v) => voteChamber(v) === "ASSEMBLY")) return null;
   if (!isAssemblyBill(bill, printNo) && !hasAssemblyAction(bill)) return null;
   const url = nyassemblyBillUrl(bill?.basePrintNo ?? printNo, bill?.session ?? sessionYear, "votes");
+  // BetaNYC read the bill's page and it showed no Assembly votes (#95): say that, with its date.
+  if (assemblyRead) {
+    return "The Senate's Open Legislation API carries Senate votes only. The bill's page on nyassembly.gov " +
+      `showed no Assembly votes when BetaNYC read it on ${nyDate(assemblyRead.read_at)}` + (url ? `: ${url}` : ".");
+  }
   const what = items.length === 0
     ? "An empty vote list here does not mean the Assembly did not vote."
     : "The votes here are the Senate's only; the Assembly may have voted too.";
@@ -119,9 +128,127 @@ export function assemblyMemoNote(bill: BillLike | null | undefined, printNo: str
     "The Assembly publishes the sponsor's memo on nyassembly.gov" + (url ? `: ${url}` : ".");
 }
 
-/** A bill with the notes that apply to it added as `betanyc.note` (get_bill), or as it was. */
-export function withAssemblyNotes<T extends BillLike>(bill: T, printNo: string, sessionYear: number): T {
-  const notes = [assemblyMemoNote(bill, printNo, sessionYear), assemblyVotesNote(bill, bill.votes, printNo, sessionYear)]
-    .filter((n): n is string => Boolean(n));
+/**
+ * A bill with the notes that apply to it added as `betanyc.note` (get_bill), or as it was. With
+ * the corpus's Assembly data for the bill (#95, #96): an Assembly memo from nyassembly.gov
+ * replaces the memo note (withAssemblyMemo adds the memo itself), and Assembly votes from
+ * nyassembly.gov replace the votes note with one pointing to get_bill_votes.
+ */
+export function withAssemblyNotes<T extends BillLike>(bill: T, printNo: string, sessionYear: number, assembly?: AssemblyBillData | null): T {
+  const hasMemo = Boolean(assembly?.memo) && isAssemblyBill(bill, printNo);
+  const hasVotes = (assembly?.votes.length ?? 0) > 0;
+  const notes = [
+    hasMemo ? null : assemblyMemoNote(bill, printNo, sessionYear),
+    hasVotes
+      ? `The Assembly's committee and floor votes on this bill, from nyassembly.gov (read ${nyDate(assembly!.read?.read_at ?? assembly!.votes[0].read_at)}), are in get_bill_votes; the votes here are the Senate's.`
+      : assemblyVotesNote(bill, bill.votes, printNo, sessionYear, assembly?.read),
+  ].filter((n): n is string => Boolean(n));
   return notes.length ? { ...bill, betanyc: { ...(bill.betanyc ?? {}), note: notes.join(" ") } } : bill;
+}
+
+// ─── Assembly data from the corpus (nyassembly.gov, #95, #96) ─────────────────
+
+/** A stored time (ISO, UTC) as its New York date, YYYY-MM-DD; the value itself if unreadable. */
+export function nyDate(iso: string): string {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return iso;
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t));
+}
+
+/** The label every Assembly item carries: where it is from, when it was read, who collected it. */
+export function assemblySource(readAt: string): string {
+  return `from nyassembly.gov, read ${nyDate(readAt)}; BetaNYC collected this`;
+}
+
+/** What BetaNYC did to the Assembly data, said once per answer that has some. */
+export const ASSEMBLY_DATA_NOTE =
+  "Assembly votes and memos come from the bill's page on nyassembly.gov (New York State Assembly), not the " +
+  "Senate's API: BetaNYC reads the page when the bill changes and keeps a copy, so each is as current as the read " +
+  "date it gives. BetaNYC modified this data: it is reshaped from the page into records. Names and vote codes " +
+  "are as the site prints them: names are short names cut at 15 characters; floor codes are Yes, No and ER (ER is " +
+  "not defined on the site), committee codes Aye, Nay, Excused and others; remote: true is the site's mark for " +
+  "voting by videoconference. memberId is given where exactly one Assembly member of the session has that short name.";
+
+/** One stored Assembly vote in the shape of the API's vote records (bills.html, `votes`), with
+ * `chamber: "ASSEMBLY"`, the caption's totals, and its source. Members are grouped by vote code. */
+export function assemblyVoteItem(v: AssemblyVoteRow): Record<string, unknown> {
+  const groups: Record<string, { items: Array<Record<string, unknown>>; size: number }> = {};
+  for (const m of v.members) {
+    const g = (groups[m.vote] ??= { items: [], size: 0 });
+    g.items.push({ name: m.name, ...(m.member_id !== null ? { memberId: m.member_id } : {}), ...(m.remote ? { remote: true } : {}) });
+    g.size++;
+  }
+  const floor = v.kind === "floor";
+  return {
+    chamber: "ASSEMBLY",
+    voteType: floor ? "FLOOR" : "COMMITTEE",
+    voteDate: v.vote_date,
+    committee: floor ? null : { chamber: "ASSEMBLY", name: v.committee },
+    ...(floor ? { label: v.label } : { chair: v.chair, action: v.action }),
+    caption: floor ? { YEA: v.yeas, NAY: v.nays } : { AYE: v.yeas, NAY: v.nays },
+    memberVotes: { items: groups, size: Object.keys(groups).length },
+    betanyc: { source: assemblySource(v.read_at), source_url: v.source_url },
+  };
+}
+
+/** The label on each Senate vote when an answer mixes both chambers. */
+export const SENATE_VOTE_SOURCE = "from the Senate's Open Legislation API, asked just now";
+
+/**
+ * get_bill_votes' list: the API's Senate votes (each labeled), then the Assembly's from the
+ * corpus, oldest first. Without Assembly votes the API's list is returned as it was.
+ */
+export function withAssemblyVotes<T extends { items?: unknown; size?: unknown; betanyc?: unknown }>(votes: T, assembly: AssemblyBillData | null): T {
+  if (!assembly || assembly.votes.length === 0) return votes;
+  const senate = itemsOf<Record<string, unknown>>(votes).map((v) => ({
+    ...v,
+    betanyc: { ...((v.betanyc as object) ?? {}), source: SENATE_VOTE_SOURCE },
+  }));
+  const items = [...senate, ...assembly.votes.map(assemblyVoteItem)];
+  const betanyc = (votes.betanyc && typeof votes.betanyc === "object" ? votes.betanyc : {}) as Record<string, unknown>;
+  return { ...votes, items, size: items.length, betanyc: { ...betanyc, assembly: ASSEMBLY_DATA_NOTE } } as T;
+}
+
+/** What BetaNYC did to an Assembly memo, said once in a get_bill answer that has one. */
+export const ASSEMBLY_MEMO_NOTE =
+  "The Assembly sponsor's memo comes from the bill's page on nyassembly.gov (New York State Assembly), not the " +
+  "Senate's API, which has memos for Senate bills only. BetaNYC reads the page when the bill changes and keeps a " +
+  "copy, so the memo is as current as its read date. BetaNYC modified this data: the text is taken out of the page " +
+  "with its line breaks and headings; its words are unchanged.";
+
+/** The first part of a memo get_bill gives, before fitText shrinks it to fit. */
+export const MEMO_CHARS = 8_000;
+/** The least of a memo get_bill gives, however big the rest of the record is. */
+export const MEMO_MIN_CHARS = 2_000;
+
+/**
+ * A bill with the Assembly sponsor's memo from the corpus under `betanyc.assembly_memo` (#96):
+ * the text (its first `size` characters, between MEMO_MIN_CHARS and MEMO_CHARS; the rest is on the
+ * page linked), headings, and source. Only for an Assembly bill, and not with full_text (that view is the bill's text).
+ */
+export function withAssemblyMemo<T>(bill: T, assembly: AssemblyBillData | null, printNo: string, size: number): T {
+  const memo = assembly?.memo;
+  if (!memo || !bill || typeof bill !== "object" || !isAssemblyBill(bill as BillLike, printNo)) return bill;
+  const max = Math.min(MEMO_CHARS, Math.max(MEMO_MIN_CHARS, size));
+  const cut = memo.text.length > max;
+  const { betanyc: prior, ...rest } = bill as Record<string, unknown>;
+  const betanyc = (prior && typeof prior === "object" ? prior : {}) as Record<string, unknown>;
+  // betanyc first: a bill record too big for one answer (#76) is cut from its end, so the memo
+  // and the notes come before the record, and the record's last fields are what is cut.
+  return {
+    betanyc: {
+      ...betanyc,
+      assembly_memo: {
+        text: cut ? memo.text.slice(0, max) : memo.text,
+        headings: memo.headings,
+        characters_shown: cut ? max : memo.text.length,
+        characters_total: memo.text.length,
+        ...(cut ? { note: `The first ${max} of ${memo.text.length} characters; the whole memo is on the page linked in source_url.` } : {}),
+        source: assemblySource(memo.read_at),
+        source_url: memo.source_url,
+      },
+      assembly: ASSEMBLY_MEMO_NOTE,
+    },
+    ...rest,
+  } as T;
 }

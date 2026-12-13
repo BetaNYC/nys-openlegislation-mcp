@@ -50,7 +50,9 @@ import { initialWatermark, nyStamp, rangeEnd } from "./lib/ny-time.js";
 import { createApiClient } from "./lib/api-client.js";
 import { ensureDetailLevel } from "./lib/detail-level.js";
 import { SCHEMA_VERSION } from "./lib/corpus-schema.js";
-import { ensureAssemblySchema } from "./lib/assembly-store.js";
+import { ensureAssemblyTables } from "./lib/assembly-store.js";
+import { ensureAssemblyTranscriptTables } from "./assembly/store-transcripts.js";
+import { ensureAssemblySchema } from "./lib/assembly-site-store.js";
 
 let Database;
 try {
@@ -266,6 +268,8 @@ ensureColumn("law_sections", "repealed_date", "TEXT"); // set by sync.js from /l
     console.log(`  detail_level set from each record's shape: ${Object.entries(inferred).map(([t, n]) => `${t} ${n}`).join(", ")}`);
   }
 }
+ensureAssemblyTables(db); // schema 3: filled by scripts/fetch-assembly-bills.js
+ensureAssemblyTranscriptTables(db); // schema 3: filled by scripts/fetch-assembly-transcripts.js (#97)
 ensureAssemblySchema(db); // schema 3: the nyassembly.gov tables, filled by fetch-assembly-site.js
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

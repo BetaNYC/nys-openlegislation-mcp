@@ -26,7 +26,7 @@ import {
   getBillForVotes,
   votesOf,
 } from "./bills.js";
-import { assemblyVotesNote, withAssemblyNotes } from "./assembly.js";
+import { assemblyVotesNote, withAssemblyMemo, withAssemblyNotes, withAssemblyVotes } from "./assembly.js";
 import {
   ASSEMBLY_SITE_CAVEAT,
   ASSEMBLY_SITE_CHANGES,
@@ -82,6 +82,7 @@ import {
   billRecord,
   slimVoteMembers,
   withTextPage,
+  textPage,
   fitText,
   fitDepth,
   lawTreeView,
@@ -89,6 +90,7 @@ import {
 } from "./limits.js";
 import {
   localGetBill,
+  localAssemblyBill,
   localSearchBills,
   localListBills,
   localListLaws,
@@ -110,8 +112,22 @@ import {
   localGetFloorTranscript,
   localListHearingTranscripts,
   localGetHearingTranscript,
+  localListAssemblyTranscripts,
+  localGetAssemblyTranscript,
+  localAssemblyTranscriptStatus,
   sessionOf,
 } from "./db.js";
+import { assemblySourceLines, assemblyTranscriptKey, NO_ASSEMBLY_COPY } from "./assemblyTranscripts.js";
+import {
+  billNumber,
+  findSenate,
+  senateSide,
+  assemblySide,
+  DEFAULT_LIMITS,
+  VIDEO_LINKS_NOTE,
+  OTHER_BILL_NOTE,
+  type Limits,
+} from "./billDiscussion.js";
 
 /** A list's page. `lowered`: the caller asked for more than the tool's maximum, so `limit` is
  * the maximum. `cut`: the page held this many results, more than fit one answer (#76), so only
@@ -148,6 +164,7 @@ const TEXT_OFFSET = z.number({ invalid_type_error: TEXT_OFFSET_RULE }).int(TEXT_
 const DEPTH_RULE = "must be a whole number, 1 or more (1 shows one level)";
 const DEPTH = z.number({ invalid_type_error: DEPTH_RULE }).int(DEPTH_RULE).min(1, DEPTH_RULE).optional();
 const DAYS_RULE = "must be a whole number from 1 to 31";
+const CHAMBER = z.enum(["senate", "assembly"]);
 const FROM = ID("a start date and time, such as 2025-01-01T00:00:00");
 const TO = ID("an end date and time, such as 2025-01-02T00:00:00");
 const LAT_RULE = "must be a latitude in degrees, -90 to 90 (New York is about 40.5 to 45)";
@@ -429,7 +446,12 @@ export const LOCAL_SEARCH_ORDER =
  * data, corpusDates.ts: the sync time only for the types the sync refreshes), saying what
  * BetaNYC did to the data (changedByBetanyc, as about_data says it), and the caveat.
  */
-export async function answer(payload: unknown, from: "live" | CorpusDate, page?: Page, order?: string, emptyHint?: string | null): Promise<CallToolResult> {
+/** get_bill_votes with no API key: the Assembly's stored votes are given, the Senate's are not. */
+export const SENATE_VOTES_NEED_KEY =
+  "Not in this answer: the Senate's votes come only from the Senate's live API, which needs an API key this " +
+  "server does not have. The votes here are the Assembly's, from the local copy.";
+
+export async function answer(payload: unknown, from: "live" | CorpusDate, page?: Page, order?: string, emptyHint?: string | null, sourceLines?: string[]): Promise<CallToolResult> {
   const local = from !== "live";
   const p = provenance({
     sourceName: "Open Legislation API",
@@ -439,7 +461,9 @@ export async function answer(payload: unknown, from: "live" | CorpusDate, page?:
     ...(local ? { asOf: from.asOf } : {}),
     changedByBetanyc: local ? LOCAL_CHANGES : LIVE_CHANGES,
   });
-  return respond(payload, { local, footer: [p.text, local ? from.note : null, CAVEAT] }, page, order, emptyHint);
+  // `sourceLines`: an answer from another source (the Assembly's transcripts, #97) gives its own
+  // source lines in place of the Open Legislation ones.
+  return respond(payload, { local, footer: sourceLines ?? [p.text, local ? from.note : null, CAVEAT] }, page, order, emptyHint);
 }
 
 /** An answer from BetaNYC's copy of nyassembly.gov (#98, #99, #100): the same shape as answer(),
@@ -599,13 +623,19 @@ async function callToolUncapped(
         if (full_text && local && billTextOmitted(local)) {
           local = apiKey ? null : { ...local, betanyc: { ...((local as { betanyc?: object }).betanyc ?? {}), text_note: BILL_TEXT_OMITTED_NOTE } };
         }
-        // An Assembly bill's memo and votes are not in the API: the answer says so (#80, #84). The
-        // notes are read from the whole record, before billRecord leaves fields out.
-        const localResp = await fitText((size) => localResponse(local && view(withAssemblyNotes(local, print_no, year), size), "bills"));
+        // An Assembly bill's memo and votes are not in the API: the answer says so (#80, #84), or,
+        // when the corpus has read the bill's nyassembly.gov page, gives the memo from there
+        // (#96) and points to get_bill_votes for the Assembly's votes (#95). The notes are read
+        // from the whole record, before billRecord leaves fields out. With full_text (the bill's
+        // text, in parts) the memo is left out, and its note stays.
+        const asm = await localAssemblyBill(year, print_no);
+        const shape = (bill: Parameters<typeof withAssemblyNotes>[0], size: number) => full_text
+          ? view(withAssemblyNotes(bill, print_no, year, asm && { ...asm, memo: null }), size)
+          : withAssemblyMemo(view(withAssemblyNotes(bill, print_no, year, asm), size), asm, print_no, size);
+        const localResp = await fitText((size) => localResponse(local && shape(local, size), "bills"));
         if (localResp) return localResp;
         const result = await getBill(apiKey, year, print_no, full_text === true);
-        const noted = withAssemblyNotes(result, print_no, year);
-        return (await fitText((size) => answer(view(noted, size), "live")))!;
+        return (await fitText((size) => answer(shape(result, size), "live")))!;
       }
 
       case "list_bills": {
@@ -629,13 +659,27 @@ async function callToolUncapped(
         // Votes always fetched live — they change frequently. They come from
         // the bill response; there is no separate votes endpoint (issue #20).
         const year = session_year ?? currentSessionYear();
+        // With no API key the Senate's votes cannot be asked for, but the Assembly's votes the
+        // corpus holds can still be given, with the Senate side said to be missing.
+        if (!apiKey) {
+          const stored = await localAssemblyBill(year, print_no);
+          if (stored && stored.votes.length > 0) {
+            const votes = withAssemblyVotes({ items: [], size: 0 }, stored);
+            return answer({ ...votes, betanyc: { ...((votes as { betanyc?: object }).betanyc ?? {}), senate_votes: SENATE_VOTES_NEED_KEY } },
+              await corpusDateFor("bills"));
+          }
+        }
         const bill = await getBillForVotes(apiKey, year, print_no);
-        const votes = votesOf(bill);
-        // The API has Senate votes only: for a bill that has been in the Assembly, the answer says
-        // so and links the Assembly's votes, so an empty list is not read as "no votes" (#80).
-        const note = assemblyVotesNote(bill, votes, print_no, year);
-        // #76: each member by who they are (slimVoteMembers keeps the note).
-        return answer(slimVoteMembers(note ? { ...votes, betanyc: { note } } : votes), "live");
+        // #76: each Senate member by who they are. Then the Assembly's votes, which the API lacks,
+        // from the bill's nyassembly.gov page as the corpus stored it (#95), each labeled with
+        // its source and read date. Never read from nyassembly.gov here.
+        const asm = await localAssemblyBill(year, print_no);
+        const votes = withAssemblyVotes(slimVoteMembers(votesOf(bill)), asm);
+        // For a bill that has been in the Assembly with no Assembly votes here, the answer says so
+        // and links them, so an empty list is not read as "no votes" (#80); when BetaNYC read the
+        // page and it showed none, it says that, with the date. Off when Assembly votes are here.
+        const note = assemblyVotesNote(bill, votes, print_no, year, asm?.read);
+        return answer(note ? { ...votes, betanyc: { ...((votes as { betanyc?: object }).betanyc ?? {}), note } } : votes, "live");
       }
 
       case "get_bill_updates": {
@@ -955,14 +999,16 @@ async function callToolUncapped(
 
       // ── Transcripts ─────────────────────────────────────────────────────────
       case "list_floor_transcripts": {
-        const { year, limit, offset } = parseArgs(name, {
+        const { year, chamber, limit, offset } = parseArgs(name, {
           year: YEAR.optional(),
+          chamber: CHAMBER.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 50, 200);
         const ftYear = year ?? new Date().getFullYear();
         const hint = tryAnotherYear(ftYear, year !== undefined, "year");
+        if (chamber === "assembly") return listAssemblyTranscripts(ftYear, page, hint);
         const local = await localListFloorTranscripts(ftYear, page.limit, page.offset);
         const localResp = await localResponse(local, "floor_transcripts", page, localOrderLine("newest first"), hint);
         if (localResp) return localResp;
@@ -971,7 +1017,8 @@ async function callToolUncapped(
       }
 
       case "get_floor_transcript": {
-        const { date_time, text_offset } = parseArgs(name, { date_time: ID("a date and time from list_floor_transcripts, such as 2025-06-12T13:38"), text_offset: TEXT_OFFSET }, args);
+        const { date_time, chamber, text_offset } = parseArgs(name, { date_time: ID("a date and time from list_floor_transcripts, such as 2025-06-12T13:38"), chamber: CHAMBER.optional(), text_offset: TEXT_OFFSET }, args);
+        if (chamber === "assembly") return getAssemblyTranscript(date_time, text_offset ?? 0);
         // #76: a day's transcript is up to about 900,000 characters, so it comes in parts.
         const part = (t: unknown, size: number) => withTextPage(t, "text", text_offset ?? 0, size, "get_floor_transcript with text_offset");
         // Returns null from local if text wasn't fetched (--include-transcript-text not used)
@@ -1008,6 +1055,14 @@ async function callToolUncapped(
         if (localResp) return localResp;
         const result = await getHearingTranscript(apiKey, filename);
         return (await fitText((size) => answer(part(result, size), "live")))!;
+      }
+
+      case "find_bill_discussion": {
+        const { print_no, session_year } = parseArgs(name, { print_no: PRINT_NO, session_year: YEAR.optional() }, args);
+        if (!billNumber(print_no)) {
+          return toolError(`find_bill_discussion: '${print_no}' is not a Senate (S) or Assembly (A) bill print number. Give one such as S6953 or A11560.`);
+        }
+        return findBillDiscussion(apiKey, print_no, session_year ?? currentSessionYear());
       }
 
       // ── Updates ─────────────────────────────────────────────────────────────
@@ -1068,6 +1123,107 @@ async function callToolUncapped(
     // it is redacted from everything an error passes on (#37).
     return errorResult(name, err, apiKey);
   }
+}
+
+// ─── Assembly floor transcripts (#97) and find_bill_discussion (#103) ─────────
+
+/** The local copy's date for an Assembly answer: the newest read time shown. */
+function assemblyFrom(readAt: string | null): CorpusDate {
+  return { type: "floor_transcripts", asOf: readAt, how: readAt ? "downloaded" : null, words: "Assembly floor transcripts", note: null, refresh: "run scripts/fetch-assembly-transcripts.js" };
+}
+
+/** Order line for an Assembly list: BetaNYC's, as the Assembly publishes no list of them. */
+const ASSEMBLY_ORDER = "Order: newest first, BetaNYC's order (the Assembly publishes no list of its floor transcripts).";
+
+/** list_floor_transcripts with chamber "assembly": the files the local copy has read for a year. */
+export async function listAssemblyTranscripts(year: number, page: Page, hint: string): Promise<CallToolResult> {
+  const status = await localAssemblyTranscriptStatus();
+  if (!status || status.files === 0) {
+    return answer({ items: [], size: 0, message: NO_ASSEMBLY_COPY }, assemblyFrom(null), undefined, undefined, null, assemblySourceLines(null));
+  }
+  const rows = (await localListAssemblyTranscripts(year, page.limit, page.offset)) ?? { items: [], size: 0 };
+  const newest = rows.items.reduce<string | null>((a, r) => (r.readAt && (!a || r.readAt > a) ? r.readAt : a), null);
+  const payload = {
+    ...rows,
+    betanyc: {
+      note: "Each row is one day's Assembly floor transcript: date (from the file name), headerDate (the date printed " +
+        "inside, which can be wrong), links to the html and PDF, and bills (how many bill anchors it has). " +
+        "get_floor_transcript with chamber assembly and the date gives its bills and text.",
+    },
+  };
+  return answer(payload, assemblyFrom(newest ?? status.lastRead), page, ASSEMBLY_ORDER, `${hint} The local copy has ${status.files} Assembly transcripts in all.`, assemblySourceLines(newest ?? status.lastRead));
+}
+
+/** get_floor_transcript with chamber "assembly": one day's file, its bills and its text in parts. */
+export async function getAssemblyTranscript(dateTime: string, textOffset: number): Promise<CallToolResult> {
+  const key = assemblyTranscriptKey(dateTime);
+  if (!key) {
+    return toolError(`get_floor_transcript: for the Assembly, date_time is a date such as 2026-06-04 (or the file name, such as 6-4-26), not '${dateTime}'.`);
+  }
+  const status = await localAssemblyTranscriptStatus();
+  if (!status || status.files === 0) {
+    return answer({ message: NO_ASSEMBLY_COPY }, assemblyFrom(null), undefined, undefined, null, assemblySourceLines(null));
+  }
+  const t = await localGetAssemblyTranscript(key);
+  if (!t) {
+    return toolError(`The local copy has no Assembly floor transcript for ${key}. list_floor_transcripts with chamber assembly lists the ones it has (${status.files} in all). Not in the copy does not mean there was no session that day.`);
+  }
+  const { text, anchors, ...meta } = t;
+  const bills = anchors.map((a) => ({ printNo: a.printNo, anchor: a.anchor, link: `${t.htmlUrl}#${a.anchor}` }));
+  const render = (size: number) => {
+    const base = { ...meta, bills };
+    if (text === null) {
+      return answer({ ...base, text: null, betanyc: { note: `This copy was built without transcript text. Read it at ${t.htmlUrl} (or the PDF).` } },
+        assemblyFrom(t.readAt), undefined, undefined, null, assemblySourceLines(t.readAt));
+    }
+    const { text: part, page } = textPage(text, textOffset, size, "get_floor_transcript with chamber assembly and text_offset");
+    return answer({ ...base, text: part, betanyc: { text_page: page } }, assemblyFrom(t.readAt), undefined, undefined, null, assemblySourceLines(t.readAt));
+  };
+  return (await fitText(render))!;
+}
+
+/** find_bill_discussion: the Senate's transcripts that mention a bill and the Assembly's floor
+ * transcripts that take it up, as passages and links, cut until the answer fits (#76). */
+export async function findBillDiscussion(apiKey: ApiKey, printNo: string, session: number): Promise<CallToolResult> {
+  const found = await findSenate(apiKey, printNo, session);
+  const senateLive = found.floor.from === "Open Legislation API search" || found.hearings.from === "Open Legislation API search";
+  const senateLocal = found.floor.from === "local copy" || found.hearings.from === "local copy";
+  const render = async (lim: Limits) => {
+    const senate = senateSide(found, printNo, lim);
+    const assembly = await assemblySide(printNo, session, lim);
+    const payload = {
+      printNo: printNo.replace(/\s+/g, "").toUpperCase(),
+      session: sessionOf(session),
+      senate,
+      assembly,
+      betanyc: { video: VIDEO_LINKS_NOTE, other_chamber: OTHER_BILL_NOTE },
+    };
+    const lines: string[] = [];
+    if (senateLive) {
+      lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: LIVE_CHANGES }).text);
+    }
+    if (senateLocal) {
+      const d = await corpusDateFor(found.floor.from === "local copy" ? "floor_transcripts" : "hearing_transcripts");
+      lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: LOCAL_CHANGES }).text);
+      if (d.note) lines.push(d.note);
+    }
+    if (assembly.floor.length || assembly.read_at) lines.push(...assemblySourceLines(assembly.read_at ?? null));
+    if (senateLive || senateLocal) lines.push(CAVEAT);
+    return answer(payload, senateLive ? "live" : assemblyFrom(null), undefined, undefined, null, lines);
+  };
+  // The most that fits: fewer transcripts, then fewer and shorter passages.
+  const steps: Limits[] = [
+    DEFAULT_LIMITS,
+    { transcripts: 6, passages: 2, chars: 400 },
+    { transcripts: 4, passages: 2, chars: 300 },
+    { transcripts: 3, passages: 1, chars: 250 },
+  ];
+  let r = await render(steps[0]);
+  for (const lim of steps.slice(1)) {
+    if (byteLength(r.content.map((c) => (c.type === "text" ? c.text : "")).join("")) <= ANSWER_BUDGET) break;
+    r = await render(lim);
+  }
+  return r;
 }
 
 const API = "The Open Legislation API";

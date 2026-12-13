@@ -3,7 +3,7 @@
  *
  * The Senate's Open Legislation API has no Assembly committees, rosters, agendas or floor
  * calendars, and no public hearing until its transcript is out. scripts/fetch-assembly-site.js
- * reads them from nyassembly.gov into the local corpus (tables in scripts/lib/assembly-store.js),
+ * reads them from nyassembly.gov into the local corpus (tables in scripts/lib/assembly-site-store.js),
  * keeping every version it read, since the site shows only the current state. This module reads
  * those tables. The server never fetches nyassembly.gov itself.
  *
@@ -37,7 +37,12 @@ export const ASSEMBLY_SITE_CAVEAT =
 export const NO_PARTY_NOTE =
   "The site lists each committee's chair and members only: it gives no party, vice chair or ranking member, so neither does this answer.";
 
-/** sync_state key for a part (the same as scripts/lib/assembly-store.js fetchedAtKey). */
+/** The parts scripts/fetch-assembly-site.js reads (ASSEMBLY_PARTS there; a test keeps them equal). */
+export const ASSEMBLY_SITE_PARTS = [
+  "committees", "roster", "leadership", "members", "agendas", "calendars", "hearings", "committee-hearings", "session-calendar",
+] as const;
+
+/** sync_state key for a part (the same as scripts/lib/assembly-site-store.js fetchedAtKey). */
 export const fetchedAtKey = (part: string): string => `fetched_at_assembly_${part.replace(/-/g, "_")}`;
 
 /** The date a part was last read whole, or null. */

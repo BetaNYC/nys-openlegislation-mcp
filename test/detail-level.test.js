@@ -228,6 +228,11 @@ test("--types=committees --start-year=current asks only the session current that
   assert.equal(r.asked[0], "/committees/2025/senate?full=true");
   assert.ok(r.asked.every((p) => p.startsWith("/committees/2025/")));
   assert.equal(state(db).start_year, undefined);
+  // Every schema-3 table exists, empty, even when its own script has not run (#95, #97).
+  const tables = all(db, "SELECT name FROM sqlite_schema WHERE type = 'table'").map((t) => t.name);
+  for (const t of ["assembly_bill_reads", "assembly_votes", "assembly_vote_members", "assembly_memos", "assembly_transcripts", "assembly_transcript_bills"]) {
+    assert.ok(tables.includes(t), t);
+  }
 });
 
 test("a committee history that fails: no committees date, a non-zero exit, the rest saved", { skip }, () => {

@@ -9,10 +9,75 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Assembly votes and sponsor memos from nyassembly.gov (#95, #96; the data half of #80 and #84).**
+  `scripts/fetch-assembly-bills.js` reads one nyassembly.gov page per bill through
+  `scripts/assembly/fetch.js` (bills the sync stored with action in the Assembly, or
+  `--backfill --session=YYYY` for a session's passed bills, resumable, `--limit`,
+  `--max-minutes`, `--skip-days`, `--page-cache`, `--dry-run`) and stores the Assembly's committee
+  and floor votes and Assembly bills' sponsor memos in new tables `assembly_bill_reads`,
+  `assembly_votes`, `assembly_vote_members` and `assembly_memos` (corpus schema 3;
+  `scripts/lib/assembly-store.js`), each bill in its own transaction after its page parses. Site
+  codes are kept (`ER` is not mapped); `member_id` only on a unique short-name match. Exit 2 on a
+  stop by the site keeps every bill written before it. `sync_state.fetched_at_assembly_bills`.
+  `get_bill_votes` adds the stored Assembly votes after the API's Senate votes (`chamber:
+  "ASSEMBLY"`, each labeled with its source and read date), and the "not in the API" note turns
+  off when they are there, or says the page showed none, with its date. With no API key it
+  still gives the stored Assembly votes, with `betanyc.senate_votes` saying the Senate's need a
+  key (a bill whose page was not read still gets the "needs a key" error). `get_bill` gives an
+  Assembly bill's memo in `betanyc.assembly_memo` (2,000 to 8,000 characters, placed first so a
+  record too big for one answer is cut after it). `about_data` has a new `nyassembly` source.
+  The corpus build runs it daily after the sync (30 + 15 minutes; a stop is a warning, not a
+  failed build). The release check no longer judges the Assembly tables' growth.
+- **Weekly cross-check against nyassembly.gov (#86).** `scripts/cross-check-assembly.js` compares
+  up to 25 recent bills with Assembly action (sponsor, cosponsor count, same-as, action count,
+  last action; vote totals recorded) and writes a dated markdown report, reusing pages read in
+  the same job. `.github/workflows/cross-check.yml` runs it on Mondays once a corpus release
+  exists, keeps the report as an artifact, and opens at most one rollup issue (`data-mismatch`).
+- **`find_bill_discussion` (#103).** "What was said about this bill": passages from Senate floor
+  and public hearing transcripts that name the bill, from the local copy's transcript text when it
+  has some for the bill's two years, else from the API's `/transcripts/{year}/search` and
+  `/hearings/{year}/search` (four requests at most). Each passage is checked: one naming the other
+  chamber's bill with the same number (Assembly Bill 6953A for S6953) is dropped, and a match whose
+  excerpts never show the bill is listed under `not_confirmed`. For the Assembly: each floor day
+  from the local copy, with the transcript link at the bill's anchor, the Granicus video links and
+  time stamps (links only, never fetched) and a short passage when the copy keeps text; and the line
+  that Assembly hearing transcripts are not published online. Passages and links only, cut to fit
+  the answer budget. Tool list budget +700 for this tool's 647 characters.
+- **One schema 3 for every Assembly part (#95, #97, #98).** The bill-page store stays
+  `scripts/lib/assembly-store.js`; the committee and schedule store is
+  `scripts/lib/assembly-site-store.js`. `fetch-data.js` and `sync.js` create every new table.
+  about_data's `nyassembly`, `assembly-transcripts` and `assembly-site` sources name one upstream
+  (nyassembly.gov) and keep their own read dates; `assembly-site`'s date reads only the site's
+  parts. The corpus build reads bill pages, then the transcripts they link, then the site's parts
+  for the mode (not in `bill-detail`), each a warning when the site refuses.
+- **Bill pages feed the transcript step (#95, #97).** `scripts/fetch-assembly-bills.js` asks each
+  bill page with its Chamber Video/Transcript section too (same request) and stores the links with
+  `storeAssemblyTranscriptLinks`, which is what `scripts/fetch-assembly-transcripts.js` reads.
+  `fetch-data.js` and `sync.js` create the transcript tables empty (schema 3), and the release
+  check does not judge their growth. In the corpus build the transcript step runs after the bill
+  step (daily, weekly, monthly). The `nyassembly` and `assembly-transcripts` about_data sources
+  stay separate (bill pages and transcript files) but name the same upstream site.
+- **Assembly floor transcripts in the local copy (#97).** New tables `assembly_transcripts` (one
+  row per file: `session`, `file_name`, `date` from the file name, `header_date` as printed,
+  `html_url`, `pdf_url`, `etag`, `last_modified`, `fetched_at`, `checked_at`, `byte_size`,
+  `has_text`, `text`, `anchors_json`, `last_error`) and `assembly_transcript_bills` (one row per
+  mention: `print_no`, `session`, `file_name`, `source` `bill-page` or `transcript-anchor`, `seq`,
+  `anchor`, `text_offset`, `video_url`, `video_offset`). The bill-page step (#95) records each
+  bill page's Chamber Video/Transcript links with `storeAssemblyTranscriptLinks(db, printNo,
+  session, transcripts, readAt)` from `scripts/assembly/store-transcripts.js`; the new
+  `scripts/fetch-assembly-transcripts.js` reads each linked file not yet read, and re-checks the
+  last 14 days' files with If-None-Match, through the shared Assembly fetcher. Text is kept when
+  `sync_state.include_transcript_text` is `1` (flags override). It writes
+  `sync_state.fetched_at_assembly_transcripts`. File names come only from bill-page links.
+  `corpus-build.yml` runs it after the sync; when the Assembly's site says stop (exit 3) the
+  build warns and goes on. `list_floor_transcripts` and `get_floor_transcript` take
+  `chamber: "assembly"` (default `senate`, unchanged), answered from the local copy with the line
+  "from www2.assembly.state.ny.us, read {date}; collected by BetaNYC"; with no such copy they say
+  so. DATA-SOURCES.json: new source `assembly-transcripts`.
 - **Assembly committees, rosters, leadership, agendas, floor calendars, hearings and session days
   from nyassembly.gov (#98, #99, #100, part of #85).** `scripts/fetch-assembly-site.js
   --part=<part>|daily|weekly|monthly` reads them through `scripts/assembly/fetch.js` into new
-  corpus tables (`scripts/lib/assembly-store.js`) that keep history: a new version only when a
+  corpus tables (`scripts/lib/assembly-site-store.js`) that keep history: a new version only when a
   record's hash changes, a "removed" version for a committee, roster line, leadership post or
   member gone from its page, nothing deleted; agendas, floor calendars and hearings are an
   archive. Each part is all or nothing, dated by `sync_state.fetched_at_assembly_<part>`. Exit 1
@@ -114,6 +179,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Corpus build wired to the merged scripts (#93, #73; epic #79).** `weekly` (and `monthly`)
+  fetches only the current session's members and committees
+  (`fetch-data.js --types=members,committees --start-year=current`). `bill-detail` now runs
+  `fetch-data.js --detail --session=<session> --types=bills,agendas,calendars` after the sync,
+  keeping bill text unless the new `no_text` input is checked; the fetch stops itself after 240
+  minutes and the build publishes what it saved, so a second run goes on from there. Two
+  schedule lines, `17 11 1-31 1 *` and `17 11 1-15 2 *`, start a `weekly` build each day from
+  January 1 to February 15, 2027 (the plan job tells them from the daily line by
+  `github.event.schedule`; they wait for `CORPUS_AUTO_PUBLISH` like the daily run). README "New
+  session" says to remove them after February 15, 2027. `test/corpus-build-workflow.test.js`
+  keeps the plan job and the cron lines in step.
+- Shorter descriptions for `search`, `get_updates`, `get_floor_transcript`, `get_hearing_transcript`
+  and `list_floor_transcripts` (same meaning), to make room in the tool-list budget for the
+  `chamber` parameter and the new `assembly-transcripts` topic (#97).
 - **`list_committees`, `get_committee` and `get_committee_meetings` answer for the Assembly from
   BetaNYC's copy of nyassembly.gov (#98, #99)** when the local copy has it, for the session it was
   read in: the committees with chairs and member counts, a committee's chair and members with the

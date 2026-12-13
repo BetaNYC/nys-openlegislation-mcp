@@ -1,0 +1,1923 @@
+{
+  "request": "GET /bills/2025/A6453?view=no_fulltext",
+  "recorded": "2026-12-13T06:34:22.487Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "Data for bill A6453-2025",
+    "responseType": "bill",
+    "result": {
+      "basePrintNo": "A6453",
+      "session": 2025,
+      "basePrintNoStr": "A6453-2025",
+      "printNo": "A6453B",
+      "billType": {
+        "chamber": "ASSEMBLY",
+        "desc": "Assembly",
+        "resolution": false
+      },
+      "title": "Relates to the training and use of artificial intelligence frontier models",
+      "activeVersion": "B",
+      "year": 2025,
+      "publishedDateTime": "2025-03-05T09:03:54.833698",
+      "substitutedBy": {
+        "basePrintNo": "S6953",
+        "session": 2025,
+        "basePrintNoStr": "S6953-2025"
+      },
+      "sponsor": {
+        "member": {
+          "memberId": 1531,
+          "chamber": "ASSEMBLY",
+          "incumbent": true,
+          "fullName": "Alex Bores",
+          "shortName": "BORES",
+          "imgName": "no_image.jpg",
+          "sessionMemberId": 2453,
+          "sessionYear": 2025,
+          "districtCode": 73,
+          "alternate": false
+        },
+        "budget": false,
+        "rules": false,
+        "redistricting": false
+      },
+      "reprintOf": null,
+      "summary": "Relates to the training and use of artificial intelligence frontier models; defines terms; establishes remedies for violations.",
+      "signed": false,
+      "adopted": false,
+      "vetoed": false,
+      "status": {
+        "statusType": "ASSEMBLY_FLOOR",
+        "statusDesc": "Assembly Floor Calendar",
+        "actionDate": "2025-06-12",
+        "committeeName": null,
+        "billCalNo": 656
+      },
+      "milestones": {
+        "items": [
+          {
+            "statusType": "IN_ASSEMBLY_COMM",
+            "statusDesc": "In Assembly Committee",
+            "actionDate": "2025-06-12",
+            "committeeName": "Rules",
+            "billCalNo": null
+          },
+          {
+            "statusType": "ASSEMBLY_FLOOR",
+            "statusDesc": "Assembly Floor Calendar",
+            "actionDate": "2025-06-12",
+            "committeeName": null,
+            "billCalNo": 656
+          }
+        ],
+        "size": 2
+      },
+      "actions": {
+        "items": [
+          {
+            "billId": {
+              "basePrintNo": "A6453",
+              "session": 2025,
+              "basePrintNoStr": "A6453-2025",
+              "printNo": "A6453",
+              "version": ""
+            },
+            "date": "2025-03-05",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 1,
+            "text": "REFERRED TO SCIENCE AND TECHNOLOGY"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A6453",
+              "session": 2025,
+              "basePrintNoStr": "A6453-2025",
+              "printNo": "A6453",
+              "version": ""
+            },
+            "date": "2025-05-16",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 2,
+            "text": "AMEND AND RECOMMIT TO SCIENCE AND TECHNOLOGY"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A6453",
+              "session": 2025,
+              "basePrintNoStr": "A6453-2025",
+              "printNo": "A6453A",
+              "version": "A"
+            },
+            "date": "2025-05-16",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 3,
+            "text": "PRINT NUMBER 6453A"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A6453",
+              "session": 2025,
+              "basePrintNoStr": "A6453-2025",
+              "printNo": "A6453A",
+              "version": "A"
+            },
+            "date": "2025-05-29",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 4,
+            "text": "REPORTED REFERRED TO CODES"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A6453",
+              "session": 2025,
+              "basePrintNoStr": "A6453-2025",
+              "printNo": "A6453A",
+              "version": "A"
+            },
+            "date": "2025-06-09",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 5,
+            "text": "AMEND AND RECOMMIT TO CODES"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A6453",
+              "session": 2025,
+              "basePrintNoStr": "A6453-2025",
+              "printNo": "A6453B",
+              "version": "B"
+            },
+            "date": "2025-06-09",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 6,
+            "text": "PRINT NUMBER 6453B"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A6453",
+              "session": 2025,
+              "basePrintNoStr": "A6453-2025",
+              "printNo": "A6453B",
+              "version": "B"
+            },
+            "date": "2025-06-11",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 7,
+            "text": "REFERENCE CHANGED TO WAYS AND MEANS"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A6453",
+              "session": 2025,
+              "basePrintNoStr": "A6453-2025",
+              "printNo": "A6453B",
+              "version": "B"
+            },
+            "date": "2025-06-12",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 8,
+            "text": "REPORTED REFERRED TO RULES"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A6453",
+              "session": 2025,
+              "basePrintNoStr": "A6453-2025",
+              "printNo": "A6453B",
+              "version": "B"
+            },
+            "date": "2025-06-12",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 9,
+            "text": "REPORTED"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A6453",
+              "session": 2025,
+              "basePrintNoStr": "A6453-2025",
+              "printNo": "A6453B",
+              "version": "B"
+            },
+            "date": "2025-06-12",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 10,
+            "text": "RULES REPORT CAL.656"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A6453",
+              "session": 2025,
+              "basePrintNoStr": "A6453-2025",
+              "printNo": "A6453B",
+              "version": "B"
+            },
+            "date": "2025-06-12",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 11,
+            "text": "ORDERED TO THIRD READING RULES CAL.656"
+          },
+          {
+            "billId": {
+              "basePrintNo": "A6453",
+              "session": 2025,
+              "basePrintNoStr": "A6453-2025",
+              "printNo": "A6453B",
+              "version": "B"
+            },
+            "date": "2025-06-12",
+            "chamber": "ASSEMBLY",
+            "sequenceNo": 12,
+            "text": "SUBSTITUTED BY S6953B"
+          }
+        ],
+        "size": 12
+      },
+      "publishStatusMap": {
+        "items": {
+          "": {
+            "version": "",
+            "published": true,
+            "effectDateTime": "2025-03-05T09:36:16.079120"
+          },
+          "A": {
+            "version": "A",
+            "published": true,
+            "effectDateTime": "2025-05-16T00:00"
+          },
+          "B": {
+            "version": "B",
+            "published": true,
+            "effectDateTime": "2025-06-09T00:00"
+          }
+        },
+        "size": 3
+      },
+      "programInfo": null,
+      "amendmentVersions": {
+        "items": [
+          "",
+          "A",
+          "B"
+        ],
+        "size": 3
+      },
+      "amendments": {
+        "items": {
+          "": {
+            "basePrintNo": "A6453",
+            "session": 2025,
+            "basePrintNoStr": "A6453-2025",
+            "printNo": "A6453",
+            "version": "",
+            "publishDate": "2025-03-05",
+            "sameAs": {
+              "items": [
+                {
+                  "basePrintNo": "S6953",
+                  "session": 2025,
+                  "basePrintNoStr": "S6953-2025",
+                  "printNo": "S6953",
+                  "version": ""
+                }
+              ],
+              "size": 1
+            },
+            "memo": "",
+            "lawSection": "General Business Law",
+            "lawCode": "Add Art 44-B §§1420 - 1425, Gen Bus L",
+            "actClause": "AN ACT to amend the general business law, in relation to the training and use\nof artificial intelligence frontier models",
+            "fullTextFormats": [],
+            "fullText": "",
+            "fullTextHtml": "",
+            "fullTextTemplate": "",
+            "coSponsors": {
+              "items": [
+                {
+                  "memberId": 1561,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Micah Lasher",
+                  "shortName": "LASHER",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2449,
+                  "sessionYear": 2025,
+                  "districtCode": 69,
+                  "alternate": false
+                },
+                {
+                  "memberId": 906,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Rebecca Seawright",
+                  "shortName": "SEAWRIGHT",
+                  "imgName": "906_rebecca_seawright.jpg",
+                  "sessionMemberId": 2456,
+                  "sessionYear": 2025,
+                  "districtCode": 76,
+                  "alternate": false
+                },
+                {
+                  "memberId": 540,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Amy Paulin",
+                  "shortName": "PAULIN",
+                  "imgName": "540_amy_paulin.jpg",
+                  "sessionMemberId": 2468,
+                  "sessionYear": 2025,
+                  "districtCode": 88,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1503,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Yudelka Tapia",
+                  "shortName": "TAPIA",
+                  "imgName": "Yudelka Tapia.jpg",
+                  "sessionMemberId": 2466,
+                  "sessionYear": 2025,
+                  "districtCode": 86,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1525,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Steven Raga",
+                  "shortName": "RAGA",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2410,
+                  "sessionYear": 2025,
+                  "districtCode": 30,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1535,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "MaryJane Shimsky",
+                  "shortName": "SHIMSKY",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2472,
+                  "sessionYear": 2025,
+                  "districtCode": 92,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1257,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Karines Reyes",
+                  "shortName": "REYES",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2467,
+                  "sessionYear": 2025,
+                  "districtCode": 87,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1144,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": false,
+                  "fullName": "Harvey Epstein",
+                  "shortName": "EPSTEIN",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2454,
+                  "sessionYear": 2025,
+                  "districtCode": 74,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1254,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Patrick Burke",
+                  "shortName": "BURKE",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2522,
+                  "sessionYear": 2025,
+                  "districtCode": 142,
+                  "alternate": false
+                },
+                {
+                  "memberId": 488,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Andrew Hevesi",
+                  "shortName": "HEVESI",
+                  "imgName": "488_andrew_hevesi.jpg",
+                  "sessionMemberId": 2408,
+                  "sessionYear": 2025,
+                  "districtCode": 28,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1547,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Patrick J. Carroll",
+                  "shortName": "CARROLL P",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2476,
+                  "sessionYear": 2025,
+                  "districtCode": 96,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1534,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "John Zaccaro Jr.",
+                  "shortName": "ZACCARO",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2460,
+                  "sessionYear": 2025,
+                  "districtCode": 80,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1089,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Alicia Hyndman",
+                  "shortName": "HYNDMAN",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2409,
+                  "sessionYear": 2025,
+                  "districtCode": 29,
+                  "alternate": false
+                },
+                {
+                  "memberId": 576,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Donna Lupardo",
+                  "shortName": "LUPARDO",
+                  "imgName": "576_donna_lupardo.jpg",
+                  "sessionMemberId": 2503,
+                  "sessionYear": 2025,
+                  "districtCode": 123,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1554,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Rebecca Kassay",
+                  "shortName": "KASSAY",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2384,
+                  "sessionYear": 2025,
+                  "districtCode": 4,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1530,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Grace Lee",
+                  "shortName": "LEE",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2445,
+                  "sessionYear": 2025,
+                  "districtCode": 65,
+                  "alternate": false
+                },
+                {
+                  "memberId": 655,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Maritza Davila",
+                  "shortName": "DAVILA",
+                  "imgName": "655_maritza_davila.jpg",
+                  "sessionMemberId": 2433,
+                  "sessionYear": 2025,
+                  "districtCode": 53,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1553,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Tommy Schiavoni",
+                  "shortName": "SCHIAVONI",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2381,
+                  "sessionYear": 2025,
+                  "districtCode": 1,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1486,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Jen Lunsford",
+                  "shortName": "LUNSFORD",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2515,
+                  "sessionYear": 2025,
+                  "districtCode": 135,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1461,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Keith Brown",
+                  "shortName": "BROWN K",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2392,
+                  "sessionYear": 2025,
+                  "districtCode": 12,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1475,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Michael Tannousis",
+                  "shortName": "TANNOUSIS",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2444,
+                  "sessionYear": 2025,
+                  "districtCode": 64,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1548,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Emerita Torres",
+                  "shortName": "TORRES",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2465,
+                  "sessionYear": 2025,
+                  "districtCode": 85,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1558,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Larinda Hooks",
+                  "shortName": "HOOKS",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2415,
+                  "sessionYear": 2025,
+                  "districtCode": 35,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1505,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Eddie Gibbs",
+                  "shortName": "GIBBS",
+                  "imgName": "1505_Eddie_Gibbs.jpg",
+                  "sessionMemberId": 2448,
+                  "sessionYear": 2025,
+                  "districtCode": 68,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1565,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Gabriella Romero",
+                  "shortName": "ROMERO",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2489,
+                  "sessionYear": 2025,
+                  "districtCode": 109,
+                  "alternate": false
+                },
+                {
+                  "memberId": 500,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "William Colton",
+                  "shortName": "COLTON",
+                  "imgName": "500_william_colton.jpg",
+                  "sessionMemberId": 2427,
+                  "sessionYear": 2025,
+                  "districtCode": 47,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1487,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "William Conrad",
+                  "shortName": "CONRAD",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2520,
+                  "sessionYear": 2025,
+                  "districtCode": 140,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1462,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Demond Meeks",
+                  "shortName": "MEEKS",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2517,
+                  "sessionYear": 2025,
+                  "districtCode": 137,
+                  "alternate": false
+                },
+                {
+                  "memberId": 519,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Deborah Glick",
+                  "shortName": "GLICK",
+                  "imgName": "519_deborah_glick.jpg",
+                  "sessionMemberId": 2446,
+                  "sessionYear": 2025,
+                  "districtCode": 66,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1242,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Catalina Cruz",
+                  "shortName": "CRUZ",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2419,
+                  "sessionYear": 2025,
+                  "districtCode": 39,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1508,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Brian Cunningham",
+                  "shortName": "CUNNINGHAM",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2423,
+                  "sessionYear": 2025,
+                  "districtCode": 43,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1474,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Phara Souffrant Forrest",
+                  "shortName": "FORREST",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2437,
+                  "sessionYear": 2025,
+                  "districtCode": 57,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1510,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Monique Chandler-Waterman",
+                  "shortName": "CHANDLER-WATERMAN",
+                  "imgName": "Monique Chandler-Waterman.jpg",
+                  "sessionMemberId": 2438,
+                  "sessionYear": 2025,
+                  "districtCode": 58,
+                  "alternate": false
+                },
+                {
+                  "memberId": 571,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Albert A. Stirpe",
+                  "shortName": "STIRPE",
+                  "imgName": "571_albert_a._stirpe.jpg",
+                  "sessionMemberId": 2507,
+                  "sessionYear": 2025,
+                  "districtCode": 127,
+                  "alternate": false
+                }
+              ],
+              "size": 34
+            },
+            "multiSponsors": {
+              "items": [],
+              "size": 0
+            },
+            "uniBill": false,
+            "relatedLaws": {
+              "items": {
+                "ADD": {
+                  "items": [
+                    "GBSA44-B"
+                  ],
+                  "size": 1
+                }
+              },
+              "size": 1
+            },
+            "stricken": false
+          },
+          "A": {
+            "basePrintNo": "A6453",
+            "session": 2025,
+            "basePrintNoStr": "A6453-2025",
+            "printNo": "A6453A",
+            "version": "A",
+            "publishDate": "2025-05-16",
+            "sameAs": {
+              "items": [],
+              "size": 0
+            },
+            "memo": "",
+            "lawSection": "General Business Law",
+            "lawCode": "Add Art 44-B §§1420 - 1426, Gen Bus L",
+            "actClause": "AN ACT to amend the general business law, in relation to the training and use\nof artificial intelligence frontier models",
+            "fullTextFormats": [],
+            "fullText": "",
+            "fullTextHtml": "",
+            "fullTextTemplate": "",
+            "coSponsors": {
+              "items": [
+                {
+                  "memberId": 1561,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Micah Lasher",
+                  "shortName": "LASHER",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2449,
+                  "sessionYear": 2025,
+                  "districtCode": 69,
+                  "alternate": false
+                },
+                {
+                  "memberId": 906,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Rebecca Seawright",
+                  "shortName": "SEAWRIGHT",
+                  "imgName": "906_rebecca_seawright.jpg",
+                  "sessionMemberId": 2456,
+                  "sessionYear": 2025,
+                  "districtCode": 76,
+                  "alternate": false
+                },
+                {
+                  "memberId": 540,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Amy Paulin",
+                  "shortName": "PAULIN",
+                  "imgName": "540_amy_paulin.jpg",
+                  "sessionMemberId": 2468,
+                  "sessionYear": 2025,
+                  "districtCode": 88,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1503,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Yudelka Tapia",
+                  "shortName": "TAPIA",
+                  "imgName": "Yudelka Tapia.jpg",
+                  "sessionMemberId": 2466,
+                  "sessionYear": 2025,
+                  "districtCode": 86,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1525,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Steven Raga",
+                  "shortName": "RAGA",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2410,
+                  "sessionYear": 2025,
+                  "districtCode": 30,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1535,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "MaryJane Shimsky",
+                  "shortName": "SHIMSKY",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2472,
+                  "sessionYear": 2025,
+                  "districtCode": 92,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1257,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Karines Reyes",
+                  "shortName": "REYES",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2467,
+                  "sessionYear": 2025,
+                  "districtCode": 87,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1144,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": false,
+                  "fullName": "Harvey Epstein",
+                  "shortName": "EPSTEIN",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2454,
+                  "sessionYear": 2025,
+                  "districtCode": 74,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1254,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Patrick Burke",
+                  "shortName": "BURKE",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2522,
+                  "sessionYear": 2025,
+                  "districtCode": 142,
+                  "alternate": false
+                },
+                {
+                  "memberId": 488,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Andrew Hevesi",
+                  "shortName": "HEVESI",
+                  "imgName": "488_andrew_hevesi.jpg",
+                  "sessionMemberId": 2408,
+                  "sessionYear": 2025,
+                  "districtCode": 28,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1547,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Patrick J. Carroll",
+                  "shortName": "CARROLL P",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2476,
+                  "sessionYear": 2025,
+                  "districtCode": 96,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1534,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "John Zaccaro Jr.",
+                  "shortName": "ZACCARO",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2460,
+                  "sessionYear": 2025,
+                  "districtCode": 80,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1089,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Alicia Hyndman",
+                  "shortName": "HYNDMAN",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2409,
+                  "sessionYear": 2025,
+                  "districtCode": 29,
+                  "alternate": false
+                },
+                {
+                  "memberId": 576,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Donna Lupardo",
+                  "shortName": "LUPARDO",
+                  "imgName": "576_donna_lupardo.jpg",
+                  "sessionMemberId": 2503,
+                  "sessionYear": 2025,
+                  "districtCode": 123,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1554,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Rebecca Kassay",
+                  "shortName": "KASSAY",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2384,
+                  "sessionYear": 2025,
+                  "districtCode": 4,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1530,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Grace Lee",
+                  "shortName": "LEE",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2445,
+                  "sessionYear": 2025,
+                  "districtCode": 65,
+                  "alternate": false
+                },
+                {
+                  "memberId": 655,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Maritza Davila",
+                  "shortName": "DAVILA",
+                  "imgName": "655_maritza_davila.jpg",
+                  "sessionMemberId": 2433,
+                  "sessionYear": 2025,
+                  "districtCode": 53,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1553,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Tommy Schiavoni",
+                  "shortName": "SCHIAVONI",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2381,
+                  "sessionYear": 2025,
+                  "districtCode": 1,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1486,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Jen Lunsford",
+                  "shortName": "LUNSFORD",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2515,
+                  "sessionYear": 2025,
+                  "districtCode": 135,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1461,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Keith Brown",
+                  "shortName": "BROWN K",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2392,
+                  "sessionYear": 2025,
+                  "districtCode": 12,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1475,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Michael Tannousis",
+                  "shortName": "TANNOUSIS",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2444,
+                  "sessionYear": 2025,
+                  "districtCode": 64,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1548,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Emerita Torres",
+                  "shortName": "TORRES",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2465,
+                  "sessionYear": 2025,
+                  "districtCode": 85,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1558,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Larinda Hooks",
+                  "shortName": "HOOKS",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2415,
+                  "sessionYear": 2025,
+                  "districtCode": 35,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1505,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Eddie Gibbs",
+                  "shortName": "GIBBS",
+                  "imgName": "1505_Eddie_Gibbs.jpg",
+                  "sessionMemberId": 2448,
+                  "sessionYear": 2025,
+                  "districtCode": 68,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1565,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Gabriella Romero",
+                  "shortName": "ROMERO",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2489,
+                  "sessionYear": 2025,
+                  "districtCode": 109,
+                  "alternate": false
+                },
+                {
+                  "memberId": 500,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "William Colton",
+                  "shortName": "COLTON",
+                  "imgName": "500_william_colton.jpg",
+                  "sessionMemberId": 2427,
+                  "sessionYear": 2025,
+                  "districtCode": 47,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1487,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "William Conrad",
+                  "shortName": "CONRAD",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2520,
+                  "sessionYear": 2025,
+                  "districtCode": 140,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1462,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Demond Meeks",
+                  "shortName": "MEEKS",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2517,
+                  "sessionYear": 2025,
+                  "districtCode": 137,
+                  "alternate": false
+                },
+                {
+                  "memberId": 519,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Deborah Glick",
+                  "shortName": "GLICK",
+                  "imgName": "519_deborah_glick.jpg",
+                  "sessionMemberId": 2446,
+                  "sessionYear": 2025,
+                  "districtCode": 66,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1242,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Catalina Cruz",
+                  "shortName": "CRUZ",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2419,
+                  "sessionYear": 2025,
+                  "districtCode": 39,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1508,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Brian Cunningham",
+                  "shortName": "CUNNINGHAM",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2423,
+                  "sessionYear": 2025,
+                  "districtCode": 43,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1474,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Phara Souffrant Forrest",
+                  "shortName": "FORREST",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2437,
+                  "sessionYear": 2025,
+                  "districtCode": 57,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1510,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Monique Chandler-Waterman",
+                  "shortName": "CHANDLER-WATERMAN",
+                  "imgName": "Monique Chandler-Waterman.jpg",
+                  "sessionMemberId": 2438,
+                  "sessionYear": 2025,
+                  "districtCode": 58,
+                  "alternate": false
+                },
+                {
+                  "memberId": 571,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Albert A. Stirpe",
+                  "shortName": "STIRPE",
+                  "imgName": "571_albert_a._stirpe.jpg",
+                  "sessionMemberId": 2507,
+                  "sessionYear": 2025,
+                  "districtCode": 127,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1562,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Jordan Wright",
+                  "shortName": "WRIGHT",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2450,
+                  "sessionYear": 2025,
+                  "districtCode": 70,
+                  "alternate": false
+                },
+                {
+                  "memberId": 907,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Jo Anne Simon",
+                  "shortName": "SIMON",
+                  "imgName": "907_jo_anne_simon.jpg",
+                  "sessionMemberId": 2432,
+                  "sessionYear": 2025,
+                  "districtCode": 52,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1546,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Landon C. Dais",
+                  "shortName": "DAIS",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2457,
+                  "sessionYear": 2025,
+                  "districtCode": 77,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1485,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Josh Jensen",
+                  "shortName": "JENSEN",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2514,
+                  "sessionYear": 2025,
+                  "districtCode": 134,
+                  "alternate": false
+                },
+                {
+                  "memberId": 669,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Nily Rozic",
+                  "shortName": "ROZIC",
+                  "imgName": "669_nily_rozic.jpg",
+                  "sessionMemberId": 2405,
+                  "sessionYear": 2025,
+                  "districtCode": 25,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1468,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Jessica Gonzalez-Rojas",
+                  "shortName": "GONZALEZ-ROJAS",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2414,
+                  "sessionYear": 2025,
+                  "districtCode": 34,
+                  "alternate": false
+                }
+              ],
+              "size": 40
+            },
+            "multiSponsors": {
+              "items": [],
+              "size": 0
+            },
+            "uniBill": false,
+            "relatedLaws": {
+              "items": {},
+              "size": 0
+            },
+            "stricken": false
+          },
+          "B": {
+            "basePrintNo": "A6453",
+            "session": 2025,
+            "basePrintNoStr": "A6453-2025",
+            "printNo": "A6453B",
+            "version": "B",
+            "publishDate": "2025-06-09",
+            "sameAs": {
+              "items": [
+                {
+                  "basePrintNo": "S6953",
+                  "session": 2025,
+                  "basePrintNoStr": "S6953-2025",
+                  "printNo": "S6953B",
+                  "version": "B"
+                }
+              ],
+              "size": 1
+            },
+            "memo": "",
+            "lawSection": "General Business Law",
+            "lawCode": "Add Art 44-B §§1420 - 1425, Gen Bus L",
+            "actClause": "AN ACT to amend the general business law, in relation to the training and use\nof artificial intelligence frontier models",
+            "fullTextFormats": [],
+            "fullText": "",
+            "fullTextHtml": "",
+            "fullTextTemplate": "",
+            "coSponsors": {
+              "items": [
+                {
+                  "memberId": 1561,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Micah Lasher",
+                  "shortName": "LASHER",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2449,
+                  "sessionYear": 2025,
+                  "districtCode": 69,
+                  "alternate": false
+                },
+                {
+                  "memberId": 906,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Rebecca Seawright",
+                  "shortName": "SEAWRIGHT",
+                  "imgName": "906_rebecca_seawright.jpg",
+                  "sessionMemberId": 2456,
+                  "sessionYear": 2025,
+                  "districtCode": 76,
+                  "alternate": false
+                },
+                {
+                  "memberId": 540,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Amy Paulin",
+                  "shortName": "PAULIN",
+                  "imgName": "540_amy_paulin.jpg",
+                  "sessionMemberId": 2468,
+                  "sessionYear": 2025,
+                  "districtCode": 88,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1503,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Yudelka Tapia",
+                  "shortName": "TAPIA",
+                  "imgName": "Yudelka Tapia.jpg",
+                  "sessionMemberId": 2466,
+                  "sessionYear": 2025,
+                  "districtCode": 86,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1525,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Steven Raga",
+                  "shortName": "RAGA",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2410,
+                  "sessionYear": 2025,
+                  "districtCode": 30,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1535,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "MaryJane Shimsky",
+                  "shortName": "SHIMSKY",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2472,
+                  "sessionYear": 2025,
+                  "districtCode": 92,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1257,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Karines Reyes",
+                  "shortName": "REYES",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2467,
+                  "sessionYear": 2025,
+                  "districtCode": 87,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1144,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": false,
+                  "fullName": "Harvey Epstein",
+                  "shortName": "EPSTEIN",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2454,
+                  "sessionYear": 2025,
+                  "districtCode": 74,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1254,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Patrick Burke",
+                  "shortName": "BURKE",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2522,
+                  "sessionYear": 2025,
+                  "districtCode": 142,
+                  "alternate": false
+                },
+                {
+                  "memberId": 488,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Andrew Hevesi",
+                  "shortName": "HEVESI",
+                  "imgName": "488_andrew_hevesi.jpg",
+                  "sessionMemberId": 2408,
+                  "sessionYear": 2025,
+                  "districtCode": 28,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1547,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Patrick J. Carroll",
+                  "shortName": "CARROLL P",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2476,
+                  "sessionYear": 2025,
+                  "districtCode": 96,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1534,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "John Zaccaro Jr.",
+                  "shortName": "ZACCARO",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2460,
+                  "sessionYear": 2025,
+                  "districtCode": 80,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1089,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Alicia Hyndman",
+                  "shortName": "HYNDMAN",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2409,
+                  "sessionYear": 2025,
+                  "districtCode": 29,
+                  "alternate": false
+                },
+                {
+                  "memberId": 576,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Donna Lupardo",
+                  "shortName": "LUPARDO",
+                  "imgName": "576_donna_lupardo.jpg",
+                  "sessionMemberId": 2503,
+                  "sessionYear": 2025,
+                  "districtCode": 123,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1554,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Rebecca Kassay",
+                  "shortName": "KASSAY",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2384,
+                  "sessionYear": 2025,
+                  "districtCode": 4,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1530,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Grace Lee",
+                  "shortName": "LEE",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2445,
+                  "sessionYear": 2025,
+                  "districtCode": 65,
+                  "alternate": false
+                },
+                {
+                  "memberId": 655,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Maritza Davila",
+                  "shortName": "DAVILA",
+                  "imgName": "655_maritza_davila.jpg",
+                  "sessionMemberId": 2433,
+                  "sessionYear": 2025,
+                  "districtCode": 53,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1553,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Tommy Schiavoni",
+                  "shortName": "SCHIAVONI",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2381,
+                  "sessionYear": 2025,
+                  "districtCode": 1,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1486,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Jen Lunsford",
+                  "shortName": "LUNSFORD",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2515,
+                  "sessionYear": 2025,
+                  "districtCode": 135,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1461,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Keith Brown",
+                  "shortName": "BROWN K",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2392,
+                  "sessionYear": 2025,
+                  "districtCode": 12,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1475,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Michael Tannousis",
+                  "shortName": "TANNOUSIS",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2444,
+                  "sessionYear": 2025,
+                  "districtCode": 64,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1548,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Emerita Torres",
+                  "shortName": "TORRES",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2465,
+                  "sessionYear": 2025,
+                  "districtCode": 85,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1558,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Larinda Hooks",
+                  "shortName": "HOOKS",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2415,
+                  "sessionYear": 2025,
+                  "districtCode": 35,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1505,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Eddie Gibbs",
+                  "shortName": "GIBBS",
+                  "imgName": "1505_Eddie_Gibbs.jpg",
+                  "sessionMemberId": 2448,
+                  "sessionYear": 2025,
+                  "districtCode": 68,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1565,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Gabriella Romero",
+                  "shortName": "ROMERO",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2489,
+                  "sessionYear": 2025,
+                  "districtCode": 109,
+                  "alternate": false
+                },
+                {
+                  "memberId": 500,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "William Colton",
+                  "shortName": "COLTON",
+                  "imgName": "500_william_colton.jpg",
+                  "sessionMemberId": 2427,
+                  "sessionYear": 2025,
+                  "districtCode": 47,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1487,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "William Conrad",
+                  "shortName": "CONRAD",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2520,
+                  "sessionYear": 2025,
+                  "districtCode": 140,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1462,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Demond Meeks",
+                  "shortName": "MEEKS",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2517,
+                  "sessionYear": 2025,
+                  "districtCode": 137,
+                  "alternate": false
+                },
+                {
+                  "memberId": 519,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Deborah Glick",
+                  "shortName": "GLICK",
+                  "imgName": "519_deborah_glick.jpg",
+                  "sessionMemberId": 2446,
+                  "sessionYear": 2025,
+                  "districtCode": 66,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1242,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Catalina Cruz",
+                  "shortName": "CRUZ",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2419,
+                  "sessionYear": 2025,
+                  "districtCode": 39,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1508,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Brian Cunningham",
+                  "shortName": "CUNNINGHAM",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2423,
+                  "sessionYear": 2025,
+                  "districtCode": 43,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1474,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Phara Souffrant Forrest",
+                  "shortName": "FORREST",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2437,
+                  "sessionYear": 2025,
+                  "districtCode": 57,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1510,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Monique Chandler-Waterman",
+                  "shortName": "CHANDLER-WATERMAN",
+                  "imgName": "Monique Chandler-Waterman.jpg",
+                  "sessionMemberId": 2438,
+                  "sessionYear": 2025,
+                  "districtCode": 58,
+                  "alternate": false
+                },
+                {
+                  "memberId": 571,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Albert A. Stirpe",
+                  "shortName": "STIRPE",
+                  "imgName": "571_albert_a._stirpe.jpg",
+                  "sessionMemberId": 2507,
+                  "sessionYear": 2025,
+                  "districtCode": 127,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1562,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Jordan Wright",
+                  "shortName": "WRIGHT",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2450,
+                  "sessionYear": 2025,
+                  "districtCode": 70,
+                  "alternate": false
+                },
+                {
+                  "memberId": 907,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Jo Anne Simon",
+                  "shortName": "SIMON",
+                  "imgName": "907_jo_anne_simon.jpg",
+                  "sessionMemberId": 2432,
+                  "sessionYear": 2025,
+                  "districtCode": 52,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1546,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Landon C. Dais",
+                  "shortName": "DAIS",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2457,
+                  "sessionYear": 2025,
+                  "districtCode": 77,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1485,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Josh Jensen",
+                  "shortName": "JENSEN",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2514,
+                  "sessionYear": 2025,
+                  "districtCode": 134,
+                  "alternate": false
+                },
+                {
+                  "memberId": 669,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Nily Rozic",
+                  "shortName": "ROZIC",
+                  "imgName": "669_nily_rozic.jpg",
+                  "sessionMemberId": 2405,
+                  "sessionYear": 2025,
+                  "districtCode": 25,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1468,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Jessica Gonzalez-Rojas",
+                  "shortName": "GONZALEZ-ROJAS",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2414,
+                  "sessionYear": 2025,
+                  "districtCode": 34,
+                  "alternate": false
+                },
+                {
+                  "memberId": 673,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Michaelle C. Solages",
+                  "shortName": "SOLAGES",
+                  "imgName": "673_michaelle_c._solages.jpg",
+                  "sessionMemberId": 2402,
+                  "sessionYear": 2025,
+                  "districtCode": 22,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1471,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Emily Gallagher",
+                  "shortName": "GALLAGHER",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2430,
+                  "sessionYear": 2025,
+                  "districtCode": 50,
+                  "alternate": false
+                },
+                {
+                  "memberId": 665,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Steven Otis",
+                  "shortName": "OTIS",
+                  "imgName": "665_steven_otis.jpg",
+                  "sessionMemberId": 2471,
+                  "sessionYear": 2025,
+                  "districtCode": 91,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1482,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Anna Kelles",
+                  "shortName": "KELLES",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2505,
+                  "sessionYear": 2025,
+                  "districtCode": 125,
+                  "alternate": false
+                },
+                {
+                  "memberId": 484,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "David Weprin",
+                  "shortName": "WEPRIN",
+                  "imgName": "484_david_weprin.jpg",
+                  "sessionMemberId": 2404,
+                  "sessionYear": 2025,
+                  "districtCode": 24,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1563,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Aron Wieder",
+                  "shortName": "WIEDER",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2477,
+                  "sessionYear": 2025,
+                  "districtCode": 97,
+                  "alternate": false
+                },
+                {
+                  "memberId": 1241,
+                  "chamber": "ASSEMBLY",
+                  "incumbent": true,
+                  "fullName": "Judy Griffin",
+                  "shortName": "GRIFFIN",
+                  "imgName": "no_image.jpg",
+                  "sessionMemberId": 2401,
+                  "sessionYear": 2025,
+                  "districtCode": 21,
+                  "alternate": false
+                }
+              ],
+              "size": 47
+            },
+            "multiSponsors": {
+              "items": [],
+              "size": 0
+            },
+            "uniBill": false,
+            "relatedLaws": {
+              "items": {
+                "ADD": {
+                  "items": [
+                    "GBSA44-B"
+                  ],
+                  "size": 1
+                }
+              },
+              "size": 1
+            },
+            "stricken": false
+          }
+        },
+        "size": 3
+      },
+      "votes": {
+        "items": [],
+        "size": 0
+      },
+      "vetoMessages": {
+        "items": [],
+        "size": 0
+      },
+      "approvalMessage": null,
+      "additionalSponsors": {
+        "items": [],
+        "size": 0
+      },
+      "pastCommittees": {
+        "items": [
+          {
+            "chamber": "ASSEMBLY",
+            "name": "Codes",
+            "sessionYear": 2025,
+            "referenceDate": "2025-05-29T00:00"
+          },
+          {
+            "chamber": "ASSEMBLY",
+            "name": "Codes",
+            "sessionYear": 2025,
+            "referenceDate": "2025-06-09T00:00"
+          },
+          {
+            "chamber": "ASSEMBLY",
+            "name": "Rules",
+            "sessionYear": 2025,
+            "referenceDate": "2025-06-12T00:00"
+          },
+          {
+            "chamber": "ASSEMBLY",
+            "name": "Science And Technology",
+            "sessionYear": 2025,
+            "referenceDate": "2025-03-05T00:00"
+          },
+          {
+            "chamber": "ASSEMBLY",
+            "name": "Science And Technology",
+            "sessionYear": 2025,
+            "referenceDate": "2025-05-16T00:00"
+          }
+        ],
+        "size": 5
+      },
+      "previousVersions": {
+        "items": [],
+        "size": 0
+      },
+      "committeeAgendas": {
+        "items": [],
+        "size": 0
+      },
+      "calendars": {
+        "items": [],
+        "size": 0
+      }
+    }
+  }
+}

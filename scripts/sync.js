@@ -39,8 +39,10 @@ import { createApiClient } from "./lib/api-client.js";
 import { ensureDetailLevel } from "./lib/detail-level.js";
 import { flattenLawTree } from "./lib/law-tree.js";
 import { SCHEMA_VERSION, ensureColumn } from "./lib/corpus-schema.js";
+import { ensureAssemblyTables } from "./lib/assembly-store.js";
+import { ensureAssemblyTranscriptTables } from "./assembly/store-transcripts.js";
 import { SYNCED_TYPES, freshAtKey, typeDate } from "./lib/freshness.js";
-import { ensureAssemblySchema } from "./lib/assembly-store.js";
+import { ensureAssemblySchema } from "./lib/assembly-site-store.js";
 
 let Database;
 try {
@@ -133,6 +135,8 @@ ensureColumn(db, "law_sections", "repealed_date", "TEXT");
 // Each item the sync saves is fetched on its own, so it is the full record: detail_level 'full'
 // (#73). Older rows get their level from their shape, once (scripts/lib/detail-level.js).
 if (!DRY_RUN) ensureDetailLevel(db);
+if (!DRY_RUN) ensureAssemblyTables(db); // schema 3: filled by scripts/fetch-assembly-bills.js
+if (!DRY_RUN) ensureAssemblyTranscriptTables(db); // schema 3: scripts/fetch-assembly-transcripts.js (#97)
 if (!DRY_RUN) ensureAssemblySchema(db); // schema 3: the nyassembly.gov tables, filled by fetch-assembly-site.js
 
 const upsertBill = DRY_RUN ? null : db.prepare(`

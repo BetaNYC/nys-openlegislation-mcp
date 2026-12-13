@@ -20,7 +20,7 @@ try {
 const skip = Database ? false : "better-sqlite3 unavailable";
 
 const site = await import("../scripts/fetch-assembly-site.js");
-const store = await import("../scripts/lib/assembly-store.js");
+const store = await import("../scripts/lib/assembly-site-store.js");
 const { AssemblyStopError } = await import("../scripts/assembly/fetch.js");
 const { AGENDA_INDEX_URL, CALENDAR_INDEX_URL, HEARING_CALENDAR_URL, SESSION_CALENDAR_URL } = await import("../scripts/assembly/parse/index.js");
 
@@ -425,4 +425,9 @@ test("the roster snapshot report flags Assembly seats where nyassembly.gov and t
   assert.match(report, /### Assembly seats where nyassembly\.gov \(read 2026-12-13T03:00:00-05:00\) and the API disagree \(4\)/);
   assert.match(renderReport({ build_id: "x", members: null, committees: null, assemblySite: { asOf: site.asOf, disagreements: [] } }), /agree on who holds every Assembly seat/);
   assert.match(renderReport({ build_id: "x", members: null, committees: null }), /were not checked against it/);
+});
+
+test("the server's list of site parts matches the script's (about_data's assembly-site date)", async () => {
+  const { ASSEMBLY_SITE_PARTS } = await import("../dist/assemblySite.js");
+  assert.deepEqual([...ASSEMBLY_SITE_PARTS], store.ASSEMBLY_PARTS);
 });

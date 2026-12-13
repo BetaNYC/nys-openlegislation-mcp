@@ -1,0 +1,259 @@
+/**
+ * "What was said about this bill" (#103): find_bill_discussion.
+ *
+ * - Senate floor and public hearing transcripts that mention the bill, with the matching
+ *   passages. From the local copy when it holds transcript text for the bill's two calendar years
+ *   (scripts/fetch-data.js --include-transcript-text); otherwise, with an API key, from the API's
+ *   year-scoped transcript searches, /transcripts/{year}/search and /hearings/{year}/search
+ *   (migration.html lists both; search_api.html documents `highlights`, the matching text with
+ *   matches in <em>). One search per kind per year: four requests at most.
+ * - Assembly floor transcripts: the links from the local copy (#97), with the bill's anchor and
+ *   the Assembly's video link and time stamp, as links only, and a passage when the copy keeps
+ *   the file's text.
+ * - Assembly hearings: not published online; the answer says so in one plain line.
+ *
+ * How a transcript names a bill (read in the API's search highlights, 2026-12-13): the Senate
+ * floor says "Calendar Number 999, Senate Print 6953A" and "Assembly Bill Number 6953A"; hearings
+ * say "s-8583" or "bill 8583A". So the search asks for the number with the words that come before
+ * it, and every passage is checked here: one naming the other chamber's bill with the same
+ * number (A6953 for S6953) is dropped, and a match never confirmed by a passage is listed apart.
+ * Passages only, never whole transcripts (#76).
+ */
+import type { ApiKey } from "./api.js";
+import { search } from "./search.js";
+import {
+  localAssemblyBillMentions,
+  localAssemblyTranscriptStatus,
+  localTranscriptsContaining,
+  sessionOf,
+  type AssemblyBillMention,
+} from "./db.js";
+
+/** The plain line for Assembly hearings (issue #103's wording). */
+export const ASSEMBLY_HEARINGS_LINE =
+  "Assembly hearing transcripts are not published online. Watch the video, or request the transcript " +
+  "from the Assembly Public Information Office (FOIL).";
+
+/** Why video is linked, not fetched. */
+export const VIDEO_LINKS_NOTE =
+  "Video is linked, never fetched: the Assembly's video host (Granicus) disallows robots, and Senate " +
+  "Rule XV limits reuse of floor and committee footage.";
+
+export const OTHER_BILL_NOTE =
+  "Only this print number is searched; to find its same-as bill in the other chamber, call again with that print number.";
+
+/** A print number's chamber and number: S6953B -> { chamber: "S", number: "6953" }. Senate and
+ * Assembly bills only (S, A); null otherwise. */
+export function billNumber(printNo: string): { chamber: "S" | "A"; number: string; base: string } | null {
+  const m = /^([SA])\.?-?0*(\d{1,5})[A-Z]?$/.exec(printNo.replace(/\s+/g, "").toUpperCase());
+  if (!m) return null;
+  return { chamber: m[1] as "S" | "A", number: m[2], base: `${m[1]}${m[2]}` };
+}
+
+/** The ElasticSearch query string for a bill's mentions in Senate transcripts: the number after
+ * the words a transcript puts before it, the letter-and-number forms (s6953, "s 6953", s-6953),
+ * and the number with any amendment letter (/6953[a-z]/, a regular expression term). */
+export function senateSearchTerm(chamber: "S" | "A", number: string): string {
+  const c = chamber.toLowerCase();
+  return [`"Print ${number}"`, `"Bill ${number}"`, `"Number ${number}"`, `"No. ${number}"`, `"${c} ${number}"`, `${c}${number}`, `/${number}[a-z]/`].join(" OR ");
+}
+
+/** Transcript text as one line: line numbers at the start of each transcript line, <em> marks
+ * and runs of white space removed. */
+export function plainPassage(s: string): string {
+  return s
+    .replace(/<\/?em>/g, "")
+    .replace(/(?:\r?\n)+[ \t]*\d{1,2}(?=[ \t]{2,}|[ \t]*$)/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Every place in `text` (already plain) that names this bill, with the chamber it names. */
+function mentionsIn(text: string, chamber: "S" | "A", number: string): Array<{ index: number; end: number; named: boolean }> {
+  const re = new RegExp(
+    String.raw`(?:\b(Senate|Assembly)\s+(?:Bill|Print)(?:\s+\d{1,2}(?=\s+(?:Number|No)))?(?:\s+(?:Number|No\.?))?\s*|\b([SA])\s*[.-]?\s*|(?<!Calendar\s)\b(?:Bill|Print|Number|No\.?)\s+)0*${number}[A-Z]?\b`,
+    "gi"
+  );
+  const out: Array<{ index: number; end: number; named: boolean }> = [];
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    const word = m[1] ?? m[2];
+    const named = word ? word[0].toUpperCase() : null;
+    if (named && named !== chamber) continue; // the other chamber's bill with the same number
+    out.push({ index: m.index, end: m.index + m[0].length, named: named !== null });
+  }
+  return out;
+}
+
+/** Passages of `text` around each mention: `before` and `after` characters, at most `max`, with
+ * overlapping ones merged. */
+export function passagesIn(text: string, chamber: "S" | "A", number: string, opts: { before?: number; after?: number; max?: number } = {}): string[] {
+  const plain = plainPassage(text);
+  const before = opts.before ?? 200;
+  const after = opts.after ?? 300;
+  const spans: Array<[number, number]> = [];
+  for (const m of mentionsIn(plain, chamber, number)) {
+    const s = Math.max(0, m.index - before);
+    const e = Math.min(plain.length, m.end + after);
+    const last = spans[spans.length - 1];
+    if (last && s <= last[1]) last[1] = Math.max(last[1], e);
+    else spans.push([s, e]);
+  }
+  return spans.slice(0, opts.max ?? 3).map(([s, e]) => `${s > 0 ? "…" : ""}${plain.slice(s, e).trim()}${e < plain.length ? "…" : ""}`);
+}
+
+/** The API's highlight fragments that name this bill (plain text), at most `max`. */
+export function confirmedHighlights(fragments: unknown, chamber: "S" | "A", number: string, max = 3): string[] {
+  if (!Array.isArray(fragments)) return [];
+  return fragments
+    .filter((f): f is string => typeof f === "string")
+    .map(plainPassage)
+    .filter((p) => mentionsIn(p, chamber, number).length > 0)
+    .slice(0, max);
+}
+
+type Obj = Record<string, unknown>;
+export type SenateHit = Obj & { passages: string[] };
+type From = "local copy" | "Open Legislation API search" | "not available";
+export type SenateSide = {
+  answered_from: { floor: From; hearings: From };
+  floor: SenateHit[];
+  hearings: SenateHit[];
+  not_confirmed?: { floor?: string[]; hearings?: string[] };
+  notes: string[];
+};
+
+const KINDS = {
+  floor: { local: "floor", api: "transcripts", keys: ["dateTime", "sessionType", "location"], words: "floor" },
+  hearings: { local: "hearing", api: "hearings", keys: ["id", "filename", "title", "date"], words: "hearing" },
+} as const;
+const pick = (o: Obj, keys: readonly string[]): Obj => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
+
+/** Limits on one answer; the handler lowers them until the answer fits. */
+export type Limits = { transcripts: number; passages: number; chars: number };
+export const DEFAULT_LIMITS: Limits = { transcripts: 8, passages: 3, chars: 500 };
+
+/** Fetched once per call, then cut to the limits as often as the answer needs. */
+type Found = { from: From; hits: Array<{ record: Obj; text?: string; highlights?: unknown }>; unconfirmed: string[]; note: string };
+export type SenateFound = { floor: Found; hearings: Found };
+
+/**
+ * Find the Senate transcripts that mention a bill, per kind: the local copy when it holds text
+ * for that kind in the bill's two calendar years; otherwise, with an API key, the API's search
+ * (the first 10 matches per year); otherwise nothing, saying why.
+ */
+export async function findSenate(apiKey: ApiKey, printNo: string, session: number): Promise<SenateFound> {
+  const bill = billNumber(printNo)!;
+  const years = [sessionOf(session), sessionOf(session) + 1];
+  const both = years.join(" and ");
+  const out = {} as SenateFound;
+  for (const kind of ["floor", "hearings"] as const) {
+    const k = KINDS[kind];
+    const local = await localTranscriptsContaining(k.local, years, bill.number);
+    if (local && local.withText > 0) {
+      out[kind] = {
+        from: "local copy",
+        hits: local.rows.map((r) => ({ record: r, text: String(r.text ?? "") })),
+        unconfirmed: [],
+        note: `${k.words}: searched the text of the ${local.withText} ${k.words} transcripts the local copy holds for ${both}.`,
+      };
+    } else if (apiKey) {
+      const hits: Found["hits"] = [];
+      for (const year of years) {
+        const res = await search(apiKey, senateSearchTerm(bill.chamber, bill.number), k.api, year, 10, 0);
+        for (const it of (res.items ?? []) as Array<{ result?: Obj; highlights?: Record<string, unknown> }>) {
+          hits.push({ record: it.result ?? {}, highlights: it.highlights?.text });
+        }
+      }
+      out[kind] = {
+        from: "Open Legislation API search", hits, unconfirmed: [],
+        note: `${k.words}: asked the Senate's transcript search for ${both} (its first 10 matches a year); the passages are its own excerpts.`,
+      };
+    } else {
+      out[kind] = {
+        from: "not available", hits: [], unconfirmed: [],
+        note: `${k.words}: the local copy holds no ${k.words} transcript text for ${both}, and without NYS_LEGISLATION_API_KEY the Senate's search cannot be asked.`,
+      };
+    }
+  }
+  return out;
+}
+
+/** The Senate side of the answer, cut to `lim`. */
+export function senateSide(found: SenateFound, printNo: string, lim: Limits): SenateSide {
+  const bill = billNumber(printNo)!;
+  const half = Math.max(80, Math.floor(lim.chars / 2));
+  const side: SenateSide = { answered_from: { floor: found.floor.from, hearings: found.hearings.from }, floor: [], hearings: [], notes: [] };
+  const unconfirmed: { floor?: string[]; hearings?: string[] } = {};
+  for (const kind of ["floor", "hearings"] as const) {
+    const f = found[kind];
+    const hits: SenateHit[] = [];
+    const missed: string[] = [];
+    for (const h of f.hits) {
+      const passages = h.text !== undefined
+        ? passagesIn(h.text, bill.chamber, bill.number, { before: Math.floor(half * 0.8), after: half, max: lim.passages })
+        : confirmedHighlights(h.highlights, bill.chamber, bill.number, lim.passages).map((p) => p.slice(0, lim.chars));
+      if (passages.length) hits.push({ ...pick(h.record, KINDS[kind].keys), passages });
+      else if (h.text === undefined) missed.push(String(h.record.dateTime ?? h.record.filename ?? h.record.id ?? ""));
+    }
+    side[kind] = hits.slice(0, lim.transcripts);
+    let note = f.note;
+    if (hits.length > lim.transcripts) note += ` Showing ${lim.transcripts} of ${hits.length}, to keep the answer small.`;
+    if (missed.length) {
+      unconfirmed[kind] = missed;
+      note += " Matches whose excerpts do not show this bill's number are under not_confirmed.";
+    }
+    side.notes.push(note);
+  }
+  if (Object.keys(unconfirmed).length) side.not_confirmed = unconfirmed;
+  return side;
+}
+
+export type AssemblySide = {
+  floor: Array<Obj>;
+  hearings: string;
+  note?: string;
+  read_at?: string | null;
+};
+
+/** The Assembly side, from the local copy (#97). */
+export async function assemblySide(printNo: string, session: number, lim: Limits): Promise<AssemblySide> {
+  const status = await localAssemblyTranscriptStatus();
+  if (!status) {
+    return {
+      floor: [], hearings: ASSEMBLY_HEARINGS_LINE,
+      note: "This server's local copy has no Assembly floor transcripts (they come only from a copy built with " +
+        "scripts/fetch-assembly-transcripts.js). The bill's page on nyassembly.gov links them under Chamber Video/Transcript.",
+    };
+  }
+  const mentions = (await localAssemblyBillMentions(printNo, session, lim.chars * 2)) ?? [];
+  // One entry per day: the bill page's links (video) and the file's anchors (passage) together.
+  const byFile = new Map<string, AssemblyBillMention[]>();
+  for (const m of mentions) byFile.set(`${m.session}/${m.fileName}`, [...(byFile.get(`${m.session}/${m.fileName}`) ?? []), m]);
+  const floor = [...byFile.values()].slice(0, lim.transcripts).map((ms) => {
+    const first = ms[0];
+    const anchor = ms.find((m) => m.anchor)?.anchor ?? null;
+    const video = ms.filter((m) => m.source === "bill-page" && m.videoUrl).map((m) => ({ url: m.videoUrl, starts_at: m.videoOffset }));
+    const passages = ms
+      .filter((m) => m.source === "transcript-anchor" && m.passage)
+      .slice(0, lim.passages)
+      .map((m) => plainPassage(m.passage!).slice(0, lim.chars) + "…");
+    return {
+      date: first.date,
+      transcript: anchor ? `${first.htmlUrl}#${anchor}` : first.htmlUrl,
+      transcript_pdf: first.pdfUrl,
+      times_taken_up: Math.max(ms.filter((m) => m.source === "transcript-anchor").length, ms.filter((m) => m.source === "bill-page").length),
+      ...(video.length ? { video } : {}),
+      ...(passages.length ? { passages } : {}),
+      ...(first.read ? {} : { not_yet_read: true }),
+    };
+  });
+  return {
+    floor,
+    hearings: ASSEMBLY_HEARINGS_LINE,
+    read_at: status.lastRead,
+    ...(floor.length === 0
+      ? { note: `None of the ${status.files} Assembly floor transcripts in the local copy is linked to or names this bill.` }
+      : byFile.size > lim.transcripts ? { note: `Showing ${lim.transcripts} of ${byFile.size} days, to keep the answer small.` } : {}),
+  };
+}

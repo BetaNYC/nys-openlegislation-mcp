@@ -1,283 +1,315 @@
 // scripts/lib/assembly-store.js
 //
-// Where scripts/fetch-assembly-site.js keeps what it reads on nyassembly.gov (#98, #99, #100;
-// part of #85). Side-effect-free apart from the database handle it is given, so it is tested
-// hermetically (test/assembly-site.test.js).
+// Assembly votes and sponsor memos from nyassembly.gov bill pages, in the local corpus (#95, #96;
+// part of #85). The Senate's Open Legislation API carries neither: its votes are the Senate's
+// only, and its memos are for Senate bills only (bills.html: "Only available for senate bills").
 //
-// The site shows only the current state: the current committees and rosters, the agendas posted
-// now, this session's floor calendars, the hearings coming up. So every table KEEPS HISTORY:
+// Tables (created by ensureAssemblyTables; additive, so an older copy still opens):
 //
-//   - A row is one VERSION of one record: (key, version), with observed_at (New York time with
-//     its offset, when the run that saw it began) and record_hash (scripts/assembly/html.js
-//     recordHash of the parsed record). A run writes a new version only when the hash differs
-//     from the key's latest version; an unchanged record writes nothing.
-//   - Nothing is ever deleted or updated in place. A record that is gone from a page that lists
-//     a whole set (the committees, one committee's roster, leadership, the member list) gets a
-//     "removed" version (removed = 1, the last values kept). Agendas, floor calendars and
-//     hearings are an archive: the site drops them when they are past, which is not a change, so
-//     they are never marked removed.
-//   - The current state is each key's latest version, when that version is not removed.
+//   assembly_bill_reads   one row per bill page read: when, from which URL, a hash of the API
+//                         record it was read for (api_hash: whether the API's bill changed since),
+//                         a hash of the parsed page, and which sections the page held. A bill
+//                         with a row here and no votes is a bill nyassembly.gov showed no
+//                         Assembly votes for, which is not the same as a bill never read.
+//   assembly_votes        one row per vote: kind 'floor' or 'committee', seq (its order on the
+//                         page), committee and chair (committee votes), vote_date (ISO), yeas and
+//                         nays as the caption prints them (AYE/NAY for a committee, YEA/NAY on the
+//                         floor), action (committee), label (floor, e.g. "Assembly Vote"),
+//                         read_at, source_url and record_hash (recordHash of the parsed vote).
+//   assembly_vote_members one row per member in a vote, in page order: name as the site prints it
+//                         (a short name cut at 15 characters), vote as the site prints it (Yes,
+//                         No, ER on the floor; Aye, Nay, Excused... in committee; ER is not
+//                         defined on the site and is not mapped), remote (the site's ‡, "voting
+//                         via videoconference"), and member_id when exactly one Assembly member of
+//                         that session in the members table has that short name (first 15
+//                         characters, without case); otherwise null.
+//   assembly_memos        the sponsor's memo of an Assembly bill: its text with line breaks,
+//                         headings_json (the bold-underlined headings in order), read_at,
+//                         source_url and hash.
 //
-// Tables (all added by schema version 3, scripts/lib/corpus-schema.js):
-//   assembly_committees            key asm-comm-<id>; grp, committee_id, name; raw_json
-//                                  { group, id, key, name, chairs[{ role, name, slug }] }
-//   assembly_committee_members     key <committee key>|<district>; committee_key, district,
-//                                  role ('chair' | 'member'), name, slug
-//   assembly_leadership            key <majority|minority>|<title>; grp, title, name, slug, vacant
-//                                  (no email: the site shows one, BetaNYC does not keep it)
-//   assembly_members_site          key <district>; district, name, slug, url (no email, no office)
-//   assembly_agendas               key <agenda timestamp>|<ano>|<com>; committee, meeting_date;
-//                                  raw_json is the parsed agenda without its items
-//   assembly_agenda_items          (agenda_key, version, seq): text, print_no
-//   assembly_floor_calendars       key <year>|<calnum>|<calver>; cal_date, calnum, calver,
-//                                  posted_at; raw_json without its entries
-//   assembly_floor_calendar_entries (calendar_key, version, seq): section, print_no, amendment,
-//                                  introducer, sponsors, title, raw_json
-//   assembly_hearings              key hrg-<id> (the joint hearing calendar, source 'calendar')
-//                                  or <committee key>|<story id or date and subject> (a committee's
-//                                  hearings tab, source 'committee'); hearing_date, title,
-//                                  story_id, committee_key
-//   legislature_session_days       (year, version, date): one version per change to a year's list
-//
-// sync_state: fetched_at_assembly_<part> (New York time with its offset) when a part's run began,
-// written only when every page of the part was read, parsed and stored.
+// Print numbers are stored as the API keys bills (base print number, no zero padding: A6453),
+// and session_year is the odd year a session starts, so rows join to bills.
 
 import { recordHash } from "../assembly/html.js";
 
-export const ASSEMBLY_PARTS = ["committees", "roster", "leadership", "members", "agendas", "calendars", "hearings", "committee-hearings", "session-calendar"];
+export const ASSEMBLY_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS assembly_bill_reads (
+    session_year INTEGER NOT NULL,
+    print_no     TEXT NOT NULL,
+    read_at      TEXT NOT NULL,
+    source_url   TEXT NOT NULL,
+    api_hash     TEXT,
+    page_hash    TEXT,
+    sections     TEXT,
+    PRIMARY KEY (session_year, print_no)
+  );
 
-/** sync_state key for a part. */
-export const fetchedAtKey = (part) => `fetched_at_assembly_${part.replace(/-/g, "_")}`;
+  CREATE TABLE IF NOT EXISTS assembly_votes (
+    session_year INTEGER NOT NULL,
+    print_no     TEXT NOT NULL,
+    kind         TEXT NOT NULL CHECK (kind IN ('floor', 'committee')),
+    seq          INTEGER NOT NULL,
+    committee    TEXT,
+    chair        TEXT,
+    vote_date    TEXT,
+    yeas         INTEGER,
+    nays         INTEGER,
+    action       TEXT,
+    label        TEXT,
+    read_at      TEXT NOT NULL,
+    source_url   TEXT NOT NULL,
+    record_hash  TEXT NOT NULL,
+    PRIMARY KEY (session_year, print_no, kind, seq)
+  );
 
-const VERSIONED = (name, cols) => `
-  CREATE TABLE IF NOT EXISTS ${name} (
-    key TEXT NOT NULL,
-    version INTEGER NOT NULL,
-    observed_at TEXT NOT NULL,
-    record_hash TEXT NOT NULL,
-    removed INTEGER NOT NULL DEFAULT 0,
-    ${cols},
-    raw_json TEXT NOT NULL,
-    source_url TEXT,
-    PRIMARY KEY (key, version)
-  );`;
+  CREATE TABLE IF NOT EXISTS assembly_vote_members (
+    session_year INTEGER NOT NULL,
+    print_no     TEXT NOT NULL,
+    kind         TEXT NOT NULL,
+    seq          INTEGER NOT NULL,
+    position     INTEGER NOT NULL,
+    name         TEXT NOT NULL,
+    vote         TEXT NOT NULL,
+    remote       INTEGER NOT NULL DEFAULT 0,
+    member_id    INTEGER,
+    PRIMARY KEY (session_year, print_no, kind, seq, position)
+  );
 
-export const ASSEMBLY_SCHEMA = [
-  VERSIONED("assembly_committees", "committee_id INTEGER, grp TEXT, name TEXT"),
-  VERSIONED("assembly_committee_members", "committee_key TEXT, district INTEGER, role TEXT, name TEXT, slug TEXT"),
-  "CREATE INDEX IF NOT EXISTS assembly_committee_members_committee ON assembly_committee_members (committee_key);",
-  VERSIONED("assembly_leadership", "grp TEXT, title TEXT, name TEXT, slug TEXT, vacant INTEGER"),
-  VERSIONED("assembly_members_site", "district INTEGER, name TEXT, slug TEXT, url TEXT"),
-  VERSIONED("assembly_agendas", "committee TEXT, meeting_date TEXT"),
-  `CREATE TABLE IF NOT EXISTS assembly_agenda_items (
-    agenda_key TEXT NOT NULL, version INTEGER NOT NULL, seq INTEGER NOT NULL, text TEXT, print_no TEXT,
-    PRIMARY KEY (agenda_key, version, seq));`,
-  "CREATE INDEX IF NOT EXISTS assembly_agendas_date ON assembly_agendas (meeting_date);",
-  VERSIONED("assembly_floor_calendars", "cal_date TEXT, calnum INTEGER, calver TEXT, posted_at TEXT"),
-  `CREATE TABLE IF NOT EXISTS assembly_floor_calendar_entries (
-    calendar_key TEXT NOT NULL, version INTEGER NOT NULL, seq INTEGER NOT NULL, section TEXT, print_no TEXT,
-    amendment TEXT, introducer TEXT, sponsors TEXT, title TEXT, raw_json TEXT,
-    PRIMARY KEY (calendar_key, version, seq));`,
-  "CREATE INDEX IF NOT EXISTS assembly_floor_calendars_date ON assembly_floor_calendars (cal_date);",
-  VERSIONED("assembly_hearings", "source TEXT, committee_key TEXT, hearing_date TEXT, title TEXT, story_id INTEGER"),
-  "CREATE INDEX IF NOT EXISTS assembly_hearings_date ON assembly_hearings (hearing_date);",
-  `CREATE TABLE IF NOT EXISTS legislature_session_days (
-    year INTEGER NOT NULL, version INTEGER NOT NULL, date TEXT NOT NULL, observed_at TEXT NOT NULL,
-    record_hash TEXT NOT NULL, source_url TEXT,
-    PRIMARY KEY (year, version, date));`,
-].join("\n");
+  CREATE TABLE IF NOT EXISTS assembly_memos (
+    session_year  INTEGER NOT NULL,
+    print_no      TEXT NOT NULL,
+    text          TEXT NOT NULL,
+    headings_json TEXT NOT NULL,
+    read_at       TEXT NOT NULL,
+    source_url    TEXT NOT NULL,
+    hash          TEXT NOT NULL,
+    PRIMARY KEY (session_year, print_no)
+  );
+`;
 
-/** Create the tables (idempotent). */
-export function ensureAssemblySchema(db) {
+/** Create the Assembly tables when a corpus lacks them (idempotent). */
+export function ensureAssemblyTables(db) {
   db.exec(ASSEMBLY_SCHEMA);
 }
 
-/** A fresh tally. */
-export const tally = () => ({ added: 0, changed: 0, removed: 0, same: 0 });
+/** The odd year a session starts (API Conventions, "Session years"). */
+export const sessionOf = (year) => (Number(year) % 2 === 0 ? Number(year) - 1 : Number(year));
+
+/** "A06453", "a6453", "A6453B" -> "A6453" (the API's base print number); null if not A or S. */
+export function basePrint(printNo) {
+  const m = /^([AS])0*(\d{1,5})[A-Z]?$/i.exec(String(printNo ?? "").replace(/\s+/g, ""));
+  return m ? `${m[1].toUpperCase()}${m[2]}` : null;
+}
+
+/** "A6453" -> "A06453", as the site writes print numbers. */
+export const sitePrint = (printNo) => {
+  const b = basePrint(printNo);
+  return b ? `${b[0]}${b.slice(1).padStart(5, "0")}` : null;
+};
+
+const itemsOf = (block) => (Array.isArray(block?.items) ? block.items : []);
+const mentionsAssembly = (s) => typeof s === "string" && s.toUpperCase().includes("ASSEMBLY");
 
 /**
- * Write one record as a new version of `key` unless its latest version has the same hash.
- * `cols` are the table's own columns (beside key, version, observed_at, record_hash, removed,
- * raw_json, source_url). Returns { change: "added"|"changed"|"same", version }.
+ * The API record shows the bill in the Assembly: an Assembly bill, or an Assembly status,
+ * milestone (IN_ASSEMBLY_COMM, ASSEMBLY_FLOOR, PASSED_ASSEMBLY) or action. The same test as the
+ * server's hasAssemblyAction / isAssemblyBill (src/assembly.ts); a test keeps them in step.
  */
-export function writeVersion(db, table, key, record, cols, { observedAt, sourceUrl = null, raw = record }) {
-  const hash = recordHash(record);
-  const last = db.prepare(`SELECT version, record_hash, removed FROM ${table} WHERE key = ? ORDER BY version DESC LIMIT 1`).get(key);
-  if (last && !last.removed && last.record_hash === hash) return { change: "same", version: last.version };
-  const version = (last?.version ?? 0) + 1;
-  const names = Object.keys(cols);
-  db.prepare(
-    `INSERT INTO ${table} (key, version, observed_at, record_hash, removed, ${names.join(", ")}, raw_json, source_url)
-     VALUES (?, ?, ?, ?, 0, ${names.map(() => "?").join(", ")}, ?, ?)`
-  ).run(key, version, observedAt, hash, ...names.map((n) => cols[n]), JSON.stringify(raw), sourceUrl);
-  return { change: last && !last.removed ? "changed" : "added", version };
+export function showsAssemblyAction(bill) {
+  if (!bill) return false;
+  const chamber = bill.billType?.chamber;
+  if (typeof chamber === "string" && chamber.toUpperCase() === "ASSEMBLY") return true;
+  if (typeof chamber !== "string" && String(bill.basePrintNo ?? "").toUpperCase().startsWith("A")) return true;
+  return (
+    mentionsAssembly(bill.status?.statusType) ||
+    itemsOf(bill.milestones).some((m) => mentionsAssembly(m?.statusType)) ||
+    itemsOf(bill.actions).some((a) => String(a?.chamber ?? "").toUpperCase() === "ASSEMBLY")
+  );
+}
+
+/** The bill passed the Assembly: a PASSED_ASSEMBLY status or milestone. A summary row (no
+ * milestones) can still say so in its status; one that has moved on (to the governor) cannot,
+ * so a backfill from summary rows undercounts, as the design notes warn. */
+export function passedAssembly(bill) {
+  if (!bill) return false;
+  return bill.status?.statusType === "PASSED_ASSEMBLY" || itemsOf(bill.milestones).some((m) => m?.statusType === "PASSED_ASSEMBLY");
+}
+
+/** Whether the bill is an Assembly bill (its page carries the sponsor's memo). */
+export function isAssemblyBill(bill, printNo) {
+  const chamber = bill?.billType?.chamber;
+  if (typeof chamber === "string") return chamber.toUpperCase() === "ASSEMBLY";
+  return String(basePrint(printNo) ?? "").startsWith("A");
 }
 
 /**
- * Mark every current key of a set that this run did not see as removed (a new version with
- * removed = 1 and the last values kept). `scope` narrows the set: { column: value }.
- * Returns the number marked.
+ * A hash of the parts of the API's bill record that say where it stands: status, milestones,
+ * actions, active version and the versions there are. A bill whose hash is unchanged since its
+ * page was read has nothing new for the page to show, unless the site posted something late.
  */
-export function markMissing(db, table, seenKeys, { observedAt, scope = null }) {
-  const where = scope ? `AND t.${Object.keys(scope)[0]} = ?` : "";
-  const params = scope ? [Object.values(scope)[0]] : [];
-  const current = db.prepare(
-    `SELECT t.* FROM ${table} t
-     WHERE t.version = (SELECT MAX(version) FROM ${table} u WHERE u.key = t.key) AND t.removed = 0 ${where}`
-  ).all(...params);
-  const seen = new Set(seenKeys);
-  let n = 0;
-  for (const row of current) {
-    if (seen.has(row.key)) continue;
-    const cols = Object.keys(row).filter((c) => !["key", "version", "observed_at", "record_hash", "removed"].includes(c));
-    db.prepare(
-      `INSERT INTO ${table} (key, version, observed_at, record_hash, removed, ${cols.join(", ")})
-       VALUES (?, ?, ?, 'removed', 1, ${cols.map(() => "?").join(", ")})`
-    ).run(row.key, row.version + 1, observedAt, ...cols.map((c) => row[c]));
-    n++;
-  }
-  return n;
+export function apiHash(bill) {
+  return recordHash({
+    status: bill?.status ?? null,
+    milestones: itemsOf(bill?.milestones),
+    actions: itemsOf(bill?.actions).map((a) => [a?.date, a?.chamber, a?.text]),
+    activeVersion: bill?.activeVersion ?? null,
+    versions: Object.keys(bill?.amendments?.items ?? {}),
+  });
 }
 
-const count = (t, change) => { t[change]++; };
-
-// ─── One writer per part. Each takes the parsed pages and writes in the caller's transaction. ──
-
-/** The committee index (/comm/): every entity in the four groups; the ones gone are marked removed. */
-export function storeCommittees(db, committees, { observedAt, sourceUrl }) {
-  const t = tally();
-  for (const c of committees) {
-    const record = { group: c.group, id: c.id, key: c.key, name: c.name, chairs: c.chairs };
-    count(t, writeVersion(db, "assembly_committees", c.key, record, { committee_id: c.id, grp: c.group, name: c.name }, { observedAt, sourceUrl }).change);
+/** Short name -> member_id for one session's Assembly members, only where the cut name is unique. */
+export function memberMatcher(db, session) {
+  let rows = [];
+  try {
+    rows = db.prepare("SELECT member_id, short_name FROM members WHERE session_year = ? AND chamber = 'ASSEMBLY'").all(session);
+  } catch {
+    rows = [];
   }
-  t.removed = markMissing(db, "assembly_committees", committees.map((c) => c.key), { observedAt });
-  return t;
+  const ids = new Map();
+  for (const r of rows) {
+    if (!r.short_name) continue;
+    const key = String(r.short_name).toUpperCase().slice(0, 15).trim();
+    if (!ids.has(key)) ids.set(key, new Set());
+    ids.get(key).add(r.member_id);
+  }
+  return (name) => {
+    const set = ids.get(String(name ?? "").toUpperCase().slice(0, 15).trim());
+    return set && set.size === 1 ? [...set][0] : null;
+  };
 }
 
-/** One committee's roster (/comm/?id=N&sec=membership); members gone from it are marked removed. */
-export function storeRoster(db, committeeKey, roster, { observedAt, sourceUrl }) {
-  const t = tally();
-  const keys = [];
-  const rows = [...roster.chairs.map((m) => ({ ...m, role: "chair" })), ...roster.members.map((m) => ({ ...m, role: "member" }))];
-  for (const m of rows) {
-    const key = `${committeeKey}|${m.district}`;
-    if (keys.includes(key)) continue; // a member listed twice keeps the first role (chair)
-    keys.push(key);
-    const record = { committeeKey, committeeName: roster.name, district: m.district, role: m.role, name: m.name, slug: m.slug };
-    count(t, writeVersion(db, "assembly_committee_members", key, record,
-      { committee_key: committeeKey, district: m.district, role: m.role, name: m.name, slug: m.slug }, { observedAt, sourceUrl }).change);
-  }
-  t.removed = markMissing(db, "assembly_committee_members", keys, { observedAt, scope: { committee_key: committeeKey } });
-  return t;
-}
+/**
+ * Write one parsed bill page, whole, in one transaction: the bill's earlier votes, members and
+ * memo are replaced, so a re-read never duplicates a row. Call it only after the page parsed
+ * (the parse contract), so a bad page writes nothing.
+ * @param {object} db better-sqlite3 handle
+ * @param {{ printNo: string, session: number, url: string, readAt: string, page: object,
+ *           apiHash?: string|null }} r
+ * @returns {{ votes: number, members: number, matched: number, memo: boolean }}
+ */
+export function writeBillPage(db, r) {
+  const printNo = basePrint(r.printNo);
+  if (!printNo) throw new Error(`not an A or S print number: ${r.printNo}`);
+  const session = sessionOf(r.session);
+  const match = memberMatcher(db, session);
+  const page = r.page;
+  const stats = { votes: 0, members: 0, matched: 0, memo: false };
 
-/** Leadership (/mem/leadership/). Emails are not kept. */
-export function storeLeadership(db, leaders, { observedAt, sourceUrl }) {
-  const t = tally();
-  const keys = [];
-  for (const l of leaders) {
-    let key = `${l.group}|${l.title}`;
-    for (let i = 2; keys.includes(key); i++) key = `${l.group}|${l.title}|${i}`; // the same title twice
-    keys.push(key);
-    const record = { group: l.group, title: l.title, name: l.name, vacant: l.vacant, slug: l.slug };
-    count(t, writeVersion(db, "assembly_leadership", key, record,
-      { grp: l.group, title: l.title, name: l.name, slug: l.slug, vacant: l.vacant ? 1 : 0 }, { observedAt, sourceUrl }).change);
-  }
-  t.removed = markMissing(db, "assembly_leadership", keys, { observedAt });
-  return t;
-}
+  const del = (table) => db.prepare(`DELETE FROM ${table} WHERE session_year = ? AND print_no = ?`).run(session, printNo);
+  const insVote = db.prepare(`INSERT INTO assembly_votes
+    (session_year, print_no, kind, seq, committee, chair, vote_date, yeas, nays, action, label, read_at, source_url, record_hash)
+    VALUES (@session_year, @print_no, @kind, @seq, @committee, @chair, @vote_date, @yeas, @nays, @action, @label, @read_at, @source_url, @record_hash)`);
+  const insMember = db.prepare(`INSERT INTO assembly_vote_members
+    (session_year, print_no, kind, seq, position, name, vote, remote, member_id)
+    VALUES (@session_year, @print_no, @kind, @seq, @position, @name, @vote, @remote, @member_id)`);
+  const upMemo = db.prepare(`INSERT INTO assembly_memos (session_year, print_no, text, headings_json, read_at, source_url, hash)
+    VALUES (@session_year, @print_no, @text, @headings_json, @read_at, @source_url, @hash)
+    ON CONFLICT(session_year, print_no) DO UPDATE SET text=excluded.text, headings_json=excluded.headings_json,
+      read_at=excluded.read_at, source_url=excluded.source_url, hash=excluded.hash`);
+  const upRead = db.prepare(`INSERT INTO assembly_bill_reads (session_year, print_no, read_at, source_url, api_hash, page_hash, sections)
+    VALUES (@session_year, @print_no, @read_at, @source_url, @api_hash, @page_hash, @sections)
+    ON CONFLICT(session_year, print_no) DO UPDATE SET read_at=excluded.read_at, source_url=excluded.source_url,
+      api_hash=excluded.api_hash, page_hash=excluded.page_hash, sections=excluded.sections`);
 
-/** The member list (/mem/): district, name, slug, url. Emails and offices are not kept. */
-export function storeMembersSite(db, members, { observedAt, sourceUrl }) {
-  const t = tally();
-  for (const m of members) {
-    const record = { district: m.district, name: m.name, slug: m.slug, url: m.url };
-    count(t, writeVersion(db, "assembly_members_site", String(m.district), record,
-      { district: m.district, name: m.name, slug: m.slug, url: m.url }, { observedAt, sourceUrl }).change);
-  }
-  t.removed = markMissing(db, "assembly_members_site", members.map((m) => String(m.district)), { observedAt });
-  return t;
-}
+  const base = { session_year: session, print_no: printNo, read_at: r.readAt, source_url: r.url };
+  const votes = [
+    ...(page.committeeVotes ?? []).map((v) => ({ kind: "committee", v })),
+    ...(page.floorVotes ?? []).map((v) => ({ kind: "floor", v })),
+  ];
 
-export const agendaKey = (entry) => `${entry.agenda ?? ""}|${entry.ano ?? ""}|${entry.com ?? entry.committee}`;
-
-/** Committee agendas: [{ entry (from the index), agenda (parsed), url }]. An archive: nothing is marked removed. */
-export function storeAgendas(db, agendas, { observedAt }) {
-  const t = tally();
-  for (const { entry, agenda, url } of agendas) {
-    const key = agendaKey(entry);
-    const { items, ...head } = agenda;
-    const record = { ...head, indexCommittee: entry.committee, indexDate: entry.date, items };
-    const w = writeVersion(db, "assembly_agendas", key, record,
-      { committee: agenda.committee, meeting_date: agenda.date ?? entry.date }, { observedAt, sourceUrl: url, raw: { ...head, indexCommittee: entry.committee, indexDate: entry.date } });
-    count(t, w.change);
-    if (w.change !== "same") {
-      const ins = db.prepare("INSERT INTO assembly_agenda_items (agenda_key, version, seq, text, print_no) VALUES (?, ?, ?, ?, ?)");
-      items.forEach((it, i) => ins.run(key, w.version, i, it.text, it.printNo));
+  db.transaction(() => {
+    // Votes are replaced only when the page carried their section; a page read without it keeps
+    // what an earlier read stored.
+    if (page.committeeVotes || page.floorVotes) {
+      del("assembly_vote_members");
+      del("assembly_votes");
     }
-  }
-  return t;
-}
-
-/** A floor calendar version: the year of its date on the index, its number and version letter. */
-export const calendarKey = (entry) => `${(entry.date ?? "").slice(0, 4)}|${entry.calnum}|${entry.calver}`;
-
-/** Floor calendars: [{ entry (from the index), calendar (parsed), url }]. An archive, versioned. */
-export function storeFloorCalendars(db, calendars, { observedAt }) {
-  const t = tally();
-  for (const { entry, calendar, url } of calendars) {
-    const key = calendarKey(entry);
-    const { entries, ...head } = calendar;
-    const postedAt = entry.postedDate ? `${entry.postedDate} ${entry.postedTime ?? ""}`.trim() : null;
-    const raw = { ...head, calnum: entry.calnum, calver: entry.calver, label: entry.label, weekday: entry.weekday, postedAt };
-    const w = writeVersion(db, "assembly_floor_calendars", key, { ...raw, entries },
-      { cal_date: entry.date ?? calendar.date, calnum: entry.calnum, calver: entry.calver, posted_at: postedAt }, { observedAt, sourceUrl: url, raw });
-    count(t, w.change);
-    if (w.change !== "same") {
-      const ins = db.prepare(`INSERT INTO assembly_floor_calendar_entries
-        (calendar_key, version, seq, section, print_no, amendment, introducer, sponsors, title, raw_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-      entries.forEach((e, i) => ins.run(key, w.version, i, e.section, e.printNo, e.amendment, e.introducer, e.sponsors, e.title, JSON.stringify(e)));
+    const seqs = { committee: 0, floor: 0 };
+    for (const { kind, v } of votes) {
+      const seq = seqs[kind]++;
+      insVote.run({
+        ...base, kind, seq,
+        committee: kind === "committee" ? v.committee : null,
+        chair: kind === "committee" ? v.chair : null,
+        vote_date: v.date,
+        yeas: kind === "committee" ? v.ayes : v.yeas,
+        nays: v.nays,
+        action: kind === "committee" ? v.action : null,
+        label: kind === "floor" ? v.label : null,
+        record_hash: recordHash(v),
+      });
+      stats.votes++;
+      v.members.forEach((m, position) => {
+        const member_id = match(m.name);
+        insMember.run({ session_year: session, print_no: printNo, kind, seq, position, name: m.name, vote: m.vote, remote: m.remote ? 1 : 0, member_id });
+        stats.members++;
+        if (member_id !== null) stats.matched++;
+      });
     }
-  }
-  return t;
+    if (page.memo) {
+      upMemo.run({ ...base, text: page.memo.text, headings_json: JSON.stringify(page.memo.headings), hash: recordHash(page.memo) });
+      stats.memo = true;
+    }
+    upRead.run({
+      ...base,
+      api_hash: r.apiHash ?? null,
+      page_hash: recordHash({ committeeVotes: page.committeeVotes, floorVotes: page.floorVotes, memo: page.memo }),
+      sections: JSON.stringify(page.sections ?? []),
+    });
+  })();
+  return stats;
 }
 
-/** The joint hearing calendar (/leg/?sh=hear). An archive: a hearing that has passed stays. */
-export function storeHearingCalendar(db, calendar, { observedAt, sourceUrl }) {
-  const t = tally();
-  for (const h of calendar.hearings) {
-    const record = { ...h, released: calendar.released };
-    // `released` changes with every new calendar: leave it out of the hash, keep it in the row.
-    const { released: _r, ...hashed } = record;
-    count(t, writeVersion(db, "assembly_hearings", h.id, hashed,
-      { source: "calendar", committee_key: null, hearing_date: h.date, title: h.title, story_id: h.storyId }, { observedAt, sourceUrl, raw: record }).change);
-  }
-  return t;
+/** The read row for a bill, or null. */
+export function lastRead(db, session, printNo) {
+  return db.prepare("SELECT * FROM assembly_bill_reads WHERE session_year = ? AND print_no = ?").get(sessionOf(session), basePrint(printNo)) ?? null;
 }
 
-/** One committee's hearings tab (/comm/?id=N&sec=hearings). An archive. */
-export function storeCommitteeHearings(db, committeeKey, hearings, { observedAt, sourceUrl }) {
-  const t = tally();
-  for (const h of hearings) {
-    const key = `${committeeKey}|${h.storyId ?? `${h.date ?? h.dateText}|${h.subject}`}`;
-    const record = { committeeKey, ...h };
-    count(t, writeVersion(db, "assembly_hearings", key, record,
-      { source: "committee", committee_key: committeeKey, hearing_date: h.date, title: h.subject, story_id: h.storyId }, { observedAt, sourceUrl }).change);
-  }
-  return t;
+const DAY_MS = 86_400_000;
+
+/**
+ * Whether a bill needs its page read: never read, its API record changed since (api_hash), or
+ * read more than `skipDays` ago.
+ */
+export function needsRead(read, hash, now, skipDays) {
+  if (!read) return true;
+  if (hash && read.api_hash !== hash) return true;
+  const at = Date.parse(read.read_at);
+  return !Number.isFinite(at) || now.getTime() - at > skipDays * DAY_MS;
 }
 
-/** The session calendar (/leg/calendar/): a new version of a year's days only when the list changes. */
-export function storeSessionCalendar(db, years, { observedAt, sourceUrl }) {
-  const t = tally();
-  for (const { year, days } of years) {
-    const hash = recordHash({ year, days });
-    const last = db.prepare("SELECT version, record_hash FROM legislature_session_days WHERE year = ? ORDER BY version DESC LIMIT 1").get(year);
-    if (last && last.record_hash === hash) { t.same++; continue; }
-    const version = (last?.version ?? 0) + 1;
-    const ins = db.prepare("INSERT INTO legislature_session_days (year, version, date, observed_at, record_hash, source_url) VALUES (?, ?, ?, ?, ?, ?)");
-    for (const d of days) ins.run(year, version, d, observedAt, hash, sourceUrl);
-    count(t, last ? "changed" : "added");
+/**
+ * The bills to read, in order, each { printNo, session, bill, apiHash }.
+ *  - mode "changed": bills the sync touched since `since` (bills.last_updated, which sync.js sets
+ *    to the time it stored the bill, UTC ISO) whose API record shows the bill in the Assembly.
+ *  - mode "backfill": the session's bills that passed the Assembly, in print-number order, so a
+ *    run with --limit picks up where the last one stopped (bills already read are skipped).
+ * Bills read within `skipDays` whose API record has not changed are left out.
+ */
+export function selectBills(db, { mode, since, session, now = new Date(), skipDays }) {
+  let rows;
+  if (mode === "changed") {
+    rows = db.prepare("SELECT session_year, print_no, raw_json FROM bills WHERE last_updated >= ? ORDER BY last_updated, session_year, print_no").all(since);
+  } else if (mode === "backfill") {
+    rows = db.prepare("SELECT session_year, print_no, raw_json FROM bills WHERE session_year = ? AND raw_json LIKE '%PASSED_ASSEMBLY%'").all(sessionOf(session));
+  } else {
+    throw new Error(`unknown mode ${mode}`);
   }
-  return t;
+  const out = [];
+  for (const row of rows) {
+    const printNo = basePrint(row.print_no);
+    if (!printNo) continue; // resolutions and other bill types have no page of this form
+    let bill;
+    try {
+      bill = JSON.parse(row.raw_json);
+    } catch {
+      continue;
+    }
+    if (mode === "changed" ? !showsAssemblyAction(bill) : !passedAssembly(bill)) continue;
+    const hash = apiHash(bill);
+    if (!needsRead(lastRead(db, row.session_year, printNo), hash, now, skipDays)) continue;
+    out.push({ printNo, session: sessionOf(row.session_year), bill, apiHash: hash });
+  }
+  if (mode === "backfill") out.sort((a, b) => a.printNo[0].localeCompare(b.printNo[0]) || Number(a.printNo.slice(1)) - Number(b.printNo.slice(1)));
+  return out;
 }

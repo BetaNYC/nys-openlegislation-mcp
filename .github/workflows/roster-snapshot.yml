@@ -8,6 +8,9 @@
 #
 # When: Mondays at 10:23 UTC, after Sunday's weekly corpus build has fetched members and
 # committees again, and by hand (Actions > Roster snapshot > Run workflow).
+# From January 1 to February 15, 2027 the corpus build fetches members and committees daily
+# (#93), so each Monday's snapshot then carries a week of daily seating changes; run this job by
+# hand for a fresher review in that window.
 #
 #   1. Install the newest corpus-* release with scripts/pull-corpus.sh into the runner's temp
 #      folder (no API key; the repository is public). No release yet: say so and stop, green.

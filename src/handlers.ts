@@ -669,7 +669,7 @@ async function callToolUncapped(
         const ftYear = year ?? new Date().getFullYear();
         const hint = tryAnotherYear(ftYear, year !== undefined, "year");
         const local = await localListFloorTranscripts(ftYear, page.limit, page.offset);
-        const localResp = await localResponse(local, "transcripts", page, localOrderLine("newest first"), hint);
+        const localResp = await localResponse(local, "floor_transcripts", page, localOrderLine("newest first"), hint);
         if (localResp) return localResp;
         const results = await listFloorTranscripts(apiKey, ftYear, page.limit, page.offset);
         return answer(results, "live", page, undefined, hint);
@@ -681,7 +681,7 @@ async function callToolUncapped(
         const part = (t: unknown, size: number) => withTextPage(t, "text", text_offset ?? 0, size, "get_floor_transcript with text_offset");
         // Returns null from local if text wasn't fetched (--include-transcript-text not used)
         const local = await localGetFloorTranscript(date_time);
-        const localResp = await fitText((size) => localResponse(local && part(local, size), "transcripts"));
+        const localResp = await fitText((size) => localResponse(local && part(local, size), "floor_transcripts"));
         if (localResp) return localResp;
         const result = await getFloorTranscript(apiKey, date_time);
         return (await fitText((size) => answer(part(result, size), "live")))!;
@@ -697,7 +697,7 @@ async function callToolUncapped(
         const htYear = year ?? new Date().getFullYear();
         const hint = tryAnotherYear(htYear, year !== undefined, "year");
         const local = await localListHearingTranscripts(htYear, page.limit, page.offset);
-        const localResp = await localResponse(local, "transcripts", page, localOrderLine("newest first"), hint);
+        const localResp = await localResponse(local, "hearing_transcripts", page, localOrderLine("newest first"), hint);
         if (localResp) return localResp;
         const results = await listHearingTranscripts(apiKey, htYear, page.limit, page.offset);
         return answer(results, "live", page, undefined, hint);
@@ -709,7 +709,7 @@ async function callToolUncapped(
         const part = (t: unknown, size: number) => withTextPage(t, "text", text_offset ?? 0, size, "get_hearing_transcript with text_offset");
         // Returns null from local if text wasn't fetched (--include-transcript-text not used)
         const local = await localGetHearingTranscript(filename);
-        const localResp = await fitText((size) => localResponse(local && part(local, size), "transcripts"));
+        const localResp = await fitText((size) => localResponse(local && part(local, size), "hearing_transcripts"));
         if (localResp) return localResp;
         const result = await getHearingTranscript(apiKey, filename);
         return (await fitText((size) => answer(part(result, size), "live")))!;

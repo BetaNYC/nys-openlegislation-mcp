@@ -46,8 +46,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `list_bills` gives each source's order (live: earliest published first, the API's default
   `publishedDateTime:ASC`) instead of "in order of introduction"; `get_agenda`'s vote records are
   the Senate committees'. DATA-SOURCES.json and data.json say the same.
-- `scripts/fetch-data.js` and `scripts/sync.js` send every request through one shared client, `scripts/lib/api-client.js` (#87). It sends one request at a time, at least `NYS_API_MIN_INTERVAL_MS` apart (default 500 ms). On a 429 it waits `Retry-After` plus jitter and retries; on a 502, 503, 504 or network error it backs off exponentially with jitter. It gives up after four retries and never retries a 400 or other 4xx. Before, one 429 or 503 lost the item. The key is removed from every error message and log line.
-- `scripts/sync.js` now exits non-zero when an item fails or the updates list cannot be read. It already left the sync time unchanged; now a scheduled job also sees the failure.
 - **No answer is larger than about 25,000 bytes (#76, #53).** In the 2026-12-12 QA pass,
   `list_bills` with `limit: 5` from the local copy was 110,769 characters (synced bills are the
   whole `/bills/{session}/{printNo}` record, with every amendment's full text: up to 417,906
@@ -93,6 +91,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - DATA-SOURCES.json: both sources add the `fields-removed` step, and their `changes.detail`
     says what is left out; the source line of every answer says so in short. data.json
     regenerated.
+- **A date for every type, and a freshness check (#88).** `sync.js` writes
+  `sync_state.fresh_at_<type>` for `bills`, `agendas`, `calendars`, `laws`, `floor_transcripts` and
+  `hearing_transcripts`: the window's end, only when that type's feed had no failed item and the
+  window started no later than the type's previous date (an older copy's undated laws get none
+  until `fetch-data.js --types=laws` runs once). A failure in one type no longer holds back the
+  others' dates; `last_synced_at` still moves only when every feed worked. Both scripts write
+  `schema_version` (`2`, `scripts/lib/corpus-schema.js`). `src/corpusDates.ts`: `CorpusType`
+  splits `transcripts` into `floor_transcripts` and `hearing_transcripts`; `SYNCED_TYPES` covers
+  every type with a feed; a type's date is the latest of its keys (`scripts/lib/freshness.js`
+  holds the same table); `about_data` names the corpus release (`build_id`, `build_created_at`)
+  and gives every type's date. New `scripts/check-freshness.js` (`npm run check-freshness`):
+  `--db=<path>` or `--manifest=<path>`, `--now`, `--json`; prints type, date, age, limit, ok; exit
+  0 fresh, 1 stale or undated, 2 usage or unreadable. Limits: bills, agendas, calendars 2 days;
+  laws and transcripts 3; members and committees 9, or 2 from January 1 to February 15 of an odd
+  year.
 
 ### Fixed
 
@@ -122,6 +135,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`get_committee_meetings` for an Assembly committee ended with "Try another year" (#83).** The
   hint is now skipped for the Assembly, as `list_committees` does.
 - `fetch-data.js` skipped a failed year of agendas or calendars without a word, still saved that type's download date, and exited 0 (#54). A failed year now counts as a failed item, like the other types: no date for that type, and a non-zero exit. A 400 fails the run. An empty year (or the API's 404) is still fine.
+- **Laws and floor transcripts in a local copy were months behind, with no date (#75).** The sync
+  read only the aggregate updates feed, so laws and transcripts changed only when `fetch-data.js`
+  ran again. `scripts/sync.js` now reads every update list the API has: `/laws/updates/{from}/{to}?detail=true`
+  (each changed law's tree is fetched again, and on a copy built with `--include-law-text` each
+  changed document with its text), `/laws/tree/updates/{from}/{to}` (that tree again; a row that
+  holds a section's text keeps it), `/laws/repealed?fromDate=&toDate=` (sets the new
+  `law_sections.repealed_date`; this list filters on the publication date, so the range reaches
+  31 days back), `/transcripts/updates/{from}/{to}` and `/hearings/updates/{from}/{to}` (each
+  changed transcript fetched again; its text kept only on a copy built with
+  `--include-transcript-text`). Paths, parameters and answers checked against laws.html,
+  transcripts_floor.html and transcripts_ph.html and once live on 2026-12-13.
+- `fetch-data.js` rewrote `include_law_text` and `include_transcript_text` from its own flags on
+  every run, so `--types=members` turned a copy with law text into one marked without. It now
+  writes each only when that run downloaded laws or transcripts.
+- `list_hearing_transcripts` never answered from a local copy: `localListHearingTranscripts`
+  sorted by a `date` column that `hearing_transcripts` does not have, the query failed and
+  `query()` returned null, so the tool went live (or, with no key, said the copy had none). It
+  now sorts by the hearing's `date` in its JSON, then its `id`.
 
 ### Tests
 
@@ -129,6 +160,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `test/fetch-data-dates.test.js`: a failed, 400 or 404 year of agendas and calendars.
 - `test/sync-failures.test.js`: `sync.js` exit code and sync time when an item or the updates list fails.
 - `test/answer-size.test.js`: oversized bills, transcripts, a law section and a law tree stay under the 25,000-byte budget, with notes; `full_text` and `text_offset` page through text; the backstop cuts and keeps the source lines (#76).
+- `test/sync-feeds.test.js`: each new feed, text kept or dropped, a tree that keeps a section's
+  text, repeals, a failure in one type withholding only that type's `fresh_at`, the gap rule, and
+  `fetch-data.js` leaving the text flags alone.
+- `test/check-freshness.test.js`: dates, limits and the seating window, the CLI on a database and
+  a manifest, exit codes, and the server's type table matching the script's.
+- `test/corpus-dates.test.js`: a date for every type, and the release in `about_data`.
+- `test/local-copy.test.js`: the local copy lists its hearings, newest first, from the scripts' own schema.
 
 ## [3.0.1] - 2026-12-09
 

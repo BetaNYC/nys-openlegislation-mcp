@@ -44,6 +44,7 @@ import {
   getHearingTranscript,
 } from "./transcripts.js";
 import { getUpdates } from "./updates.js";
+import { billLobbying } from "./lobbying.js";
 import {
   isEmptyLocalResult,
   annotateLocalResult,
@@ -423,6 +424,18 @@ async function callToolUncapped(
         // with content_type "bills" (issue #19 merged the duplicate).
         const results = await getUpdates(apiKey, from, to, undefined, "bills", page.limit, page.offset);
         return answer(results, "live", page);
+      }
+
+      // ── Lobbying (local copy of COELIG open data only; #101) ───────────────
+      case "get_bill_lobbying": {
+        const { print_no, session_year, limit, offset } = parseArgs(name, {
+          print_no: PRINT_NO,
+          session_year: YEAR.optional(),
+          limit: LIMIT,
+          offset: OFFSET,
+        }, args);
+        const page = pageOf(limit, offset, 20, 50);
+        return billLobbying(print_no, sessionOf(session_year ?? currentSessionYear()), page.limit, page.offset, page.lowered === true);
       }
 
       // ── Laws ────────────────────────────────────────────────────────────────

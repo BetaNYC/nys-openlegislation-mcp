@@ -23,6 +23,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ones to `data/.trash/`. README: "Data releases (corpus-*)". CI installs `zstd` if a runner
   lacks it and runs on changes to shell scripts and the new workflow.
 
+- **`get_bill_lobbying` (#101).** Who registered to lobby on a bill, from COELIG's
+  lobbyist registrations on data.ny.gov (`se5j-cmbb`), 2019 on: one item per filing with the
+  lobbyist, clients, people lobbied, contract period, focus as filed and a link to the filing's
+  rows. Local copy only (`openWorldHint: false`). New script `scripts/fetch-lobbying.js`
+  (`npm run fetch-lobbying`; `--sessions`, `--from-dir`, `--save-dir`, `--force`,
+  `--delay-ms`): no key; one metadata request, then, when the dataset changed, one SODA query
+  per two-year period for its State Bill rows grouped to distinct rows (386,284 rows for 2019 to
+  2026, under 3 minutes, measured 2026-12-13). New tables `lobbying_filings` (raw values),
+  `lobbying_bill_refs` (normalized print numbers: `S568-B` is `S568B`, base `S568`) and
+  `lobbying_sessions`; `sync_state.fetched_at_lobbying` and `lobbying_source_updated_at`.
+  `scripts/lib/lobbying.js` reads bill numbers out of COELIG's free-text focus field and holds a
+  streaming CSV reader. The corpus build runs it in every mode, and a failure fails the build.
+  New `lobbying` source in `DATA-SOURCES.json` and `data.json`, with an about_data freshness
+  hook. An empty answer says no filing named the bill number, never that no one lobbied.
+  Tool-list budget raised by 1,000 characters for the new tool. The bi-monthly reports
+  (`t9kf-dqbc`) and client reports (`qym9-xzj6`) are not downloaded: too large to query (a
+  filtered count timed out after 240 s).
+
 ### Changed
 
 - `scripts/fetch-data.js` and `scripts/sync.js` send every request through one shared client, `scripts/lib/api-client.js` (#87). It sends one request at a time, at least `NYS_API_MIN_INTERVAL_MS` apart (default 500 ms). On a 429 it waits `Retry-After` plus jitter and retries; on a 502, 503, 504 or network error it backs off exponentially with jitter. It gives up after four retries and never retries a 400 or other 4xx. Before, one 429 or 503 lost the item. The key is removed from every error message and log line.

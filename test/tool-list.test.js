@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TOOLS, SERVER_INSTRUCTIONS } from "../dist/tools.js";
+import { TOOLS, SERVER_INSTRUCTIONS, LOCAL_ONLY_TOOLS } from "../dist/tools.js";
 import { assertEveryToolAnnotated, toolListSize } from "../dist/betanyc-tools.js";
 
 const SHARED = new Set(["whats_changed", "about_betanyc", "about_data"]);
@@ -12,8 +12,9 @@ test("every tool is annotated: read-only, with openWorldHint and a title", () =>
   for (const t of TOOLS) {
     assert.equal(t.annotations.readOnlyHint, true, t.name);
     assert.ok(t.annotations.title, `${t.name} has no title`);
-    // The Open Legislation tools may call the live API; the shared tools read this repo's files.
-    assert.equal(t.annotations.openWorldHint, !SHARED.has(t.name), t.name);
+    // The Open Legislation tools may call the live API; the shared tools read this repo's files,
+    // and get_bill_lobbying only the local copy (#101).
+    assert.equal(t.annotations.openWorldHint, !SHARED.has(t.name) && !LOCAL_ONLY_TOOLS.has(t.name), t.name);
   }
 });
 
@@ -29,7 +30,9 @@ test("every tool is annotated: read-only, with openWorldHint and a title", () =>
 // missing Assembly hearings, list_members summaries), 1 character under the budget, so the next
 // description fix would have had to cut another. Raised by 1,000 (about 3.5%) on the operator's
 // decision (#57), to leave room for one or two such fixes; it is still a ceiling, not a target.
-const BUDGET_CHARS = 29_500;
+// 2026-12-13: +1,000 for get_bill_lobbying (#101), epic #79: its definition is 907 characters
+// (rounded up to the next 100); 30,360 with it, 29,452 without.
+const BUDGET_CHARS = 30_500;
 
 test("tool definitions plus server instructions stay within the size budget", () => {
   const size = toolListSize(TOOLS, SERVER_INSTRUCTIONS);

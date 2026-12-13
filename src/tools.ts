@@ -12,9 +12,10 @@
 import { z } from "zod";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { createRequire } from "node:module";
-import { BETANYC_INSTRUCTIONS, annotateTools, createBetanycTools } from "./betanyc-tools.js";
+import { BETANYC_INSTRUCTIONS, FRESHNESS_NOT_FETCHED, annotateTools, createBetanycTools } from "./betanyc-tools.js";
 import { getSyncState, hasLocalCorpus } from "./db.js";
 import { syncedAtWithZone } from "./syncTime.js";
+import { lobbyingDownloadedAt } from "./lobbying.js";
 
 /** package.json's version, the one npm published (index.ts reads it the same way for serverInfo). */
 export const PACKAGE_VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
@@ -29,6 +30,9 @@ export const PACKAGE_VERSION: string = (createRequire(import.meta.url)("../packa
 /** What about_data says for the live source when the server has no API key. */
 export const LIVE_UNAVAILABLE_REASON =
   "the live NYS Open Legislation API is not set up (no NYS_LEGISLATION_API_KEY)";
+/** What about_data says for the lobbying copy when there is no local copy at all. */
+export const LOBBYING_UNAVAILABLE_REASON =
+  "no local copy of COELIG's lobbyist registrations on this server (scripts/fetch-lobbying.js downloads one; see the README)";
 /** What about_data says for the local copy when there is none. */
 export const CORPUS_UNAVAILABLE_REASON =
   "no local copy on this server (one is built from the API with this repository's scripts; see the README)";
@@ -49,7 +53,7 @@ export async function corpusSyncedAt(): Promise<string | null> {
 export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSourcesText?: string }) {
   const unavailable: Record<string, string> = {
     ...(ctx.hasKey ? {} : { live: LIVE_UNAVAILABLE_REASON }),
-    ...(ctx.hasCorpus ? {} : { corpus: CORPUS_UNAVAILABLE_REASON }),
+    ...(ctx.hasCorpus ? {} : { corpus: CORPUS_UNAVAILABLE_REASON, lobbying: LOBBYING_UNAVAILABLE_REASON }),
   };
   return createBetanycTools({
     serverName: "nys-openlegislation-mcp",
@@ -58,7 +62,11 @@ export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSou
     whatsChangedPath: new URL("../WHATS-CHANGED.md", import.meta.url),
     dataSourcesPath: new URL("../DATA-SOURCES.json", import.meta.url),
     ...(ctx.dataSourcesText !== undefined ? { dataSourcesText: ctx.dataSourcesText } : {}),
-    freshness: { corpus_synced: corpusSyncedAt },
+    freshness: {
+      corpus_synced: corpusSyncedAt,
+      // When the lobbying copy was downloaded; "not fetched" when it never was on this machine.
+      lobbying_downloaded: async () => (await lobbyingDownloadedAt()) ?? FRESHNESS_NOT_FETCHED,
+    },
     ...(Object.keys(unavailable).length ? { unavailableSources: unavailable } : {}),
   });
 }
@@ -591,6 +599,29 @@ const DOMAIN_TOOLS: Tool[] = [
     },
   },
 
+  // ── Lobbying (COELIG open data, local copy only; #101) ──────────────────────
+  {
+    name: "get_bill_lobbying",
+    description:
+      "Who registered to lobby on a NYS bill: lobbyist, client, people lobbied and contract period, from COELIG's " +
+      "lobbyist registrations on data.ny.gov (se5j-cmbb), 2019 on. Local copy only. Filings that describe a topic " +
+      "in words, not a bill number, are not found, so an empty answer is not \"no one lobbied\".",
+    inputSchema: {
+      additionalProperties: false,
+      type: "object",
+      properties: {
+        print_no: { type: "string", description: "Bill print number, e.g. 'S4265' or 'A1234'; any version matches" },
+        session_year: {
+          type: "number",
+          description: "Session year (odd year, e.g. 2025). Defaults to the current session.",
+        },
+        limit: { type: "number", description: "Max filings (default 20, max 50)" },
+        offset: { type: "number", description: "Filings to skip (default 0)" },
+      },
+      required: ["print_no"],
+    },
+  },
+
   // ── Updates ───────────────────────────────────────────────────────────────
   {
     name: "get_updates",
@@ -663,6 +694,9 @@ const DOMAIN_TOOLS: Tool[] = [
   },
 ];
 
+/** Tools that answer only from this machine's files, never the network. */
+export const LOCAL_ONLY_TOOLS: ReadonlySet<string> = new Set(["get_bill_lobbying"]);
+
 /** Every tool, annotated (shared module 1.5.2): all only read (readOnlyHint), the Open Legislation
  * tools may call the live API (openWorldHint true), and the three shared tools, which answer from
  * this repo's own files, carry their own annotations. annotateTools throws at startup on a gap. */
@@ -672,7 +706,8 @@ export const TOOLS: Tool[] = annotateTools(
     // What changed in this server, who built it, and where its data comes from (BetaNYC standard tools).
     ...betanyc.tools,
   ],
-  Object.fromEntries(DOMAIN_TOOLS.map((t) => [t.name, true])),
+  // get_bill_lobbying reads only the local copy (#101), so it is not open-world.
+  Object.fromEntries(DOMAIN_TOOLS.map((t) => [t.name, !LOCAL_ONLY_TOOLS.has(t.name)])),
 );
 
 /**

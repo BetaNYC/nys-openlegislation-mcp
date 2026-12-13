@@ -13,7 +13,15 @@ import { getSyncState } from "./db.js";
 import { syncedAtWithZone } from "./syncTime.js";
 
 /** The kinds of data in the local copy, as fetch-data.js's --types names them. */
-export type CorpusType = "bills" | "agendas" | "calendars" | "laws" | "members" | "committees" | "transcripts";
+export type CorpusType = "bills" | "agendas" | "calendars" | "laws" | "members" | "committees" | "transcripts" | "lobbying";
+
+/** Types another script downloads (not fetch-data.js), with what refreshes them: COELIG's
+ * lobbying registrations come from data.ny.gov through scripts/fetch-lobbying.js (#101), which
+ * records fetched_at_lobbying. They have their own about_data source, so typeDatesSentence leaves
+ * them out. */
+const OWN_REFRESH: Partial<Record<CorpusType, string>> = {
+  lobbying: "download them again (`npm run fetch-lobbying`)",
+};
 
 /** The types the nightly sync refreshes (scripts/sync.js: the BILL, AGENDA and CALENDAR branches). */
 export const SYNCED_TYPES: ReadonlySet<CorpusType> = new Set(["bills", "agendas", "calendars"]);
@@ -39,7 +47,7 @@ export function corpusDate(type: CorpusType, state: Record<string, string> | nul
     const asOf = syncedAtWithZone(state?.last_synced_at);
     return { type, asOf, words: `synced ${asOf ?? "unknown date"}`, note: null, refresh: "re-run the sync (`npm run sync`)" };
   }
-  const refresh = `download them again (\`npm run fetch-data -- --types=${type}\`)`;
+  const refresh = OWN_REFRESH[type] ?? `download them again (\`npm run fetch-data -- --types=${type}\`)`;
   const asOf = syncedAtWithZone(state?.[fetchedAtKey(type)]);
   if (asOf) {
     return {

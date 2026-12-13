@@ -26,7 +26,7 @@ import {
   getBillForVotes,
   votesOf,
 } from "./bills.js";
-import { assemblyVotesNote, withAssemblyNotes } from "./assembly.js";
+import { assemblyVotesNote, withAssemblyMemo, withAssemblyNotes, withAssemblyVotes } from "./assembly.js";
 import { quoteHyphenated } from "./searchTerms.js";
 import { listLaws, getLawTree, getLawSection, withNysenateUrl } from "./laws.js";
 import { listMembers, getMember, searchMembers } from "./members.js";
@@ -66,6 +66,7 @@ import {
 } from "./limits.js";
 import {
   localGetBill,
+  localAssemblyBill,
   localSearchBills,
   localListBills,
   localListLaws,
@@ -372,13 +373,19 @@ async function callToolUncapped(
         // #53, #76: the record without text by default; with full_text, the text one part at a time.
         const view = (bill: unknown, size: number) => billRecord(bill, { fullText: full_text, textOffset: text_offset, size });
         const local = await localGetBill(year, print_no);
-        // An Assembly bill's memo and votes are not in the API: the answer says so (#80, #84). The
-        // notes are read from the whole record, before billRecord leaves fields out.
-        const localResp = await fitText((size) => localResponse(local && view(withAssemblyNotes(local, print_no, year), size), "bills"));
+        // An Assembly bill's memo and votes are not in the API: the answer says so (#80, #84), or,
+        // when the corpus has read the bill's nyassembly.gov page, gives the memo from there
+        // (#96) and points to get_bill_votes for the Assembly's votes (#95). The notes are read
+        // from the whole record, before billRecord leaves fields out. With full_text (the bill's
+        // text, in parts) the memo is left out, and its note stays.
+        const asm = await localAssemblyBill(year, print_no);
+        const shape = (bill: Parameters<typeof withAssemblyNotes>[0], size: number) => full_text
+          ? view(withAssemblyNotes(bill, print_no, year, asm && { ...asm, memo: null }), size)
+          : withAssemblyMemo(view(withAssemblyNotes(bill, print_no, year, asm), size), asm, print_no, size);
+        const localResp = await fitText((size) => localResponse(local && shape(local, size), "bills"));
         if (localResp) return localResp;
         const result = await getBill(apiKey, year, print_no, full_text === true);
-        const noted = withAssemblyNotes(result, print_no, year);
-        return (await fitText((size) => answer(view(noted, size), "live")))!;
+        return (await fitText((size) => answer(shape(result, size), "live")))!;
       }
 
       case "list_bills": {
@@ -403,12 +410,16 @@ async function callToolUncapped(
         // the bill response; there is no separate votes endpoint (issue #20).
         const year = session_year ?? currentSessionYear();
         const bill = await getBillForVotes(apiKey, year, print_no);
-        const votes = votesOf(bill);
-        // The API has Senate votes only: for a bill that has been in the Assembly, the answer says
-        // so and links the Assembly's votes, so an empty list is not read as "no votes" (#80).
-        const note = assemblyVotesNote(bill, votes, print_no, year);
-        // #76: each member by who they are (slimVoteMembers keeps the note).
-        return answer(slimVoteMembers(note ? { ...votes, betanyc: { note } } : votes), "live");
+        // #76: each Senate member by who they are. Then the Assembly's votes, which the API lacks,
+        // from the bill's nyassembly.gov page as the corpus stored it (#95), each labeled with
+        // its source and read date. Never read from nyassembly.gov here.
+        const asm = await localAssemblyBill(year, print_no);
+        const votes = withAssemblyVotes(slimVoteMembers(votesOf(bill)), asm);
+        // For a bill that has been in the Assembly with no Assembly votes here, the answer says so
+        // and links them, so an empty list is not read as "no votes" (#80); when BetaNYC read the
+        // page and it showed none, it says that, with the date. Off when Assembly votes are here.
+        const note = assemblyVotesNote(bill, votes, print_no, year, asm?.read);
+        return answer(note ? { ...votes, betanyc: { ...((votes as { betanyc?: object }).betanyc ?? {}), note } } : votes, "live");
       }
 
       case "get_bill_updates": {

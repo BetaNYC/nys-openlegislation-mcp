@@ -51,6 +51,39 @@
       ]
     },
     {
+      "@id": "https://nyassembly.gov/leg/",
+      "@type": "Dataset",
+      "title": "nyassembly.gov bill pages",
+      "description": "nyassembly.gov bill pages, published by New York State Assembly.",
+      "identifier": "https://nyassembly.gov/leg/",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "New York State Assembly",
+        "hasEmail": "mailto:webmaster@nyassembly.gov"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "New York State Assembly",
+        "@id": "https://nyassembly.gov/"
+      },
+      "landingPage": {
+        "@type": "Document",
+        "title": "nyassembly.gov bill pages",
+        "accessURL": "https://nyassembly.gov/leg/"
+      },
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://nyassembly.gov/leg/"
+        }
+      ],
+      "accrualPeriodicity": "daily",
+      "rights": [
+        "License: None stated by the publisher (the site has no terms, disclaimer or copyright page)"
+      ]
+    },
+    {
       "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#live",
       "@type": "Dataset",
       "title": "Open Legislation, live (NYS Open Legislation MCP server)",
@@ -111,7 +144,7 @@
       "provenance": [
         "BetaNYC modified this data: reshaped it and left some fields out. This copy should not be considered the official record. Official record: Open Legislation API (New York State Senate), https://legislation.nysenate.gov/static/docs/html/index.html",
         "Read-only requests to the Senate's Open Legislation API at the moment you ask. The Senate receives the legislative data from the Legislative Bill Drafting Commission (LBDC) in a raw file format, and Open Legislation cleans it up before publishing it through the API. Needs NYS_LEGISLATION_API_KEY (a free key from the Senate); a server without one cannot reach this source.",
-        "Modified by BetaNYC: Passed on as the API returns it, with additions that change no value: the paging totals the API puts beside a list of results are copied in with the results, each bill gets a link to its page on nysenate.gov, each law document gets a link to the law on nysenate.gov, get_bill_votes gives an empty vote list (items: [], size: 0) for a bill whose answer has no votes, where the API leaves the field out, and get_bill and get_bill_votes add a note (betanyc.note) with a link to nyassembly.gov when the API lacks a bill's Assembly votes or Assembly sponsor memo. search_bills sends a word with a hyphen inside, such as e-commerce, to the API in double quotes, so the API searches it as a phrase, and the answer says so. To keep each answer small enough for a chat client (about 25,000 bytes at most), some fields are left out and long text comes in parts: list_bills and search_bills give each bill's summary fields (identity, sponsor, summary, current status) without actions, milestones, text or votes; get_bill asks the API for its no_fulltext view and gives the active version's memo only and the count for each vote code, and gives the active version's text only when asked for it with full_text, one part at a time; get_bill_votes gives each member's memberId, shortName, fullName and districtCode; transcripts and law sections give their text one part at a time (text_offset); get_law_tree gives as many levels as fit, and only each document's location, title, type, level, section range and repealed flag when the full documents do not fit; and an answer still too large is cut, saying so. Each answer's betanyc notes say what was left out and how to get it. Each answer says BetaNYC modified the data, as here, and links to the official record."
+        "Modified by BetaNYC: Passed on as the API returns it, with additions that change no value: the paging totals the API puts beside a list of results are copied in with the results, each bill gets a link to its page on nysenate.gov, each law document gets a link to the law on nysenate.gov, get_bill_votes gives an empty vote list (items: [], size: 0) for a bill whose answer has no votes, where the API leaves the field out, and get_bill and get_bill_votes add a note (betanyc.note) with a link to nyassembly.gov when the API lacks a bill's Assembly votes or Assembly sponsor memo and the local copy has not read them from nyassembly.gov (topic nyassembly), whose votes and memos the answer then adds, each labeled with its source and read date. search_bills sends a word with a hyphen inside, such as e-commerce, to the API in double quotes, so the API searches it as a phrase, and the answer says so. To keep each answer small enough for a chat client (about 25,000 bytes at most), some fields are left out and long text comes in parts: list_bills and search_bills give each bill's summary fields (identity, sponsor, summary, current status) without actions, milestones, text or votes; get_bill asks the API for its no_fulltext view and gives the active version's memo only and the count for each vote code, and gives the active version's text only when asked for it with full_text, one part at a time; get_bill_votes gives each member's memberId, shortName, fullName and districtCode; transcripts and law sections give their text one part at a time (text_offset); get_law_tree gives as many levels as fit, and only each document's location, title, type, level, section range and repealed flag when the full documents do not fit; and an answer still too large is cut, saying so. Each answer's betanyc notes say what was left out and how to get it. Each answer says BetaNYC modified the data, as here, and links to the official record."
       ],
       "page": [
         {
@@ -233,6 +266,96 @@
         "Terms of use: https://www.nysenate.gov/policies-and-waivers"
       ],
       "scopeNote": "Known gap: Committees, committee meetings, floor calendars, agendas and floor transcripts are the Senate's only. The Senate does not say how far back each kind of data goes. Known gap: The copy starts at the session year chosen when it was built (2009 unless the person who built it chose otherwise). Its bills, agendas and calendars are only as current as its last sync, and so are its laws and transcripts. Known gap: Members and committees have no update list in the API, so the sync does not pick them up; they are as current as the last download of that type, and answers about them say when that was, or that it was not recorded. The Senate sends law changes once a week, so laws can be up to a week behind the official text even right after a sync. Known gap: Law text and transcript text are in the copy only if it was built with them; the sync then fetches the text of each changed law section and transcript. Without them, those tools ask the live API, or, with no API key, say the item is not in the copy. Known gap: A member who has never been the prime sponsor of a bill in the copy has no full name in it. Known gap: Lists answered from the copy have no total count; only the live API gives one. Known gap: Lists answered from the copy are in BetaNYC's order, not the Senate's, so page 1 from the copy can differ from the live page 1. Known gap: A copy last synced by a version before 3.0.0 can be missing changes made in the hours after each of its syncs, and during its first download. Running the sync once from the date the copy was built picks them up (see What's changed). Caveat: Not found in the local copy is not the same as does not exist: the copy may not have synced that item. With an API key, an empty answer from the copy is checked against the live API. Caveat: Without an API key, this copy is the only data the server has, and it may be out of date."
+    },
+    {
+      "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#nyassembly",
+      "@type": "Dataset",
+      "title": "Assembly votes and sponsor memos, from nyassembly.gov (NYS Open Legislation MCP server)",
+      "description": "The New York State Assembly's committee votes and floor votes on bills (each member's vote, as the site prints it) and the sponsor's memo of Assembly bills, which the Senate's Open Legislation API does not carry. Read from each bill's page on nyassembly.gov into the local copy; get_bill_votes adds the votes to the Senate's, and get_bill adds an Assembly bill's memo.",
+      "identifier": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#nyassembly",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "BetaNYC (serves this dataset; report errors in the data to BetaNYC: https://github.com/BetaNYC/nys-openlegislation-mcp/issues; errors in the original records to New York State Assembly: https://nyassembly.gov/)",
+        "hasEmail": "mailto:lab@beta.nyc"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.beta.nyc/",
+        "name": "BetaNYC",
+        "subOrganizationOf": [
+          {
+            "@type": "Organization",
+            "name": "Fund for the City of New York"
+          }
+        ]
+      },
+      "source": [
+        {
+          "@id": "https://nyassembly.gov/leg/",
+          "@type": "Dataset",
+          "title": "nyassembly.gov bill pages",
+          "description": "nyassembly.gov bill pages, published by New York State Assembly.",
+          "identifier": "https://nyassembly.gov/leg/",
+          "contactPoint": {
+            "@type": "Kind",
+            "fn": "New York State Assembly",
+            "hasEmail": "mailto:webmaster@nyassembly.gov"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "New York State Assembly",
+            "@id": "https://nyassembly.gov/"
+          },
+          "landingPage": {
+            "@type": "Document",
+            "title": "nyassembly.gov bill pages",
+            "accessURL": "https://nyassembly.gov/leg/"
+          },
+          "page": [
+            {
+              "@type": "Document",
+              "title": "Check a figure at the source",
+              "accessURL": "https://nyassembly.gov/leg/"
+            }
+          ],
+          "accrualPeriodicity": "daily",
+          "rights": [
+            "License: None stated by the publisher (the site has no terms, disclaimer or copyright page)"
+          ]
+        }
+      ],
+      "provenance": [
+        "BetaNYC modified this data: reshaped it and left some records out. This copy should not be considered the official record. Official record: nyassembly.gov bill pages (New York State Assembly), https://nyassembly.gov/leg/",
+        "At build time only, never when you ask: scripts/fetch-assembly-bills.js reads one page per bill on nyassembly.gov (the Summary, Actions, Committee Votes, Floor Votes and, for an Assembly bill, Memo sections) for bills the nightly sync saw change with action in the Assembly, plus, a part each night, the session's bills that passed the Assembly. Requests go one at a time, at least 4 seconds apart, with an honest User-Agent, obeying robots.txt, and stop at once on a block, a rate limit or a robot check. A page that does not look as expected is not stored. The server reads the copy with no network call.",
+        "Modified by BetaNYC: BetaNYC collected this from the Assembly's web pages and modified it: each vote is reshaped from the page into a record in the shape of the API's votes (chamber ASSEMBLY, the caption's totals, members grouped by vote code), and each memo is its text taken out of the page with its line breaks and headings, words unchanged. Values are kept as the site prints them: names are short names cut at 15 characters, floor vote codes are Yes, No and ER (ER is not defined on the site and is not mapped to any API code), committee codes are Aye, Nay, Excused and others, and the site's mark for voting by videoconference is given as remote: true. BetaNYC adds memberId where exactly one Assembly member of the session in the Senate's API has that short name. Only bills the build has read are here (filtered). get_bill gives a memo's first part (at most 8,000 characters) and links the page for the rest. Each item says it is from nyassembly.gov, the date it was read, and that BetaNYC collected it."
+      ],
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://nyassembly.gov/leg/"
+        }
+      ],
+      "spatial": {
+        "@type": "Location",
+        "prefLabel": "New York State Assembly"
+      },
+      "wasGeneratedBy": [
+        {
+          "@type": "Activity",
+          "label": "reshaped"
+        },
+        {
+          "@type": "Activity",
+          "label": "filtered"
+        }
+      ],
+      "accrualPeriodicity": "daily",
+      "rights": [
+        "License: None stated by the publisher (the site has no terms, disclaimer or copyright page)",
+        "Credit: Source: New York State Assembly, nyassembly.gov."
+      ],
+      "scopeNote": "Known gap: Only bills whose page the build has read: bills that changed with action in the Assembly since the reader started, and the passed bills of a session as the backfill works through them. A bill whose page was not read keeps the note linking nyassembly.gov. Known gap: Each bill is as current as its read date, not today: a vote posted after the page was read is not here until the bill changes again or is read again (at most a week later while it keeps changing). Known gap: Vote names are short names cut at 15 characters; a name that matches no Assembly member, or more than one, has no memberId. Known gap: Memos are kept for Assembly bills only; a Senate bill's memo is in the Senate's API. Caveat: The Assembly's site, not the Senate's API, is the source of these votes and memos; BetaNYC read and reshaped them, so the copy here is not the official record. Check anything important on the bill's page on nyassembly.gov. Caveat: The site does not define the floor vote code ER. It is shown as printed, never read as excused or absent."
     }
   ]
 }

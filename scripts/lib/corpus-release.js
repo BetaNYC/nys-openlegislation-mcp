@@ -127,10 +127,18 @@ export function validateManifest(m) {
 }
 
 /**
+ * Tables that grow many times over by design, so growth is not judged for them (shrinking still
+ * is): the Assembly tables (#95, #96) fill a part each night while the backfill of a session's
+ * passed bills works through about 1,850 bill pages.
+ */
+export const GROWS_BY_DESIGN = new Set(["assembly_bill_reads", "assembly_votes", "assembly_vote_members", "assembly_memos"]);
+
+/**
  * Row-count floors against the previous release (the charter repo's rule): no table may shrink
  * or disappear, and none may grow past `maxGrowth` times its old size. Growth is only judged for
- * tables that had at least `minRowsForGrowth` rows, so a small table (sync_state) can gain keys.
- * `allowSizeChange` turns every finding into a note. Returns { errors, notes }.
+ * tables that had at least `minRowsForGrowth` rows, so a small table (sync_state) can gain keys,
+ * and never for GROWS_BY_DESIGN. `allowSizeChange` turns every finding into a note.
+ * Returns { errors, notes }.
  */
 export function compareRowCounts(previous, next, { allowSizeChange = false, maxGrowth = 4, minRowsForGrowth = 100 } = {}) {
   const findings = [];
@@ -139,7 +147,7 @@ export function compareRowCounts(previous, next, { allowSizeChange = false, maxG
     if (!(table in (next ?? {}))) { findings.push(`table ${table} is gone (had ${before} rows)`); continue; }
     const after = next[table];
     if (after < before) findings.push(`table ${table} shrank from ${before} to ${after} rows`);
-    else if (before >= minRowsForGrowth && after > before * maxGrowth) findings.push(`table ${table} grew from ${before} to ${after} rows, more than ${maxGrowth} times`);
+    else if (before >= minRowsForGrowth && !GROWS_BY_DESIGN.has(table) && after > before * maxGrowth) findings.push(`table ${table} grew from ${before} to ${after} rows, more than ${maxGrowth} times`);
   }
   for (const table of Object.keys(next ?? {})) if (!(table in (previous ?? {}))) notes.push(`table ${table} is new (${next[table]} rows)`);
   if (allowSizeChange) return { errors: [], notes: [...notes, ...findings.map((f) => `allowed by --allow-size-change: ${f}`)] };

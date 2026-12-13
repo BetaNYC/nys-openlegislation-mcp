@@ -1,0 +1,164 @@
+# Weekly cross-check of recent bills against nyassembly.gov (#86; epic #79).
+#
+# Compares up to 25 bills the corpus saw change in the last 7 days with action in the Assembly:
+# the Senate's Open Legislation API record (as the newest corpus-* release holds it) against each
+# bill's page on nyassembly.gov. Sponsor, cosponsor count, same-as bills, action count and last
+# action are compared; each chamber's vote totals are recorded. The dated report is the run's
+# artifact and its step summary. When more bills than the threshold mismatch, one rollup issue
+# (label data-mismatch) is opened, or the open one gets a comment: never an issue per mismatch.
+#
+# When: Mondays at 10:23 UTC, after the daily corpus build (08:41 UTC). workflow_dispatch runs it
+# by hand. It does nothing until there is a corpus to check: a published corpus-* release (or, for
+# a scheduled run, CORPUS_AUTO_PUBLISH set to "true", which is when releases start).
+#
+# Pages: at most 25, through scripts/assembly/fetch.js (one at a time, at least 4 s apart,
+# robots.txt obeyed, stop on a block or robot check). No API key: the API side is the corpus.
+#
+# Two jobs: check (contents: read) reads and reports; rollup (issues: write, no repository code
+# run) files or updates the one issue. Actions are pinned by commit, the version in a comment.
+
+name: Assembly cross-check
+
+on:
+  schedule:
+    - cron: "23 10 * * 1"
+  workflow_dispatch:
+    inputs:
+      threshold:
+        description: "Open or update the rollup issue when more than this many bills mismatch"
+        type: number
+        default: 2
+
+permissions: {}
+
+concurrency:
+  group: assembly-cross-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Compare recent bills with nyassembly.gov
+    if: github.repository == 'BetaNYC/nys-openlegislation-mcp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      ran: ${{ steps.gate.outputs.ran }}
+      mismatched: ${{ steps.summary.outputs.mismatched }}
+      bills: ${{ steps.summary.outputs.bills }}
+      date: ${{ steps.summary.outputs.date }}
+    steps:
+      - name: Is there a corpus to check?
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTO: ${{ vars.CORPUS_AUTO_PUBLISH }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          N=$(gh api "repos/$REPO/releases?per_page=100" --jq '[.[] | select(.draft == false and (.tag_name | startswith("corpus-")))] | length')
+          if [ "$N" -gt 0 ]; then
+            echo "ran=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ran=false" >> "$GITHUB_OUTPUT"
+            if [ "$AUTO" = "true" ]; then
+              echo "::warning::CORPUS_AUTO_PUBLISH is true but no corpus-* release is published yet; nothing to check."
+            fi
+            echo "No corpus-* release yet: nothing to check." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Checkout
+        if: steps.gate.outputs.ran == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 22
+        if: steps.gate.outputs.ran == 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.x"
+          cache: npm
+
+      - name: Install
+        if: steps.gate.outputs.ran == 'true'
+        run: |
+          set -euo pipefail
+          npm ci
+          command -v zstd > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q zstd; }
+
+      - name: The newest corpus release
+        if: steps.gate.outputs.ran == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: scripts/pull-corpus.sh --repo "$GITHUB_REPOSITORY" --data-dir "$RUNNER_TEMP/corpus" --allow-stale
+
+      - name: Cross-check (at most 25 pages)
+        if: steps.gate.outputs.ran == 'true'
+        env:
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+          NYS_ASSEMBLY_LOCK_DIR: ${{ runner.temp }}/assembly-lock
+        run: |
+          set -euo pipefail
+          D=$(TZ=America/New_York date +%Y-%m-%d)
+          mkdir -p "$RUNNER_TEMP/report"
+          set +e
+          node scripts/cross-check-assembly.js --max=25 --days=7 \
+            --out="$RUNNER_TEMP/report/$D-assembly-cross-check.md" --summary-json="$RUNNER_TEMP/report/summary.json"
+          rc=$?
+          set -e
+          if [ "$rc" -eq 2 ]; then echo "::warning::nyassembly.gov stopped the cross-check; the report covers the bills read before the stop."; fi
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then exit "$rc"; fi
+          cat "$RUNNER_TEMP/report/$D-assembly-cross-check.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Summary
+        if: steps.gate.outputs.ran == 'true'
+        id: summary
+        run: |
+          set -euo pipefail
+          S="$RUNNER_TEMP/report/summary.json"
+          {
+            echo "mismatched=$(jq -r .mismatched "$S")"
+            echo "bills=$(jq -r .bills "$S")"
+            echo "date=$(jq -r .date "$S")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Keep the report
+        if: steps.gate.outputs.ran == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: assembly-cross-check
+          path: ${{ runner.temp }}/report
+          retention-days: 90
+          if-no-files-found: error
+
+  rollup:
+    name: One rollup issue when many bills mismatch
+    needs: check
+    if: needs.check.outputs.ran == 'true' && fromJSON(needs.check.outputs.mismatched) > fromJSON(inputs.threshold || '2')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write # open the one rollup issue, or comment on it; nothing else
+    steps:
+      - name: Open or update the rollup issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          MISMATCHED: ${{ needs.check.outputs.mismatched }}
+          BILLS: ${{ needs.check.outputs.bills }}
+          DATE: ${{ needs.check.outputs.date }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh label list --repo "$REPO" --search data-mismatch --json name --jq '.[].name' | grep -qx data-mismatch \
+            || gh label create data-mismatch --repo "$REPO" --color D93F0B --description "The API and nyassembly.gov disagree (weekly cross-check, #86)"
+          BODY="The weekly cross-check on $DATE found $MISMATCHED of $BILLS recent bills where the Senate's Open Legislation API and nyassembly.gov disagree. The report is the artifact of $RUN_URL. A mismatch may be either side, or a matching rule to fix: read the report before filing anything upstream."
+          OPEN=$(gh issue list --repo "$REPO" --label data-mismatch --state open --json number --jq '.[0].number // empty')
+          if [ -n "$OPEN" ]; then
+            gh issue comment "$OPEN" --repo "$REPO" --body "$BODY"
+            echo "Commented on #$OPEN" >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh issue create --repo "$REPO" --label data-mismatch --title "Assembly cross-check: $MISMATCHED of $BILLS bills mismatch ($DATE)" --body "$BODY"
+          fi

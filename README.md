@@ -205,7 +205,7 @@ A failure that is left after the retries counts as a failed item. `fetch-data.js
 
 ### Assembly site reader (nyassembly.gov)
 
-The API has no Assembly floor or committee votes, Assembly sponsor memos, Assembly committees or Assembly floor transcripts. nyassembly.gov has them, as HTML pages with no API. `scripts/assembly/` reads them at build time, for the corpus build; the server never fetches nyassembly.gov while answering a question. This release adds the shared pieces (#94, part of #85); the steps that store votes, memos, committees, transcripts, agendas, calendars and hearings come later.
+The API has no Assembly floor or committee votes, Assembly sponsor memos, Assembly committees or Assembly floor transcripts. nyassembly.gov has them, as HTML pages with no API. `scripts/assembly/` reads them at build time, for the corpus build; the server never fetches nyassembly.gov while answering a question. This release adds the shared pieces (#94, part of #85) and the first step that stores data, Assembly votes and sponsor memos (#95, #96, below); committees, transcripts, agendas, calendars and hearings come later.
 
 - `scripts/assembly/fetch.js` is the only way these scripts reach the Assembly's sites. Rules:
   - Only `nyassembly.gov` and `www2.assembly.state.ny.us` (transcripts and files). Every other host is refused, and so is `nystateassembly.granicus.com`, the Assembly's video host, whose robots.txt disallows bots: video is linked, never fetched. Redirects are checked the same way.
@@ -217,6 +217,31 @@ The API has no Assembly floor or committee votes, Assembly sponsor memos, Assemb
 - `scripts/assembly/parse/` has one parser per page type: the bill page (summary, actions, committee votes, floor votes, memo, text, transcript links), `/mem/`, `/comm/`, a committee's roster and hearings, `/mem/leadership/`, agendas, floor calendars, the hearing calendar, the session calendar, and a floor transcript. Each checks a contract first (the sections asked for are there, vote rows add up to the caption's totals, 150 members, 39 standing committees, and so on) and throws when the page has changed. A failed contract writes nothing.
 - Site codes are kept as printed: a floor vote's `ER` is not defined on the page and is not mapped to an API code; `‡` marks a vote by video. A transcript's date comes from its file name, because the header inside can be wrong.
 - Tests read pages saved on 2026-12-12 (`test/fixtures/nyassembly/`, with email addresses and phone numbers replaced). Before a release, a person runs `node scripts/assembly/canary.js`: it reads three live pages through the fetcher and compares them with the saved ones (exit 0 same, 2 data differs, 1 a page no longer parses).
+
+#### Assembly votes and sponsor memos
+
+`scripts/fetch-assembly-bills.js` reads one nyassembly.gov page per bill (the Summary, Actions, Committee Votes and Floor Votes sections, and Memo for an Assembly bill) and stores the Assembly's committee and floor votes and the sponsor's memo in the corpus (#95, #96). `get_bill_votes` then gives the Assembly's votes after the Senate's, and `get_bill` gives an Assembly bill's memo, each labeled "from nyassembly.gov, read {date}; BetaNYC collected this".
+
+```bash
+# Bills the sync stored since the last complete run, with action in the Assembly
+NYS_CORPUS_DB=data/corpus.db node scripts/fetch-assembly-bills.js --max-minutes=30
+
+# A session's bills that passed the Assembly, a part at a time (resumable)
+NYS_CORPUS_DB=data/corpus.db node scripts/fetch-assembly-bills.js --backfill --session=2025 --limit=200
+
+# What would be read, with nothing fetched
+NYS_CORPUS_DB=data/corpus.db node scripts/fetch-assembly-bills.js --dry-run
+```
+
+- **Which bills.** By default, bills the sync stored since `--since` (default: the start of the last complete run, kept as `sync_state.fetched_at_assembly_bills`; else two days ago) whose API record shows the bill in the Assembly. `--backfill --session=YYYY` reads that session's bills that passed the Assembly, in print-number order (about 1,850 in 2025-26, about two hours at 4 seconds a page); a bill already read is skipped, so nightly runs with `--limit` work through it. A bill read within `--skip-days` (7; 180 with `--backfill`) whose API record has not changed is skipped either way.
+- **Writes.** A page is parsed whole before anything is written, and each bill is written in its own transaction, replacing that bill's earlier rows. A stop keeps every bill written before it.
+- **Tables** (schema 3, `scripts/lib/assembly-store.js`): `assembly_bill_reads` (each page read: when, from where, a hash of the API record it was read for), `assembly_votes` (`kind` floor or committee, committee, chair, date, the caption's `yeas`/`nays`, action, label, `read_at`, `source_url`, `record_hash`), `assembly_vote_members` (name and vote code as the site prints them, `remote`, and `member_id` when exactly one Assembly member of the session has that short name, cut at 15 characters), and `assembly_memos` (text, headings, `read_at`, `source_url`, hash). Print numbers are the API's (`A6453`), sessions the odd year.
+- **Exit codes:** 0 done (a time box or `--limit` that left bills for the next run is still 0); 1 could not run; 2 stopped by the site (403, 429, CAPTCHA, robots), bills read before it kept; 3 more than 5% of pages (and at least 3) failed their contract, the rest written. The corpus build treats 2 and 3 as warnings, not failures, so trouble on the Assembly's site never holds back the Senate's data.
+- **No freshness limit.** `check-freshness.js` does not judge Assembly data: out of session there is nothing to read for weeks, and each vote and memo carries its own read date in the answer. `about_data`'s `nyassembly` topic gives the latest page read.
+
+#### Weekly cross-check
+
+`scripts/cross-check-assembly.js --out=<report.md>` compares up to 25 bills the corpus saw change in the last 7 days, with action in the Assembly, against their nyassembly.gov pages: sponsor, cosponsor count, same-as bills, the bill's own action count and last action (without case), with each chamber's vote totals recorded. It reuses pages `fetch-assembly-bills.js --page-cache=<dir>` kept in the same job (`--page-cache=<dir>`), and writes a dated markdown report (`--summary-json` for counts). `.github/workflows/cross-check.yml` runs it on Mondays once a `corpus-*` release exists, keeps the report as the run's artifact and step summary, and opens one rollup issue (label `data-mismatch`), or comments on the open one, when more than 2 bills mismatch.
 
 ### How local-first works
 
@@ -245,10 +270,10 @@ A workflow, [`.github/workflows/corpus-build.yml`](.github/workflows/corpus-buil
 Every day at 08:41 UTC, and by hand from the Actions tab (Corpus build > Run workflow; `dry_run` is checked by default):
 
 1. Install the newest `corpus-*` release with `scripts/pull-corpus.sh`, which checks its SHA-256.
-2. Run `scripts/sync.js`. On Sundays (`weekly`) also fetch members and committees again; on the 1st of the month (`monthly`) also every law. Partial fetches pass the law and transcript text flags the corpus was built with.
+2. Run `scripts/sync.js`, then `scripts/fetch-assembly-bills.js` for Assembly votes and memos (30 minutes for changed bills, then up to 15 for the next 200 of the session's backfill; a stop by the site is a warning, never a failed build). On Sundays (`weekly`) also fetch members and committees again; on the 1st of the month (`monthly`) also every law. Partial fetches pass the law and transcript text flags the corpus was built with.
 3. Run `scripts/check-freshness.js` when this commit has it: a type older than its limit fails the run.
 4. `scripts/build-release.js`: `VACUUM INTO` a clean copy, set `journal_mode=DELETE`, write `build_id` and `build_created_at` into its `sync_state`, run `PRAGMA integrity_check`, compress with `zstd -19 --long=27`, and write `manifest.json`.
-5. `scripts/verify-release.js`: every checksum, `PRAGMA quick_check`, and row-count floors against the last release's manifest. No table may shrink, and no table of 100 rows or more may grow past four times its size, unless the run's `allow_size_change` input is checked.
+5. `scripts/verify-release.js`: every checksum, `PRAGMA quick_check`, and row-count floors against the last release's manifest. No table may shrink, and no table of 100 rows or more may grow past four times its size, unless the run's `allow_size_change` input is checked. The Assembly tables are not judged on growth, since the backfill fills them a part each night.
 6. A separate publish job, the only one that can write to the repository and the only one without the API key, checks the checksum again, refuses a build no newer than the newest published one, creates a draft release, uploads `manifest.json` and the `.db.zst`, and then publishes it. A failure deletes the draft. It then deletes old corpus releases, keeping the newest 14 and the first of each month for a year.
 
 Other modes, by hand only: `bootstrap` builds from nothing with a full `fetch-data.js` (for the first release, or if every recent release is gone or bad; allow 3 to 5 hours, inside the 6-hour job limit), and `bill-detail` (with `session`) is reserved for the per-bill detail backfill and stops with an error until that fetch step exists.
@@ -317,9 +342,9 @@ own files.
 | Tool | Description |
 |---|---|
 | `search_bills` | Bill search with ElasticSearch syntax, optional session year filter (omit it to search all sessions; all sessions in the local corpus, when it answers). A phrase goes in double quotes; a word with a hyphen inside, such as `e-commerce`, is searched as one phrase; a leading `-` means NOT. The local corpus, when present, answers first and searches bill titles, summaries and sponsor names only, not full text; the Senate's live search covers whole bill records. An answer says how a term with search syntax in it was read (`betanyc.note`) |
-| `get_bill` | Get a specific bill by print number (e.g. `S1234`) and session year. The API has no Assembly votes and no Assembly sponsor memos; for an Assembly bill, or one that has been in the Assembly, `betanyc.note` says so and links the bill on nyassembly.gov. By default the record without text, the active version's memo, and vote counts; `full_text: true` gives the active version's text instead, in parts (`text_offset`) |
+| `get_bill` | Get a specific bill by print number (e.g. `S1234`) and session year. By default the record without text, the active version's memo, and vote counts; `full_text: true` gives the active version's text instead, in parts (`text_offset`). The API has no Assembly sponsor memos: when the local copy has read the bill's nyassembly.gov page, an Assembly bill's memo is in `betanyc.assembly_memo` (its first 2,000 to 8,000 characters, with a link for the rest), labeled with its source and read date; otherwise `betanyc.note` says the memo is not in the API and links it. The same note covers Assembly votes, or points to `get_bill_votes` when the copy has them |
 | `list_bills` | List the bills in a session year (live: earliest published first, the API's order; local corpus: newest published first; each row a bill summary, without text, actions or votes) |
-| `get_bill_votes` | Get the Senate committee and floor votes on a bill (the `votes` block of the bill record). The API has no Assembly votes: for an Assembly bill, or one that has been in the Assembly, `betanyc.note` says so and links the Assembly's votes on nyassembly.gov, so an empty list is not read as "no votes". Each member is given by `memberId`, `shortName`, `fullName` and `districtCode` |
+| `get_bill_votes` | Get the Senate committee and floor votes on a bill (the `votes` block of the bill record, asked of the API each time), each member by `memberId`, `shortName`, `fullName` and `districtCode`. Then the Assembly's committee and floor votes, which the API lacks, when the local copy has read the bill's nyassembly.gov page: each has `chamber: "ASSEMBLY"`, the caption's totals, members grouped by the site's own codes (`Yes`, `No`, `ER` on the floor, where `ER` is undefined; `Aye`, `Nay`, `Excused`... in committee) by `name` as printed, with `memberId` where it matches one member and `remote: true` for a vote by video, and `betanyc.source` "from nyassembly.gov, read {date}; BetaNYC collected this". Without them, `betanyc.note` says the Assembly's votes are not here and links them, or that the page showed none when BetaNYC read it, so an empty list is not read as "no votes" |
 | `get_bill_updates` | Feed of bill changes within a date range |
 
 ### Laws

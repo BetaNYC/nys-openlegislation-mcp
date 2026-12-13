@@ -211,3 +211,15 @@ test("the 2027 session: how much the API has so far (informational; never fails 
   }
   t.diagnostic(`2027 so far: ${JSON.stringify(counts)}`);
 });
+
+// ── Member lists with full=true (scripts/lib/members.js, members.ts forSession; #81) ─────────
+
+test("member list with full=true still works and carries incumbent and sessionShortNameMap per session", async () => {
+  const r = await raw("/members/2025/assembly", { full: "true", limit: 1, offset: 0 });
+  assert.equal(r.status, 200, "full=true on the member list is not among the 2026-12-01 removals (migration.html)");
+  const m = items(r)[0];
+  assert.equal(typeof m.incumbent, "boolean");
+  const entry = m.sessionShortNameMap?.["2025"]?.[0];
+  assert.ok(entry, "a 2025 member has a 2025 entry");
+  for (const k of ["sessionMemberId", "shortName", "sessionYear", "districtCode", "alternate"]) assert.ok(k in entry, k);
+});

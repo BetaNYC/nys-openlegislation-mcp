@@ -1,0 +1,5186 @@
+{
+  "request": "GET /members/2025/senate?full=true&limit=1000",
+  "recorded": "2026-12-13T05:36:18.821Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "member-sessions list",
+    "total": 67,
+    "offsetStart": 1,
+    "offsetEnd": 67,
+    "limit": 1000,
+    "result": {
+      "items": [
+        {
+          "memberId": 384,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Joseph P. Addabbo Jr.",
+          "shortName": "ADDABBO",
+          "imgName": "384_joseph_p._addabbo_jr.jpg",
+          "sessionMemberId": 2332,
+          "sessionYear": 2025,
+          "districtCode": 15,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2009,
+              2011,
+              2013,
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2009": [
+              {
+                "sessionMemberId": 16,
+                "shortName": "ADDABBO",
+                "sessionYear": 2009,
+                "districtCode": 15,
+                "alternate": false,
+                "memberId": 384
+              }
+            ],
+            "2011": [
+              {
+                "sessionMemberId": 78,
+                "shortName": "ADDABBO",
+                "sessionYear": 2011,
+                "districtCode": 15,
+                "alternate": false,
+                "memberId": 384
+              }
+            ],
+            "2013": [
+              {
+                "sessionMemberId": 139,
+                "shortName": "ADDABBO",
+                "sessionYear": 2013,
+                "districtCode": 15,
+                "alternate": false,
+                "memberId": 384
+              }
+            ],
+            "2015": [
+              {
+                "sessionMemberId": 726,
+                "shortName": "ADDABBO",
+                "sessionYear": 2015,
+                "districtCode": 15,
+                "alternate": false,
+                "memberId": 384
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 919,
+                "shortName": "ADDABBO",
+                "sessionYear": 2017,
+                "districtCode": 15,
+                "alternate": false,
+                "memberId": 384
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1193,
+                "shortName": "ADDABBO",
+                "sessionYear": 2019,
+                "districtCode": 15,
+                "alternate": false,
+                "memberId": 384
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1795,
+                "shortName": "ADDABBO",
+                "sessionYear": 2021,
+                "districtCode": 15,
+                "alternate": false,
+                "memberId": 384
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2004,
+                "shortName": "ADDABBO",
+                "sessionYear": 2023,
+                "districtCode": 15,
+                "alternate": false,
+                "memberId": 384
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2332,
+                "shortName": "ADDABBO",
+                "sessionYear": 2025,
+                "districtCode": 15,
+                "alternate": false,
+                "memberId": 384
+              }
+            ]
+          },
+          "person": {
+            "personId": 203,
+            "fullName": "Joseph P. Addabbo Jr.",
+            "firstName": "Joseph",
+            "middleName": "P.",
+            "lastName": "Addabbo",
+            "email": "addabbo@senate.state.ny.us",
+            "prefix": "Senator",
+            "suffix": "Jr.",
+            "verified": true,
+            "imgName": "384_joseph_p._addabbo_jr.jpg"
+          }
+        },
+        {
+          "memberId": 1522,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Jake Ashby",
+          "shortName": "ASHBY",
+          "imgName": "971_Jake_Ashby.jpg",
+          "sessionMemberId": 2360,
+          "sessionYear": 2025,
+          "districtCode": 43,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2023": [
+              {
+                "sessionMemberId": 1885,
+                "shortName": "ASHBY",
+                "sessionYear": 2023,
+                "districtCode": 43,
+                "alternate": false,
+                "memberId": 1522
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2360,
+                "shortName": "ASHBY",
+                "sessionYear": 2025,
+                "districtCode": 43,
+                "alternate": false,
+                "memberId": 1522
+              }
+            ]
+          },
+          "person": {
+            "personId": 971,
+            "fullName": "Jake Ashby",
+            "firstName": "Jake",
+            "middleName": "",
+            "lastName": "Ashby",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "971_Jake_Ashby.jpg"
+          }
+        },
+        {
+          "memberId": 1102,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Jamaal Bailey",
+          "shortName": "BAILEY",
+          "imgName": "924_Jamaal_Bailey.jpg",
+          "sessionMemberId": 2353,
+          "sessionYear": 2025,
+          "districtCode": 36,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2017": [
+              {
+                "sessionMemberId": 1098,
+                "shortName": "BAILEY",
+                "sessionYear": 2017,
+                "districtCode": 36,
+                "alternate": false,
+                "memberId": 1102
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1199,
+                "shortName": "BAILEY",
+                "sessionYear": 2019,
+                "districtCode": 36,
+                "alternate": false,
+                "memberId": 1102
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1797,
+                "shortName": "BAILEY",
+                "sessionYear": 2021,
+                "districtCode": 36,
+                "alternate": false,
+                "memberId": 1102
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2005,
+                "shortName": "BAILEY",
+                "sessionYear": 2023,
+                "districtCode": 36,
+                "alternate": false,
+                "memberId": 1102
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2353,
+                "shortName": "BAILEY",
+                "sessionYear": 2025,
+                "districtCode": 36,
+                "alternate": false,
+                "memberId": 1102
+              }
+            ]
+          },
+          "person": {
+            "personId": 924,
+            "fullName": "Jamaal Bailey",
+            "firstName": "Jamaal",
+            "middleName": "",
+            "lastName": "Bailey",
+            "email": "bailey@nysenate.gov",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "924_Jamaal_Bailey.jpg"
+          }
+        },
+        {
+          "memberId": 1552,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "April Baskin",
+          "shortName": "BASKIN",
+          "imgName": "no_image.jpg",
+          "sessionMemberId": 2380,
+          "sessionYear": 2025,
+          "districtCode": 63,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2025": [
+              {
+                "sessionMemberId": 2380,
+                "shortName": "BASKIN",
+                "sessionYear": 2025,
+                "districtCode": 63,
+                "alternate": false,
+                "memberId": 1552
+              }
+            ]
+          },
+          "person": {
+            "personId": 1365,
+            "fullName": "April Baskin",
+            "firstName": "April",
+            "middleName": "",
+            "lastName": "Baskin",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "no_image.jpg"
+          }
+        },
+        {
+          "memberId": 1370,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "George Borrello",
+          "shortName": "BORRELLO",
+          "imgName": "57_george_borrello.jpg",
+          "sessionMemberId": 2374,
+          "sessionYear": 2025,
+          "districtCode": 57,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2019": [
+              {
+                "sessionMemberId": 1549,
+                "shortName": "BORRELLO",
+                "sessionYear": 2019,
+                "districtCode": 57,
+                "alternate": false,
+                "memberId": 1370
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1800,
+                "shortName": "BORRELLO",
+                "sessionYear": 2021,
+                "districtCode": 57,
+                "alternate": false,
+                "memberId": 1370
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2006,
+                "shortName": "BORRELLO",
+                "sessionYear": 2023,
+                "districtCode": 57,
+                "alternate": false,
+                "memberId": 1370
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2374,
+                "shortName": "BORRELLO",
+                "sessionYear": 2025,
+                "districtCode": 57,
+                "alternate": false,
+                "memberId": 1370
+              }
+            ]
+          },
+          "person": {
+            "personId": 1190,
+            "fullName": "George Borrello",
+            "firstName": "George",
+            "middleName": "",
+            "lastName": "Borrello",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "57_george_borrello.jpg"
+          }
+        },
+        {
+          "memberId": 1574,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Erik Bottcher",
+          "shortName": "BOTTCHER",
+          "imgName": "no_image.jpg",
+          "sessionMemberId": 2535,
+          "sessionYear": 2025,
+          "districtCode": 47,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2025": [
+              {
+                "sessionMemberId": 2535,
+                "shortName": "BOTTCHER",
+                "sessionYear": 2025,
+                "districtCode": 47,
+                "alternate": false,
+                "memberId": 1574
+              }
+            ]
+          },
+          "person": {
+            "personId": 1386,
+            "fullName": "Erik Bottcher",
+            "firstName": "Erik",
+            "middleName": "",
+            "lastName": "Bottcher",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "no_image.jpg"
+          }
+        },
+        {
+          "memberId": 1494,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Jabari Brisport",
+          "shortName": "BRISPORT",
+          "imgName": "1311_Jabari_Brisport.jpg",
+          "sessionMemberId": 2342,
+          "sessionYear": 2025,
+          "districtCode": 25,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2021": [
+              {
+                "sessionMemberId": 1849,
+                "shortName": "BRISPORT",
+                "sessionYear": 2021,
+                "districtCode": 25,
+                "alternate": false,
+                "memberId": 1494
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2046,
+                "shortName": "BRISPORT",
+                "sessionYear": 2023,
+                "districtCode": 25,
+                "alternate": false,
+                "memberId": 1494
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2342,
+                "shortName": "BRISPORT",
+                "sessionYear": 2025,
+                "districtCode": 25,
+                "alternate": false,
+                "memberId": 1494
+              }
+            ]
+          },
+          "person": {
+            "personId": 1311,
+            "fullName": "Jabari Brisport",
+            "firstName": "Jabari",
+            "middleName": "",
+            "lastName": "Brisport",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1311_Jabari_Brisport.jpg"
+          }
+        },
+        {
+          "memberId": 1500,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Samra Brouk",
+          "shortName": "BROUK",
+          "imgName": "1317_Samra_Brouk.jpg",
+          "sessionMemberId": 2372,
+          "sessionYear": 2025,
+          "districtCode": 55,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2021": [
+              {
+                "sessionMemberId": 1856,
+                "shortName": "BROUK",
+                "sessionYear": 2021,
+                "districtCode": 55,
+                "alternate": false,
+                "memberId": 1500
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2050,
+                "shortName": "BROUK",
+                "sessionYear": 2023,
+                "districtCode": 55,
+                "alternate": false,
+                "memberId": 1500
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2372,
+                "shortName": "BROUK",
+                "sessionYear": 2025,
+                "districtCode": 55,
+                "alternate": false,
+                "memberId": 1500
+              }
+            ]
+          },
+          "person": {
+            "personId": 1317,
+            "fullName": "Samra Brouk",
+            "firstName": "Samra",
+            "middleName": "",
+            "lastName": "Brouk",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1317_Samra_Brouk.jpg"
+          }
+        },
+        {
+          "memberId": 1549,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Siela Bynoe",
+          "shortName": "BYNOE",
+          "imgName": "no_image.jpg",
+          "sessionMemberId": 2323,
+          "sessionYear": 2025,
+          "districtCode": 6,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2025": [
+              {
+                "sessionMemberId": 2323,
+                "shortName": "BYNOE",
+                "sessionYear": 2025,
+                "districtCode": 6,
+                "alternate": false,
+                "memberId": 1549
+              }
+            ]
+          },
+          "person": {
+            "personId": 1362,
+            "fullName": "Siela Bynoe",
+            "firstName": "Siela",
+            "middleName": "",
+            "lastName": "Bynoe",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "no_image.jpg"
+          }
+        },
+        {
+          "memberId": 1517,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Patricia Canzoneri-Fitzpatrick",
+          "shortName": "CANZONERI-FITZPATRICK",
+          "imgName": "1334_Patricia_Canzoneri-Fitzpatrick.jpg",
+          "sessionMemberId": 2326,
+          "sessionYear": 2025,
+          "districtCode": 9,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2023": [
+              {
+                "sessionMemberId": 1880,
+                "shortName": "CANZONERI-FITZPATRICK",
+                "sessionYear": 2023,
+                "districtCode": 9,
+                "alternate": false,
+                "memberId": 1517
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2326,
+                "shortName": "CANZONERI-FITZPATRICK",
+                "sessionYear": 2025,
+                "districtCode": 9,
+                "alternate": false,
+                "memberId": 1517
+              }
+            ]
+          },
+          "person": {
+            "personId": 1334,
+            "fullName": "Patricia Canzoneri-Fitzpatrick",
+            "firstName": "Patricia",
+            "middleName": "",
+            "lastName": "Canzoneri-Fitzpatrick",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1334_Patricia_Canzoneri-Fitzpatrick.jpg"
+          }
+        },
+        {
+          "memberId": 1550,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Stephen T. Chan",
+          "shortName": "CHAN",
+          "imgName": "no_image.jpg",
+          "sessionMemberId": 2334,
+          "sessionYear": 2025,
+          "districtCode": 17,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2025": [
+              {
+                "sessionMemberId": 2334,
+                "shortName": "CHAN",
+                "sessionYear": 2025,
+                "districtCode": 17,
+                "alternate": false,
+                "memberId": 1550
+              }
+            ]
+          },
+          "person": {
+            "personId": 1363,
+            "fullName": "Stephen T. Chan",
+            "firstName": "Stephen",
+            "middleName": "T.",
+            "lastName": "Chan",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "no_image.jpg"
+          }
+        },
+        {
+          "memberId": 1504,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Cordell Cleare",
+          "shortName": "CLEARE",
+          "imgName": "Cordell Cleare.jpg",
+          "sessionMemberId": 2347,
+          "sessionYear": 2025,
+          "districtCode": 30,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2021": [
+              {
+                "sessionMemberId": 1864,
+                "shortName": "CLEARE",
+                "sessionYear": 2021,
+                "districtCode": 30,
+                "alternate": false,
+                "memberId": 1504
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2056,
+                "shortName": "CLEARE",
+                "sessionYear": 2023,
+                "districtCode": 30,
+                "alternate": false,
+                "memberId": 1504
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2347,
+                "shortName": "CLEARE",
+                "sessionYear": 2025,
+                "districtCode": 30,
+                "alternate": false,
+                "memberId": 1504
+              }
+            ]
+          },
+          "person": {
+            "personId": 1321,
+            "fullName": "Cordell Cleare",
+            "firstName": "Cordell",
+            "middleName": "",
+            "lastName": "Cleare",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "Cordell Cleare.jpg"
+          }
+        },
+        {
+          "memberId": 888,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Leroy Comrie",
+          "shortName": "COMRIE",
+          "imgName": "888_leroy_comrie.jpg",
+          "sessionMemberId": 2331,
+          "sessionYear": 2025,
+          "districtCode": 14,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2015": [
+              {
+                "sessionMemberId": 882,
+                "shortName": "COMRIE",
+                "sessionYear": 2015,
+                "districtCode": 14,
+                "alternate": false,
+                "memberId": 888
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 936,
+                "shortName": "COMRIE",
+                "sessionYear": 2017,
+                "districtCode": 14,
+                "alternate": false,
+                "memberId": 888
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1202,
+                "shortName": "COMRIE",
+                "sessionYear": 2019,
+                "districtCode": 14,
+                "alternate": false,
+                "memberId": 888
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1804,
+                "shortName": "COMRIE",
+                "sessionYear": 2021,
+                "districtCode": 14,
+                "alternate": false,
+                "memberId": 888
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2008,
+                "shortName": "COMRIE",
+                "sessionYear": 2023,
+                "districtCode": 14,
+                "alternate": false,
+                "memberId": 888
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2331,
+                "shortName": "COMRIE",
+                "sessionYear": 2025,
+                "districtCode": 14,
+                "alternate": false,
+                "memberId": 888
+              }
+            ]
+          },
+          "person": {
+            "personId": 710,
+            "fullName": "Leroy Comrie",
+            "firstName": "Leroy",
+            "middleName": "",
+            "lastName": "Comrie",
+            "email": "comrie@nysenate.gov",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "888_leroy_comrie.jpg"
+          }
+        },
+        {
+          "memberId": 1501,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Jeremy Cooney",
+          "shortName": "COONEY",
+          "imgName": "1318_Jeremy_Cooney.jpg",
+          "sessionMemberId": 2373,
+          "sessionYear": 2025,
+          "districtCode": 56,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2021": [
+              {
+                "sessionMemberId": 1857,
+                "shortName": "COONEY",
+                "sessionYear": 2021,
+                "districtCode": 56,
+                "alternate": false,
+                "memberId": 1501
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2051,
+                "shortName": "COONEY",
+                "sessionYear": 2023,
+                "districtCode": 56,
+                "alternate": false,
+                "memberId": 1501
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2373,
+                "shortName": "COONEY",
+                "sessionYear": 2025,
+                "districtCode": 56,
+                "alternate": false,
+                "memberId": 1501
+              }
+            ]
+          },
+          "person": {
+            "personId": 1318,
+            "fullName": "Jeremy Cooney",
+            "firstName": "Jeremy",
+            "middleName": "",
+            "lastName": "Cooney",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1318_Jeremy_Cooney.jpg"
+          }
+        },
+        {
+          "memberId": 1571,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Patricia Fahy",
+          "shortName": "FAHY",
+          "imgName": "657_patricia_fahy.jpg",
+          "sessionMemberId": 2532,
+          "sessionYear": 2025,
+          "districtCode": 46,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2025": [
+              {
+                "sessionMemberId": 2532,
+                "shortName": "FAHY",
+                "sessionYear": 2025,
+                "districtCode": 46,
+                "alternate": false,
+                "memberId": 1571
+              }
+            ]
+          },
+          "person": {
+            "personId": 479,
+            "fullName": "Patricia Fahy",
+            "firstName": "Patricia",
+            "middleName": "",
+            "lastName": "Fahy",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "657_patricia_fahy.jpg"
+          }
+        },
+        {
+          "memberId": 439,
+          "chamber": "SENATE",
+          "incumbent": false,
+          "fullName": "Simcha Felder",
+          "shortName": "FELDER",
+          "imgName": "439_simcha_felder.jpg",
+          "sessionMemberId": 2339,
+          "sessionYear": 2025,
+          "districtCode": 22,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2013,
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2013": [
+              {
+                "sessionMemberId": 181,
+                "shortName": "FELDER",
+                "sessionYear": 2013,
+                "districtCode": 17,
+                "alternate": false,
+                "memberId": 439
+              }
+            ],
+            "2015": [
+              {
+                "sessionMemberId": 851,
+                "shortName": "FELDER",
+                "sessionYear": 2015,
+                "districtCode": 17,
+                "alternate": false,
+                "memberId": 439
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 1013,
+                "shortName": "FELDER",
+                "sessionYear": 2017,
+                "districtCode": 17,
+                "alternate": false,
+                "memberId": 439
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1290,
+                "shortName": "FELDER",
+                "sessionYear": 2019,
+                "districtCode": 17,
+                "alternate": false,
+                "memberId": 439
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1805,
+                "shortName": "FELDER",
+                "sessionYear": 2021,
+                "districtCode": 17,
+                "alternate": false,
+                "memberId": 439
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2009,
+                "shortName": "FELDER",
+                "sessionYear": 2023,
+                "districtCode": 22,
+                "alternate": false,
+                "memberId": 439
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2339,
+                "shortName": "FELDER",
+                "sessionYear": 2025,
+                "districtCode": 22,
+                "alternate": false,
+                "memberId": 439
+              }
+            ]
+          },
+          "person": {
+            "personId": 261,
+            "fullName": "Simcha Felder",
+            "firstName": "Simcha",
+            "middleName": "",
+            "lastName": "Felder",
+            "email": "felder@nysenate.gov",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "439_simcha_felder.jpg"
+          }
+        },
+        {
+          "memberId": 1520,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Nathalia Fernandez",
+          "shortName": "FERNANDEZ",
+          "imgName": "966_Nathalia_Fernandez.jpg",
+          "sessionMemberId": 2351,
+          "sessionYear": 2025,
+          "districtCode": 34,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2023": [
+              {
+                "sessionMemberId": 1883,
+                "shortName": "FERNANDEZ",
+                "sessionYear": 2023,
+                "districtCode": 34,
+                "alternate": false,
+                "memberId": 1520
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2351,
+                "shortName": "FERNANDEZ",
+                "sessionYear": 2025,
+                "districtCode": 34,
+                "alternate": false,
+                "memberId": 1520
+              }
+            ]
+          },
+          "person": {
+            "personId": 966,
+            "fullName": "Nathalia Fernandez",
+            "firstName": "Nathalia",
+            "middleName": "",
+            "lastName": "Fernandez",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "966_Nathalia_Fernandez.jpg"
+          }
+        },
+        {
+          "memberId": 427,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Patrick M. Gallivan",
+          "shortName": "GALLIVAN",
+          "imgName": "427_patrick_m._gallivan.jpg",
+          "sessionMemberId": 2377,
+          "sessionYear": 2025,
+          "districtCode": 60,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2011,
+              2013,
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2011": [
+              {
+                "sessionMemberId": 121,
+                "shortName": "GALLIVAN",
+                "sessionYear": 2011,
+                "districtCode": 59,
+                "alternate": false,
+                "memberId": 427
+              }
+            ],
+            "2013": [
+              {
+                "sessionMemberId": 182,
+                "shortName": "GALLIVAN",
+                "sessionYear": 2013,
+                "districtCode": 59,
+                "alternate": false,
+                "memberId": 427
+              }
+            ],
+            "2015": [
+              {
+                "sessionMemberId": 696,
+                "shortName": "GALLIVAN",
+                "sessionYear": 2015,
+                "districtCode": 59,
+                "alternate": false,
+                "memberId": 427
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 956,
+                "shortName": "GALLIVAN",
+                "sessionYear": 2017,
+                "districtCode": 59,
+                "alternate": false,
+                "memberId": 427
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1417,
+                "shortName": "GALLIVAN",
+                "sessionYear": 2019,
+                "districtCode": 59,
+                "alternate": false,
+                "memberId": 427
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1806,
+                "shortName": "GALLIVAN",
+                "sessionYear": 2021,
+                "districtCode": 59,
+                "alternate": false,
+                "memberId": 427
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2010,
+                "shortName": "GALLIVAN",
+                "sessionYear": 2023,
+                "districtCode": 60,
+                "alternate": false,
+                "memberId": 427
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2377,
+                "shortName": "GALLIVAN",
+                "sessionYear": 2025,
+                "districtCode": 60,
+                "alternate": false,
+                "memberId": 427
+              }
+            ]
+          },
+          "person": {
+            "personId": 246,
+            "fullName": "Patrick M. Gallivan",
+            "firstName": "Patrick",
+            "middleName": "M.",
+            "lastName": "Gallivan",
+            "email": "gallivan@nysenate.gov",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "427_patrick_m._gallivan.jpg"
+          }
+        },
+        {
+          "memberId": 383,
+          "chamber": "SENATE",
+          "incumbent": false,
+          "fullName": "Michael Gianaris",
+          "shortName": "GIANARIS",
+          "imgName": "383_michael_gianaris.jpg",
+          "sessionMemberId": 2329,
+          "sessionYear": 2025,
+          "districtCode": 12,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2011,
+              2013,
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2011": [
+              {
+                "sessionMemberId": 77,
+                "shortName": "GIANARIS",
+                "sessionYear": 2011,
+                "districtCode": 12,
+                "alternate": false,
+                "memberId": 383
+              }
+            ],
+            "2013": [
+              {
+                "sessionMemberId": 138,
+                "shortName": "GIANARIS",
+                "sessionYear": 2013,
+                "districtCode": 12,
+                "alternate": false,
+                "memberId": 383
+              }
+            ],
+            "2015": [
+              {
+                "sessionMemberId": 706,
+                "shortName": "GIANARIS",
+                "sessionYear": 2015,
+                "districtCode": 12,
+                "alternate": false,
+                "memberId": 383
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 928,
+                "shortName": "GIANARIS",
+                "sessionYear": 2017,
+                "districtCode": 12,
+                "alternate": false,
+                "memberId": 383
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1203,
+                "shortName": "GIANARIS",
+                "sessionYear": 2019,
+                "districtCode": 12,
+                "alternate": false,
+                "memberId": 383
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1808,
+                "shortName": "GIANARIS",
+                "sessionYear": 2021,
+                "districtCode": 12,
+                "alternate": false,
+                "memberId": 383
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2011,
+                "shortName": "GIANARIS",
+                "sessionYear": 2023,
+                "districtCode": 12,
+                "alternate": false,
+                "memberId": 383
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2329,
+                "shortName": "GIANARIS",
+                "sessionYear": 2025,
+                "districtCode": 12,
+                "alternate": false,
+                "memberId": 383
+              }
+            ]
+          },
+          "person": {
+            "personId": 202,
+            "fullName": "Michael Gianaris",
+            "firstName": "Michael",
+            "middleName": "",
+            "lastName": "Gianaris",
+            "email": "gianaris@nysenate.gov",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "383_michael_gianaris.jpg"
+          }
+        },
+        {
+          "memberId": 1513,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Kristen Gonzalez",
+          "shortName": "GONZALEZ",
+          "imgName": "1330_Kristen_Gonzalez.jpg",
+          "sessionMemberId": 2376,
+          "sessionYear": 2025,
+          "districtCode": 59,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2023": [
+              {
+                "sessionMemberId": 1876,
+                "shortName": "GONZALEZ",
+                "sessionYear": 2023,
+                "districtCode": 59,
+                "alternate": false,
+                "memberId": 1513
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2376,
+                "shortName": "GONZALEZ",
+                "sessionYear": 2025,
+                "districtCode": 59,
+                "alternate": false,
+                "memberId": 1513
+              }
+            ]
+          },
+          "person": {
+            "personId": 1330,
+            "fullName": "Kristen Gonzalez",
+            "firstName": "Kristen",
+            "middleName": "",
+            "lastName": "Gonzalez",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1330_Kristen_Gonzalez.jpg"
+          }
+        },
+        {
+          "memberId": 1229,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Andrew Gounardes",
+          "shortName": "GOUNARDES",
+          "imgName": "1049_Andrew_Gounardes.jpg",
+          "sessionMemberId": 2343,
+          "sessionYear": 2025,
+          "districtCode": 26,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2019": [
+              {
+                "sessionMemberId": 1227,
+                "shortName": "GOUNARDES",
+                "sessionYear": 2019,
+                "districtCode": 22,
+                "alternate": false,
+                "memberId": 1229
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1809,
+                "shortName": "GOUNARDES",
+                "sessionYear": 2021,
+                "districtCode": 22,
+                "alternate": false,
+                "memberId": 1229
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2012,
+                "shortName": "GOUNARDES",
+                "sessionYear": 2023,
+                "districtCode": 26,
+                "alternate": false,
+                "memberId": 1229
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2343,
+                "shortName": "GOUNARDES",
+                "sessionYear": 2025,
+                "districtCode": 26,
+                "alternate": false,
+                "memberId": 1229
+              }
+            ]
+          },
+          "person": {
+            "personId": 1049,
+            "fullName": "Andrew Gounardes",
+            "firstName": "Andrew",
+            "middleName": "",
+            "lastName": "Gounardes",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1049_Andrew_Gounardes.jpg"
+          }
+        },
+        {
+          "memberId": 393,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Joseph A. Griffo",
+          "shortName": "GRIFFO",
+          "imgName": "393_joseph_a._griffo.jpg",
+          "sessionMemberId": 2370,
+          "sessionYear": 2025,
+          "districtCode": 53,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2009,
+              2011,
+              2013,
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2009": [
+              {
+                "sessionMemberId": 24,
+                "shortName": "GRIFFO",
+                "sessionYear": 2009,
+                "districtCode": 47,
+                "alternate": false,
+                "memberId": 393
+              }
+            ],
+            "2011": [
+              {
+                "sessionMemberId": 87,
+                "shortName": "GRIFFO",
+                "sessionYear": 2011,
+                "districtCode": 47,
+                "alternate": false,
+                "memberId": 393
+              }
+            ],
+            "2013": [
+              {
+                "sessionMemberId": 149,
+                "shortName": "GRIFFO",
+                "sessionYear": 2013,
+                "districtCode": 47,
+                "alternate": false,
+                "memberId": 393
+              }
+            ],
+            "2015": [
+              {
+                "sessionMemberId": 702,
+                "shortName": "GRIFFO",
+                "sessionYear": 2015,
+                "districtCode": 47,
+                "alternate": false,
+                "memberId": 393
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 1017,
+                "shortName": "GRIFFO",
+                "sessionYear": 2017,
+                "districtCode": 47,
+                "alternate": false,
+                "memberId": 393
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1281,
+                "shortName": "GRIFFO",
+                "sessionYear": 2019,
+                "districtCode": 47,
+                "alternate": false,
+                "memberId": 393
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1810,
+                "shortName": "GRIFFO",
+                "sessionYear": 2021,
+                "districtCode": 47,
+                "alternate": false,
+                "memberId": 393
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2013,
+                "shortName": "GRIFFO",
+                "sessionYear": 2023,
+                "districtCode": 53,
+                "alternate": false,
+                "memberId": 393
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2370,
+                "shortName": "GRIFFO",
+                "sessionYear": 2025,
+                "districtCode": 53,
+                "alternate": false,
+                "memberId": 393
+              }
+            ]
+          },
+          "person": {
+            "personId": 212,
+            "fullName": "Joseph A. Griffo",
+            "firstName": "Joseph",
+            "middleName": "A.",
+            "lastName": "Griffo",
+            "email": "griffo@nysenate.gov",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "393_joseph_a._griffo.jpg"
+          }
+        },
+        {
+          "memberId": 1233,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Pete Harckham",
+          "shortName": "HARCKHAM",
+          "imgName": "1053_Pete_Harckham.jpg",
+          "sessionMemberId": 2357,
+          "sessionYear": 2025,
+          "districtCode": 40,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2019": [
+              {
+                "sessionMemberId": 1231,
+                "shortName": "HARCKHAM",
+                "sessionYear": 2019,
+                "districtCode": 40,
+                "alternate": false,
+                "memberId": 1233
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1811,
+                "shortName": "HARCKHAM",
+                "sessionYear": 2021,
+                "districtCode": 40,
+                "alternate": false,
+                "memberId": 1233
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2014,
+                "shortName": "HARCKHAM",
+                "sessionYear": 2023,
+                "districtCode": 40,
+                "alternate": false,
+                "memberId": 1233
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2357,
+                "shortName": "HARCKHAM",
+                "sessionYear": 2025,
+                "districtCode": 40,
+                "alternate": false,
+                "memberId": 1233
+              }
+            ]
+          },
+          "person": {
+            "personId": 1053,
+            "fullName": "Pete Harckham",
+            "firstName": "Pete",
+            "middleName": "",
+            "lastName": "Harckham",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1053_Pete_Harckham.jpg"
+          }
+        },
+        {
+          "memberId": 951,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Pamela Helming",
+          "shortName": "HELMING",
+          "imgName": "773_Pamela_Helming.jpg",
+          "sessionMemberId": 2371,
+          "sessionYear": 2025,
+          "districtCode": 54,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2017": [
+              {
+                "sessionMemberId": 945,
+                "shortName": "HELMING",
+                "sessionYear": 2017,
+                "districtCode": 54,
+                "alternate": false,
+                "memberId": 951
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1382,
+                "shortName": "HELMING",
+                "sessionYear": 2019,
+                "districtCode": 54,
+                "alternate": false,
+                "memberId": 951
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1812,
+                "shortName": "HELMING",
+                "sessionYear": 2021,
+                "districtCode": 54,
+                "alternate": false,
+                "memberId": 951
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2015,
+                "shortName": "HELMING",
+                "sessionYear": 2023,
+                "districtCode": 54,
+                "alternate": false,
+                "memberId": 951
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2371,
+                "shortName": "HELMING",
+                "sessionYear": 2025,
+                "districtCode": 54,
+                "alternate": false,
+                "memberId": 951
+              }
+            ]
+          },
+          "person": {
+            "personId": 773,
+            "fullName": "Pamela Helming",
+            "firstName": "Pamela",
+            "middleName": "",
+            "lastName": "Helming",
+            "email": "Helming@nysenate.gov",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "773_Pamela_Helming.jpg"
+          }
+        },
+        {
+          "memberId": 1497,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Michelle Hinchey",
+          "shortName": "HINCHEY",
+          "imgName": "1314_Michelle_Hinchey.jpg",
+          "sessionMemberId": 2358,
+          "sessionYear": 2025,
+          "districtCode": 41,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2021": [
+              {
+                "sessionMemberId": 1852,
+                "shortName": "HINCHEY",
+                "sessionYear": 2021,
+                "districtCode": 46,
+                "alternate": false,
+                "memberId": 1497
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2047,
+                "shortName": "HINCHEY",
+                "sessionYear": 2023,
+                "districtCode": 41,
+                "alternate": false,
+                "memberId": 1497
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2358,
+                "shortName": "HINCHEY",
+                "sessionYear": 2025,
+                "districtCode": 41,
+                "alternate": false,
+                "memberId": 1497
+              }
+            ]
+          },
+          "person": {
+            "personId": 1314,
+            "fullName": "Michelle Hinchey",
+            "firstName": "Michelle",
+            "middleName": "",
+            "lastName": "Hinchey",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1314_Michelle_Hinchey.jpg"
+          }
+        },
+        {
+          "memberId": 438,
+          "chamber": "SENATE",
+          "incumbent": false,
+          "fullName": "Brad Hoylman-Sigal",
+          "shortName": "HOYLMAN-SIGAL",
+          "imgName": "438_brad_hoylman.jpg",
+          "sessionMemberId": 2364,
+          "sessionYear": 2025,
+          "districtCode": 47,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2013,
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2013": [
+              {
+                "sessionMemberId": 176,
+                "shortName": "HOYLMAN",
+                "sessionYear": 2013,
+                "districtCode": 27,
+                "alternate": false,
+                "memberId": 438
+              }
+            ],
+            "2015": [
+              {
+                "sessionMemberId": 705,
+                "shortName": "HOYLMAN",
+                "sessionYear": 2015,
+                "districtCode": 27,
+                "alternate": false,
+                "memberId": 438
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 921,
+                "shortName": "HOYLMAN",
+                "sessionYear": 2017,
+                "districtCode": 27,
+                "alternate": false,
+                "memberId": 438
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1190,
+                "shortName": "HOYLMAN",
+                "sessionYear": 2019,
+                "districtCode": 27,
+                "alternate": false,
+                "memberId": 438
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1813,
+                "shortName": "HOYLMAN",
+                "sessionYear": 2021,
+                "districtCode": 27,
+                "alternate": false,
+                "memberId": 438
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2313,
+                "shortName": "HOYLMAN-SIGAL",
+                "sessionYear": 2023,
+                "districtCode": 47,
+                "alternate": false,
+                "memberId": 438
+              },
+              {
+                "sessionMemberId": 2016,
+                "shortName": "HOYLMAN",
+                "sessionYear": 2023,
+                "districtCode": 47,
+                "alternate": true,
+                "memberId": 438
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2364,
+                "shortName": "HOYLMAN-SIGAL",
+                "sessionYear": 2025,
+                "districtCode": 47,
+                "alternate": false,
+                "memberId": 438
+              }
+            ]
+          },
+          "person": {
+            "personId": 259,
+            "fullName": "Brad Hoylman-Sigal",
+            "firstName": "Brad",
+            "middleName": "",
+            "lastName": "Hoylman-Sigal",
+            "email": "hoylman@nysenate.gov",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "438_brad_hoylman.jpg"
+          }
+        },
+        {
+          "memberId": 1230,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Robert Jackson",
+          "shortName": "JACKSON",
+          "imgName": "1050_Robert_Jackson.jpg",
+          "sessionMemberId": 2348,
+          "sessionYear": 2025,
+          "districtCode": 31,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2019": [
+              {
+                "sessionMemberId": 1228,
+                "shortName": "JACKSON",
+                "sessionYear": 2019,
+                "districtCode": 31,
+                "alternate": false,
+                "memberId": 1230
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1814,
+                "shortName": "JACKSON",
+                "sessionYear": 2021,
+                "districtCode": 31,
+                "alternate": false,
+                "memberId": 1230
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2017,
+                "shortName": "JACKSON",
+                "sessionYear": 2023,
+                "districtCode": 31,
+                "alternate": false,
+                "memberId": 1230
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2348,
+                "shortName": "JACKSON",
+                "sessionYear": 2025,
+                "districtCode": 31,
+                "alternate": false,
+                "memberId": 1230
+              }
+            ]
+          },
+          "person": {
+            "personId": 1050,
+            "fullName": "Robert Jackson",
+            "firstName": "Robert",
+            "middleName": "",
+            "lastName": "Jackson",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1050_Robert_Jackson.jpg"
+          }
+        },
+        {
+          "memberId": 1140,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Brian Kavanagh",
+          "shortName": "KAVANAGH",
+          "imgName": "526_brian_kavanagh.jpg",
+          "sessionMemberId": 2344,
+          "sessionYear": 2025,
+          "districtCode": 27,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2017": [
+              {
+                "sessionMemberId": 1137,
+                "shortName": "KAVANAGH",
+                "sessionYear": 2017,
+                "districtCode": 26,
+                "alternate": false,
+                "memberId": 1140
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1407,
+                "shortName": "KAVANAGH",
+                "sessionYear": 2019,
+                "districtCode": 26,
+                "alternate": false,
+                "memberId": 1140
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1818,
+                "shortName": "KAVANAGH",
+                "sessionYear": 2021,
+                "districtCode": 26,
+                "alternate": false,
+                "memberId": 1140
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2018,
+                "shortName": "KAVANAGH",
+                "sessionYear": 2023,
+                "districtCode": 27,
+                "alternate": false,
+                "memberId": 1140
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2344,
+                "shortName": "KAVANAGH",
+                "sessionYear": 2025,
+                "districtCode": 27,
+                "alternate": false,
+                "memberId": 1140
+              }
+            ]
+          },
+          "person": {
+            "personId": 350,
+            "fullName": "Brian Kavanagh",
+            "firstName": "Brian",
+            "middleName": "",
+            "lastName": "Kavanagh",
+            "email": "kavanagh@nysenate.gov",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "526_brian_kavanagh.jpg"
+          }
+        },
+        {
+          "memberId": 1578,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Aber Kawas",
+          "shortName": "KAWAS",
+          "imgName": "no_image.jpg",
+          "sessionMemberId": 2539,
+          "sessionYear": 2027,
+          "districtCode": 12,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2025,
+              2027
+            ]
+          },
+          "sessionShortNameMap": {
+            "2025": [
+              {
+                "sessionMemberId": 2540,
+                "shortName": "KAWAS",
+                "sessionYear": 2025,
+                "districtCode": 12,
+                "alternate": false,
+                "memberId": 1578
+              }
+            ],
+            "2027": [
+              {
+                "sessionMemberId": 2539,
+                "shortName": "KAWAS",
+                "sessionYear": 2027,
+                "districtCode": 12,
+                "alternate": false,
+                "memberId": 1578
+              }
+            ]
+          },
+          "person": {
+            "personId": 1390,
+            "fullName": "Aber Kawas",
+            "firstName": "Aber",
+            "middleName": "",
+            "lastName": "Kawas",
+            "email": "kawas@nysenate.gov",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "no_image.jpg"
+          }
+        },
+        {
+          "memberId": 401,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Liz Krueger",
+          "shortName": "KRUEGER",
+          "imgName": "401_liz_krueger.jpg",
+          "sessionMemberId": 2345,
+          "sessionYear": 2025,
+          "districtCode": 28,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2009,
+              2011,
+              2013,
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2009": [
+              {
+                "sessionMemberId": 31,
+                "shortName": "KRUEGER",
+                "sessionYear": 2009,
+                "districtCode": 26,
+                "alternate": false,
+                "memberId": 401
+              }
+            ],
+            "2011": [
+              {
+                "sessionMemberId": 95,
+                "shortName": "KRUEGER",
+                "sessionYear": 2011,
+                "districtCode": 26,
+                "alternate": false,
+                "memberId": 401
+              }
+            ],
+            "2013": [
+              {
+                "sessionMemberId": 129,
+                "shortName": "KRUEGER",
+                "sessionYear": 2013,
+                "districtCode": 28,
+                "alternate": false,
+                "memberId": 401
+              }
+            ],
+            "2015": [
+              {
+                "sessionMemberId": 707,
+                "shortName": "KRUEGER",
+                "sessionYear": 2015,
+                "districtCode": 28,
+                "alternate": false,
+                "memberId": 401
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 935,
+                "shortName": "KRUEGER",
+                "sessionYear": 2017,
+                "districtCode": 28,
+                "alternate": false,
+                "memberId": 401
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1206,
+                "shortName": "KRUEGER",
+                "sessionYear": 2019,
+                "districtCode": 28,
+                "alternate": false,
+                "memberId": 401
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1820,
+                "shortName": "KRUEGER",
+                "sessionYear": 2021,
+                "districtCode": 28,
+                "alternate": false,
+                "memberId": 401
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2020,
+                "shortName": "KRUEGER",
+                "sessionYear": 2023,
+                "districtCode": 28,
+                "alternate": false,
+                "memberId": 401
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2345,
+                "shortName": "KRUEGER",
+                "sessionYear": 2025,
+                "districtCode": 28,
+                "alternate": false,
+                "memberId": 401
+              }
+            ]
+          },
+          "person": {
+            "personId": 220,
+            "fullName": "Liz Krueger",
+            "firstName": "Liz",
+            "middleName": "",
+            "lastName": "Krueger",
+            "email": "lkrueger@senate.state.ny.us",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "401_liz_krueger.jpg"
+          }
+        },
+        {
+          "memberId": 409,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Andrew J. Lanza",
+          "shortName": "LANZA",
+          "imgName": "409_andrew_j_lanza.jpg",
+          "sessionMemberId": 2341,
+          "sessionYear": 2025,
+          "districtCode": 24,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2009,
+              2011,
+              2013,
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2009": [
+              {
+                "sessionMemberId": 39,
+                "shortName": "LANZA",
+                "sessionYear": 2009,
+                "districtCode": 24,
+                "alternate": false,
+                "memberId": 409
+              }
+            ],
+            "2011": [
+              {
+                "sessionMemberId": 103,
+                "shortName": "LANZA",
+                "sessionYear": 2011,
+                "districtCode": 24,
+                "alternate": false,
+                "memberId": 409
+              }
+            ],
+            "2013": [
+              {
+                "sessionMemberId": 165,
+                "shortName": "LANZA",
+                "sessionYear": 2013,
+                "districtCode": 24,
+                "alternate": false,
+                "memberId": 409
+              }
+            ],
+            "2015": [
+              {
+                "sessionMemberId": 730,
+                "shortName": "LANZA",
+                "sessionYear": 2015,
+                "districtCode": 24,
+                "alternate": false,
+                "memberId": 409
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 1084,
+                "shortName": "LANZA",
+                "sessionYear": 2017,
+                "districtCode": 24,
+                "alternate": false,
+                "memberId": 409
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1286,
+                "shortName": "LANZA",
+                "sessionYear": 2019,
+                "districtCode": 24,
+                "alternate": false,
+                "memberId": 409
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1821,
+                "shortName": "LANZA",
+                "sessionYear": 2021,
+                "districtCode": 24,
+                "alternate": false,
+                "memberId": 409
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2021,
+                "shortName": "LANZA",
+                "sessionYear": 2023,
+                "districtCode": 24,
+                "alternate": false,
+                "memberId": 409
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2341,
+                "shortName": "LANZA",
+                "sessionYear": 2025,
+                "districtCode": 24,
+                "alternate": false,
+                "memberId": 409
+              }
+            ]
+          },
+          "person": {
+            "personId": 228,
+            "fullName": "Andrew J. Lanza",
+            "firstName": "Andrew",
+            "middleName": "J.",
+            "lastName": "Lanza",
+            "email": "lanza@senate.state.ny.us",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "409_andrew_j_lanza.jpg"
+          }
+        },
+        {
+          "memberId": 1225,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "John Liu",
+          "shortName": "LIU",
+          "imgName": "1045_John_Liu.jpg",
+          "sessionMemberId": 2333,
+          "sessionYear": 2025,
+          "districtCode": 16,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2019": [
+              {
+                "sessionMemberId": 1223,
+                "shortName": "LIU",
+                "sessionYear": 2019,
+                "districtCode": 11,
+                "alternate": false,
+                "memberId": 1225
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1822,
+                "shortName": "LIU",
+                "sessionYear": 2021,
+                "districtCode": 11,
+                "alternate": false,
+                "memberId": 1225
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2022,
+                "shortName": "LIU",
+                "sessionYear": 2023,
+                "districtCode": 16,
+                "alternate": false,
+                "memberId": 1225
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2333,
+                "shortName": "LIU",
+                "sessionYear": 2025,
+                "districtCode": 16,
+                "alternate": false,
+                "memberId": 1225
+              }
+            ]
+          },
+          "person": {
+            "personId": 1045,
+            "fullName": "John Liu",
+            "firstName": "John",
+            "middleName": "",
+            "lastName": "Liu",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1045_John_Liu.jpg"
+          }
+        },
+        {
+          "memberId": 1221,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Monica Martinez",
+          "shortName": "MARTINEZ",
+          "imgName": "1041_Monica_Martinez.jpg",
+          "sessionMemberId": 2321,
+          "sessionYear": 2025,
+          "districtCode": 4,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2019,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2019": [
+              {
+                "sessionMemberId": 1219,
+                "shortName": "MARTINEZ",
+                "sessionYear": 2019,
+                "districtCode": 3,
+                "alternate": false,
+                "memberId": 1221
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 1874,
+                "shortName": "MARTINEZ",
+                "sessionYear": 2023,
+                "districtCode": 4,
+                "alternate": false,
+                "memberId": 1221
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2321,
+                "shortName": "MARTINEZ",
+                "sessionYear": 2025,
+                "districtCode": 4,
+                "alternate": false,
+                "memberId": 1221
+              }
+            ]
+          },
+          "person": {
+            "personId": 1041,
+            "fullName": "Monica Martinez",
+            "firstName": "Monica",
+            "middleName": "",
+            "lastName": "Martinez",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1041_Monica_Martinez.jpg"
+          }
+        },
+        {
+          "memberId": 397,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Jack M. Martins",
+          "shortName": "MARTINS",
+          "imgName": "397_jack_m._martins.jpg",
+          "sessionMemberId": 2324,
+          "sessionYear": 2025,
+          "districtCode": 7,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2011,
+              2013,
+              2015,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2011": [
+              {
+                "sessionMemberId": 91,
+                "shortName": "MARTINS",
+                "sessionYear": 2011,
+                "districtCode": 7,
+                "alternate": false,
+                "memberId": 397
+              }
+            ],
+            "2013": [
+              {
+                "sessionMemberId": 153,
+                "shortName": "MARTINS",
+                "sessionYear": 2013,
+                "districtCode": 7,
+                "alternate": false,
+                "memberId": 397
+              }
+            ],
+            "2015": [
+              {
+                "sessionMemberId": 695,
+                "shortName": "MARTINS",
+                "sessionYear": 2015,
+                "districtCode": 7,
+                "alternate": false,
+                "memberId": 397
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 1873,
+                "shortName": "MARTINS",
+                "sessionYear": 2023,
+                "districtCode": 7,
+                "alternate": false,
+                "memberId": 397
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2324,
+                "shortName": "MARTINS",
+                "sessionYear": 2025,
+                "districtCode": 7,
+                "alternate": false,
+                "memberId": 397
+              }
+            ]
+          },
+          "person": {
+            "personId": 216,
+            "fullName": "Jack M. Martins",
+            "firstName": "Jack",
+            "middleName": "M.",
+            "lastName": "Martins",
+            "email": "martins@nysenate.gov",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "397_jack_m._martins.jpg"
+          }
+        },
+        {
+          "memberId": 1492,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Mario Mattera",
+          "shortName": "MATTERA",
+          "imgName": "1309_Mario_Mattera.jpg",
+          "sessionMemberId": 2319,
+          "sessionYear": 2025,
+          "districtCode": 2,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2021": [
+              {
+                "sessionMemberId": 1847,
+                "shortName": "MATTERA",
+                "sessionYear": 2021,
+                "districtCode": 2,
+                "alternate": false,
+                "memberId": 1492
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2044,
+                "shortName": "MATTERA",
+                "sessionYear": 2023,
+                "districtCode": 2,
+                "alternate": false,
+                "memberId": 1492
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2319,
+                "shortName": "MATTERA",
+                "sessionYear": 2025,
+                "districtCode": 2,
+                "alternate": false,
+                "memberId": 1492
+              }
+            ]
+          },
+          "person": {
+            "personId": 1309,
+            "fullName": "Mario Mattera",
+            "firstName": "Mario",
+            "middleName": "",
+            "lastName": "Mattera",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1309_Mario_Mattera.jpg"
+          }
+        },
+        {
+          "memberId": 1237,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Rachel May",
+          "shortName": "MAY",
+          "imgName": "1057_Rachel_May.jpg",
+          "sessionMemberId": 2365,
+          "sessionYear": 2025,
+          "districtCode": 48,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2019": [
+              {
+                "sessionMemberId": 1235,
+                "shortName": "MAY",
+                "sessionYear": 2019,
+                "districtCode": 53,
+                "alternate": false,
+                "memberId": 1237
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1823,
+                "shortName": "MAY",
+                "sessionYear": 2021,
+                "districtCode": 53,
+                "alternate": false,
+                "memberId": 1237
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2023,
+                "shortName": "MAY",
+                "sessionYear": 2023,
+                "districtCode": 48,
+                "alternate": false,
+                "memberId": 1237
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2365,
+                "shortName": "MAY",
+                "sessionYear": 2025,
+                "districtCode": 48,
+                "alternate": false,
+                "memberId": 1237
+              }
+            ]
+          },
+          "person": {
+            "personId": 1057,
+            "fullName": "Rachel May",
+            "firstName": "Rachel",
+            "middleName": "",
+            "lastName": "May",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1057_Rachel_May.jpg"
+          }
+        },
+        {
+          "memberId": 1143,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Shelley Mayer",
+          "shortName": "MAYER",
+          "imgName": "623_shelley_mayer.jpg",
+          "sessionMemberId": 2354,
+          "sessionYear": 2025,
+          "districtCode": 37,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2017": [
+              {
+                "sessionMemberId": 1141,
+                "shortName": "MAYER",
+                "sessionYear": 2017,
+                "districtCode": 37,
+                "alternate": false,
+                "memberId": 1143
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1210,
+                "shortName": "MAYER",
+                "sessionYear": 2019,
+                "districtCode": 37,
+                "alternate": false,
+                "memberId": 1143
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1824,
+                "shortName": "MAYER",
+                "sessionYear": 2021,
+                "districtCode": 37,
+                "alternate": false,
+                "memberId": 1143
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2024,
+                "shortName": "MAYER",
+                "sessionYear": 2023,
+                "districtCode": 37,
+                "alternate": false,
+                "memberId": 1143
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2354,
+                "shortName": "MAYER",
+                "sessionYear": 2025,
+                "districtCode": 37,
+                "alternate": false,
+                "memberId": 1143
+              }
+            ]
+          },
+          "person": {
+            "personId": 445,
+            "fullName": "Shelley Mayer",
+            "firstName": "Shelley",
+            "middleName": "",
+            "lastName": "Mayer",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "623_shelley_mayer.jpg"
+          }
+        },
+        {
+          "memberId": 1521,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Dean Murray",
+          "shortName": "MURRAY",
+          "imgName": "910_dean_murray.jpg",
+          "sessionMemberId": 2320,
+          "sessionYear": 2025,
+          "districtCode": 3,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2023": [
+              {
+                "sessionMemberId": 1884,
+                "shortName": "MURRAY",
+                "sessionYear": 2023,
+                "districtCode": 3,
+                "alternate": false,
+                "memberId": 1521
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2320,
+                "shortName": "MURRAY",
+                "sessionYear": 2025,
+                "districtCode": 3,
+                "alternate": false,
+                "memberId": 1521
+              }
+            ]
+          },
+          "person": {
+            "personId": 732,
+            "fullName": "Dean Murray",
+            "firstName": "Dean",
+            "middleName": "",
+            "lastName": "Murray",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "910_dean_murray.jpg"
+          }
+        },
+        {
+          "memberId": 1228,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Zellnor Myrie",
+          "shortName": "MYRIE",
+          "imgName": "1048_Zellnor_Myrie.jpg",
+          "sessionMemberId": 2337,
+          "sessionYear": 2025,
+          "districtCode": 20,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2019": [
+              {
+                "sessionMemberId": 1226,
+                "shortName": "MYRIE",
+                "sessionYear": 2019,
+                "districtCode": 20,
+                "alternate": false,
+                "memberId": 1228
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1825,
+                "shortName": "MYRIE",
+                "sessionYear": 2021,
+                "districtCode": 20,
+                "alternate": false,
+                "memberId": 1228
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2025,
+                "shortName": "MYRIE",
+                "sessionYear": 2023,
+                "districtCode": 20,
+                "alternate": false,
+                "memberId": 1228
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2337,
+                "shortName": "MYRIE",
+                "sessionYear": 2025,
+                "districtCode": 20,
+                "alternate": false,
+                "memberId": 1228
+              }
+            ]
+          },
+          "person": {
+            "personId": 1048,
+            "fullName": "Zellnor Myrie",
+            "firstName": "Zellnor",
+            "middleName": "",
+            "lastName": "Myrie",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1048_Zellnor_Myrie.jpg"
+          }
+        },
+        {
+          "memberId": 415,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Thomas F. O'Mara",
+          "shortName": "O'MARA",
+          "imgName": "415_thomas_f._o'mara.jpg",
+          "sessionMemberId": 2375,
+          "sessionYear": 2025,
+          "districtCode": 58,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2011,
+              2013,
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2011": [
+              {
+                "sessionMemberId": 109,
+                "shortName": "O'MARA",
+                "sessionYear": 2011,
+                "districtCode": 53,
+                "alternate": false,
+                "memberId": 415
+              }
+            ],
+            "2013": [
+              {
+                "sessionMemberId": 183,
+                "shortName": "O'MARA",
+                "sessionYear": 2013,
+                "districtCode": 58,
+                "alternate": false,
+                "memberId": 415
+              }
+            ],
+            "2015": [
+              {
+                "sessionMemberId": 872,
+                "shortName": "O'MARA",
+                "sessionYear": 2015,
+                "districtCode": 58,
+                "alternate": false,
+                "memberId": 415
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 941,
+                "shortName": "O'MARA",
+                "sessionYear": 2017,
+                "districtCode": 58,
+                "alternate": false,
+                "memberId": 415
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1416,
+                "shortName": "O'MARA",
+                "sessionYear": 2019,
+                "districtCode": 58,
+                "alternate": false,
+                "memberId": 415
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1826,
+                "shortName": "O'MARA",
+                "sessionYear": 2021,
+                "districtCode": 58,
+                "alternate": false,
+                "memberId": 415
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2026,
+                "shortName": "O'MARA",
+                "sessionYear": 2023,
+                "districtCode": 58,
+                "alternate": false,
+                "memberId": 415
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2375,
+                "shortName": "O'MARA",
+                "sessionYear": 2025,
+                "districtCode": 58,
+                "alternate": false,
+                "memberId": 415
+              }
+            ]
+          },
+          "person": {
+            "personId": 234,
+            "fullName": "Thomas F. O'Mara",
+            "firstName": "Thomas",
+            "middleName": "F.",
+            "lastName": "O'Mara",
+            "email": "omara@nysenate.gov",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "415_thomas_f._o'mara.jpg"
+          }
+        },
+        {
+          "memberId": 1499,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Peter Oberacker",
+          "shortName": "OBERACKER",
+          "imgName": "1316_Peter_Oberacker.jpg",
+          "sessionMemberId": 2368,
+          "sessionYear": 2025,
+          "districtCode": 51,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2021": [
+              {
+                "sessionMemberId": 1855,
+                "shortName": "OBERACKER",
+                "sessionYear": 2021,
+                "districtCode": 51,
+                "alternate": false,
+                "memberId": 1499
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2049,
+                "shortName": "OBERACKER",
+                "sessionYear": 2023,
+                "districtCode": 51,
+                "alternate": false,
+                "memberId": 1499
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2368,
+                "shortName": "OBERACKER",
+                "sessionYear": 2025,
+                "districtCode": 51,
+                "alternate": false,
+                "memberId": 1499
+              }
+            ]
+          },
+          "person": {
+            "personId": 1316,
+            "fullName": "Peter Oberacker",
+            "firstName": "Peter",
+            "middleName": "",
+            "lastName": "Oberacker",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1316_Peter_Oberacker.jpg"
+          }
+        },
+        {
+          "memberId": 885,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Robert Ortt",
+          "shortName": "ORTT",
+          "imgName": "885_robert_ortt.jpg",
+          "sessionMemberId": 2379,
+          "sessionYear": 2025,
+          "districtCode": 62,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2015": [
+              {
+                "sessionMemberId": 879,
+                "shortName": "ORTT",
+                "sessionYear": 2015,
+                "districtCode": 62,
+                "alternate": false,
+                "memberId": 885
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 957,
+                "shortName": "ORTT",
+                "sessionYear": 2017,
+                "districtCode": 62,
+                "alternate": false,
+                "memberId": 885
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1365,
+                "shortName": "ORTT",
+                "sessionYear": 2019,
+                "districtCode": 62,
+                "alternate": false,
+                "memberId": 885
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1827,
+                "shortName": "ORTT",
+                "sessionYear": 2021,
+                "districtCode": 62,
+                "alternate": false,
+                "memberId": 885
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2027,
+                "shortName": "ORTT",
+                "sessionYear": 2023,
+                "districtCode": 62,
+                "alternate": false,
+                "memberId": 885
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2379,
+                "shortName": "ORTT",
+                "sessionYear": 2025,
+                "districtCode": 62,
+                "alternate": false,
+                "memberId": 885
+              }
+            ]
+          },
+          "person": {
+            "personId": 707,
+            "fullName": "Robert Ortt",
+            "firstName": "Robert",
+            "middleName": "",
+            "lastName": "Ortt",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "885_robert_ortt.jpg"
+          }
+        },
+        {
+          "memberId": 1489,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Anthony H. Palumbo",
+          "shortName": "PALUMBO",
+          "imgName": "666_anthony_h._palumbo.jpg",
+          "sessionMemberId": 2318,
+          "sessionYear": 2025,
+          "districtCode": 1,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2021": [
+              {
+                "sessionMemberId": 1844,
+                "shortName": "PALUMBO",
+                "sessionYear": 2021,
+                "districtCode": 1,
+                "alternate": false,
+                "memberId": 1489
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2041,
+                "shortName": "PALUMBO",
+                "sessionYear": 2023,
+                "districtCode": 1,
+                "alternate": false,
+                "memberId": 1489
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2318,
+                "shortName": "PALUMBO",
+                "sessionYear": 2025,
+                "districtCode": 1,
+                "alternate": false,
+                "memberId": 1489
+              }
+            ]
+          },
+          "person": {
+            "personId": 488,
+            "fullName": "Anthony H. Palumbo",
+            "firstName": "Anthony",
+            "middleName": "H.",
+            "lastName": "Palumbo",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "666_anthony_h._palumbo.jpg"
+          }
+        },
+        {
+          "memberId": 416,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Kevin S. Parker",
+          "shortName": "PARKER",
+          "imgName": "416_kevin_s._parker.jpg",
+          "sessionMemberId": 2338,
+          "sessionYear": 2025,
+          "districtCode": 21,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2009,
+              2011,
+              2013,
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2009": [
+              {
+                "sessionMemberId": 46,
+                "shortName": "PARKER",
+                "sessionYear": 2009,
+                "districtCode": 21,
+                "alternate": false,
+                "memberId": 416
+              }
+            ],
+            "2011": [
+              {
+                "sessionMemberId": 110,
+                "shortName": "PARKER",
+                "sessionYear": 2011,
+                "districtCode": 21,
+                "alternate": false,
+                "memberId": 416
+              }
+            ],
+            "2013": [
+              {
+                "sessionMemberId": 172,
+                "shortName": "PARKER",
+                "sessionYear": 2013,
+                "districtCode": 21,
+                "alternate": false,
+                "memberId": 416
+              }
+            ],
+            "2015": [
+              {
+                "sessionMemberId": 713,
+                "shortName": "PARKER",
+                "sessionYear": 2015,
+                "districtCode": 21,
+                "alternate": false,
+                "memberId": 416
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 925,
+                "shortName": "PARKER",
+                "sessionYear": 2017,
+                "districtCode": 21,
+                "alternate": false,
+                "memberId": 416
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1194,
+                "shortName": "PARKER",
+                "sessionYear": 2019,
+                "districtCode": 21,
+                "alternate": false,
+                "memberId": 416
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1828,
+                "shortName": "PARKER",
+                "sessionYear": 2021,
+                "districtCode": 21,
+                "alternate": false,
+                "memberId": 416
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2028,
+                "shortName": "PARKER",
+                "sessionYear": 2023,
+                "districtCode": 21,
+                "alternate": false,
+                "memberId": 416
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2338,
+                "shortName": "PARKER",
+                "sessionYear": 2025,
+                "districtCode": 21,
+                "alternate": false,
+                "memberId": 416
+              }
+            ]
+          },
+          "person": {
+            "personId": 235,
+            "fullName": "Kevin S. Parker",
+            "firstName": "Kevin",
+            "middleName": "S.",
+            "lastName": "Parker",
+            "email": "parker@senate.state.ny.us",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "416_kevin_s._parker.jpg"
+          }
+        },
+        {
+          "memberId": 914,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Roxanne J. Persaud",
+          "shortName": "PERSAUD",
+          "imgName": "736_Roxanne_Persaud.jpg",
+          "sessionMemberId": 2336,
+          "sessionYear": 2025,
+          "districtCode": 19,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2015": [
+              {
+                "sessionMemberId": 908,
+                "shortName": "PERSAUD",
+                "sessionYear": 2015,
+                "districtCode": 19,
+                "alternate": false,
+                "memberId": 914
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 1086,
+                "shortName": "PERSAUD",
+                "sessionYear": 2017,
+                "districtCode": 19,
+                "alternate": false,
+                "memberId": 914
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1207,
+                "shortName": "PERSAUD",
+                "sessionYear": 2019,
+                "districtCode": 19,
+                "alternate": false,
+                "memberId": 914
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1829,
+                "shortName": "PERSAUD",
+                "sessionYear": 2021,
+                "districtCode": 19,
+                "alternate": false,
+                "memberId": 914
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2029,
+                "shortName": "PERSAUD",
+                "sessionYear": 2023,
+                "districtCode": 19,
+                "alternate": false,
+                "memberId": 914
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2336,
+                "shortName": "PERSAUD",
+                "sessionYear": 2025,
+                "districtCode": 19,
+                "alternate": false,
+                "memberId": 914
+              }
+            ]
+          },
+          "person": {
+            "personId": 736,
+            "fullName": "Roxanne J. Persaud",
+            "firstName": "Roxanne",
+            "middleName": "J.",
+            "lastName": "Persaud",
+            "email": "persaud@nysenate.gov",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "736_Roxanne_Persaud.jpg"
+          }
+        },
+        {
+          "memberId": 1226,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Jessica Ramos",
+          "shortName": "RAMOS",
+          "imgName": "1046_Jessica_Ramos.jpg",
+          "sessionMemberId": 2330,
+          "sessionYear": 2025,
+          "districtCode": 13,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2019": [
+              {
+                "sessionMemberId": 1224,
+                "shortName": "RAMOS",
+                "sessionYear": 2019,
+                "districtCode": 13,
+                "alternate": false,
+                "memberId": 1226
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1830,
+                "shortName": "RAMOS",
+                "sessionYear": 2021,
+                "districtCode": 13,
+                "alternate": false,
+                "memberId": 1226
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2030,
+                "shortName": "RAMOS",
+                "sessionYear": 2023,
+                "districtCode": 13,
+                "alternate": false,
+                "memberId": 1226
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2330,
+                "shortName": "RAMOS",
+                "sessionYear": 2025,
+                "districtCode": 13,
+                "alternate": false,
+                "memberId": 1226
+              }
+            ]
+          },
+          "person": {
+            "personId": 1046,
+            "fullName": "Jessica Ramos",
+            "firstName": "Jessica",
+            "middleName": "",
+            "lastName": "Ramos",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1046_Jessica_Ramos.jpg"
+          }
+        },
+        {
+          "memberId": 1516,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Steve Rhoads",
+          "shortName": "RHOADS",
+          "imgName": "1333_Steve_Rhoads.jpg",
+          "sessionMemberId": 2322,
+          "sessionYear": 2025,
+          "districtCode": 5,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2023": [
+              {
+                "sessionMemberId": 1879,
+                "shortName": "RHOADS",
+                "sessionYear": 2023,
+                "districtCode": 5,
+                "alternate": false,
+                "memberId": 1516
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2322,
+                "shortName": "RHOADS",
+                "sessionYear": 2025,
+                "districtCode": 5,
+                "alternate": false,
+                "memberId": 1516
+              }
+            ]
+          },
+          "person": {
+            "personId": 1333,
+            "fullName": "Steve Rhoads",
+            "firstName": "Steve",
+            "middleName": "",
+            "lastName": "Rhoads",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1333_Steve_Rhoads.jpg"
+          }
+        },
+        {
+          "memberId": 377,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Gustavo Rivera",
+          "shortName": "RIVERA",
+          "imgName": "377_gustavo_rivera.jpg",
+          "sessionMemberId": 2350,
+          "sessionYear": 2025,
+          "districtCode": 33,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2011,
+              2013,
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2011": [
+              {
+                "sessionMemberId": 71,
+                "shortName": "RIVERA",
+                "sessionYear": 2011,
+                "districtCode": 33,
+                "alternate": false,
+                "memberId": 377
+              }
+            ],
+            "2013": [
+              {
+                "sessionMemberId": 133,
+                "shortName": "RIVERA",
+                "sessionYear": 2013,
+                "districtCode": 33,
+                "alternate": false,
+                "memberId": 377
+              }
+            ],
+            "2015": [
+              {
+                "sessionMemberId": 723,
+                "shortName": "RIVERA",
+                "sessionYear": 2015,
+                "districtCode": 33,
+                "alternate": false,
+                "memberId": 377
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 926,
+                "shortName": "RIVERA",
+                "sessionYear": 2017,
+                "districtCode": 33,
+                "alternate": false,
+                "memberId": 377
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1196,
+                "shortName": "RIVERA",
+                "sessionYear": 2019,
+                "districtCode": 33,
+                "alternate": false,
+                "memberId": 377
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1832,
+                "shortName": "RIVERA",
+                "sessionYear": 2021,
+                "districtCode": 33,
+                "alternate": false,
+                "memberId": 377
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2031,
+                "shortName": "RIVERA",
+                "sessionYear": 2023,
+                "districtCode": 33,
+                "alternate": false,
+                "memberId": 377
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2350,
+                "shortName": "RIVERA",
+                "sessionYear": 2025,
+                "districtCode": 33,
+                "alternate": false,
+                "memberId": 377
+              }
+            ]
+          },
+          "person": {
+            "personId": 196,
+            "fullName": "Gustavo Rivera",
+            "firstName": "Gustavo",
+            "middleName": "",
+            "lastName": "Rivera",
+            "email": "grivera@nysenate.gov",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "377_gustavo_rivera.jpg"
+          }
+        },
+        {
+          "memberId": 1519,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Robert Rolison",
+          "shortName": "ROLISON",
+          "imgName": "1336_Robert_Rolison.jpg",
+          "sessionMemberId": 2356,
+          "sessionYear": 2025,
+          "districtCode": 39,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2023": [
+              {
+                "sessionMemberId": 1882,
+                "shortName": "ROLISON",
+                "sessionYear": 2023,
+                "districtCode": 39,
+                "alternate": false,
+                "memberId": 1519
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2356,
+                "shortName": "ROLISON",
+                "sessionYear": 2025,
+                "districtCode": 39,
+                "alternate": false,
+                "memberId": 1519
+              }
+            ]
+          },
+          "person": {
+            "personId": 1336,
+            "fullName": "Robert Rolison",
+            "firstName": "Robert",
+            "middleName": "",
+            "lastName": "Rolison",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1336_Robert_Rolison.jpg"
+          }
+        },
+        {
+          "memberId": 1551,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Christopher Ryan",
+          "shortName": "RYAN C",
+          "imgName": "no_image.jpg",
+          "sessionMemberId": 2367,
+          "sessionYear": 2025,
+          "districtCode": 50,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2025": [
+              {
+                "sessionMemberId": 2367,
+                "shortName": "RYAN C",
+                "sessionYear": 2025,
+                "districtCode": 50,
+                "alternate": false,
+                "memberId": 1551
+              }
+            ]
+          },
+          "person": {
+            "personId": 1364,
+            "fullName": "Christopher Ryan",
+            "firstName": "Christopher",
+            "middleName": "",
+            "lastName": "Ryan",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "no_image.jpg"
+          }
+        },
+        {
+          "memberId": 1491,
+          "chamber": "SENATE",
+          "incumbent": false,
+          "fullName": "Sean Ryan",
+          "shortName": "RYAN S",
+          "imgName": "638_sean_ryan.jpg",
+          "sessionMemberId": 2378,
+          "sessionYear": 2025,
+          "districtCode": 61,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2021": [
+              {
+                "sessionMemberId": 1846,
+                "shortName": "RYAN",
+                "sessionYear": 2021,
+                "districtCode": 60,
+                "alternate": false,
+                "memberId": 1491
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2043,
+                "shortName": "RYAN",
+                "sessionYear": 2023,
+                "districtCode": 61,
+                "alternate": false,
+                "memberId": 1491
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2378,
+                "shortName": "RYAN S",
+                "sessionYear": 2025,
+                "districtCode": 61,
+                "alternate": false,
+                "memberId": 1491
+              }
+            ]
+          },
+          "person": {
+            "personId": 460,
+            "fullName": "Sean Ryan",
+            "firstName": "Sean",
+            "middleName": "",
+            "lastName": "Ryan",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "638_sean_ryan.jpg"
+          }
+        },
+        {
+          "memberId": 1227,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Julia Salazar",
+          "shortName": "SALAZAR",
+          "imgName": "1047_Julia_Salazar.jpg",
+          "sessionMemberId": 2335,
+          "sessionYear": 2025,
+          "districtCode": 18,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2019": [
+              {
+                "sessionMemberId": 1225,
+                "shortName": "SALAZAR",
+                "sessionYear": 2019,
+                "districtCode": 18,
+                "alternate": false,
+                "memberId": 1227
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1833,
+                "shortName": "SALAZAR",
+                "sessionYear": 2021,
+                "districtCode": 18,
+                "alternate": false,
+                "memberId": 1227
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2032,
+                "shortName": "SALAZAR",
+                "sessionYear": 2023,
+                "districtCode": 18,
+                "alternate": false,
+                "memberId": 1227
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2335,
+                "shortName": "SALAZAR",
+                "sessionYear": 2025,
+                "districtCode": 18,
+                "alternate": false,
+                "memberId": 1227
+              }
+            ]
+          },
+          "person": {
+            "personId": 1047,
+            "fullName": "Julia Salazar",
+            "firstName": "Julia",
+            "middleName": "",
+            "lastName": "Salazar",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1047_Julia_Salazar.jpg"
+          }
+        },
+        {
+          "memberId": 432,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "James Sanders Jr.",
+          "shortName": "SANDERS",
+          "imgName": "432_james_sanders_jr.jpg",
+          "sessionMemberId": 2327,
+          "sessionYear": 2025,
+          "districtCode": 10,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2013,
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2013": [
+              {
+                "sessionMemberId": 134,
+                "shortName": "SANDERS",
+                "sessionYear": 2013,
+                "districtCode": 10,
+                "alternate": false,
+                "memberId": 432
+              }
+            ],
+            "2015": [
+              {
+                "sessionMemberId": 875,
+                "shortName": "SANDERS",
+                "sessionYear": 2015,
+                "districtCode": 10,
+                "alternate": false,
+                "memberId": 432
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 932,
+                "shortName": "SANDERS",
+                "sessionYear": 2017,
+                "districtCode": 10,
+                "alternate": false,
+                "memberId": 432
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1208,
+                "shortName": "SANDERS",
+                "sessionYear": 2019,
+                "districtCode": 10,
+                "alternate": false,
+                "memberId": 432
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1834,
+                "shortName": "SANDERS",
+                "sessionYear": 2021,
+                "districtCode": 10,
+                "alternate": false,
+                "memberId": 432
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2033,
+                "shortName": "SANDERS",
+                "sessionYear": 2023,
+                "districtCode": 10,
+                "alternate": false,
+                "memberId": 432
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2327,
+                "shortName": "SANDERS",
+                "sessionYear": 2025,
+                "districtCode": 10,
+                "alternate": false,
+                "memberId": 432
+              }
+            ]
+          },
+          "person": {
+            "personId": 251,
+            "fullName": "James Sanders Jr.",
+            "firstName": "James",
+            "middleName": "",
+            "lastName": "Sanders",
+            "email": "sanders@nysenate.gov",
+            "prefix": "Senator",
+            "suffix": "Jr.",
+            "verified": true,
+            "imgName": "432_james_sanders_jr.jpg"
+          }
+        },
+        {
+          "memberId": 1512,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Jessica Scarcella-Spanton",
+          "shortName": "SCARCELLA-SPANTON",
+          "imgName": "1329_Jessica_Scarcella-Spanton.jpg",
+          "sessionMemberId": 2340,
+          "sessionYear": 2025,
+          "districtCode": 23,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2023": [
+              {
+                "sessionMemberId": 1875,
+                "shortName": "SCARCELLA-SPANTON",
+                "sessionYear": 2023,
+                "districtCode": 23,
+                "alternate": false,
+                "memberId": 1512
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2340,
+                "shortName": "SCARCELLA-SPANTON",
+                "sessionYear": 2025,
+                "districtCode": 23,
+                "alternate": false,
+                "memberId": 1512
+              }
+            ]
+          },
+          "person": {
+            "personId": 1329,
+            "fullName": "Jessica Scarcella-Spanton",
+            "firstName": "Jessica",
+            "middleName": "",
+            "lastName": "Scarcella-Spanton",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1329_Jessica_Scarcella-Spanton.jpg"
+          }
+        },
+        {
+          "memberId": 1142,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Luis R. Sepúlveda",
+          "shortName": "SEPULVEDA",
+          "imgName": "493_Luis_Sepulveda.jpg",
+          "sessionMemberId": 2349,
+          "sessionYear": 2025,
+          "districtCode": 32,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2017": [
+              {
+                "sessionMemberId": 1140,
+                "shortName": "SEPULVEDA",
+                "sessionYear": 2017,
+                "districtCode": 32,
+                "alternate": false,
+                "memberId": 1142
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1197,
+                "shortName": "SEPULVEDA",
+                "sessionYear": 2019,
+                "districtCode": 32,
+                "alternate": false,
+                "memberId": 1142
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1836,
+                "shortName": "SEPULVEDA",
+                "sessionYear": 2021,
+                "districtCode": 32,
+                "alternate": false,
+                "memberId": 1142
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2034,
+                "shortName": "SEPULVEDA",
+                "sessionYear": 2023,
+                "districtCode": 32,
+                "alternate": false,
+                "memberId": 1142
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2349,
+                "shortName": "SEPULVEDA",
+                "sessionYear": 2025,
+                "districtCode": 32,
+                "alternate": false,
+                "memberId": 1142
+              }
+            ]
+          },
+          "person": {
+            "personId": 493,
+            "fullName": "Luis R. Sepúlveda",
+            "firstName": "Luis",
+            "middleName": "R.",
+            "lastName": "Sepúlveda",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "493_Luis_Sepulveda.jpg"
+          }
+        },
+        {
+          "memberId": 373,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "José M. Serrano",
+          "shortName": "SERRANO",
+          "imgName": "373_jose_m._serrano.jpg",
+          "sessionMemberId": 2346,
+          "sessionYear": 2025,
+          "districtCode": 29,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2009,
+              2011,
+              2013,
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2009": [
+              {
+                "sessionMemberId": 5,
+                "shortName": "SERRANO",
+                "sessionYear": 2009,
+                "districtCode": 28,
+                "alternate": false,
+                "memberId": 373
+              }
+            ],
+            "2011": [
+              {
+                "sessionMemberId": 67,
+                "shortName": "SERRANO",
+                "sessionYear": 2011,
+                "districtCode": 28,
+                "alternate": false,
+                "memberId": 373
+              }
+            ],
+            "2013": [
+              {
+                "sessionMemberId": 142,
+                "shortName": "SERRANO",
+                "sessionYear": 2013,
+                "districtCode": 29,
+                "alternate": false,
+                "memberId": 373
+              }
+            ],
+            "2015": [
+              {
+                "sessionMemberId": 709,
+                "shortName": "SERRANO",
+                "sessionYear": 2015,
+                "districtCode": 29,
+                "alternate": false,
+                "memberId": 373
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 934,
+                "shortName": "SERRANO",
+                "sessionYear": 2017,
+                "districtCode": 29,
+                "alternate": false,
+                "memberId": 373
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1192,
+                "shortName": "SERRANO",
+                "sessionYear": 2019,
+                "districtCode": 29,
+                "alternate": false,
+                "memberId": 373
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1838,
+                "shortName": "SERRANO",
+                "sessionYear": 2021,
+                "districtCode": 29,
+                "alternate": false,
+                "memberId": 373
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2035,
+                "shortName": "SERRANO",
+                "sessionYear": 2023,
+                "districtCode": 29,
+                "alternate": false,
+                "memberId": 373
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2346,
+                "shortName": "SERRANO",
+                "sessionYear": 2025,
+                "districtCode": 29,
+                "alternate": false,
+                "memberId": 373
+              }
+            ]
+          },
+          "person": {
+            "personId": 192,
+            "fullName": "José M. Serrano",
+            "firstName": "José",
+            "middleName": "M.",
+            "lastName": "Serrano",
+            "email": "serrano@senate.state.ny.us",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "373_jose_m._serrano.jpg"
+          }
+        },
+        {
+          "memberId": 1232,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "James Skoufis",
+          "shortName": "SKOUFIS",
+          "imgName": "672_james_skoufis.jpg",
+          "sessionMemberId": 2359,
+          "sessionYear": 2025,
+          "districtCode": 42,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2019": [
+              {
+                "sessionMemberId": 1230,
+                "shortName": "SKOUFIS",
+                "sessionYear": 2019,
+                "districtCode": 39,
+                "alternate": false,
+                "memberId": 1232
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1839,
+                "shortName": "SKOUFIS",
+                "sessionYear": 2021,
+                "districtCode": 39,
+                "alternate": false,
+                "memberId": 1232
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2036,
+                "shortName": "SKOUFIS",
+                "sessionYear": 2023,
+                "districtCode": 42,
+                "alternate": false,
+                "memberId": 1232
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2359,
+                "shortName": "SKOUFIS",
+                "sessionYear": 2025,
+                "districtCode": 42,
+                "alternate": false,
+                "memberId": 1232
+              }
+            ]
+          },
+          "person": {
+            "personId": 494,
+            "fullName": "James Skoufis",
+            "firstName": "James",
+            "middleName": "",
+            "lastName": "Skoufis",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "672_james_skoufis.jpg"
+          }
+        },
+        {
+          "memberId": 400,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Toby Ann Stavisky",
+          "shortName": "STAVISKY",
+          "imgName": "400_toby_ann_stavisky.jpg",
+          "sessionMemberId": 2328,
+          "sessionYear": 2025,
+          "districtCode": 11,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2009,
+              2011,
+              2013,
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2009": [
+              {
+                "sessionMemberId": 30,
+                "shortName": "STAVISKY",
+                "sessionYear": 2009,
+                "districtCode": 16,
+                "alternate": false,
+                "memberId": 400
+              }
+            ],
+            "2011": [
+              {
+                "sessionMemberId": 94,
+                "shortName": "STAVISKY",
+                "sessionYear": 2011,
+                "districtCode": 16,
+                "alternate": false,
+                "memberId": 400
+              }
+            ],
+            "2013": [
+              {
+                "sessionMemberId": 156,
+                "shortName": "STAVISKY",
+                "sessionYear": 2013,
+                "districtCode": 16,
+                "alternate": false,
+                "memberId": 400
+              }
+            ],
+            "2015": [
+              {
+                "sessionMemberId": 710,
+                "shortName": "STAVISKY",
+                "sessionYear": 2015,
+                "districtCode": 16,
+                "alternate": false,
+                "memberId": 400
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 924,
+                "shortName": "STAVISKY",
+                "sessionYear": 2017,
+                "districtCode": 16,
+                "alternate": false,
+                "memberId": 400
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1209,
+                "shortName": "STAVISKY",
+                "sessionYear": 2019,
+                "districtCode": 16,
+                "alternate": false,
+                "memberId": 400
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1840,
+                "shortName": "STAVISKY",
+                "sessionYear": 2021,
+                "districtCode": 16,
+                "alternate": false,
+                "memberId": 400
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2037,
+                "shortName": "STAVISKY",
+                "sessionYear": 2023,
+                "districtCode": 11,
+                "alternate": false,
+                "memberId": 400
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2328,
+                "shortName": "STAVISKY",
+                "sessionYear": 2025,
+                "districtCode": 11,
+                "alternate": false,
+                "memberId": 400
+              }
+            ]
+          },
+          "person": {
+            "personId": 219,
+            "fullName": "Toby Ann Stavisky",
+            "firstName": "Toby",
+            "middleName": "Ann",
+            "lastName": "Stavisky",
+            "email": "stavisky@senate.state.ny.us",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "400_toby_ann_stavisky.jpg"
+          }
+        },
+        {
+          "memberId": 1490,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Dan Stec",
+          "shortName": "STEC",
+          "imgName": "674_dan_stec.jpg",
+          "sessionMemberId": 2362,
+          "sessionYear": 2025,
+          "districtCode": 45,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2021": [
+              {
+                "sessionMemberId": 1845,
+                "shortName": "STEC",
+                "sessionYear": 2021,
+                "districtCode": 45,
+                "alternate": false,
+                "memberId": 1490
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2042,
+                "shortName": "STEC",
+                "sessionYear": 2023,
+                "districtCode": 45,
+                "alternate": false,
+                "memberId": 1490
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2362,
+                "shortName": "STEC",
+                "sessionYear": 2025,
+                "districtCode": 45,
+                "alternate": false,
+                "memberId": 1490
+              }
+            ]
+          },
+          "person": {
+            "personId": 496,
+            "fullName": "Dan Stec",
+            "firstName": "Dan",
+            "middleName": "",
+            "lastName": "Stec",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "674_dan_stec.jpg"
+          }
+        },
+        {
+          "memberId": 396,
+          "chamber": "SENATE",
+          "incumbent": false,
+          "fullName": "Andrea Stewart-Cousins",
+          "shortName": "STEWART-COUSINS",
+          "imgName": "396_andrea_stewart-cousins.jpg",
+          "sessionMemberId": 2352,
+          "sessionYear": 2025,
+          "districtCode": 35,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2009,
+              2011,
+              2013,
+              2015,
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2009": [
+              {
+                "sessionMemberId": 27,
+                "shortName": "STEWART-COUSINS",
+                "sessionYear": 2009,
+                "districtCode": 35,
+                "alternate": false,
+                "memberId": 396
+              }
+            ],
+            "2011": [
+              {
+                "sessionMemberId": 90,
+                "shortName": "STEWART-COUSINS",
+                "sessionYear": 2011,
+                "districtCode": 35,
+                "alternate": false,
+                "memberId": 396
+              }
+            ],
+            "2013": [
+              {
+                "sessionMemberId": 152,
+                "shortName": "STEWART-COUSINS",
+                "sessionYear": 2013,
+                "districtCode": 35,
+                "alternate": false,
+                "memberId": 396
+              }
+            ],
+            "2015": [
+              {
+                "sessionMemberId": 728,
+                "shortName": "STEWART-COUSINS",
+                "sessionYear": 2015,
+                "districtCode": 35,
+                "alternate": false,
+                "memberId": 396
+              }
+            ],
+            "2017": [
+              {
+                "sessionMemberId": 1087,
+                "shortName": "STEWART-COUSINS",
+                "sessionYear": 2017,
+                "districtCode": 35,
+                "alternate": false,
+                "memberId": 396
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1282,
+                "shortName": "STEWART-COUSINS",
+                "sessionYear": 2019,
+                "districtCode": 35,
+                "alternate": false,
+                "memberId": 396
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1841,
+                "shortName": "STEWART-COUSINS",
+                "sessionYear": 2021,
+                "districtCode": 35,
+                "alternate": false,
+                "memberId": 396
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2038,
+                "shortName": "STEWART-COUSINS",
+                "sessionYear": 2023,
+                "districtCode": 35,
+                "alternate": false,
+                "memberId": 396
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2352,
+                "shortName": "STEWART-COUSINS",
+                "sessionYear": 2025,
+                "districtCode": 35,
+                "alternate": false,
+                "memberId": 396
+              }
+            ]
+          },
+          "person": {
+            "personId": 215,
+            "fullName": "Andrea Stewart-Cousins",
+            "firstName": "Andrea",
+            "middleName": "",
+            "lastName": "Stewart-Cousins",
+            "email": "scousins@senate.state.ny.us",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "396_andrea_stewart-cousins.jpg"
+          }
+        },
+        {
+          "memberId": 1572,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Sam Sutton",
+          "shortName": "SUTTON",
+          "imgName": "no_image.jpg",
+          "sessionMemberId": 2533,
+          "sessionYear": 2025,
+          "districtCode": 22,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2025": [
+              {
+                "sessionMemberId": 2533,
+                "shortName": "SUTTON",
+                "sessionYear": 2025,
+                "districtCode": 22,
+                "alternate": false,
+                "memberId": 1572
+              }
+            ]
+          },
+          "person": {
+            "personId": 1384,
+            "fullName": "Sam Sutton",
+            "firstName": "Sam",
+            "middleName": "",
+            "lastName": "Sutton",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "no_image.jpg"
+          }
+        },
+        {
+          "memberId": 1103,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "James Tedisco",
+          "shortName": "TEDISCO",
+          "imgName": "925_James_Tedisco.jpg",
+          "sessionMemberId": 2361,
+          "sessionYear": 2025,
+          "districtCode": 44,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2017,
+              2019,
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2017": [
+              {
+                "sessionMemberId": 1099,
+                "shortName": "TEDISCO",
+                "sessionYear": 2017,
+                "districtCode": 49,
+                "alternate": false,
+                "memberId": 1103
+              }
+            ],
+            "2019": [
+              {
+                "sessionMemberId": 1386,
+                "shortName": "TEDISCO",
+                "sessionYear": 2019,
+                "districtCode": 49,
+                "alternate": false,
+                "memberId": 1103
+              }
+            ],
+            "2021": [
+              {
+                "sessionMemberId": 1842,
+                "shortName": "TEDISCO",
+                "sessionYear": 2021,
+                "districtCode": 49,
+                "alternate": false,
+                "memberId": 1103
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2039,
+                "shortName": "TEDISCO",
+                "sessionYear": 2023,
+                "districtCode": 44,
+                "alternate": false,
+                "memberId": 1103
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2361,
+                "shortName": "TEDISCO",
+                "sessionYear": 2025,
+                "districtCode": 44,
+                "alternate": false,
+                "memberId": 1103
+              }
+            ]
+          },
+          "person": {
+            "personId": 925,
+            "fullName": "James Tedisco",
+            "firstName": "James",
+            "middleName": "",
+            "lastName": "Tedisco",
+            "email": "Tedisco@nysenate.gov",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "925_James_Tedisco.jpg"
+          }
+        },
+        {
+          "memberId": 1523,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Mark Walczyk",
+          "shortName": "WALCZYK",
+          "imgName": "1067_Mark_Walczyk.jpg",
+          "sessionMemberId": 2366,
+          "sessionYear": 2025,
+          "districtCode": 49,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2023": [
+              {
+                "sessionMemberId": 1886,
+                "shortName": "WALCZYK",
+                "sessionYear": 2023,
+                "districtCode": 49,
+                "alternate": false,
+                "memberId": 1523
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2366,
+                "shortName": "WALCZYK",
+                "sessionYear": 2025,
+                "districtCode": 49,
+                "alternate": false,
+                "memberId": 1523
+              }
+            ]
+          },
+          "person": {
+            "personId": 1067,
+            "fullName": "Mark Walczyk",
+            "firstName": "Mark",
+            "middleName": "",
+            "lastName": "Walczyk",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1067_Mark_Walczyk.jpg"
+          }
+        },
+        {
+          "memberId": 1515,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Lea Webb",
+          "shortName": "WEBB",
+          "imgName": "1332_Lea_Webb.jpg",
+          "sessionMemberId": 2369,
+          "sessionYear": 2025,
+          "districtCode": 52,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2023": [
+              {
+                "sessionMemberId": 1878,
+                "shortName": "WEBB",
+                "sessionYear": 2023,
+                "districtCode": 52,
+                "alternate": false,
+                "memberId": 1515
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2369,
+                "shortName": "WEBB",
+                "sessionYear": 2025,
+                "districtCode": 52,
+                "alternate": false,
+                "memberId": 1515
+              }
+            ]
+          },
+          "person": {
+            "personId": 1332,
+            "fullName": "Lea Webb",
+            "firstName": "Lea",
+            "middleName": "",
+            "lastName": "Webb",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1332_Lea_Webb.jpg"
+          }
+        },
+        {
+          "memberId": 1518,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "William Weber",
+          "shortName": "WEBER",
+          "imgName": "1335_William_Weber.jpg",
+          "sessionMemberId": 2355,
+          "sessionYear": 2025,
+          "districtCode": 38,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2023": [
+              {
+                "sessionMemberId": 1881,
+                "shortName": "WEBER",
+                "sessionYear": 2023,
+                "districtCode": 38,
+                "alternate": false,
+                "memberId": 1518
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2355,
+                "shortName": "WEBER",
+                "sessionYear": 2025,
+                "districtCode": 38,
+                "alternate": false,
+                "memberId": 1518
+              }
+            ]
+          },
+          "person": {
+            "personId": 1335,
+            "fullName": "William Weber",
+            "firstName": "William",
+            "middleName": "",
+            "lastName": "Weber",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1335_William_Weber.jpg"
+          }
+        },
+        {
+          "memberId": 1493,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Alexis Weik",
+          "shortName": "WEIK",
+          "imgName": "1310_Alexis_Weik.jpg",
+          "sessionMemberId": 2325,
+          "sessionYear": 2025,
+          "districtCode": 8,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2021,
+              2023,
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2021": [
+              {
+                "sessionMemberId": 1848,
+                "shortName": "WEIK",
+                "sessionYear": 2021,
+                "districtCode": 3,
+                "alternate": false,
+                "memberId": 1493
+              }
+            ],
+            "2023": [
+              {
+                "sessionMemberId": 2045,
+                "shortName": "WEIK",
+                "sessionYear": 2023,
+                "districtCode": 8,
+                "alternate": false,
+                "memberId": 1493
+              }
+            ],
+            "2025": [
+              {
+                "sessionMemberId": 2325,
+                "shortName": "WEIK",
+                "sessionYear": 2025,
+                "districtCode": 8,
+                "alternate": false,
+                "memberId": 1493
+              }
+            ]
+          },
+          "person": {
+            "personId": 1310,
+            "fullName": "Alexis Weik",
+            "firstName": "Alexis",
+            "middleName": "",
+            "lastName": "Weik",
+            "email": "",
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "1310_Alexis_Weik.jpg"
+          }
+        },
+        {
+          "memberId": 1575,
+          "chamber": "SENATE",
+          "incumbent": true,
+          "fullName": "Jeremy Zellner",
+          "shortName": "ZELLNER",
+          "imgName": "no_image.jpg",
+          "sessionMemberId": 2536,
+          "sessionYear": 2025,
+          "districtCode": 61,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2025
+            ]
+          },
+          "sessionShortNameMap": {
+            "2025": [
+              {
+                "sessionMemberId": 2536,
+                "shortName": "ZELLNER",
+                "sessionYear": 2025,
+                "districtCode": 61,
+                "alternate": false,
+                "memberId": 1575
+              }
+            ]
+          },
+          "person": {
+            "personId": 1387,
+            "fullName": "Jeremy Zellner",
+            "firstName": "Jeremy",
+            "middleName": "",
+            "lastName": "Zellner",
+            "email": null,
+            "prefix": "Senator",
+            "suffix": "",
+            "verified": true,
+            "imgName": "no_image.jpg"
+          }
+        }
+      ],
+      "size": 67
+    }
+  }
+}

@@ -9,6 +9,15 @@ import { existsSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { toFts5 } from "./searchTerms.js";
+import { forSession, memberSummary, midSessionNote, FORMER_MEMBERS_NOTE } from "./members.js";
+import {
+  DETAIL,
+  detailLevelOf,
+  committeeListRow,
+  agendaListRow,
+  calendarListRow,
+  type DetailKind,
+} from "./detailLevel.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 // NYS_CORPUS_DB overrides the corpus location; default is data/corpus.db in the package.
@@ -80,9 +89,39 @@ function one(sql: string, ...params: unknown[]): Promise<Record<string, unknown>
 
 /** Every row's parsed raw_json, as `{ items, size }`. */
 function many(sql: string, ...params: unknown[]): Promise<Rows | null> {
+  return manyAs((r) => r, sql, ...params);
+}
+
+/** Every row's parsed raw_json, each given in the shape `row` makes, as `{ items, size }`. */
+function manyAs(row: (rec: Record<string, unknown>) => Record<string, unknown>, sql: string, ...params: unknown[]): Promise<Rows | null> {
   return query((db) => {
-    const items = (db.prepare(sql).all(...params) as Row[]).map((r) => JSON.parse(r.raw_json));
+    const items = (db.prepare(sql).all(...params) as Row[]).map((r) => row(JSON.parse(r.raw_json)));
     return { items, size: items.length };
+  });
+}
+
+/** True when `table` has `column`: older corpora lack detail_level. Read each time (a cheap
+ * PRAGMA), since the scripts can add the column while the server has the file open. */
+function hasColumn(db: any, table: string, column: string): boolean {
+  return (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).some((c) => c.name === column);
+}
+
+/**
+ * The first row's parsed raw_json marked with its detail level (#72, #73): the row's
+ * detail_level when the table has one and it is set, else what the record's shape shows
+ * (detailLevel.ts). The mark is a symbol, so it never reaches an answer.
+ */
+function oneDetailed(kind: DetailKind, table: string, where: string, ...params: unknown[]): Promise<Record<string, unknown> | null> {
+  return query((db) => {
+    const col = hasColumn(db, table, "detail_level");
+    const row = db.prepare(`SELECT raw_json${col ? ", detail_level" : ""} FROM ${table} WHERE ${where} LIMIT 1`).get(...params) as Row | undefined;
+    if (!row) return null;
+    const rec = JSON.parse(row.raw_json);
+    // Not enumerable, so a copy ({ ...rec }) or a deep-equal check does not carry it.
+    if (rec && typeof rec === "object") {
+      Object.defineProperty(rec, DETAIL, { value: detailLevelOf(kind, row.detail_level, rec), enumerable: false });
+    }
+    return rec;
   });
 }
 
@@ -120,7 +159,7 @@ export function localPrintNo(printNo: string): string {
 }
 
 export function localGetBill(sessionYear: number, printNo: string) {
-  return one("SELECT raw_json FROM bills WHERE session_year=? AND print_no=? LIMIT 1", sessionOf(sessionYear), localPrintNo(printNo));
+  return oneDetailed("bill", "bills", "session_year=? AND print_no=?", sessionOf(sessionYear), localPrintNo(printNo));
 }
 
 // ─── Assembly votes and memos (nyassembly.gov, #95, #96) ──────────────────────
@@ -273,13 +312,119 @@ export function localGetLawSection(lawId: string, locationId: string) {
 }
 
 // ─── Members ──────────────────────────────────────────────────────────────────
+//
+// Rows are read as of the session asked (members.ts forSession): a full row (#81) already is; an
+// older summary row may hold a later session's record, and then says so. List rows are summaries
+// (memberSummary). member_sessions (#81, written by scripts/lib/members.js) adds when BetaNYC saw a
+// member stop serving; an older corpus without it still answers.
+
+type MemberRow = { raw_json: string; session_year: number; left_observed_at?: string | null };
+
+function hasTable(db: any, name: string): boolean {
+  return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
+}
+
+function summaryRows(rows: MemberRow[]): Rows & { betanyc?: { note: string } } {
+  const current = currentSession();
+  const items = rows.map((r) => {
+    const row = memberSummary(JSON.parse(r.raw_json), r.session_year, current);
+    if (row.incumbent === false && r.left_observed_at) row.betanyc = { ...(row.betanyc ?? {}), left_observed_at: r.left_observed_at };
+    return row;
+  });
+  const former = items.some((i) => i.incumbent === false);
+  return former ? { items, size: items.length, betanyc: { note: FORMER_MEMBERS_NOTE } } : { items, size: items.length };
+}
+
+/** The current session, read at call time (a test can fix the clock). */
+function currentSession(): number {
+  return sessionOf(new Date().getFullYear());
+}
 
 export function localListMembers(sessionYear: number, chamber: string, limit = 100, offset = 0) {
-  return many("SELECT raw_json FROM members WHERE session_year=? AND chamber=? ORDER BY short_name LIMIT ? OFFSET ?", sessionOf(sessionYear), chamber.toUpperCase(), limit, offset);
+  return query((db) => {
+    const seen = hasTable(db, "member_sessions");
+    const rows = db.prepare(
+      `SELECT m.raw_json, m.session_year, ${seen ? "ms.left_observed_at" : "NULL AS left_observed_at"}
+       FROM members m
+       ${seen ? "LEFT JOIN member_sessions ms ON ms.member_id=m.member_id AND ms.chamber=m.chamber AND ms.session_year=m.session_year AND ms.district=m.district" : ""}
+       WHERE m.session_year=? AND m.chamber=? ORDER BY m.short_name LIMIT ? OFFSET ?`
+    ).all(sessionOf(sessionYear), chamber.toUpperCase(), limit, offset) as MemberRow[];
+    return summaryRows(rows);
+  });
+}
+
+/**
+ * Who held a seat in one session (#82): every member with a row for that chamber, session and
+ * district, oldest first (when BetaNYC first saw them, then the API's session record number, which
+ * it assigns in order). Two or more rows mean the seat changed hands mid-session, and the answer
+ * says so. When no row is marked as serving now, a later session holding the seat is named, so the
+ * hint points forward (#82: AD-90's member is filed under 2027).
+ */
+export function localDistrictMembers(sessionYear: number, chamber: string, district: number) {
+  return query((db) => {
+    const year = sessionOf(sessionYear);
+    const ch = chamber.toUpperCase();
+    const seen = hasTable(db, "member_sessions");
+    const rows = (seen
+      ? db.prepare(
+          `SELECT m.raw_json, m.session_year, ms.left_observed_at FROM member_sessions ms
+           JOIN members m ON m.member_id=ms.member_id AND m.chamber=ms.chamber AND m.session_year=ms.session_year
+           WHERE ms.chamber=? AND ms.session_year=? AND ms.district=?
+           ORDER BY ms.first_seen_at, ms.session_member_id, m.member_id`
+        ).all(ch, year, district)
+      : db.prepare(
+          `SELECT raw_json, session_year, NULL AS left_observed_at FROM members
+           WHERE chamber=? AND session_year=? AND district=?
+           ORDER BY json_extract(raw_json, '$.sessionMemberId'), member_id`
+        ).all(ch, year, district)) as MemberRow[];
+    const out: Rows & { betanyc?: Record<string, unknown> } = summaryRows(rows);
+    const notes: string[] = out.betanyc?.note ? [String(out.betanyc.note)] : [];
+    if (rows.length > 1) notes.push(midSessionNote(rows.length, ch, district, year));
+    if (year >= currentSession() && !out.items.some((i) => i.incumbent === true)) {
+      const later = db.prepare(
+        `SELECT session_year, short_name, member_id FROM members WHERE chamber=? AND district=? AND session_year>?
+         ORDER BY session_year LIMIT 1`
+      ).get(ch, district, year) as { session_year: number; short_name: string; member_id: number } | undefined;
+      if (later) {
+        notes.push(`No member in this session's rows is marked as serving now. The API files ${later.short_name} ` +
+          `(memberId ${later.member_id}) for this seat under session ${later.session_year}: ask with session_year ${later.session_year}.`);
+      }
+    }
+    return notes.length ? { ...out, betanyc: { note: notes.join(" ") } } : out;
+  });
 }
 
 export function localGetMember(sessionYear: number, chamber: string, memberId: number) {
-  return one("SELECT raw_json FROM members WHERE session_year=? AND chamber=? AND member_id=? LIMIT 1", sessionOf(sessionYear), chamber.toUpperCase(), memberId);
+  return query((db) => {
+    const year = sessionOf(sessionYear);
+    const row = db.prepare("SELECT raw_json FROM members WHERE session_year=? AND chamber=? AND member_id=? LIMIT 1")
+      .get(year, chamber.toUpperCase(), memberId) as { raw_json: string } | undefined;
+    return row ? forSession(JSON.parse(row.raw_json), year, currentSession()) : null;
+  });
+}
+
+/** The sessions the local copy has for a member, newest first (for a hint when the one asked is missing). */
+export function localMemberSessions(chamber: string, memberId: number): Promise<number[] | null> {
+  return query((db) =>
+    (db.prepare("SELECT session_year FROM members WHERE chamber=? AND member_id=? ORDER BY session_year DESC")
+      .all(chamber.toUpperCase(), memberId) as Array<{ session_year: number }>).map((r) => r.session_year)
+  );
+}
+
+/** The newest session after `sessionYear` with a local name match (search_members' forward hint, #82). */
+export function localLaterMatch(term: string, sessionYear: number, chamber?: string): Promise<number | null> {
+  return query((db) => {
+    const cols = (db.prepare("PRAGMA table_info(members)").all() as Array<{ name: string }>).map((c) => c.name);
+    const pattern = `%${term.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const nameWhere = cols.includes("full_name")
+      ? "(short_name LIKE ? ESCAPE '\\' OR full_name LIKE ? ESCAPE '\\')"
+      : "short_name LIKE ? ESCAPE '\\'";
+    const params: unknown[] = cols.includes("full_name") ? [pattern, pattern] : [pattern];
+    const row = db.prepare(
+      `SELECT max(session_year) AS y FROM members WHERE ${nameWhere} AND session_year > ?${chamber ? " AND chamber = ?" : ""}`
+    ).get(...params, sessionOf(sessionYear), ...(chamber ? [chamber.toUpperCase()] : [])) as { y: number | null };
+    return row?.y ?? null;
+  });
 }
 
 /**
@@ -324,56 +469,62 @@ export function localSearchMembers(
     }
     const rows = db
       .prepare(
-        `SELECT raw_json, chamber, ${hasFullName ? "full_name" : "NULL AS full_name"}
+        `SELECT raw_json, session_year, chamber, ${hasFullName ? "full_name" : "NULL AS full_name"}
          FROM members WHERE ${where.join(" AND ")}
          ORDER BY session_year DESC, short_name LIMIT ? OFFSET ?`
       )
-      .all(...params, limit, offset) as Array<{ raw_json: string; chamber: string; full_name: string | null }>;
-    // The Senate's own fields win. BetaNYC fills `chamber` and `fullName` only when the member
-    // record lacks them (fullName from the member's most recent sponsored bill), and names the
-    // fields it filled in `betanyc.filled`.
+      .all(...params, limit, offset) as Array<{ raw_json: string; session_year: number; chamber: string; full_name: string | null }>;
+    // Rows are summaries read as of their session (memberSummary), so `incumbent` shows where the
+    // API gave it (#82: the answer used to come from a copy without it). The Senate's own fields
+    // win. BetaNYC fills `chamber` and `fullName` only when the member record lacks them (fullName
+    // from the member's most recent sponsored bill), and names the fields it filled in
+    // `betanyc.filled`.
+    const current = currentSession();
     const items = rows.map((r) => {
-      const m = JSON.parse(r.raw_json);
+      const out = memberSummary(JSON.parse(r.raw_json), r.session_year, current);
       const filled: string[] = [];
-      const out = { ...m };
-      if (m.chamber == null && r.chamber != null) { out.chamber = r.chamber; filled.push("chamber"); }
-      if (m.fullName == null && r.full_name != null) { out.fullName = r.full_name; filled.push("fullName"); }
-      if (out.fullName === undefined) out.fullName = null;
-      return filled.length ? { ...out, betanyc: { ...(m.betanyc ?? {}), filled } } : out;
+      if (out.chamber == null && r.chamber != null) { out.chamber = r.chamber; filled.push("chamber"); }
+      if (out.fullName == null && r.full_name != null) { out.fullName = r.full_name; filled.push("fullName"); }
+      return filled.length ? { ...out, betanyc: { ...(out.betanyc ?? {}), filled } } : out;
     });
-    return { items, size: items.length };
+    const former = items.some((i) => i.incumbent === false);
+    return former ? { items, size: items.length, betanyc: { note: FORMER_MEMBERS_NOTE } } : { items, size: items.length };
   });
 }
 
 // ─── Committees ───────────────────────────────────────────────────────────────
 
+/** Committees as the list endpoint gives them (name, session, reference date): rows saved since #72
+ * are full records, with every member, far bigger than a list item. */
 export function localListCommittees(sessionYear: number, chamber: string, limit = 100, offset = 0) {
-  return many("SELECT raw_json FROM committees WHERE session_year=? AND chamber=? ORDER BY name LIMIT ? OFFSET ?", sessionOf(sessionYear), chamber.toUpperCase(), limit, offset);
+  return manyAs(committeeListRow, "SELECT raw_json FROM committees WHERE session_year=? AND chamber=? ORDER BY name LIMIT ? OFFSET ?", sessionOf(sessionYear), chamber.toUpperCase(), limit, offset);
 }
 
 export function localGetCommittee(sessionYear: number, chamber: string, name: string) {
   // The API matches a committee name without case (recorded: /committees/2025/senate/finance).
-  return one("SELECT raw_json FROM committees WHERE session_year=? AND chamber=? AND name=? COLLATE NOCASE LIMIT 1", sessionOf(sessionYear), chamber.toUpperCase(), name);
+  return oneDetailed("committee", "committees", "session_year=? AND chamber=? AND name=? COLLATE NOCASE", sessionOf(sessionYear), chamber.toUpperCase(), name);
 }
 
 // ─── Agendas ──────────────────────────────────────────────────────────────────
 
+/** Agendas as /agendas/{year} gives them: a full row (sync, --detail) loses its committee agendas here. */
 export function localListAgendas(year: number, limit = 50, offset = 0) {
-  return many("SELECT raw_json FROM agendas WHERE year=? ORDER BY agenda_no DESC LIMIT ? OFFSET ?", year, limit, offset);
+  return manyAs(agendaListRow, "SELECT raw_json FROM agendas WHERE year=? ORDER BY agenda_no DESC LIMIT ? OFFSET ?", year, limit, offset);
 }
 
 export function localGetAgenda(year: number, agendaNo: number) {
-  return one("SELECT raw_json FROM agendas WHERE year=? AND agenda_no=? LIMIT 1", year, agendaNo);
+  return oneDetailed("agenda", "agendas", "year=? AND agenda_no=?", year, agendaNo);
 }
 
 // ─── Calendars ────────────────────────────────────────────────────────────────
 
+/** Calendars as /calendars/{year} gives them: a full row (sync, --detail) loses its entries here. */
 export function localListCalendars(year: number, limit = 50, offset = 0) {
-  return many("SELECT raw_json FROM calendars WHERE year=? ORDER BY calendar_no DESC LIMIT ? OFFSET ?", year, limit, offset);
+  return manyAs(calendarListRow, "SELECT raw_json FROM calendars WHERE year=? ORDER BY calendar_no DESC LIMIT ? OFFSET ?", year, limit, offset);
 }
 
 export function localGetCalendar(year: number, calendarNo: number) {
-  return one("SELECT raw_json FROM calendars WHERE year=? AND calendar_no=? LIMIT 1", year, calendarNo);
+  return oneDetailed("calendar", "calendars", "year=? AND calendar_no=?", year, calendarNo);
 }
 
 // ─── Transcripts ──────────────────────────────────────────────────────────────

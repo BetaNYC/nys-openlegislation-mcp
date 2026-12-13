@@ -122,14 +122,26 @@ NYS_LEGISLATION_API_KEY=your-key node scripts/fetch-data.js
 
 | Flag | Default | Description |
 |---|---|---|
-| `--start-year=YYYY` | `2009` | Earliest session year to fetch |
+| `--start-year=YYYY` | `2009` | Earliest session year to fetch; `current` means the session current today |
 | `--types=bills,laws,...` | all types | Comma-separated list: `bills,laws,members,committees,agendas,calendars,transcripts` |
 | `--include-law-text` | off | Fetch full text of every law section (large — adds significant download time) |
 | `--include-transcript-text` | off | Fetch full text of floor and hearing transcripts (very large) |
 | `--delay-ms=N` | `150` | Extra pause after each API call, in ms, on top of the pacing below |
 | `--dry-run` | off | Print what would be fetched without writing |
+| `--detail --session=YYYY` | off | Instead of the list downloads, fetch each of that session's summary rows whole (see below) |
+| `--no-text` | off | With `--detail`: save bills without their text (`view=no_fulltext`) |
 
 The corpus lands in `data/corpus.db` (override the location with the `NYS_CORPUS_DB` environment variable — both the server and the scripts honor it). `fetch-data.js` saves when it downloaded each type, but only when every item of that type came through: if any law, transcript list, year of agendas or calendars, or other item fails, that type keeps its earlier date (or none), and the run ends with a non-zero exit code and a line saying how many items failed and the command to run again. A full fetch without law or transcript text takes **2–6 hours** depending on your start year and network speed. The `--types` flag lets you fetch only what you need.
+
+**Summaries and whole records.** The list endpoints for bills, agendas and calendars give summaries: a bill without its versions, votes or text, an agenda with counts only, a calendar without its bills. `fetch-data.js` saves those, marked `detail_level = 'summary'`; the nightly sync saves each changed item whole (`'full'`). When the server has an API key, it asks the API for any record the copy holds only as a summary; without a key it answers the summary and says what it leaves out. To make one session's rows whole, run:
+
+```bash
+NYS_LEGISLATION_API_KEY=your-key node scripts/fetch-data.js --detail --session=2025 --types=bills,agendas,calendars
+```
+
+That is one call per row (about 25,000 for a session's bills, so a few hours at the default pacing). Bills are saved as the sync saves them, text included; add `--no-text` to save them without their text (the API's `view=no_fulltext`), which keeps the copy much smaller. `get_bill` with `full_text` then asks the API for the text when a key is set. It saves each row as it arrives and skips rows already whole, so a stopped run carries on where it left off; it exits non-zero if any row failed, and stops after 10 failures in a row.
+
+**Committees** are the Senate's only (the API has no Assembly committees). `fetch-data.js --types=committees` saves each one whole, with its members and their titles, and every earlier version of it from the API's history in the `committee_versions` table. It takes about 42 calls a session, so refreshing the current session weekly is cheap: `node scripts/fetch-data.js --types=committees --start-year=2025`.
 
 ### 2. Run incremental sync (nightly)
 
@@ -252,9 +264,13 @@ Law section text and transcript full text fall back to the API unless `--include
 ### Known limitations
 
 - **Calendars were never saved before 3.0.1.** The scripts read the calendar number under the wrong name (#63). A copy built earlier has no calendars: run `fetch-data.js --types=calendars` once.
-- **Committees go stale between full fetches.** The incremental sync consumes the aggregate updates feed, which only carries `AGENDA` / `BILL` / `CALENDAR` / `LAW` content types — committee changes never appear in it. Re-run `fetch-data.js --types=committees` periodically (it is a quick fetch) to refresh committee data.
-- **Members** are not incrementally synced either; re-run `fetch-data.js --types=members` periodically. Laws and transcripts are synced since 3.0.2; a copy built earlier needs `fetch-data.js --types=laws,transcripts` once first (see "Per-type dates").
-- **Member full names** come from bill sponsor records already in the corpus, filled in by `npm run sync` and `fetch-data.js` (no extra API calls). A corpus built before this change gains the `members.full_name` column on its next sync. A member who has never prime-sponsored a bill in the corpus has no full name locally.
+- **Committees go stale between full fetches.** The incremental sync consumes the aggregate updates feed, which only carries `AGENDA` / `BILL` / `CALENDAR` / `LAW` content types — committee changes never appear in it. Re-run `fetch-data.js --types=committees --start-year=current` weekly (about 42 calls; `current` is the session current that day) to refresh committee data. A copy built before 3.0.2 holds committee summaries, with no members: run it once.
+- **Bills, agendas and calendars from `fetch-data.js` are summaries** until the sync updates them or `fetch-data.js --detail --session=YYYY` fetches them whole. With a key the server asks the API for those records; without one the answer says it is a summary.
+- **Laws and transcripts** are synced since 3.0.2; a copy built earlier needs `fetch-data.js --types=laws,transcripts` once first (see "Per-type dates").
+- **Members: refresh weekly.** The API has no updates feed for members, so a change (a resignation, a special election) reaches the copy only when members are downloaded again. The weekly refresh is one command, a handful of requests: `node scripts/fetch-data.js --types=members --start-year=current` (`current` is the session current that day; a year such as `--start-year=2025` works too). It fetches the current session's full member records (and, in an even year, the next session's, where the API files some members early) and rewrites every session row those records list, each with that session's own district. Past members not in the current list keep their rows. It does not change `start_year` or the law and transcript text settings.
+- **Members before 3.0.2 held the wrong session's record (#81).** The member list endpoint gives each member's latest record whatever session is asked, and older versions saved it under the session asked, so past sessions showed later districts (Pretlow under AD-89 in 2009; he held AD-87). Since 3.0.2 `fetch-data.js` asks for full records (`full=true`) and writes one row per entry in each member's `sessionShortNameMap`, marked `detail_level = 'full'`. To repair an older copy, run `node scripts/fetch-data.js --types=members` once (from 2009; about 20 list requests). Rows it has not rewritten have no `detail_level`, and an answer from one says which session its record is from.
+- **Member seats (`member_sessions`).** One row per member, chamber, session and district, with `first_seen_at` and `last_seen_at` (when BetaNYC's fetches saw it), `incumbent_as_of_fetch` (the API's "currently serving" flag, kept for the current session only) and `left_observed_at` (the first fetch that saw the flag false). `left_observed_at` is BetaNYC's observation, not an official end date: the member left on or before it. The API has no start or end dates; `served_from`, `served_until` and `source_url` are empty, kept for a person-reviewed roster (#91). Rows are only ever added or updated, never deleted.
+- **Member full names** come from the API's full records, and otherwise from bill sponsor records already in the corpus, filled in by `npm run sync` and `fetch-data.js` (no extra API calls). The API gives one current name per member, so a name change shows in every session. A member who has never prime-sponsored a bill and was downloaded before 3.0.2 has no full name locally.
 - **Local results carry no `total`.** Paginated results served from the local corpus return `items` and `size` only; the `total`, `offsetStart`, `offsetEnd` and `limit` fields come from the live API.
 
 ---
@@ -369,8 +385,8 @@ new doc type in a browser before adding it.
 
 | Tool | Description |
 |---|---|
-| `list_members` | List Senate or Assembly members for a session year (summaries: ID, short name, district) |
-| `get_member` | Get a specific legislator by member ID; errors if the member sits in the other chamber from `chamber`. Live: full and short name, district, chamber, sessions served, and an email address under `person`; the API has no party, phone or office address. From the local corpus a record may have only the short name and district |
+| `list_members` | List Senate or Assembly members for a session year, or with `district`, everyone who held that seat in the session, oldest first, with a note when it changed hands mid-session. Rows are summaries: ID, short and full name, chamber, district, `sessionYearsServed`, and `incumbent` for the current session (`false`: no longer serving) |
+| `get_member` | Get a specific legislator by member ID; errors if the member sits in the other chamber from `chamber`. Full and short name, district, chamber, sessions served, and an email address under `person`; the API has no party, phone or office address. The record is read as of the session asked; when the API has only another session's record, `betanyc.note` says which (a corpus downloaded before 3.0.2 may have only the short name and district) |
 | `search_members` | Search legislators by name; every row carries `chamber`, and `fullName` where known (a locally served member who has never prime-sponsored a bill has none). Defaults to the current session. Served from the local corpus when present (works without a key) |
 
 ### Committees
@@ -378,7 +394,7 @@ new doc type in a browser before adding it.
 | Tool | Description |
 |---|---|
 | `list_committees` | List Senate committees (the API has no Assembly committees; an Assembly request says so) |
-| `get_committee` | Get committee details — chair, schedule, location |
+| `get_committee` | Get a Senate committee: members with their titles (chair, vice chair, member), meeting day, time and place |
 | `get_committee_meetings` | Get a Senate committee's meetings in a session (bills and votes: `get_agenda`). An Assembly committee has none, in any year; the answer says so and does not suggest another year |
 
 ### Calendars & Agendas
@@ -436,6 +452,25 @@ Once connected to Claude Desktop, you can ask:
 ## Session years
 
 NYS legislative sessions run in two-year cycles beginning in odd-numbered years. The current session is **2025** (covering 2025–2026). When no session year is specified, tools default to the current session.
+
+### New session (January 2027)
+
+On January 1, 2027 the current session becomes 2027 by itself: every tool asked without a year asks for 2027, and `fetch-data.js` adds 2027 to the sessions it fetches. Nothing deletes 2025 rows; they stay as history.
+
+What runs on its own:
+
+- The nightly bill sync picks up 2027 bills as the Legislature introduces them.
+- The weekly members refresh, `fetch-data.js --types=members --start-year=current` (scheduled in the corpus workflow, `.github/workflows/corpus-build.yml`, once that workflow is in place), fetches 2027 from January 1: `current` is the session current on the day it runs.
+
+What does not happen on its own:
+
+- **The 2027 roster arrives when the API publishes it, and the docs do not say when.** On 2026-12-12 the API had one 2027 Assembly member (Frank Jereis, AD-90) and a 2027 entry for Senator Kawas. Until the roster is in the copy, a member tool asked without a year finds no 2027 members and says to try 2025; with an API key it asks the API.
+- **Refresh members daily from January 1 to February 15, 2027.** Add a second schedule line to the corpus workflow (`.github/workflows/corpus-build.yml`) for those weeks, running only the members and committees refresh, for example `cron: "17 11 1-31 1 *"` and `cron: "17 11 1-15 2 *"` (UTC), and remove both lines after February 15. Without the workflow, run `node scripts/fetch-data.js --types=members,committees --start-year=current` by hand each morning in that window.
+
+What a person reviews:
+
+- Who is current. In the copy, "current" is the API's `incumbent` flag at the last fetch, for the current session only. A 2025 member who did not return has no 2027 row; their 2025 rows keep the last values seen in 2026. When the person-reviewed roster (#91) exists, a reviewer sets `served_until` on the 2025 rows that end and `served_from` on the new 2027 rows, checked against nyassembly.gov and nysenate.gov.
+- Seats that changed hands mid-session. Two members for one seat in one session is how the API shows it; it gives no dates.
 
 ---
 

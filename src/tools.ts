@@ -289,8 +289,8 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "list_members",
     description:
-      "List all members of the NYS Senate or Assembly for a given session year. " +
-      "Rows are summaries (ID, short name, district); for full name and contact use get_member or search_members.",
+      "List Senate or Assembly members for a session, or who held a district, as summaries: " +
+      "ID, names, district, sessions served, incumbent (if current; false: left). Contact: get_member.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -304,6 +304,7 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "number",
           description: "Session year (odd year, e.g. 2025). Defaults to the current session.",
         },
+        district: { type: "number", description: "Who held this district, oldest first" },
         limit: { type: "number", description: "Max results (default 100, max 200)" },
         offset: { type: "number", description: "Results to skip (default 0)" },
       },
@@ -316,7 +317,7 @@ const DOMAIN_TOOLS: Tool[] = [
       "Get a specific NYS legislator by their member ID. " +
       "Live, returns the member's full and short name, district, chamber, sessions served and, under " +
       "person, name parts and an email address; the API has no party, phone or office address. " +
-      "From the local copy the record may have only the short name and district. " +
+      "Notes when the record is from another session. " +
       "Errors if the member sits in the other chamber from `chamber`.",
     inputSchema: {
       additionalProperties: false,

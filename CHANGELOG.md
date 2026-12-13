@@ -54,9 +54,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   swaps the `data/corpus.db` symlink in one rename, keeping the previous file and moving older
   ones to `data/.trash/`. README: "Data releases (corpus-*)". CI installs `zstd` if a runner
   lacks it and runs on changes to shell scripts and the new workflow.
+- **Who held a seat (#82).** `list_members` takes `district`: every member with a row for that
+  chamber, session and district, oldest first. Two or more rows get `betanyc.note` saying the
+  seat changed hands mid-session and that exact dates are on nyassembly.gov or nysenate.gov, not
+  in the API. With no one marked as serving in the current session, the note names a later
+  session that has the seat. Live, it filters the session's full list by each member's
+  `sessionShortNameMap` entry.
+- **`member_sessions` table (#81, #82).** One row per member, chamber, session and district:
+  `session_member_id`, names, `alternate`, `incumbent_as_of_fetch` (current session only),
+  `first_seen_at`, `last_seen_at`, and `left_observed_at`, the first fetch that saw `incumbent`
+  false: BetaNYC's observation, not an official end date. Upsert only; never deleted.
+  `served_from`, `served_until` and `source_url` are left empty for the reviewed roster (#91).
+- `fetch-data.js --start-year=current`: the session current that day, so the weekly members and
+  committees refresh, `fetch-data.js --types=members,committees --start-year=current`, moves to
+  2027 on January 1.
+- README "New session (January 2027)": what runs on its own, what a person reviews, and the
+  daily members and committees refresh from January 1 to February 15, 2027 (#93).
 
 ### Changed
 
+- **`fetch-data.js --detail --session=YYYY [--types=bills,agendas,calendars]` (#73).** Fetches
+  each of a session's summary rows from its own endpoint (`/bills/{session}/{printNo}`,
+  `/agendas/{year}/{no}`, `/calendars/{year}/{no}`, as `sync.js` does) and saves it whole. Agendas
+  and calendars cover both calendar years of the session; an even year means its session. It saves
+  each row as it arrives and skips rows already full, so a stopped run resumes; it exits non-zero
+  on any failed item, stops after 10 failures in a row, and on a clean pass writes
+  `sync_state.detail_at_<type>_<session>`. Only the client's pacing applies (`--delay-ms` only when
+  given). Bills are about 25,000 calls a session. `--no-text` asks each bill with
+  `view=no_fulltext` (bills.html), so the copy stays smaller; the default matches `sync.js`, text
+  included. The row is still `full`; `get_bill` with `full_text` on such a row (active version's
+  `fullTextFormats` is `[]`, recorded) asks the API with a key, and says the copy has no text
+  without one (`betanyc.text_note`).
+- `start_year` describes the full load: a `fetch-data.js` run with `--types` never writes it, and
+  a full run never moves it later, so the weekly members and committees refresh leaves it alone.
 - `scripts/fetch-data.js` and `scripts/sync.js` send every request through one shared client, `scripts/lib/api-client.js` (#87). It sends one request at a time, at least `NYS_API_MIN_INTERVAL_MS` apart (default 500 ms). On a 429 it waits `Retry-After` plus jitter and retries; on a 502, 503, 504 or network error it backs off exponentially with jitter. It gives up after four retries and never retries a 400 or other 4xx. Before, one 429 or 503 lost the item. The key is removed from every error message and log line.
 - `scripts/sync.js` now exits non-zero when an item fails or the updates list cannot be read. It already left the sync time unchanged; now a scheduled job also sees the failure.
 - **Tool descriptions match what the API and the local copy give (#78).** `get_member` no longer
@@ -128,9 +158,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   0 fresh, 1 stale or undated, 2 usage or unreadable. Limits: bills, agendas, calendars 2 days;
   laws and transcripts 3; members and committees 9, or 2 from January 1 to February 15 of an odd
   year.
-
+- **`list_members` rows are summaries read as of the session asked (#82)**: ID, short and full
+  name, chamber, district, `sessionYearsServed`, and `incumbent` for the current session. Live,
+  the list asks for `full=true` and cuts each record back to that.
 ### Fixed
 
+- **`get_committee` gave a Senate committee's name and date only: no chair, members, or meeting
+  day, time and place (#72).** `fetch-data.js` saved the committee list's summaries, and
+  `get_committee` answered any row it found. `fetch-data.js` now asks the list with `full=true`
+  (documented in committees.html, checked live 2026-12-13: 41 Senate committees for 2025), so each
+  row is the whole committee: `committeeMembers` with each member's `title` (`CHAIR_PERSON`,
+  `VICE_CHAIR`, `MEMBER`), `meetDay`, `meetTime`, `location`, `referenceDate`, `reformed`. It also
+  saves every version from `/committees/{session}/senate/{name}/history?full=true` in a new
+  `committee_versions` table (key `session_year, chamber, name, reference_date`; columns
+  `reformed`, `raw_json`), and drops a committee that is no longer in the session's current list.
+  Senate only: the API has no Assembly committees (#60), so it no longer asks for them. About 42
+  calls a session; `node scripts/fetch-data.js --types=committees --start-year=<session>` refreshes
+  one session and writes `fetched_at_committees` on a clean run. `list_committees` from the copy
+  still gives the four list fields, not the members. The `Committee` type in
+  `src/committees.ts` now matches the API (no `chair` field: the chair is the member titled so).
+- **`get_bill`, `get_agenda` and `get_calendar` answered list summaries from the local copy as if
+  they were whole records (#73).** `bills`, `agendas` and `calendars` gain a `detail_level`
+  column, `summary` or `full`: `fetch-data.js`'s list downloads write `summary`; `sync.js` and the
+  new `fetch-data.js --detail` write `full`. Rows from before the column are given a level once,
+  from their shape (a bill with `amendments`, an agenda with `committeeAgendas`, a calendar with
+  its entries; `scripts/lib/detail-level.js`, recorded in `sync_state.detail_level_inferred`); the
+  server reads a missing level the same way (`src/detailLevel.ts`). With an API key, a summary row
+  counts as missing and the answer comes live. With none, the summary is answered with
+  `betanyc.detail_level: "summary"` and `betanyc.summary_note` saying what it leaves out and how to
+  get the whole record. The same goes for a committee row without members. Local `list_agendas`
+  and `list_calendars` give each row in the list item's shape, so full rows do not swell a list.
 - **`get_bill_votes` let an empty list read as "no votes" for the Assembly (#80).** Every vote
   record in the Open Legislation API is a Senate vote (bills.html documents `votes` with a Senate
   example only; checked against the data: no Assembly vote records on 2025 bills, though 1,015
@@ -156,6 +213,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   search gets each hyphenated word, outside quotes, in double quotes, and the answer says so.
 - **`get_committee_meetings` for an Assembly committee ended with "Try another year" (#83).** The
   hint is now skipped for the Assembly, as `list_committees` does.
+- **Members in past sessions held the member's latest record (#81).** `/members/{year}/{chamber}`
+  gives each member's latest session record whatever session is asked, and `fetch-data.js` saved
+  it under the year asked, so 1,035 of 1,259 Assembly rows for 2009–2023 held a later record and
+  131 the wrong district (Pretlow under AD-89 in 2009; he held AD-87). `fetch-data.js` now asks
+  for full records (`full=true`, documented in members.html, verified live 2026-12-13) and writes
+  one row per entry in each member's `sessionShortNameMap`, with that entry's `districtCode`,
+  `shortName` and `sessionMemberId` (`scripts/lib/members.js`). The stored record is read as of
+  its session, and drops `incumbent` for a past session, since the flag is about now. The upsert
+  now updates `district`, not only `raw_json`. In an even year the next session is fetched too
+  (the API files Frank Jereis, AD-90, under 2027 only). If `full=true` is ever refused (400), it
+  falls back to one call per member. `members.detail_level` is `'full'` for these rows.
+- **Former members sat beside their successors with nothing to tell them apart (#74).** List and
+  search rows now carry `incumbent` for the current session (from the full records), and an
+  answer holding a former member says what `incumbent: false` means.
+- **`get_member` gave a 2027 record for a 2025 question without a word (#82).** A record from
+  another session is now read as of the session asked (from `sessionShortNameMap`), or
+  `betanyc.note` says which session it is from and to ask for it. `search_members` and
+  `get_member` point forward when only a later session has the member, not back to 2023.
+- A members-only `fetch-data.js` run overwrote `start_year` and set `include_law_text` and
+  `include_transcript_text` to `0`, which would have stopped the sync fetching law text. Now
+  it leaves `start_year` alone, and each text setting is written only by a run that fetched that
+  type.
 - `fetch-data.js` skipped a failed year of agendas or calendars without a word, still saved that type's download date, and exited 0 (#54). A failed year now counts as a failed item, like the other types: no date for that type, and a non-zero exit. A 400 fails the run. An empty year (or the API's 404) is still fine.
 - **Laws and floor transcripts in a local copy were months behind, with no date (#75).** The sync
   read only the aggregate updates feed, so laws and transcripts changed only when `fetch-data.js`
@@ -189,6 +268,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a manifest, exit codes, and the server's type table matching the script's.
 - `test/corpus-dates.test.js`: a date for every type, and the release in `about_data`.
 - `test/local-copy.test.js`: the local copy lists its hearings, newest first, from the scripts' own schema.
+- `test/fetch-data-members.test.js`, `test/members-seats.test.js`, `test/members-api-answers.test.js`: member rows per session from recorded full lists (Pretlow 2009 AD-87, Brian Miller AD-101 in 2019, AD-36 Mamdani then Moreno, AD-90 and the 2027 hint, 150 Assembly seats with 4 former members), re-runs, the 2027 rollover with a fixed clock, and the `full=true` fallback. `test/live/contract.test.js` checks that `full=true` still works on the member list.
 
 ## [3.0.1] - 2026-12-09
 

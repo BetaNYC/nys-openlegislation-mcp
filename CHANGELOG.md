@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Assembly site reader, shared pieces (#94, part of #85).** `scripts/assembly/fetch.js` reads
+  nyassembly.gov and www2.assembly.state.ny.us at build time only: one request at a time, at least
+  4 seconds apart across processes (a lock in `NYS_ASSEMBLY_LOCK_DIR`), an honest User-Agent,
+  robots.txt obeyed, a stop on 403, 429 or a challenge page, one retry on a 5xx, conditional GET
+  for static files, and every other host refused, including the Granicus video host.
+  `scripts/assembly/parse/` has a parser with a contract for each page type (bill page sections,
+  members, committees, rosters, leadership, agendas, floor calendars, hearings, the session
+  calendar and floor transcripts); a failed contract writes nothing. Fixtures saved on 2026-12-12
+  in `test/fixtures/nyassembly/` (contact details scrubbed), and `scripts/assembly/canary.js`, a
+  manual check of three live pages before a release. No tool changes yet.
 - **Corpus data releases (#89, #90).** `.github/workflows/corpus-build.yml` builds the local
   corpus in GitHub Actions every day (weekly members and committees, monthly laws; `bootstrap` and
   `bill-detail` by hand), checks it, and publishes it as a `corpus-YYYY-MM-DD-<sha7>` release

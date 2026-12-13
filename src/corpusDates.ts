@@ -18,15 +18,20 @@ import { syncedAtWithZone } from "./syncTime.js";
 
 /** The kinds of data in the local copy. */
 export type CorpusType =
-  | "bills" | "agendas" | "calendars" | "laws" | "members" | "committees" | "floor_transcripts" | "hearing_transcripts";
+  | "bills" | "agendas" | "calendars" | "laws" | "members" | "committees" | "floor_transcripts" | "hearing_transcripts"
+  | "districts";
 
 interface TypeDef {
   /** How an answer names the type. */
   label: string;
   /** The sync_state keys that date it; the latest wins. */
   keys: string[];
-  /** fetch-data.js's --types name for it. */
+  /** fetch-data.js's --types name for it (also names its fetched_at_ key). */
   fetchType: string;
+  /** The command that downloads it again, when it is not fetch-data.js. */
+  command?: string;
+  /** It has its own about_data source, which gives its date, so the corpus line leaves it out. */
+  ownSource?: boolean;
 }
 
 const TYPES: Record<CorpusType, TypeDef> = {
@@ -38,6 +43,10 @@ const TYPES: Record<CorpusType, TypeDef> = {
   hearing_transcripts: { label: "hearing transcripts", keys: ["fresh_at_hearing_transcripts", "fetched_at_transcripts"], fetchType: "transcripts" },
   members: { label: "members", keys: ["fetched_at_members"], fetchType: "members" },
   committees: { label: "committees", keys: ["fetched_at_committees"], fetchType: "committees" },
+  districts: {
+    label: "district shapes", keys: ["fetched_at_districts"], fetchType: "districts",
+    command: "node scripts/fetch-districts.js", ownSource: true,
+  },
 };
 
 /** Every type, in the order about_data lists them. */
@@ -90,9 +99,9 @@ function latest(type: CorpusType, state: Record<string, string> | null): [string
 
 /** The date of one type of local data, from a sync_state table (null when unreadable). */
 export function corpusDate(type: CorpusType, state: Record<string, string> | null): CorpusDate {
-  const { label, fetchType } = TYPES[type];
+  const { label, fetchType, command } = TYPES[type];
   const synced = SYNCED_TYPES.has(type);
-  const download = `download them again (\`npm run fetch-data -- --types=${fetchType}\`)`;
+  const download = `download them again (\`${command ?? `npm run fetch-data -- --types=${fetchType}`}\`)`;
   const refresh = synced ? "re-run the sync (`npm run sync`)" : download;
   const best = latest(type, state);
   if (best && !best[0].startsWith("fetched_at_")) {
@@ -117,7 +126,7 @@ export function corpusDate(type: CorpusType, state: Record<string, string> | nul
     type, asOf: null, how: null, refresh: synced ? `${download}, then re-run the sync (\`npm run sync\`)` : download,
     words: `date of these ${label} not recorded; they come from the last full download, not the nightly sync`,
     note: `The local copy does not record when its ${label} were downloaded. They come from the last full ` +
-      "download (scripts/fetch-data.js), not the nightly sync, so the sync time does not apply to them.",
+      `download (${command ? command.replace(/^node /, "") : "scripts/fetch-data.js"}), not the nightly sync, so the sync time does not apply to them.`,
   };
 }
 
@@ -135,9 +144,10 @@ export async function corpusDateFor(type: CorpusType): Promise<CorpusDate> {
 /** The local copy's "How current" for about_data: the corpus release it came from (when it came
  * from one), the last sync (as the shared module reported it), and every data type's own date:
  * the sync's for the types it refreshes, the download's for members and committees, or that it
- * is not recorded (only an old copy). */
+ * is not recorded (only an old copy). District shapes are dated in their own source. */
 export function typeDatesSentence(syncAsOf: string, state: Record<string, string> | null): string {
-  const types = CORPUS_TYPES.map((t) => {
+  // A type with its own about_data source (district shapes) gives its date there, not twice.
+  const types = CORPUS_TYPES.filter((t) => !TYPES[t].ownSource).map((t) => {
     const d = corpusDate(t, state);
     const when = d.asOf ? `${d.how} ${d.asOf}` : d.how === null && TYPES[t].keys.includes("last_synced_at")
       ? "date unknown"

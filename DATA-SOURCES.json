@@ -169,11 +169,71 @@
         "list_floor_transcripts",
         "get_floor_transcript",
         "list_hearing_transcripts",
-        "get_hearing_transcript"
+        "get_hearing_transcript",
+        "find_district"
       ],
       "caveats": [
         "Not found in the local copy is not the same as does not exist: the copy may not have synced that item. With an API key, an empty answer from the copy is checked against the live API.",
         "Without an API key, this copy is the only data the server has, and it may be out of date."
+      ],
+      "corrections": []
+    },
+    {
+      "id": "districts",
+      "title": "NYS Senate and Assembly district shapes, local copy",
+      "what": "One shape per New York State Senate district (63) and Assembly district (150), each with the member's name, party, phone, email and office address as the State's layer gives them, saved on this machine. find_district uses the shapes to say which districts hold a point, and member answers from the local copy add a party from them when the district and name both match.",
+      "source_name": "NYS Senate Districts and NYS Assembly Districts",
+      "publisher": {
+        "name": "New York State Office of Information Technology Services",
+        "url": "https://gis.ny.gov/"
+      },
+      "source_url": "https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0",
+      "official": true,
+      "how_gathered": "Downloaded into the local copy by this repository's scripts/fetch-districts.js (no API key), from the State's two public ArcGIS feature services (NYS Senate Districts, https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0, and NYS Assembly Districts, https://data.gis.ny.gov/datasets/bce964dbd79049e6880c6070d54aab80_0) as GeoJSON in longitude and latitude, about six requests. Each layer's own last edit date is saved with it, and the download time as fetched_at_districts. A layer that does not come back whole (every district once) is not saved. The State builds the shapes from the Legislative Task Force on Demographic Research and Reapportionment's plans.",
+      "changes": {
+        "changed": true,
+        "steps": [
+          "fields-removed",
+          "merged"
+        ],
+        "detail": "The shapes are saved as the layers give them, not simplified or rounded, and used only to find which districts hold a point; answers do not include them. The layers' area and length fields are not kept. find_district adds, for each seat, the members BetaNYC's copy of the Senate's Open Legislation data has for it in the current session, and says when the layer's name does not match them and which of the two is older. A member answer from the local copy gets party only when the layer's chamber, district and name all match that member; the party is the layer's, with the layer's edit date. Each answer says BetaNYC modified the data and links to the State's layer."
+      },
+      "verify_at": "https://data.gis.ny.gov/",
+      "freshness": {
+        "kind": "hook",
+        "key": "districts_fetched"
+      },
+      "update_frequency": "irregular",
+      "coverage": {
+        "start": null,
+        "end": null,
+        "geography": "New York State, cut at the shoreline",
+        "known_gaps": [
+          "The current district plan only: the Senate layer says it follows the 2022 redistricting, the Assembly layer 2024. There are no past years' maps on these portals, so a point cannot be placed in an older district.",
+          "The layers' member name, party and contact fields are edited by hand and run behind: on 2026-12-12 Assembly District 90 still named Nader Sayegh (nyassembly.gov named Frank Jereis) and Senate District 12 said VACANT (nysenate.gov named Kawas). Answers give the layer's edit date and our members beside it.",
+          "No address lookup: find_district takes a latitude and longitude.",
+          "A point in water, or exactly on a boundary, may fall in no district or in either."
+        ]
+      },
+      "terms": {
+        "license_name": "None stated; each layer's metadata carries a disclaimer only: the State makes no warranties, the data is provided as is, and users should be aware that changes may have occurred since it was created",
+        "terms_url": "https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0",
+        "credit_line": "Source: New York State Office of Information Technology Services, GIS Program Office, NYS GIS Clearinghouse."
+      },
+      "report_errors": {
+        "upstream_url": "https://gis.ny.gov/",
+        "upstream_email": "nysgis@its.ny.gov",
+        "upstream_name": "NYS ITS Geospatial Services"
+      },
+      "tools": [
+        "find_district",
+        "list_members",
+        "get_member",
+        "search_members"
+      ],
+      "caveats": [
+        "Who represents a district is the Senate's and Assembly's to say: check nysenate.gov or nyassembly.gov before relying on a name or party.",
+        "Built only when someone runs scripts/fetch-districts.js; a local copy without it cannot answer find_district."
       ],
       "corrections": []
     }

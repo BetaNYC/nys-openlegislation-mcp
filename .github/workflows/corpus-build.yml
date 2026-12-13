@@ -10,10 +10,12 @@
 # Modes:
 #   daily        start from the newest release, run scripts/sync.js
 #   weekly       daily, plus members and committees again (fetch-data.js --types=members,committees)
+#                and the State's district shapes (fetch-districts.js, #102; no API key)
 #   monthly      weekly, plus every law again (fetch-data.js --types=laws), the backstop for the
 #                law changes the daily feed misses
 #   bootstrap    no release to start from (the first build, or every recent release is gone or
-#                bad): a full fetch-data.js, then sync.js. Allow 3 to 5 hours; jobs stop at 6.
+#                bad): a full fetch-data.js, then sync.js, then the district shapes. Allow 3 to 5
+#                hours; jobs stop at 6.
 #   bill-detail  per-bill detail backfill for one `session`. It needs a fetch-data.js step that
 #                this version does not have (#73), so it stops with an error for now.
 #
@@ -226,6 +228,19 @@ jobs:
           FLAGS=$(node scripts/lib/corpus-release.js text-flags "$NYS_CORPUS_DB")
           # shellcheck disable=SC2086 # FLAGS is zero or more plain flags
           node scripts/fetch-data.js --types=laws $FLAGS
+
+      # The State's Senate and Assembly district shapes (#102), for find_district and the party on
+      # member rows: about six requests to the NYS GIS Clearinghouse's public ArcGIS services, no
+      # API key. A failed download keeps the copy the corpus already has (or none) and warns; it
+      # does not stop the build. Re-running is safe: each chamber's rows are replaced together.
+      - name: District shapes (weekly, monthly and bootstrap)
+        if: env.MODE == 'weekly' || env.MODE == 'monthly' || env.MODE == 'bootstrap'
+        env:
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+        run: |
+          if ! node scripts/fetch-districts.js; then
+            echo "::warning::The district shapes could not be downloaded; the corpus keeps the copy it had (or none)."
+          fi
 
       # The person-reviewed roster (#91): served_from, served_until and source_url from
       # data/snapshots/member-terms.json on this commit, into member_sessions. No file, or a

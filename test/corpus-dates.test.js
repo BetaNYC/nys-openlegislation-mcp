@@ -252,13 +252,15 @@ test("about_data names the corpus release and a date for every type of a current
     last_synced_at: F, build_id: "corpus-2026-12-13-abc1234", build_created_at: "2026-12-13T03:41:00-05:00",
     fresh_at_bills: F, fresh_at_agendas: F, fresh_at_calendars: F, fresh_at_laws: F,
     fresh_at_floor_transcripts: F, fresh_at_hearing_transcripts: F, fetched_at_laws: "2026-12-01T00:00:00-05:00",
-    fetched_at_members: MEMBERS_AT, fetched_at_committees: MEMBERS_AT,
+    fetched_at_members: MEMBERS_AT, fetched_at_committees: MEMBERS_AT, fetched_at_districts: MEMBERS_AT,
   };
   const s = typeDatesSentence(F, state);
   assert.equal(s, `release corpus-2026-12-13-abc1234 (built 2026-12-13T03:41:00-05:00). Last sync: ${F}. By type: ` +
     `bills: synced ${F}; agendas: synced ${F}; calendars: synced ${F}; laws: synced ${F}; floor transcripts: synced ${F}; ` +
     `hearing transcripts: synced ${F}; members: downloaded ${MEMBERS_AT}; committees: downloaded ${MEMBERS_AT}`);
   assert.doesNotMatch(s, /not recorded/);
+  assert.doesNotMatch(s, /district/, "district shapes are dated in their own about_data source, not twice");
+  assert.equal(corpusDate("districts", {}).refresh, "download them again (`node scripts/fetch-districts.js`)");
   for (const t of CORPUS_TYPES) assert.ok(corpusDate(t, state).asOf, `${t} has a date`);
   // A later full download beats an older sync date, for a synced type too.
   assert.equal(corpusDate("laws", { fresh_at_laws: "2026-11-01T00:00:00-05:00", fetched_at_laws: "2026-12-01T00:00:00-05:00" }).how, "downloaded");

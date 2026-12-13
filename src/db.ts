@@ -488,3 +488,56 @@ export function localListHearingTranscripts(year: number, limit = 50, offset = 0
 export function localGetHearingTranscript(filename: string) {
   return one("SELECT raw_json, has_text FROM hearing_transcripts WHERE filename=? LIMIT 1", filename);
 }
+
+// ─── Districts (#102) ─────────────────────────────────────────────────────────
+// The NYS GIS Clearinghouse district layers, saved by scripts/fetch-districts.js into table
+// `districts`. A corpus without that table answers null here, as with no corpus at all.
+
+/** One district row without its geometry. */
+export type DistrictRow = {
+  chamber: string;
+  district: number;
+  name: string | null;
+  party: string | null;
+  phone: string | null;
+  email: string | null;
+  district_phone: string | null;
+  address: string | null;
+  address2: string | null;
+  city: string | null;
+  state: string | null;
+  zip: string | null;
+  layer_edited_at: string | null;
+  fetched_at: string;
+  source_url: string;
+};
+
+const DISTRICT_COLS =
+  "chamber, district, name, party, phone, email, district_phone, address, address2, city, state, zip, layer_edited_at, fetched_at, source_url";
+
+/** Districts whose bounding box holds the point, with their geometry JSON. null: no districts table. */
+export function localDistrictCandidates(lon: number, lat: number): Promise<Array<DistrictRow & { geometry_json: string }> | null> {
+  return query((db) =>
+    db
+      .prepare(`SELECT ${DISTRICT_COLS}, geometry_json FROM districts WHERE ? BETWEEN min_lon AND max_lon AND ? BETWEEN min_lat AND max_lat ORDER BY chamber, district`)
+      .all(lon, lat)
+  );
+}
+
+/** Every district row without geometry (213 rows), for matching member rows. null: no table. */
+export function localDistrictRows(): Promise<DistrictRow[] | null> {
+  return query((db) => db.prepare(`SELECT ${DISTRICT_COLS} FROM districts`).all());
+}
+
+/** The members table's rows for one seat in one session (chamber upper-case, as stored). */
+export function localSeatMembers(
+  sessionYear: number,
+  chamber: string,
+  district: number
+): Promise<Array<{ member_id: number; short_name: string | null; full_name: string | null; raw_json: string }> | null> {
+  return query((db) =>
+    db
+      .prepare("SELECT member_id, short_name, full_name, raw_json FROM members WHERE session_year=? AND chamber=? AND district=? ORDER BY short_name")
+      .all(sessionOf(sessionYear), chamber.toUpperCase(), district)
+  );
+}

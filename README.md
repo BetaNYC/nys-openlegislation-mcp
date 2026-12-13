@@ -195,7 +195,7 @@ A workflow, [`.github/workflows/corpus-build.yml`](.github/workflows/corpus-buil
 Every day at 08:41 UTC, and by hand from the Actions tab (Corpus build > Run workflow; `dry_run` is checked by default):
 
 1. Install the newest `corpus-*` release with `scripts/pull-corpus.sh`, which checks its SHA-256.
-2. Run `scripts/sync.js`. On Sundays (`weekly`) also fetch members and committees again; on the 1st of the month (`monthly`) also every law. Partial fetches pass the law and transcript text flags the corpus was built with.
+2. Run `scripts/sync.js`. On Sundays (`weekly`) also fetch members and committees again; on the 1st of the month (`monthly`) also every law. Partial fetches pass the law and transcript text flags the corpus was built with. Then load the reviewed roster dates from `data/snapshots/member-terms.json` (`scripts/load-snapshots.js`; see "Roster snapshots" below).
 3. Run `scripts/check-freshness.js` when this commit has it: a type older than its limit fails the run.
 4. `scripts/build-release.js`: `VACUUM INTO` a clean copy, set `journal_mode=DELETE`, write `build_id` and `build_created_at` into its `sync_state`, run `PRAGMA integrity_check`, compress with `zstd -19 --long=27`, and write `manifest.json`.
 5. `scripts/verify-release.js`: every checksum, `PRAGMA quick_check`, and row-count floors against the last release's manifest. No table may shrink, and no table of 100 rows or more may grow past four times its size, unless the run's `allow_size_change` input is checked.
@@ -240,6 +240,36 @@ node scripts/lib/corpus-release.js swap data/corpus.db corpus-<previous build_id
 ```
 
 The next `pull-corpus.sh` moves forward again to the newest release (it reuses the file already there if it matches).
+
+### Roster snapshots (reviewed by a person)
+
+The Senate's API has no updates feed for members or committees and no term dates, so a roster nobody looks at goes stale and mixes former members with current ones. Every Monday at 10:23 UTC, after Sunday's weekly build has fetched members and committees again, [`.github/workflows/roster-snapshot.yml`](.github/workflows/roster-snapshot.yml) installs the newest corpus release, exports the rosters into `data/snapshots/`, and opens a pull request when they changed. A week where nothing but the fetch date changed opens nothing. Until the first corpus release exists, the job says so and stops.
+
+| File | One row per | From the API | Filled in by a person |
+|---|---|---|---|
+| `data/snapshots/member-terms.json` | member, chamber, session and district (both chambers) | `member_id`, `chamber`, `session_year`, `district`, `short_name`, `full_name`, `incumbent_as_of_fetch`, `left_observed_at` | `served_from`, `served_until` (YYYY-MM-DD), `source_url` (https), `needs_review`, `note` |
+| `data/snapshots/senate-committees.json` | Senate committee and session | `reference_date`, `chair`, `vice_chair`, `members` (with titles), `meet_day`, `meet_time`, `meet_alt_week`, `meet_alt_week_text`, `location`, `listed` | `source_url`, `needs_review`, `note` |
+
+Each file is one JSON object with one row per line, in a stable order, so a diff shows one line per changed row. An export never drops a row and never changes a field a person filled; it sets `needs_review` to `true` on a new row, on a member the API now shows as not serving, and on a committee whose chair, vice chair or members changed. A committee no longer in the API's list is kept with `listed: false`. Assembly committees are not in the API and not in these files yet (#85).
+
+To review: check each change in the pull request body against nysenate.gov and nyassembly.gov, fill in the dates and a source, set `needs_review` to `false` on each row you checked, and merge. CI checks the files (dates, an end date after a start date, https sources). The next corpus build loads `served_from`, `served_until` and `source_url` into the corpus's `member_sessions` table (`scripts/load-snapshots.js`), so a merge ships with no version bump. The committee file is for review only: its members and titles are already in the corpus. If a roster pull request is still open the next Monday, the job adds a commit to it and keeps what was filled in there.
+
+By hand:
+
+```bash
+node scripts/export-snapshots.js --db data/corpus.db --report /tmp/roster.md   # writes data/snapshots/
+node scripts/load-snapshots.js --db data/corpus.db                             # loads the reviewed dates
+```
+
+`export-snapshots.js` exports sessions from the current one on (`--from-session` for another odd year); rows for older sessions already in a file stay as they are. It leaves a file alone, with a warning, when the corpus cannot give it (a corpus made before `member_sessions` or full committee records). A check against the official member pages (nyassembly.gov `/mem/`) is not part of the job yet; it will come from the Assembly reader (#94, #98).
+
+The job needs the repository setting **"Allow GitHub Actions to create and approve pull requests"** (Settings > Actions > General > Workflow permissions). Without it the job pushes the branch and fails when it opens the pull request. Because a pull request opened with the workflow's token starts no other workflows, the job starts CI on the branch itself (`gh workflow run ci.yml`).
+
+### Freshness watcher
+
+Every day at 13:53 UTC, [`.github/workflows/freshness-watch.yml`](.github/workflows/freshness-watch.yml) reads the newest corpus release's `manifest.json` (no API key) and runs `scripts/check-freshness.js --manifest` on it. If a type is over its limit, or no corpus release was published in the last 36 hours, it opens one issue labeled `data-stale` (creating the label the first time), or comments on the one already open. When the data is fresh again, it comments and closes the issue. The decision is made by `scripts/freshness-watch.js`, which the tests cover.
+
+It stays quiet, opening no issue, while the repository variable `CORPUS_AUTO_PUBLISH` is not `true` and until the first corpus release is published. GitHub turns off scheduled workflows on a public repository after 60 days with no activity; a watcher outside this repository is what notices that.
 
 ---
 

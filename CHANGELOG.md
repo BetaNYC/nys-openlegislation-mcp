@@ -22,9 +22,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   swaps the `data/corpus.db` symlink in one rename, keeping the previous file and moving older
   ones to `data/.trash/`. README: "Data releases (corpus-*)". CI installs `zstd` if a runner
   lacks it and runs on changes to shell scripts and the new workflow.
+- **Roster snapshots reviewed by a person (#91).** `.github/workflows/roster-snapshot.yml`
+  (Mondays 10:23 UTC, and by hand) installs the newest corpus release, runs
+  `scripts/export-snapshots.js`, and opens a pull request when the rosters changed, listing who
+  appeared, who the API now shows as not serving, who changed district or committee, and which
+  rows need dates; then it starts CI on the branch with `gh workflow run`. A week where only the
+  fetch date changed opens nothing, and before the first corpus release the job stops green.
+  Files: `data/snapshots/member-terms.json` (one row per member, chamber, session and district;
+  a person fills `served_from`, `served_until`, `source_url`) and
+  `data/snapshots/senate-committees.json` (chair, vice chair, members with titles, meeting day,
+  time and place), one row per line in a stable order. An export never drops a row or a field a
+  person filled, and marks new or changed rows `needs_review`. `scripts/load-snapshots.js` loads
+  the reviewed dates and sources into `member_sessions`; the corpus build runs it ("Load the
+  reviewed roster snapshots"), and writes `member_terms_loaded_at` and `member_terms_with_dates`
+  to `sync_state`. Needs the repository setting "Allow GitHub Actions to create and approve pull
+  requests". README: "Roster snapshots".
+- **Freshness watcher (#92).** `.github/workflows/freshness-watch.yml` (daily 13:53 UTC) reads the
+  newest corpus release's manifest, runs `scripts/check-freshness.js --manifest`, and keeps one
+  issue labeled `data-stale` open while a type is over its limit or no release appeared in 36
+  hours, commenting daily and closing it when fresh again. It opens nothing while
+  `CORPUS_AUTO_PUBLISH` is not `true` or before the first release. The decision is
+  `scripts/freshness-watch.js`. README: "Freshness watcher".
 
 ### Changed
 
+- CI can be started by hand (`workflow_dispatch`), so the roster workflow can start it on its
+  branch, and runs on changes to `data/snapshots/`.
 - `scripts/fetch-data.js` and `scripts/sync.js` send every request through one shared client, `scripts/lib/api-client.js` (#87). It sends one request at a time, at least `NYS_API_MIN_INTERVAL_MS` apart (default 500 ms). On a 429 it waits `Retry-After` plus jitter and retries; on a 502, 503, 504 or network error it backs off exponentially with jitter. It gives up after four retries and never retries a 400 or other 4xx. Before, one 429 or 503 lost the item. The key is removed from every error message and log line.
 - `scripts/sync.js` now exits non-zero when an item fails or the updates list cannot be read. It already left the sync time unchanged; now a scheduled job also sees the failure.
 - **Tool descriptions match what the API and the local copy give (#78).** `get_member` no longer

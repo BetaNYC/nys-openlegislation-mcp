@@ -12,7 +12,9 @@
  *   --start-year=YYYY          First session year to fetch (default: 2009)
  *   --include-law-text         Fetch and store full law section text (~+1.2 GB)
  *   --include-transcript-text  Fetch and store full transcript text (~+600 MB)
- *   --delay-ms=N               Delay between API pages in ms (default: 150)
+ *   --delay-ms=N               Extra pause after each API page in ms (default: 150). Requests
+ *                              are also paced by scripts/lib/api-client.js: one at a time, at
+ *                              least NYS_API_MIN_INTERVAL_MS apart (default 500)
  *   --types=bills,laws,...     Comma-separated list of types to fetch
  *                              (default: bills,laws,members,committees,agendas,calendars,transcripts)
  */
@@ -22,6 +24,7 @@ import { START_OFFSET, nextOffset, isLastPage, basePrintNo } from "./lib/api-hel
 import { flattenLawTree } from "./lib/law-tree.js";
 import { backfillMemberFullNames, ensureMemberFullNameColumn } from "./lib/members.js";
 import { initialWatermark, nyStamp, rangeEnd } from "./lib/ny-time.js";
+import { createApiClient } from "./lib/api-client.js";
 
 let Database;
 try {
@@ -39,7 +42,6 @@ import { dirname, join } from "path";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = join(__dirname, "..", "data");
 const DB_PATH = process.env.NYS_CORPUS_DB ?? join(DATA_DIR, "corpus.db");
-const BASE_URL = "https://legislation.nysenate.gov/api/3";
 
 // ─── CLI args ─────────────────────────────────────────────────────────────────
 
@@ -184,14 +186,13 @@ ensureColumn("law_trees", "tree_json", "TEXT");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Every request goes through the shared client (#87): one at a time, paced, 429/503 retried,
+// the key kept out of every message. It throws ApiError, as apiFetch always threw on a non-2xx
+// answer or a body with success: false.
+const api = createApiClient({ apiKey: API_KEY });
+
 async function apiFetch(path, params = {}) {
-  const url = new URL(`${BASE_URL}${path}`);
-  url.searchParams.set("key", API_KEY);
-  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
-  const res = await fetch(url.toString());
-  if (!res.ok) throw new Error(`API ${res.status} ${res.statusText} — ${path}`);
-  const data = await res.json();
-  if (!data.success) throw new Error(`API failure: ${data.message} — ${path}`);
+  const data = await api.get(path, params);
   // Surface top-level `total` alongside result so fetchAllPages can paginate correctly.
   // result.size is the current page size, not the total count.
   return { result: data.result, total: data.total ?? null };
@@ -353,10 +354,23 @@ async function fetchBills() {
   }
 }
 
-// Items the current type's download could not fetch (fetchType). fetchLaws and fetchTranscripts
-// carry on past a failed item so one bad law or year does not stop the rest; they count it here,
-// and a type with any failure gets no download date.
+// Items the current type's download could not fetch (fetchType). fetchLaws, fetchTranscripts,
+// fetchAgendas and fetchCalendars carry on past a failed item so one bad law or year does not
+// stop the rest; they count it here, and a type with any failure gets no download date.
 let failedItems = 0;
+
+// A year with nothing in it is not a failure. The API answers an empty year with HTTP 200 and an
+// empty list (recorded 2026-12-09: /agendas/2027 and /calendars/2027, responseType "empty list"),
+// which needs no special case. A 404 ("not found") is also read as an empty year, as #54 asks;
+// every other failure, a 400 included, counts as a failed item (#54).
+function yearFailed(label, e) {
+  if (e?.status === 404) {
+    console.warn(`\n  · ${label}: the API has nothing for this year (HTTP 404)`);
+    return;
+  }
+  failedItems++;
+  console.warn(`\n  ⚠ ${label}: ${e?.message ?? e}`);
+}
 
 async function fetchLaws() {
   console.log("\n📜 Fetching laws…");
@@ -490,7 +504,9 @@ async function fetchAgendas() {
         }
       });
       insertMany(items);
-    } catch { /* year may have no agendas */ }
+    } catch (e) {
+      yearFailed(`agendas ${year}`, e);
+    }
     await sleep(DELAY_MS);
   }
 }
@@ -513,7 +529,9 @@ async function fetchCalendars() {
         }
       });
       insertMany(items);
-    } catch { /* year may have no calendars */ }
+    } catch (e) {
+      yearFailed(`calendars ${year}`, e);
+    }
     await sleep(DELAY_MS);
   }
 }

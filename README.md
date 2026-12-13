@@ -190,8 +190,8 @@ own files.
 | Tool | Description |
 |---|---|
 | `search_bills` | Full-text bill search with ElasticSearch syntax, optional session year filter (omit it to search all sessions; all sessions in the local corpus, when it answers) |
-| `get_bill` | Get a specific bill by print number (e.g. `S1234`) and session year |
-| `list_bills` | List bills introduced in a session year |
+| `get_bill` | Get a specific bill by print number (e.g. `S1234`) and session year: the record without text, the active version's memo, and vote counts. `full_text: true` gives the active version's text instead, in parts (`text_offset`) |
+| `list_bills` | List bills introduced in a session year (each row a bill summary, without text, actions or votes) |
 | `get_bill_votes` | Get committee and floor vote records for a bill (the `votes` block of the bill record) |
 | `get_bill_updates` | Feed of bill changes within a date range |
 
@@ -200,8 +200,8 @@ own files.
 | Tool | Description |
 |---|---|
 | `list_laws` | List all NYS law bodies (Education Law, Labor Law, etc.) |
-| `get_law_tree` | Get table of contents for a law body |
-| `get_law_section` | Get text of a specific law section |
+| `get_law_tree` | Get table of contents for a law body: as many levels as fit one answer, or `depth` levels, from the top or from a `location_id` |
+| `get_law_section` | Get text of a specific law section, in parts for a long one (`text_offset`) |
 
 **Citation links.** Law records from `get_law_section`, and `search` results of
 `type: "laws"`, carry a `nysenate_url` field: a link a person can open on
@@ -243,9 +243,9 @@ new doc type in a browser before adding it.
 | Tool | Description |
 |---|---|
 | `list_floor_transcripts` | List Senate floor session transcripts |
-| `get_floor_transcript` | Get a specific floor session transcript |
+| `get_floor_transcript` | Get a specific floor session transcript, in parts (`text_offset`) |
 | `list_hearing_transcripts` | List public hearing transcripts |
-| `get_hearing_transcript` | Get a specific hearing transcript |
+| `get_hearing_transcript` | Get a specific hearing transcript, in parts (`text_offset`) |
 
 ### Updates & Search
 
@@ -291,7 +291,9 @@ NYS legislative sessions run in two-year cycles beginning in odd-numbered years.
 
 Results are sourced from the NYS Open Legislation API, maintained by the New York State Senate. Bill text, status, vote records, and law content reflect official legislative data but may be subject to correction or amendment. Verify critical information at [legislation.nysenate.gov](https://legislation.nysenate.gov).
 
-Every data answer ends with the same few lines: for a list, which results it shows, of how many when the API says, and the `offset` for the next page; then a source line saying what BetaNYC did to the data (the same answer `about_data` gives), how current the data is, and the official record: the Open Legislation API of the New York State Senate, with a link to [legislation.nysenate.gov](https://legislation.nysenate.gov/); then the caveat above. A live answer reads "BetaNYC modified this data: passed on as the Senate's Open Legislation API returns it, with additions that change no value: … Fetched from the source for this answer at 2026-11-18 13:05 EST (New York time). Official record: …". An answer from the local copy says it is a copy BetaNYC saved and indexed, and that its search and list order are BetaNYC's own. A list from the local copy also says its order is the copy's own (for example, bills newest published first), so its page 1 may not be the Senate's page 1. Local `search_bills` results carry BetaNYC's match score as `betanyc.search_score`, never under the Senate's `rank`. Local `search_members` keeps the Senate's own fields; it fills a missing `chamber` or `fullName` only when the Senate's record lacks it, and names what it filled in `betanyc.filled`. `offset` counts from 0 (the number of results to skip) in every tool, live or local. Each list tool has a default `limit` and a maximum, stated in the description of its `limit` parameter (for example "Max results (default 100, max 200)"). A larger whole-number `limit` is lowered to the maximum, and the paging line says so ("limit lowered to 200, the most this tool returns"). A `limit` under 1, a negative `offset`, or a number that is not whole is refused with a short message saying what is allowed. A short list from the local copy says it is "all the local copy has", since the copy may lack records the Senate has.
+Every data answer ends with the same few lines: for a list, which results it shows, of how many when the API says, and the `offset` for the next page; then a source line saying what BetaNYC did to the data (the same answer `about_data` gives), how current the data is, and the official record: the Open Legislation API of the New York State Senate, with a link to [legislation.nysenate.gov](https://legislation.nysenate.gov/); then the caveat above. A live answer reads "BetaNYC modified this data: passed on as the Senate's Open Legislation API returns it, with additions that change no value (…) and, to keep answers small, some fields left out and long text given in parts, as each answer's betanyc notes say. … Fetched from the source for this answer at 2026-11-18 13:05 EST (New York time). Official record: …". An answer from the local copy says it is a copy BetaNYC saved and indexed, and that its search and list order are BetaNYC's own. A list from the local copy also says its order is the copy's own (for example, bills newest published first), so its page 1 may not be the Senate's page 1. Local `search_bills` results carry BetaNYC's match score as `betanyc.search_score`, never under the Senate's `rank`. Local `search_members` keeps the Senate's own fields; it fills a missing `chamber` or `fullName` only when the Senate's record lacks it, and names what it filled in `betanyc.filled`. `offset` counts from 0 (the number of results to skip) in every tool, live or local. Each list tool has a default `limit` and a maximum, stated in the description of its `limit` parameter (for example "Max results (default 100, max 200)"). A larger whole-number `limit` is lowered to the maximum, and the paging line says so ("limit lowered to 200, the most this tool returns"). A `limit` under 1, a negative `offset`, or a number that is not whole is refused with a short message saying what is allowed. A short list from the local copy says it is "all the local copy has", since the copy may lack records the Senate has.
+
+**How big is an answer?** At most 25,000 bytes of text (#76), about 7,000 to 8,000 tokens: Claude Code warns above 10,000 tokens for one tool answer, and a chat client may refuse a large one outright. To fit, `list_bills` and `search_bills` rows are bill summaries (identity, sponsor, summary, current status; `get_bill` has the rest); `get_bill` leaves out the text unless `full_text` is true, gives the active version's memo only, and gives the count for each vote code (`get_bill_votes` lists each member, by `memberId`, `shortName`, `fullName` and `districtCode`); bill text, transcripts and law sections come in parts, with `betanyc.text_page` giving `next_text_offset` to pass as `text_offset`; `get_law_tree` shows as many levels as fit, with slim documents when the full ones do not, and `betanyc.documents_not_shown` on a document with more inside. An answer over the budget is first sent as JSON without indentation; a list then keeps the results that fit and says the next `offset`; anything still over is cut, with a note saying from how many bytes and how to ask for less. Each answer's `betanyc` notes say what was left out.
 
 **How current is it?** A live answer gives the time it was fetched, in New York time. An answer from the local copy gives the date of that kind of data:
 

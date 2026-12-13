@@ -79,6 +79,8 @@ export const SERVER_INSTRUCTIONS =
   "fields (title:\"climate\" AND sponsor:Krueger). " +
   "Lists take limit (each tool gives its default and maximum) and offset, the number of results to skip; " +
   "each list answer says which results it shows and the offset for the next page. " +
+  // #76: said once here for the four tools with long text.
+  "Long text comes in parts: pass betanyc.text_page.next_text_offset as text_offset for the next. " +
   "Every data answer ends with its source, a link and how current it is. " +
   BETANYC_INSTRUCTIONS;
 
@@ -90,7 +92,7 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "search_bills",
     description:
       "Search NYS legislation by keyword using ElasticSearch syntax. " +
-      "Searches bill titles, summaries, and full text. Optionally filter by session year.",
+      "Searches bill titles, summaries, and full text. Optionally filter by session year. Results omit bill text.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -111,7 +113,8 @@ const DOMAIN_TOOLS: Tool[] = [
     description:
       "Get a specific NYS bill by print number and session year. " +
       "Print numbers are in the format S1234 (Senate) or A1234 (Assembly). " +
-      "Returns full bill details including status, sponsor, summary, actions, and votes.",
+      "Returns status, sponsor, summary, actions, amendments with the active version's memo, and vote counts. " +
+      "Text only with full_text.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -124,6 +127,14 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "number",
           description: "Session year (odd year, e.g. 2025). Defaults to the current session.",
         },
+        full_text: {
+          type: "boolean",
+          description: "true: the active version's text instead of the record (default false)",
+        },
+        text_offset: {
+          type: "number",
+          description: "With full_text: where the text part starts (default 0)",
+        },
       },
       required: ["print_no"],
     },
@@ -131,7 +142,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "list_bills",
     description:
-      "List bills introduced in a given NYS legislative session year, in order of introduction.",
+      "List bills introduced in a given NYS legislative session year, in order of introduction. Rows omit bill text.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -208,7 +219,8 @@ const DOMAIN_TOOLS: Tool[] = [
     description:
       "Get the hierarchical table of contents for a specific NYS law body. " +
       "Use list_laws to find the law ID (e.g. 'EDN' for Education Law, 'LAB' for Labor Law). " +
-      "Returns the document tree with titles and location IDs for each section.",
+      "Returns the document tree with titles and location IDs for each section. " +
+      "Big laws show top levels; open a node with betanyc.documents_not_shown by its location_id.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -216,6 +228,14 @@ const DOMAIN_TOOLS: Tool[] = [
         law_id: {
           type: "string",
           description: "Law body identifier, e.g. 'EDN' (Education), 'LAB' (Labor), 'ENV' (Environmental). Use list_laws to find IDs.",
+        },
+        location_id: {
+          type: "string",
+          description: "Start at this document, e.g. 'A125' (default: the top)",
+        },
+        depth: {
+          type: "number",
+          description: "Levels to show (default: as many as fit)",
         },
       },
       required: ["law_id"],
@@ -239,6 +259,10 @@ const DOMAIN_TOOLS: Tool[] = [
         location_id: {
           type: "string",
           description: "Section location ID from the law tree, e.g. 'A1S1' or '701'",
+        },
+        text_offset: {
+          type: "number",
+          description: "Where the text part starts (default 0)",
         },
       },
       required: ["law_id", "location_id"],
@@ -517,6 +541,10 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "string",
           description: "Session datetime, ISO-8601 format: 'YYYY-MM-DDTHH:MM:SS'",
         },
+        text_offset: {
+          type: "number",
+          description: "Where the text part starts (default 0)",
+        },
       },
       required: ["date_time"],
     },
@@ -550,6 +578,10 @@ const DOMAIN_TOOLS: Tool[] = [
         filename: {
           type: "string",
           description: "Filename or id, from list_hearing_transcripts",
+        },
+        text_offset: {
+          type: "number",
+          description: "Where the text part starts (default 0)",
         },
       },
       required: ["filename"],

@@ -7,6 +7,14 @@ This page lists the changes to nys-openlegislation-mcp that a reader would notic
 
 To report a bug in this server or ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/nys-openlegislation-mcp/issues).
 
+## Unreleased: Answers small enough for an AI assistant to read
+
+- **Tags:** MCP, Correction
+- **What changed:** Some answers were too big for an AI assistant to take in: a list of five bills was over 110,000 characters, because bills saved in a local copy carried their whole text, and one floor transcript was over 900,000. Your AI assistant could refuse them or run out of room. Every answer now stays under about 25,000 bytes. A list or search of bills gives each bill's number, sponsor, summary and current status, without its text, actions or votes; asking for one bill gives the rest. That bill answer leaves out the text unless your AI assistant asks for it, and then gives the text in parts it can read one after another. It gives the number of votes of each kind; the tool for a bill's votes still lists who voted which way. Transcripts and long law sections also come in parts, and a law's table of contents shows its top levels, with a way to open each part. When an answer would still be too big, it says what was left out and how to ask for less.
+- **If you used the old numbers:** Nothing you were given was wrong, only too long. If your AI assistant could not read a bill, transcript or law, or stopped partway, ask again: it now gets the answer in parts.
+- **MCP version:** [nys-openlegislation-mcp 3.0.2](CHANGELOG.md)
+- **More detail:** [The answer size issue](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/76) · [The bill text issue](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/53)
+
 ## 2026-12-09: Clearer answers to unusual questions, before the 2027 session
 
 - **Tags:** MCP, Correction

@@ -30,8 +30,8 @@ export function isEmptyLocalResult(result: unknown): boolean {
 /** What a keyless caller has to do to get fresher data than the corpus holds. */
 export const KEYLESS_FRESHNESS_NOTE = keylessFreshnessNote("re-run the sync (`npm run sync`)");
 
-/** The keyless note for a type, naming what refreshes it (the sync does not refresh laws,
- * members, committees or transcripts; see corpusDates.ts). */
+/** The keyless note for a type, naming what refreshes it (the sync does not refresh members or
+ * committees; see corpusDates.ts). */
 export function keylessFreshnessNote(refresh: string): string {
   return "No NYS_LEGISLATION_API_KEY is set, so this is snapshot data and may be out " +
     "of date. For current results, set NYS_LEGISLATION_API_KEY (free: " +

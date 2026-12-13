@@ -1,57 +1,122 @@
 /**
  * How current each kind of data in the local copy is.
  *
- * The nightly sync (scripts/sync.js) reads the API's updates feed and refreshes only bills,
- * agendas and calendars; its time is sync_state.last_synced_at. Laws, members, committees and
- * transcripts change in the copy only when scripts/fetch-data.js downloads them again, so the
- * sync time says nothing about them. fetch-data.js records, per type, when it last downloaded
- * that type, as sync_state.fetched_at_<type> (with its New York offset). A copy downloaded by an
- * older version has no such time: its answers then say the date is not recorded and that the
- * data comes from the last full download. No date is guessed.
+ * The nightly sync (scripts/sync.js) reads every update feed the API has: bills, agendas and
+ * calendars (the aggregate feed), laws, floor transcripts and hearing transcripts. For each type
+ * whose feed worked it records sync_state.fresh_at_<type>; its watermark, last_synced_at, moves
+ * only when every feed worked (so bills, agendas and calendars are at least that fresh, and on a
+ * copy synced before 3.0.2 it is their only date). Members and committees have no feed: they
+ * change only when scripts/fetch-data.js downloads them again, which records
+ * sync_state.fetched_at_<type> (fetched_at_transcripts for both kinds of transcript). A type's
+ * date is the latest of its keys. The key table matches scripts/lib/freshness.js, which
+ * scripts/check-freshness.js uses; a test keeps them in step. A copy downloaded by an older
+ * version may have no date for a type: its answers then say the date is not recorded and that
+ * the data comes from the last full download. No date is guessed.
  */
 import { getSyncState } from "./db.js";
 import { syncedAtWithZone } from "./syncTime.js";
 
-/** The kinds of data in the local copy, as fetch-data.js's --types names them. */
-export type CorpusType = "bills" | "agendas" | "calendars" | "laws" | "members" | "committees" | "transcripts";
+/** The kinds of data in the local copy. */
+export type CorpusType =
+  | "bills" | "agendas" | "calendars" | "laws" | "members" | "committees" | "floor_transcripts" | "hearing_transcripts";
 
-/** The types the nightly sync refreshes (scripts/sync.js: the BILL, AGENDA and CALENDAR branches). */
-export const SYNCED_TYPES: ReadonlySet<CorpusType> = new Set(["bills", "agendas", "calendars"]);
+interface TypeDef {
+  /** How an answer names the type. */
+  label: string;
+  /** The sync_state keys that date it; the latest wins. */
+  keys: string[];
+  /** fetch-data.js's --types name for it. */
+  fetchType: string;
+}
+
+const TYPES: Record<CorpusType, TypeDef> = {
+  bills: { label: "bills", keys: ["fresh_at_bills", "fetched_at_bills", "last_synced_at"], fetchType: "bills" },
+  agendas: { label: "agendas", keys: ["fresh_at_agendas", "fetched_at_agendas", "last_synced_at"], fetchType: "agendas" },
+  calendars: { label: "calendars", keys: ["fresh_at_calendars", "fetched_at_calendars", "last_synced_at"], fetchType: "calendars" },
+  laws: { label: "laws", keys: ["fresh_at_laws", "fetched_at_laws"], fetchType: "laws" },
+  floor_transcripts: { label: "floor transcripts", keys: ["fresh_at_floor_transcripts", "fetched_at_transcripts"], fetchType: "transcripts" },
+  hearing_transcripts: { label: "hearing transcripts", keys: ["fresh_at_hearing_transcripts", "fetched_at_transcripts"], fetchType: "transcripts" },
+  members: { label: "members", keys: ["fetched_at_members"], fetchType: "members" },
+  committees: { label: "committees", keys: ["fetched_at_committees"], fetchType: "committees" },
+};
+
+/** Every type, in the order about_data lists them. */
+export const CORPUS_TYPES = Object.keys(TYPES) as CorpusType[];
+
+/** The sync_state keys that date each type (for the test that keeps scripts/lib/freshness.js in step). */
+export const TYPE_KEYS: Readonly<Record<CorpusType, readonly string[]>> =
+  Object.fromEntries(CORPUS_TYPES.map((t) => [t, TYPES[t].keys])) as Record<CorpusType, string[]>;
+
+/** The types the nightly sync refreshes from an update feed (scripts/sync.js). */
+export const SYNCED_TYPES: ReadonlySet<CorpusType> = new Set(CORPUS_TYPES.filter((t) => TYPES[t].keys[0].startsWith("fresh_at_")));
 
 /** The sync_state key fetch-data.js writes when it has downloaded a type. */
-export const fetchedAtKey = (type: CorpusType): string => `fetched_at_${type}`;
+export const fetchedAtKey = (type: CorpusType): string => `fetched_at_${TYPES[type].fetchType}`;
+
+/** The sync_state key sync.js writes when a type's feed worked. */
+export const freshAtKey = (type: CorpusType): string => `fresh_at_${type}`;
 
 export interface CorpusDate {
   type: CorpusType;
   /** The date for provenance() (zoned), or null when none is recorded. */
   asOf: string | null;
+  /** Whether that date is the sync's or a download's; null when none is recorded. */
+  how: "synced" | "downloaded" | null;
   /** The words inside "local corpus (…)". */
   words: string;
-  /** A sentence for the answer's footer when the date is not the sync time; null for synced types. */
+  /** A sentence for the answer's footer when the date is not the sync time; null otherwise. */
   note: string | null;
   /** What refreshes this type. */
   refresh: string;
 }
 
+/** A stored value as an instant in ms, or null when it cannot be read. */
+function instantOf(value: string | undefined): number | null {
+  const zoned = syncedAtWithZone(value);
+  if (!zoned) return null;
+  const ms = Date.parse(zoned);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** The latest of a type's keys: [key, zoned value], or null. */
+function latest(type: CorpusType, state: Record<string, string> | null): [string, string] | null {
+  let best: [string, string, number] | null = null;
+  for (const key of TYPES[type].keys) {
+    const ms = instantOf(state?.[key]);
+    if (ms !== null && (!best || ms > best[2])) best = [key, syncedAtWithZone(state![key])!, ms];
+  }
+  return best ? [best[0], best[1]] : null;
+}
+
 /** The date of one type of local data, from a sync_state table (null when unreadable). */
 export function corpusDate(type: CorpusType, state: Record<string, string> | null): CorpusDate {
-  if (SYNCED_TYPES.has(type)) {
-    const asOf = syncedAtWithZone(state?.last_synced_at);
-    return { type, asOf, words: `synced ${asOf ?? "unknown date"}`, note: null, refresh: "re-run the sync (`npm run sync`)" };
+  const { label, fetchType } = TYPES[type];
+  const synced = SYNCED_TYPES.has(type);
+  const download = `download them again (\`npm run fetch-data -- --types=${fetchType}\`)`;
+  const refresh = synced ? "re-run the sync (`npm run sync`)" : download;
+  const best = latest(type, state);
+  if (best && !best[0].startsWith("fetched_at_")) {
+    return { type, asOf: best[1], how: "synced", words: `synced ${best[1]}`, note: null, refresh };
   }
-  const refresh = `download them again (\`npm run fetch-data -- --types=${type}\`)`;
-  const asOf = syncedAtWithZone(state?.[fetchedAtKey(type)]);
-  if (asOf) {
+  if (best) {
+    const asOf = best[1];
+    if (synced) {
+      return { type, asOf, how: "downloaded", refresh, words: `${label} downloaded ${asOf}`, note: null };
+    }
     return {
-      type, asOf, refresh,
-      words: `${type} downloaded ${asOf}; the nightly sync does not update ${type}`,
-      note: `The nightly sync does not update ${type}: this copy of them was downloaded ${asOf}.`,
+      type, asOf, how: "downloaded", refresh,
+      words: `${label} downloaded ${asOf}; the nightly sync does not update ${label}`,
+      note: `The nightly sync does not update ${label}: this copy of them was downloaded ${asOf}.`,
     };
   }
+  if (TYPES[type].keys.includes("last_synced_at")) {
+    // Bills, agendas and calendars with no readable sync time at all.
+    return { type, asOf: null, how: null, words: "synced unknown date", note: null, refresh };
+  }
   return {
-    type, asOf: null, refresh,
-    words: `date of these ${type} not recorded; they come from the last full download, not the nightly sync`,
-    note: `The local copy does not record when its ${type} were downloaded. They come from the last full ` +
+    type, asOf: null, how: null, refresh: synced ? `${download}, then re-run the sync (\`npm run sync\`)` : download,
+    words: `date of these ${label} not recorded; they come from the last full download, not the nightly sync`,
+    note: `The local copy does not record when its ${label} were downloaded. They come from the last full ` +
       "download (scripts/fetch-data.js), not the nightly sync, so the sync time does not apply to them.",
   };
 }
@@ -67,16 +132,22 @@ export async function corpusDateFor(type: CorpusType): Promise<CorpusDate> {
   return corpusDate(type, state);
 }
 
-/** The local copy's "How current" for about_data, per data type: the sync time (as the shared
- * module reported it) only for the types the sync refreshes, and each other type's own download
- * date, or that it is not recorded. */
+/** The local copy's "How current" for about_data: the corpus release it came from (when it came
+ * from one), the last sync (as the shared module reported it), and every data type's own date:
+ * the sync's for the types it refreshes, the download's for members and committees, or that it
+ * is not recorded (only an old copy). */
 export function typeDatesSentence(syncAsOf: string, state: Record<string, string> | null): string {
-  const others = (["laws", "members", "committees", "transcripts"] as const).map((t) => {
+  const types = CORPUS_TYPES.map((t) => {
     const d = corpusDate(t, state);
-    return `${t}: ${d.asOf ? `downloaded ${d.asOf}` : "not recorded (from the last full download)"}`;
+    const when = d.asOf ? `${d.how} ${d.asOf}` : d.how === null && TYPES[t].keys.includes("last_synced_at")
+      ? "date unknown"
+      : "not recorded (from the last full download)";
+    return `${TYPES[t].label}: ${when}`;
   });
-  return `bills, agendas and calendars: ${syncAsOf} (the last sync; only these are synced). ` +
-    `The sync does not update the rest; ${others.join("; ")}`;
+  const build = state?.build_id;
+  const built = syncedAtWithZone(state?.build_created_at);
+  const release = build ? `release ${build}${built ? ` (built ${built})` : ""}. ` : "";
+  return `${release}Last sync: ${syncAsOf}. By type: ${types.join("; ")}`;
 }
 
 type AboutDataResult = {

@@ -102,3 +102,22 @@ export function resolveFrom(override, stored) {
 export function initialWatermark(existing, loadStart) {
   return existing ? existing : nyStamp(loadStart);
 }
+
+/**
+ * A New York wall time with no offset (YYYY-MM-DDTHH:MM[:SS]), as the API and --from write it,
+ * as an instant. Null when it cannot be read. In the hour repeated when clocks go back, the
+ * earlier (EDT) instant is chosen.
+ */
+export function nyWallToInstant(wall) {
+  if (typeof wall !== "string" || !WALL.test(wall)) return null;
+  const w = wall.replace(" ", "T");
+  const full = w.length === 10 ? `${w}T00:00:00` : w.length === 16 ? `${w}:00` : w;
+  const asUtc = Date.parse(`${full}Z`);
+  if (Number.isNaN(asUtc)) return null;
+  // Try both of New York's offsets; keep the one whose wall time reads back the same.
+  for (const offset of ["-04:00", "-05:00"]) {
+    const d = new Date(`${full}${offset}`);
+    if (!Number.isNaN(d.getTime()) && nyWallTime(d) === full.slice(0, 19)) return d;
+  }
+  return null;
+}

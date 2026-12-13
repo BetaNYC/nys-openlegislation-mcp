@@ -6,14 +6,16 @@ import { TOOLS, SERVER_INSTRUCTIONS } from "../dist/tools.js";
 import { assertEveryToolAnnotated, toolListSize } from "../dist/betanyc-tools.js";
 
 const SHARED = new Set(["whats_changed", "about_betanyc", "about_data"]);
+const LOCAL_ONLY = new Set(["find_district"]);
 
 test("every tool is annotated: read-only, with openWorldHint and a title", () => {
   assertEveryToolAnnotated(TOOLS);
   for (const t of TOOLS) {
     assert.equal(t.annotations.readOnlyHint, true, t.name);
     assert.ok(t.annotations.title, `${t.name} has no title`);
-    // The Open Legislation tools may call the live API; the shared tools read this repo's files.
-    assert.equal(t.annotations.openWorldHint, !SHARED.has(t.name), t.name);
+    // The Open Legislation tools may call the live API; the shared tools read this repo's files,
+    // and find_district reads the local copy only (#102).
+    assert.equal(t.annotations.openWorldHint, !SHARED.has(t.name) && !LOCAL_ONLY.has(t.name), t.name);
   }
 });
 
@@ -29,7 +31,9 @@ test("every tool is annotated: read-only, with openWorldHint and a title", () =>
 // missing Assembly hearings, list_members summaries), 1 character under the budget, so the next
 // description fix would have had to cut another. Raised by 1,000 (about 3.5%) on the operator's
 // decision (#57), to leave room for one or two such fixes; it is still a ceiling, not a target.
-const BUDGET_CHARS = 29_500;
+// 2026-12-13: +700 for find_district (#102), epic #79: the new tool's own definition measures 693
+// characters (29,442 without it, 30,135 with it), rounded up to the next 100.
+const BUDGET_CHARS = 30_200;
 
 test("tool definitions plus server instructions stay within the size budget", () => {
   const size = toolListSize(TOOLS, SERVER_INSTRUCTIONS);

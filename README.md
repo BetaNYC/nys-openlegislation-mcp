@@ -15,6 +15,7 @@ Built by [BetaNYC](https://beta.nyc) as part of a suite of civic data MCP server
 | **Bills** | Search, get by print number, list by session, get votes, track updates |
 | **Laws** | List all law bodies, browse law trees, retrieve section text |
 | **Members** | List and search Senate and Assembly members |
+| **Districts** | Which Senate and Assembly districts hold a point, from the State's district shapes in the local corpus |
 | **Committees** | List Senate committees, get details and meeting history (the API has no Assembly committees) |
 | **Floor Calendars** | List and get Senate floor calendars |
 | **Agendas** | List and get Senate committee agendas with vote records |
@@ -180,7 +181,27 @@ Law section text and transcript full text fall back to the API unless `--include
 - **Committees go stale between full fetches.** The incremental sync consumes the aggregate updates feed, which only carries `AGENDA` / `BILL` / `CALENDAR` / `LAW` content types — committee changes never appear in it. Re-run `fetch-data.js --types=committees` periodically (it is a quick fetch) to refresh committee data.
 - **Laws, members and transcripts** are not incrementally synced either; re-run `fetch-data.js --types=laws` (or `members`, `transcripts`) periodically. Since this release `fetch-data.js` records when it downloaded each type, and answers give that date.
 - **Member full names** come from bill sponsor records already in the corpus, filled in by `npm run sync` and `fetch-data.js` (no extra API calls). A corpus built before this change gains the `members.full_name` column on its next sync. A member who has never prime-sponsored a bill in the corpus has no full name locally.
+- **District shapes are a separate download.** `find_district` and the party on member rows need the State's district layers in the corpus; see "District shapes" below.
 - **Local results carry no `total`.** Paginated results served from the local corpus return `items` and `size` only; the `total`, `offsetStart`, `offsetEnd` and `limit` fields come from the live API.
+
+### District shapes (find_district)
+
+New York State's Office of Information Technology Services (ITS), GIS Program Office, publishes the Senate and Assembly district boundaries on the NYS GIS Clearinghouse, one shape per district, with the member's name, party, phone, email and office address: [NYS Senate Districts](https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0) and [NYS Assembly Districts](https://data.gis.ny.gov/datasets/bce964dbd79049e6880c6070d54aab80_0). Save both into the corpus with:
+
+```bash
+node scripts/fetch-districts.js
+```
+
+No API key; about six requests to the State's public ArcGIS services, one at a time. It writes the `districts` table (one row per chamber and district: name, party, phone, email, office address, bounding box, the shape as GeoJSON, the layer's own edit date) and the `sync_state` keys `fetched_at_districts`, `districts_senate_edited_at` and `districts_assembly_edited_at`. A layer that does not come back whole (every district once) is not saved, and the run exits 1; the copy already there stays. Re-running is safe. `--save-geojson=DIR` also writes each layer to `DIR`. The shapes are saved as the State gives them, not simplified (about 21 MB). The corpus build workflow runs it weekly.
+
+What it is used for:
+
+- **`find_district`** says which Senate and Assembly district shapes hold a latitude and longitude, using a ray-casting test that handles holes and multi-part districts. For each seat it gives the members the corpus has for the current session, and the layer's name, party and office with the layer's edit date.
+- **Party on member rows.** `get_member`, `list_members` and `search_members` answers from the local corpus get `party`, with `betanyc.party_from` naming the layer and its edit date, only when the layer's district and name both match that member in the current session. The Senate's API has no party.
+
+The layers' names and parties are edited by hand and run months behind. On 2026-12-12 Assembly District 90 still named Nader Sayegh (nyassembly.gov named Frank Jereis) and Senate District 12 said VACANT. So the shapes are used as they are, but the name and party only after a match, and `find_district` shows both when they disagree and says which is older. The shapes are the current plan only: the Senate layer says it follows the 2022 redistricting, the Assembly layer 2024. There are no past years' maps. There is no address lookup: give a latitude and longitude.
+
+Terms: each layer's metadata (`licenseInfo`, read 2026-12-13) carries a disclaimer only. The State "makes no representations or warranties", the user "accepts the Data provided 'as is'", and "temporal changes may have occurred since this Data was created". It sets no limit on downloading or reusing the data.
 
 ---
 
@@ -195,7 +216,7 @@ A workflow, [`.github/workflows/corpus-build.yml`](.github/workflows/corpus-buil
 Every day at 08:41 UTC, and by hand from the Actions tab (Corpus build > Run workflow; `dry_run` is checked by default):
 
 1. Install the newest `corpus-*` release with `scripts/pull-corpus.sh`, which checks its SHA-256.
-2. Run `scripts/sync.js`. On Sundays (`weekly`) also fetch members and committees again; on the 1st of the month (`monthly`) also every law. Partial fetches pass the law and transcript text flags the corpus was built with.
+2. Run `scripts/sync.js`. On Sundays (`weekly`) also fetch members and committees again, and the State's district shapes (`scripts/fetch-districts.js`; a failure there warns and keeps the earlier shapes); on the 1st of the month (`monthly`) also every law. Partial fetches pass the law and transcript text flags the corpus was built with.
 3. Run `scripts/check-freshness.js` when this commit has it: a type older than its limit fails the run.
 4. `scripts/build-release.js`: `VACUUM INTO` a clean copy, set `journal_mode=DELETE`, write `build_id` and `build_created_at` into its `sync_state`, run `PRAGMA integrity_check`, compress with `zstd -19 --long=27`, and write `manifest.json`.
 5. `scripts/verify-release.js`: every checksum, `PRAGMA quick_check`, and row-count floors against the last release's manifest. No table may shrink, and no table of 100 rows or more may grow past four times its size, unless the run's `allow_size_change` input is checked.
@@ -259,8 +280,8 @@ are whole four-digit numbers and IDs whole numbers; an even session year, such a
 
 Every tool is marked read-only (`readOnlyHint: true`); none changes anything. The
 Open Legislation tools are also marked `openWorldHint: true`, since they may call
-the live API; the three tools under "About this server" read only this package's
-own files.
+the live API; `find_district` reads the local corpus only, and the three tools under
+"About this server" read only this package's own files.
 
 ### Bills
 
@@ -297,6 +318,12 @@ new doc type in a browser before adding it.
 | `list_members` | List Senate or Assembly members for a session year (summaries: ID, short name, district) |
 | `get_member` | Get a specific legislator by member ID; errors if the member sits in the other chamber from `chamber`. Live: full and short name, district, chamber, sessions served, and an email address under `person`; the API has no party, phone or office address. From the local corpus a record may have only the short name and district |
 | `search_members` | Search legislators by name; every row carries `chamber`, and `fullName` where known (a locally served member who has never prime-sponsored a bill has none). Defaults to the current session. Served from the local corpus when present (works without a key) |
+
+### Districts
+
+| Tool | Description |
+|---|---|
+| `find_district` | Which Senate and Assembly districts hold a point (`lat`, `lon`; no address lookup), from the State's district shapes in the local corpus (current plan only; see "District shapes"). For each seat: the members the corpus has for the current session, and the State layer's name, party, phone, email and office with the layer's edit date; `party` on a member only when the layer's name matches; a note when they disagree, saying which is older. Errors if the corpus has no district shapes |
 
 ### Committees
 
@@ -337,7 +364,7 @@ new doc type in a browser before adding it.
 |---|---|
 | `whats_changed` | What changed in this server, newest first, from [WHATS-CHANGED.md](WHATS-CHANGED.md), which ships with the package: new tools and corrections, with what to re-check if you used an old answer. Optional `since` (`YYYY-MM-DD`), `tag` (`Site`, `Data`, `MCP` or `Correction`) and `limit` (1 to 50) |
 | `about_betanyc` | Who built the server (BetaNYC, a project of the Fund for the City of New York), its version and repository, where to report a bug in this server or ask for a new feature, and BetaNYC's links. No parameters |
-| `about_data` | Where the data comes from, from [DATA-SOURCES.json](DATA-SOURCES.json), which ships with the package: the source and its publisher (the New York State Senate), whether it is an official record, how current it is on this server, the terms, where to check a record and where to report an error, and BetaNYC's address for questions, lab@beta.nyc. Optional `topic`: `live` (the API), `corpus` (the local copy), or a tool name |
+| `about_data` | Where the data comes from, from [DATA-SOURCES.json](DATA-SOURCES.json), which ships with the package: the source and its publisher (the New York State Senate), whether it is an official record, how current it is on this server, the terms, where to check a record and where to report an error, and BetaNYC's address for questions, lab@beta.nyc. Optional `topic`: `live` (the API), `corpus` (the local copy), `districts` (the State's district shapes), or a tool name |
 
 These three need no API key and never call the network. Without a key, `about_data` says the live API is not available on this server; without a local copy, it says the same for the copy, and with one it gives the copy's last sync time. BetaNYC is adding them to each of its MCP servers; `src/betanyc-tools.ts` is a copy of the canonical file in BetaNYC's workspace, so never edit the copy.
 

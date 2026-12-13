@@ -12,7 +12,7 @@
 import { z } from "zod";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { createRequire } from "node:module";
-import { BETANYC_INSTRUCTIONS, annotateTools, createBetanycTools } from "./betanyc-tools.js";
+import { BETANYC_INSTRUCTIONS, FRESHNESS_NOT_FETCHED, annotateTools, createBetanycTools } from "./betanyc-tools.js";
 import { getSyncState, hasLocalCorpus } from "./db.js";
 import { syncedAtWithZone } from "./syncTime.js";
 
@@ -43,13 +43,23 @@ export async function corpusSyncedAt(): Promise<string | null> {
   return syncedAtWithZone((await getSyncState())?.last_synced_at);
 }
 
+/** What about_data says for the district shapes when there is no local copy (#102). */
+export const DISTRICTS_UNAVAILABLE_REASON =
+  "no local copy on this server (the district shapes are saved into one with scripts/fetch-districts.js; see the README)";
+
+/** When the district shapes were downloaded into the local copy (#102): sync_state
+ * fetched_at_districts, written by scripts/fetch-districts.js; not fetched when absent. */
+export async function districtsFetchedAt(): Promise<string | typeof FRESHNESS_NOT_FETCHED> {
+  return syncedAtWithZone((await getSyncState())?.fetched_at_districts) ?? FRESHNESS_NOT_FETCHED;
+}
+
 /** The shared tools for a server with or without an API key and a local corpus. Sources this
  * server cannot reach are passed as unavailableSources (shared module 1.3.7), so about_data
  * never says live data is fetched when there is no key. `dataSourcesText` is for tests. */
 export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSourcesText?: string }) {
   const unavailable: Record<string, string> = {
     ...(ctx.hasKey ? {} : { live: LIVE_UNAVAILABLE_REASON }),
-    ...(ctx.hasCorpus ? {} : { corpus: CORPUS_UNAVAILABLE_REASON }),
+    ...(ctx.hasCorpus ? {} : { corpus: CORPUS_UNAVAILABLE_REASON, districts: DISTRICTS_UNAVAILABLE_REASON }),
   };
   return createBetanycTools({
     serverName: "nys-openlegislation-mcp",
@@ -58,7 +68,7 @@ export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSou
     whatsChangedPath: new URL("../WHATS-CHANGED.md", import.meta.url),
     dataSourcesPath: new URL("../DATA-SOURCES.json", import.meta.url),
     ...(ctx.dataSourcesText !== undefined ? { dataSourcesText: ctx.dataSourcesText } : {}),
-    freshness: { corpus_synced: corpusSyncedAt },
+    freshness: { corpus_synced: corpusSyncedAt, districts_fetched: districtsFetchedAt },
     ...(Object.keys(unavailable).length ? { unavailableSources: unavailable } : {}),
   });
 }
@@ -661,10 +671,30 @@ const DOMAIN_TOOLS: Tool[] = [
       required: ["term"],
     },
   },
+  // ── Districts (#102) ──────────────────────────────────────────────────────
+  {
+    name: "find_district",
+    description:
+      "Which NYS Senate and Assembly districts hold a point (latitude and longitude; no address lookup), " +
+      "from the State's district shapes in the local copy (current plan only). Gives each seat's members from " +
+      "the Senate's data and the State layer's name, party, office and edit date; says when they disagree and which is older.",
+    inputSchema: {
+      additionalProperties: false,
+      type: "object",
+      properties: {
+        lat: { type: "number", description: "Latitude in degrees, e.g. 40.7128" },
+        lon: { type: "number", description: "Longitude in degrees, e.g. -74.006" },
+      },
+      required: ["lat", "lon"],
+    },
+  },
 ];
 
+/** find_district answers from the local copy only, never the network. */
+const LOCAL_ONLY = new Set(["find_district"]);
+
 /** Every tool, annotated (shared module 1.5.2): all only read (readOnlyHint), the Open Legislation
- * tools may call the live API (openWorldHint true), and the three shared tools, which answer from
+ * tools may call the live API (openWorldHint true; find_district reads the local copy only, false), and the three shared tools, which answer from
  * this repo's own files, carry their own annotations. annotateTools throws at startup on a gap. */
 export const TOOLS: Tool[] = annotateTools(
   [
@@ -672,7 +702,7 @@ export const TOOLS: Tool[] = annotateTools(
     // What changed in this server, who built it, and where its data comes from (BetaNYC standard tools).
     ...betanyc.tools,
   ],
-  Object.fromEntries(DOMAIN_TOOLS.map((t) => [t.name, true])),
+  Object.fromEntries(DOMAIN_TOOLS.map((t) => [t.name, !LOCAL_ONLY.has(t.name)])),
 );
 
 /**

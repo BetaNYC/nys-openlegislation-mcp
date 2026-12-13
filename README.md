@@ -215,6 +215,21 @@ A failure that is left after the retries counts as a failed item. `fetch-data.js
 | `NYS_CORPUS_DB` | `data/corpus.db` | both scripts and the server |
 | `NYS_API_MIN_INTERVAL_MS` | `500` | both scripts: the least time between two requests |
 
+### Assembly site reader (nyassembly.gov)
+
+The API has no Assembly floor or committee votes, Assembly sponsor memos, Assembly committees or Assembly floor transcripts. nyassembly.gov has them, as HTML pages with no API. `scripts/assembly/` reads them at build time, for the corpus build; the server never fetches nyassembly.gov while answering a question. This release adds the shared pieces (#94, part of #85); the steps that store votes, memos, committees, transcripts, agendas, calendars and hearings come later.
+
+- `scripts/assembly/fetch.js` is the only way these scripts reach the Assembly's sites. Rules:
+  - Only `nyassembly.gov` and `www2.assembly.state.ny.us` (transcripts and files). Every other host is refused, and so is `nystateassembly.granicus.com`, the Assembly's video host, whose robots.txt disallows bots: video is linked, never fetched. Redirects are checked the same way.
+  - One request at a time, at least 4 seconds apart, across both hosts and across processes: a lock directory and a last-request time in `NYS_ASSEMBLY_LOCK_DIR` (default: a folder in the system temp directory). A lock whose process is gone, or older than five minutes, is taken over.
+  - User-Agent `BetaNYC-nys-openlegislation-mcp/<version> (+https://github.com/BetaNYC/nys-openlegislation-mcp)`.
+  - robots.txt is read once per run per host and obeyed.
+  - On 403, 429, a CAPTCHA or a challenge page it stops the whole Assembly step and changes nothing; there is no retry. On a 5xx, a timeout or a network error it retries once after 60 seconds, then skips that page.
+  - Files under `/write/upload/` send `ETag` and `Last-Modified`, so they are fetched with `If-None-Match`; an unchanged file costs a 304 with no body. The PHP pages send neither, so callers hash each parsed record (`recordHash`) and write only what changed.
+- `scripts/assembly/parse/` has one parser per page type: the bill page (summary, actions, committee votes, floor votes, memo, text, transcript links), `/mem/`, `/comm/`, a committee's roster and hearings, `/mem/leadership/`, agendas, floor calendars, the hearing calendar, the session calendar, and a floor transcript. Each checks a contract first (the sections asked for are there, vote rows add up to the caption's totals, 150 members, 39 standing committees, and so on) and throws when the page has changed. A failed contract writes nothing.
+- Site codes are kept as printed: a floor vote's `ER` is not defined on the page and is not mapped to an API code; `‡` marks a vote by video. A transcript's date comes from its file name, because the header inside can be wrong.
+- Tests read pages saved on 2026-12-12 (`test/fixtures/nyassembly/`, with email addresses and phone numbers replaced). Before a release, a person runs `node scripts/assembly/canary.js`: it reads three live pages through the fetcher and compares them with the saved ones (exit 0 same, 2 data differs, 1 a page no longer parses).
+
 ### How local-first works
 
 When `data/corpus.db` exists and `better-sqlite3` is available, every tool handler queries the local DB first. If the record is found locally, it returns immediately without an API call, annotated with a `source` note so staleness is visible: `"local corpus (synced <date>)"` for the types the sync refreshes, and the date that type was downloaded for members and committees, which it does not (see "Data disclaimer"). If the record is not found — or the local result is **empty** (0 items) — it falls through to the live API transparently; an empty local slice never shadows live data.

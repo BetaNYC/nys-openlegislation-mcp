@@ -23,8 +23,11 @@ import {
   getBill,
   searchBills,
   listBills,
-  getBillVotes,
+  getBillForVotes,
+  votesOf,
 } from "./bills.js";
+import { assemblyVotesNote, withAssemblyNotes } from "./assembly.js";
+import { quoteHyphenated } from "./searchTerms.js";
 import { listLaws, getLawTree, getLawSection, withNysenateUrl } from "./laws.js";
 import { listMembers, getMember, searchMembers } from "./members.js";
 import {
@@ -135,6 +138,12 @@ export const ASSEMBLY_COMMITTEES_NOTE =
   "Assembly committee data is not sent to it), so this does not mean the Assembly has no such committee. " +
   "The Assembly lists its committees on its own website, nyassembly.gov.";
 
+/** How a search_bills term was sent to the Senate's search when it was changed (#77). */
+export function liveSearchNote(sent: string): string {
+  return `Sent to the Senate's search as ${sent}: a word with a hyphen inside is searched as one phrase, ` +
+    "so the hyphen is not read as NOT. A leading - (as in -tax) still means NOT.";
+}
+
 /** Where a person can check any record from this server (DATA-SOURCES.json verify_at). */
 export const VERIFY_AT = "https://legislation.nysenate.gov/";
 
@@ -197,8 +206,9 @@ export function tryAnotherYear(year: number, given: boolean, kind: "session" | "
 export const LIVE_CHANGES: ChangedByBetanyc = {
   kind: "modified-by-betanyc",
   detail: "passed on as the Senate's Open Legislation API returns it, with additions that change no value " +
-    "(the API's paging totals, links to nysenate.gov, and an empty vote list for a bill with no votes) " +
-    "and, to keep answers small, some fields left out and long text given in parts, as each answer's betanyc notes say",
+    "(the API's paging totals, links to nysenate.gov, an empty vote list for a bill with no votes, and a note " +
+    "where the API lacks what was asked, such as an Assembly bill's votes or sponsor memo) and, to keep answers " +
+    "small, some fields left out and long text given in parts, as each answer's betanyc notes say",
 };
 
 /** What BetaNYC did to an answer from the local copy (about_data's "corpus" source). */
@@ -342,8 +352,10 @@ async function callToolUncapped(
         const local = await localSearchBills(term, session_year, page.limit, page.offset);
         const localResp = await localResponse(billRows(local), "bills", page, LOCAL_SEARCH_ORDER);
         if (localResp) return localResp;
-        const results = await searchBills(apiKey, term, session_year, page.limit, page.offset);
-        return answer(billRows(results), "live", page);
+        // A hyphenated word goes to the Senate's search as a phrase, not as a word and a NOT (#77).
+        const sent = quoteHyphenated(term);
+        const results = await searchBills(apiKey, sent, session_year, page.limit, page.offset);
+        return answer(billRows(sent === term ? results : { ...results, betanyc: { note: liveSearchNote(sent) } }), "live", page);
       }
 
       case "get_bill": {
@@ -360,10 +372,13 @@ async function callToolUncapped(
         // #53, #76: the record without text by default; with full_text, the text one part at a time.
         const view = (bill: unknown, size: number) => billRecord(bill, { fullText: full_text, textOffset: text_offset, size });
         const local = await localGetBill(year, print_no);
-        const localResp = await fitText((size) => localResponse(local && view(local, size), "bills"));
+        // An Assembly bill's memo and votes are not in the API: the answer says so (#80, #84). The
+        // notes are read from the whole record, before billRecord leaves fields out.
+        const localResp = await fitText((size) => localResponse(local && view(withAssemblyNotes(local, print_no, year), size), "bills"));
         if (localResp) return localResp;
         const result = await getBill(apiKey, year, print_no, full_text === true);
-        return (await fitText((size) => answer(view(result, size), "live")))!;
+        const noted = withAssemblyNotes(result, print_no, year);
+        return (await fitText((size) => answer(view(noted, size), "live")))!;
       }
 
       case "list_bills": {
@@ -386,8 +401,14 @@ async function callToolUncapped(
         const { print_no, session_year } = parseArgs(name, { print_no: PRINT_NO, session_year: YEAR.optional() }, args);
         // Votes always fetched live — they change frequently. They come from
         // the bill response; there is no separate votes endpoint (issue #20).
-        const results = await getBillVotes(apiKey, session_year ?? currentSessionYear(), print_no);
-        return answer(slimVoteMembers(results), "live");
+        const year = session_year ?? currentSessionYear();
+        const bill = await getBillForVotes(apiKey, year, print_no);
+        const votes = votesOf(bill);
+        // The API has Senate votes only: for a bill that has been in the Assembly, the answer says
+        // so and links the Assembly's votes, so an empty list is not read as "no votes" (#80).
+        const note = assemblyVotesNote(bill, votes, print_no, year);
+        // #76: each member by who they are (slimVoteMembers keeps the note).
+        return answer(slimVoteMembers(note ? { ...votes, betanyc: { note } } : votes), "live");
       }
 
       case "get_bill_updates": {
@@ -580,7 +601,9 @@ async function callToolUncapped(
           page.offset
         );
         // One committee can have no meetings in a full session: the hint only for a year not given.
-        return answer(results, "live", page, undefined, session_year === undefined ? tryAnotherYear(year, false, "session") : null);
+        // Never for the Assembly, which has none in any year (#83); its note says why.
+        const hint = chamber === "senate" && session_year === undefined ? tryAnotherYear(year, false, "session") : null;
+        return answer(results, "live", page, undefined, hint);
       }
 
       // ── Calendars ───────────────────────────────────────────────────────────

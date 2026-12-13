@@ -362,11 +362,11 @@ test("cutToBytes never splits a character", () => {
 });
 
 test("an answer over the budget is first shown as compact JSON, whole", async () => {
-  // 300 rows of about 100 bytes: over the budget indented, under it compact.
-  const items = Array.from({ length: 300 }, (_, i) => ({ dateTime: `2025-06-${i}`, sessionType: "REGULAR SESSION", filename: `t${i}.txt` }));
-  const r = await answer({ items, size: 300 }, "live", { limit: 300, offset: 0 });
+  // 250 rows of about 100 bytes: over the budget indented, under it compact.
+  const items = Array.from({ length: 250 }, (_, i) => ({ dateTime: `2025-06-${i}`, sessionType: "REGULAR SESSION", filename: `t${i}.txt` }));
+  const r = await answer({ items, size: 250 }, "live", { limit: 250, offset: 0 });
   assert.ok(bytes(r) <= ANSWER_BUDGET);
-  assert.equal(json(r).items.length, 300);
+  assert.equal(json(r).items.length, 250);
   assert.ok(!text(r).startsWith("{\n"), "not indented");
 });
 

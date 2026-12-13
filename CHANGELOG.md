@@ -7,8 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.0.2] - Unreleased
 
+### Fixed
+
+- **`get_bill_votes` let an empty list read as "no votes" for the Assembly (#80).** Every vote
+  record in the Open Legislation API is a Senate vote (bills.html documents `votes` with a Senate
+  example only; checked against the data: no Assembly vote records on 2025 bills, though 1,015
+  Assembly bills that session passed the Assembly). For an Assembly bill, or a bill whose status,
+  milestones or actions show it in the Assembly, the answer now carries `betanyc.note` saying the
+  API has no Assembly votes and linking
+  `https://nyassembly.gov/leg/?bn=<A|S + 5 digits>&term=<odd year>&Committee%26nbspVotes=Y&Floor%26nbspVotes=Y`.
+  The note turns itself off when the votes include an Assembly vote (`src/assembly.ts`). The bill
+  is still read with `view=no_fulltext`; `getBillForVotes` returns the record, `votesOf` its votes.
+  The tool description now says "Senate committee and floor votes".
+- **`get_bill` said nothing about an Assembly bill's sponsor memo (#84).** bills.html: the memo is
+  "Only available for senate bills." An Assembly bill's answer, live or local, now carries
+  `betanyc.note` with a link to the memo on nyassembly.gov (`&Memo=Y`), plus the votes note above
+  when it applies.
+- **`search_bills` sent a term the local search could not parse to the live search, where a hyphen
+  means NOT (#77).** `e-commerce` made FTS5 throw ("no such column: commerce"), `query()` in
+  `src/db.ts` swallowed it, and the live search returned 21,981 unrelated bills. The term is no
+  longer passed to FTS5 as is: `src/searchTerms.ts` reads it in the Senate's syntax and writes an
+  FTS5 query in which every word and phrase is an FTS5 string (so punctuation inside a word is
+  text), keeping AND, OR, NOT, parentheses, `word*`, `-word` (NOT) and the `title:`, `summary:` and
+  `sponsor:` fields; another field goes live. A query FTS5 still cannot parse is retried with every
+  word required. A term with syntax in it gets `betanyc.note` saying how it was read. The live
+  search gets each hyphenated word, outside quotes, in double quotes, and the answer says so.
+- **`get_committee_meetings` for an Assembly committee ended with "Try another year" (#83).** The
+  hint is now skipped for the Assembly, as `list_committees` does.
+- `fetch-data.js` skipped a failed year of agendas or calendars without a word, still saved that type's download date, and exited 0 (#54). A failed year now counts as a failed item, like the other types: no date for that type, and a non-zero exit. A 400 fails the run. An empty year (or the API's 404) is still fine.
+
 ### Changed
 
+- **Tool descriptions match what the API and the local copy give (#78).** `get_member` no longer
+  promises contact information and party (live: names, district, chamber, sessions served, and an
+  email under `person`; no party or phone); `list_laws` no longer lists the NYC Administrative
+  Code, which is not among the API's law bodies; `search_bills` says the local copy searches
+  titles, summaries and sponsor names, not full text, and how phrases and hyphens are read;
+  `get_bill` says its votes are the Senate's and names the missing Assembly votes and memos;
+  `list_bills` gives each source's order (live: earliest published first, the API's default
+  `publishedDateTime:ASC`) instead of "in order of introduction"; `get_agenda`'s vote records are
+  the Senate committees'. DATA-SOURCES.json and data.json say the same.
+- `scripts/fetch-data.js` and `scripts/sync.js` send every request through one shared client, `scripts/lib/api-client.js` (#87). It sends one request at a time, at least `NYS_API_MIN_INTERVAL_MS` apart (default 500 ms). On a 429 it waits `Retry-After` plus jitter and retries; on a 502, 503, 504 or network error it backs off exponentially with jitter. It gives up after four retries and never retries a 400 or other 4xx. Before, one 429 or 503 lost the item. The key is removed from every error message and log line.
+- `scripts/sync.js` now exits non-zero when an item fails or the updates list cannot be read. It already left the sync time unchanged; now a scheduled job also sees the failure.
 - **No answer is larger than about 25,000 bytes (#76, #53).** In the 2026-12-12 QA pass,
   `list_bills` with `limit: 5` from the local copy was 110,769 characters (synced bills are the
   whole `/bills/{session}/{printNo}` record, with every amendment's full text: up to 417,906
@@ -54,6 +94,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - DATA-SOURCES.json: both sources add the `fields-removed` step, and their `changes.detail`
     says what is left out; the source line of every answer says so in short. data.json
     regenerated.
+
+### Tests
+
+- `test/api-client.test.js`: 429 with `Retry-After` (seconds and HTTP date), 503 backoff, 400 and other 4xx not retried, giving up, pacing, one request at a time, and the key never in a message or log.
+- `test/fetch-data-dates.test.js`: a failed, 400 or 404 year of agendas and calendars.
+- `test/sync-failures.test.js`: `sync.js` exit code and sync time when an item or the updates list fails.
+- `test/answer-size.test.js`: oversized bills, transcripts, a law section and a law tree stay under the 25,000-byte budget, with notes; `full_text` and `text_offset` page through text; the backstop cuts and keeps the source lines (#76).
 
 ## [3.0.1] - 2026-12-09
 

@@ -124,10 +124,10 @@ NYS_LEGISLATION_API_KEY=your-key node scripts/fetch-data.js
 | `--types=bills,laws,...` | all types | Comma-separated list: `bills,laws,members,committees,agendas,calendars,transcripts` |
 | `--include-law-text` | off | Fetch full text of every law section (large — adds significant download time) |
 | `--include-transcript-text` | off | Fetch full text of floor and hearing transcripts (very large) |
-| `--delay-ms=N` | `150` | Delay between API calls in ms |
+| `--delay-ms=N` | `150` | Extra pause after each API call, in ms, on top of the pacing below |
 | `--dry-run` | off | Print what would be fetched without writing |
 
-The corpus lands in `data/corpus.db` (override the location with the `NYS_CORPUS_DB` environment variable — both the server and the scripts honor it). `fetch-data.js` saves when it downloaded each type, but only when every item of that type came through: if any law, transcript list or other item fails, that type keeps its earlier date (or none), and the run ends with a non-zero exit code and a line saying how many items failed and the command to run again. A full fetch without law or transcript text takes **2–6 hours** depending on your start year and network speed. The `--types` flag lets you fetch only what you need.
+The corpus lands in `data/corpus.db` (override the location with the `NYS_CORPUS_DB` environment variable — both the server and the scripts honor it). `fetch-data.js` saves when it downloaded each type, but only when every item of that type came through: if any law, transcript list, year of agendas or calendars, or other item fails, that type keeps its earlier date (or none), and the run ends with a non-zero exit code and a line saying how many items failed and the command to run again. A full fetch without law or transcript text takes **2–6 hours** depending on your start year and network speed. The `--types` flag lets you fetch only what you need.
 
 ### 2. Run incremental sync (nightly)
 
@@ -140,7 +140,7 @@ NYS_LEGISLATION_API_KEY=your-key node scripts/sync.js
 | Flag | Default | Description |
 |---|---|---|
 | `--from=YYYY-MM-DDTHH:MM:SS` | last sync time | Override the start, in New York local time (the API's own convention) |
-| `--delay-ms=N` | `150` | Delay between API calls in ms |
+| `--delay-ms=N` | `150` | Extra pause after each API call, in ms, on top of the pacing below |
 | `--dry-run` | off | Print what would be synced without writing |
 
 The Senate's API reads every time as New York local time. Each sync asks for the changes from where the last one ended up to two minutes ago, and saves that end time with its New York offset (for example `2026-11-13T16:58:00-05:00`). A copy last synced by a version before 3.0.0 saved UTC times with no zone, which made each sync skip the changes made in the four or five hours after the previous one; the next sync reads such a value as UTC and starts from the right time. To pick up changes an older version missed, run the sync once with `--from` set to the day you first built the copy. `fetch-data.js` never moves an existing sync time forward, so a partial load such as `--types=committees` does not make the next sync skip anything.
@@ -149,6 +149,22 @@ The Senate's API reads every time as New York local time. Each sync asks for the
 ```
 0 2 * * * NYS_LEGISLATION_API_KEY=your-key node /path/to/scripts/sync.js >> /var/log/nys-sync.log 2>&1
 ```
+
+### How the scripts talk to the API
+
+Both scripts send every request through one client, `scripts/lib/api-client.js`, built to the API's rate limits ("Rate limits" in the [getting started guide](https://legislation.nysenate.gov/static/docs/html/getting_started.html): 10 requests per second and 4 in progress per key, from December 1, 2026):
+
+- One request at a time, each started at least 500 ms after the previous one. Set `NYS_API_MIN_INTERVAL_MS` to change the gap; the API asks for at least 100 ms. Every tool on the same key shares its limit, so keep it gentle.
+- On HTTP 429 the client waits as long as `Retry-After` says, plus a little jitter, and tries again. On 502, 503, 504 or a network error it backs off (1 s, 2 s, 4 s, 8 s, plus jitter). It gives up after four retries. It never retries a 400 or any other 4xx, or a request that timed out.
+- The key travels in the URL, so the client removes it from every error message and log line.
+
+A failure that is left after the retries counts as a failed item. `fetch-data.js` then saves no download date for that type and exits non-zero. A year with no agendas or calendars is not a failure. `sync.js` leaves the sync time where it was and exits non-zero, so the next run retries the same window and a scheduled job can see that something failed.
+
+| Environment variable | Default | Used by |
+|---|---|---|
+| `NYS_LEGISLATION_API_KEY` | (required) | both scripts |
+| `NYS_CORPUS_DB` | `data/corpus.db` | both scripts and the server |
+| `NYS_API_MIN_INTERVAL_MS` | `500` | both scripts: the least time between two requests |
 
 ### How local-first works
 
@@ -189,17 +205,17 @@ own files.
 
 | Tool | Description |
 |---|---|
-| `search_bills` | Full-text bill search with ElasticSearch syntax, optional session year filter (omit it to search all sessions; all sessions in the local corpus, when it answers) |
-| `get_bill` | Get a specific bill by print number (e.g. `S1234`) and session year: the record without text, the active version's memo, and vote counts. `full_text: true` gives the active version's text instead, in parts (`text_offset`) |
-| `list_bills` | List bills introduced in a session year (each row a bill summary, without text, actions or votes) |
-| `get_bill_votes` | Get committee and floor vote records for a bill (the `votes` block of the bill record) |
+| `search_bills` | Bill search with ElasticSearch syntax, optional session year filter (omit it to search all sessions; all sessions in the local corpus, when it answers). A phrase goes in double quotes; a word with a hyphen inside, such as `e-commerce`, is searched as one phrase; a leading `-` means NOT. The local corpus, when present, answers first and searches bill titles, summaries and sponsor names only, not full text; the Senate's live search covers whole bill records. An answer says how a term with search syntax in it was read (`betanyc.note`) |
+| `get_bill` | Get a specific bill by print number (e.g. `S1234`) and session year. The API has no Assembly votes and no Assembly sponsor memos; for an Assembly bill, or one that has been in the Assembly, `betanyc.note` says so and links the bill on nyassembly.gov. By default the record without text, the active version's memo, and vote counts; `full_text: true` gives the active version's text instead, in parts (`text_offset`) |
+| `list_bills` | List the bills in a session year (live: earliest published first, the API's order; local corpus: newest published first; each row a bill summary, without text, actions or votes) |
+| `get_bill_votes` | Get the Senate committee and floor votes on a bill (the `votes` block of the bill record). The API has no Assembly votes: for an Assembly bill, or one that has been in the Assembly, `betanyc.note` says so and links the Assembly's votes on nyassembly.gov, so an empty list is not read as "no votes". Each member is given by `memberId`, `shortName`, `fullName` and `districtCode` |
 | `get_bill_updates` | Feed of bill changes within a date range |
 
 ### Laws
 
 | Tool | Description |
 |---|---|
-| `list_laws` | List all NYS law bodies (Education Law, Labor Law, etc.) |
+| `list_laws` | List the law bodies in the API: the Consolidated Laws (Education Law, Labor Law, etc.), unconsolidated laws, court acts, the Senate and Assembly rules, and the State Constitution. New York City's Administrative Code is not among them |
 | `get_law_tree` | Get table of contents for a law body: as many levels as fit one answer, or `depth` levels, from the top or from a `location_id` |
 | `get_law_section` | Get text of a specific law section, in parts for a long one (`text_offset`) |
 
@@ -218,7 +234,7 @@ new doc type in a browser before adding it.
 | Tool | Description |
 |---|---|
 | `list_members` | List Senate or Assembly members for a session year (summaries: ID, short name, district) |
-| `get_member` | Get a specific legislator by member ID; errors if the member sits in the other chamber from `chamber` |
+| `get_member` | Get a specific legislator by member ID; errors if the member sits in the other chamber from `chamber`. Live: full and short name, district, chamber, sessions served, and an email address under `person`; the API has no party, phone or office address. From the local corpus a record may have only the short name and district |
 | `search_members` | Search legislators by name; every row carries `chamber`, and `fullName` where known (a locally served member who has never prime-sponsored a bill has none). Defaults to the current session. Served from the local corpus when present (works without a key) |
 
 ### Committees
@@ -227,7 +243,7 @@ new doc type in a browser before adding it.
 |---|---|
 | `list_committees` | List Senate committees (the API has no Assembly committees; an Assembly request says so) |
 | `get_committee` | Get committee details — chair, schedule, location |
-| `get_committee_meetings` | Get a Senate committee's meetings in a session (bills and votes: `get_agenda`) |
+| `get_committee_meetings` | Get a Senate committee's meetings in a session (bills and votes: `get_agenda`). An Assembly committee has none, in any year; the answer says so and does not suggest another year |
 
 ### Calendars & Agendas
 

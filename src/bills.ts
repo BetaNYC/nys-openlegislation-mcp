@@ -146,8 +146,17 @@ export async function getBillVotes(
   sessionYear: number,
   printNo: string
 ): Promise<{ items: BillVote[]; size: number }> {
+  return votesOf(await getBillForVotes(apiKey, sessionYear, printNo));
+}
+
+/** The bill record get_bill_votes reads: the votes, and the chamber, status, milestones and
+ * actions that say whether the bill has been in the Assembly, whose votes the API lacks (#80). */
+export async function getBillForVotes(apiKey: ApiKey, sessionYear: number, printNo: string): Promise<Bill> {
   const url = buildUrl(`/bills/${sessionYear}/${encodeURIComponent(printNo)}`, apiKey, { view: "no_fulltext" });
-  const bill = await apiFetch<Bill>(url);
-  // The docs say votes appear "if there are any"; normalize absence to empty.
+  return apiFetch<Bill>(url);
+}
+
+/** A bill's votes. The docs say votes appear "if there are any"; absence is an empty list. */
+export function votesOf(bill: Bill): { items: BillVote[]; size: number } {
   return bill.votes ?? { items: [], size: 0 };
 }

@@ -322,7 +322,16 @@ export function localGetFloorTranscript(dateTime: string) {
 }
 
 export function localListHearingTranscripts(year: number, limit = 50, offset = 0) {
-  return many("SELECT raw_json FROM hearing_transcripts WHERE year=? ORDER BY date DESC LIMIT ? OFFSET ?", year, limit, offset);
+  // hearing_transcripts has no date column: the hearing's date is in raw_json, but only for a
+  // row saved from a full hearing (the sync, or --include-transcript-text). A row from the list
+  // has { id, filename } only, so it sorts by id (the API numbers hearings as it adds them).
+  // ORDER BY date failed ("no such column"), query() returned null, and the copy's hearings
+  // were never listed.
+  return many(
+    "SELECT raw_json FROM hearing_transcripts WHERE year=? " +
+      "ORDER BY json_extract(raw_json, '$.date') DESC, json_extract(raw_json, '$.id') DESC, filename DESC LIMIT ? OFFSET ?",
+    year, limit, offset
+  );
 }
 
 export function localGetHearingTranscript(filename: string) {

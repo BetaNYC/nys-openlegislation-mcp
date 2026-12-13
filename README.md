@@ -124,10 +124,10 @@ NYS_LEGISLATION_API_KEY=your-key node scripts/fetch-data.js
 | `--types=bills,laws,...` | all types | Comma-separated list: `bills,laws,members,committees,agendas,calendars,transcripts` |
 | `--include-law-text` | off | Fetch full text of every law section (large — adds significant download time) |
 | `--include-transcript-text` | off | Fetch full text of floor and hearing transcripts (very large) |
-| `--delay-ms=N` | `150` | Delay between API calls in ms |
+| `--delay-ms=N` | `150` | Extra pause after each API call, in ms, on top of the pacing below |
 | `--dry-run` | off | Print what would be fetched without writing |
 
-The corpus lands in `data/corpus.db` (override the location with the `NYS_CORPUS_DB` environment variable — both the server and the scripts honor it). `fetch-data.js` saves when it downloaded each type, but only when every item of that type came through: if any law, transcript list or other item fails, that type keeps its earlier date (or none), and the run ends with a non-zero exit code and a line saying how many items failed and the command to run again. A full fetch without law or transcript text takes **2–6 hours** depending on your start year and network speed. The `--types` flag lets you fetch only what you need.
+The corpus lands in `data/corpus.db` (override the location with the `NYS_CORPUS_DB` environment variable — both the server and the scripts honor it). `fetch-data.js` saves when it downloaded each type, but only when every item of that type came through: if any law, transcript list, year of agendas or calendars, or other item fails, that type keeps its earlier date (or none), and the run ends with a non-zero exit code and a line saying how many items failed and the command to run again. A full fetch without law or transcript text takes **2–6 hours** depending on your start year and network speed. The `--types` flag lets you fetch only what you need.
 
 ### 2. Run incremental sync (nightly)
 
@@ -140,7 +140,7 @@ NYS_LEGISLATION_API_KEY=your-key node scripts/sync.js
 | Flag | Default | Description |
 |---|---|---|
 | `--from=YYYY-MM-DDTHH:MM:SS` | last sync time | Override the start, in New York local time (the API's own convention) |
-| `--delay-ms=N` | `150` | Delay between API calls in ms |
+| `--delay-ms=N` | `150` | Extra pause after each API call, in ms, on top of the pacing below |
 | `--dry-run` | off | Print what would be synced without writing |
 
 The Senate's API reads every time as New York local time. Each sync asks for the changes from where the last one ended up to two minutes ago, and saves that end time with its New York offset (for example `2026-11-13T16:58:00-05:00`). A copy last synced by a version before 3.0.0 saved UTC times with no zone, which made each sync skip the changes made in the four or five hours after the previous one; the next sync reads such a value as UTC and starts from the right time. To pick up changes an older version missed, run the sync once with `--from` set to the day you first built the copy. `fetch-data.js` never moves an existing sync time forward, so a partial load such as `--types=committees` does not make the next sync skip anything.
@@ -149,6 +149,22 @@ The Senate's API reads every time as New York local time. Each sync asks for the
 ```
 0 2 * * * NYS_LEGISLATION_API_KEY=your-key node /path/to/scripts/sync.js >> /var/log/nys-sync.log 2>&1
 ```
+
+### How the scripts talk to the API
+
+Both scripts send every request through one client, `scripts/lib/api-client.js`, built to the API's rate limits ("Rate limits" in the [getting started guide](https://legislation.nysenate.gov/static/docs/html/getting_started.html): 10 requests per second and 4 in progress per key, from December 1, 2026):
+
+- One request at a time, each started at least 500 ms after the previous one. Set `NYS_API_MIN_INTERVAL_MS` to change the gap; the API asks for at least 100 ms. Every tool on the same key shares its limit, so keep it gentle.
+- On HTTP 429 the client waits as long as `Retry-After` says, plus a little jitter, and tries again. On 502, 503, 504 or a network error it backs off (1 s, 2 s, 4 s, 8 s, plus jitter). It gives up after four retries. It never retries a 400 or any other 4xx, or a request that timed out.
+- The key travels in the URL, so the client removes it from every error message and log line.
+
+A failure that is left after the retries counts as a failed item. `fetch-data.js` then saves no download date for that type and exits non-zero. A year with no agendas or calendars is not a failure. `sync.js` leaves the sync time where it was and exits non-zero, so the next run retries the same window and a scheduled job can see that something failed.
+
+| Environment variable | Default | Used by |
+|---|---|---|
+| `NYS_LEGISLATION_API_KEY` | (required) | both scripts |
+| `NYS_CORPUS_DB` | `data/corpus.db` | both scripts and the server |
+| `NYS_API_MIN_INTERVAL_MS` | `500` | both scripts: the least time between two requests |
 
 ### How local-first works
 

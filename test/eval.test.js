@@ -20,7 +20,8 @@ test("every question in the evaluation set gets its known answer", async () => {
 
 test("the eval's source check takes only the live wording and the Senate's link", () => {
   const good = "BetaNYC modified this data: passed on as the Senate's Open Legislation API returns it, with additions that change no value: " +
-    "the API's paging totals, links to nysenate.gov, and an empty vote list for a bill with no votes. This copy should not be considered the official record. " +
+    "the API's paging totals, links to nysenate.gov, an empty vote list for a bill with no votes, and a " +
+    "note where the API lacks what was asked, such as an Assembly bill's votes or sponsor memo. This copy should not be considered the official record. " +
     "Fetched from the source for this answer at 2026-11-18 13:05 EST (New York time). Official record: Open Legislation API (New York State Senate), https://legislation.nysenate.gov/";
   assert.match(good, LIVE_SOURCE_LINE);
   for (const junk of [

@@ -205,17 +205,17 @@ own files.
 
 | Tool | Description |
 |---|---|
-| `search_bills` | Full-text bill search with ElasticSearch syntax, optional session year filter (omit it to search all sessions; all sessions in the local corpus, when it answers) |
-| `get_bill` | Get a specific bill by print number (e.g. `S1234`) and session year |
-| `list_bills` | List bills introduced in a session year |
-| `get_bill_votes` | Get committee and floor vote records for a bill (the `votes` block of the bill record) |
+| `search_bills` | Bill search with ElasticSearch syntax, optional session year filter (omit it to search all sessions; all sessions in the local corpus, when it answers). A phrase goes in double quotes; a word with a hyphen inside, such as `e-commerce`, is searched as one phrase; a leading `-` means NOT. The local corpus, when present, answers first and searches bill titles, summaries and sponsor names only, not full text; the Senate's live search covers whole bill records. An answer says how a term with search syntax in it was read (`betanyc.note`) |
+| `get_bill` | Get a specific bill by print number (e.g. `S1234`) and session year. The API has no Assembly votes and no Assembly sponsor memos; for an Assembly bill, or one that has been in the Assembly, `betanyc.note` says so and links the bill on nyassembly.gov |
+| `list_bills` | List the bills in a session year (live: earliest published first, the API's order; local corpus: newest published first) |
+| `get_bill_votes` | Get the Senate committee and floor votes on a bill (the `votes` block of the bill record). The API has no Assembly votes: for an Assembly bill, or one that has been in the Assembly, `betanyc.note` says so and links the Assembly's votes on nyassembly.gov, so an empty list is not read as "no votes" |
 | `get_bill_updates` | Feed of bill changes within a date range |
 
 ### Laws
 
 | Tool | Description |
 |---|---|
-| `list_laws` | List all NYS law bodies (Education Law, Labor Law, etc.) |
+| `list_laws` | List the law bodies in the API: the Consolidated Laws (Education Law, Labor Law, etc.), unconsolidated laws, court acts, the Senate and Assembly rules, and the State Constitution. New York City's Administrative Code is not among them |
 | `get_law_tree` | Get table of contents for a law body |
 | `get_law_section` | Get text of a specific law section |
 
@@ -234,7 +234,7 @@ new doc type in a browser before adding it.
 | Tool | Description |
 |---|---|
 | `list_members` | List Senate or Assembly members for a session year (summaries: ID, short name, district) |
-| `get_member` | Get a specific legislator by member ID; errors if the member sits in the other chamber from `chamber` |
+| `get_member` | Get a specific legislator by member ID; errors if the member sits in the other chamber from `chamber`. Live: full and short name, district, chamber, sessions served, and an email address under `person`; the API has no party, phone or office address. From the local corpus a record may have only the short name and district |
 | `search_members` | Search legislators by name; every row carries `chamber`, and `fullName` where known (a locally served member who has never prime-sponsored a bill has none). Defaults to the current session. Served from the local corpus when present (works without a key) |
 
 ### Committees
@@ -243,7 +243,7 @@ new doc type in a browser before adding it.
 |---|---|
 | `list_committees` | List Senate committees (the API has no Assembly committees; an Assembly request says so) |
 | `get_committee` | Get committee details — chair, schedule, location |
-| `get_committee_meetings` | Get a Senate committee's meetings in a session (bills and votes: `get_agenda`) |
+| `get_committee_meetings` | Get a Senate committee's meetings in a session (bills and votes: `get_agenda`). An Assembly committee has none, in any year; the answer says so and does not suggest another year |
 
 ### Calendars & Agendas
 

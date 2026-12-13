@@ -94,6 +94,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Corpus build wired to the merged scripts (#93, #73; epic #79).** `weekly` (and `monthly`)
+  fetches only the current session's members and committees
+  (`fetch-data.js --types=members,committees --start-year=current`). `bill-detail` now runs
+  `fetch-data.js --detail --session=<session> --types=bills,agendas,calendars` after the sync,
+  keeping bill text unless the new `no_text` input is checked; the fetch stops itself after 240
+  minutes and the build publishes what it saved, so a second run goes on from there. Two
+  schedule lines, `17 11 1-31 1 *` and `17 11 1-15 2 *`, start a `weekly` build each day from
+  January 1 to February 15, 2027 (the plan job tells them from the daily line by
+  `github.event.schedule`; they wait for `CORPUS_AUTO_PUBLISH` like the daily run). README "New
+  session" says to remove them after February 15, 2027. `test/corpus-build-workflow.test.js`
+  keeps the plan job and the cron lines in step.
 - **`fetch-data.js --detail --session=YYYY [--types=bills,agendas,calendars]` (#73).** Fetches
   each of a session's summary rows from its own endpoint (`/bills/{session}/{printNo}`,
   `/agendas/{year}/{no}`, `/calendars/{year}/{no}`, as `sync.js` does) and saves it whole. Agendas

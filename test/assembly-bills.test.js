@@ -415,6 +415,9 @@ test("get_bill caps a long memo and says where the rest is", { skip }, () => {
 
 test("get_bill with full_text leaves the memo out and keeps the note linking it", { skip }, async () => {
   await corpusWithPages();
+  // The copy saved this bill without text (the recorded no_fulltext view), so with a key the text
+  // is asked of the API (#73): the recorded record stands in for it.
+  serveApi("bill-A6453-2025-assembly-committees");
   const p = payload(await callTool("test-key", "get_bill", { print_no: "A6453", session_year: 2025, full_text: true }));
   assert.equal(p.betanyc.assembly_memo, undefined);
   assert.match(p.betanyc.note, /sponsor memos for Senate bills only/);

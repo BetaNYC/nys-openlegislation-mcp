@@ -4,7 +4,7 @@
  *
  * Incremental sync for the nys-openlegislation-mcp local corpus.
  * Fetches only records that changed since the last sync, from every update feed the API has
- * (3.0.2, #75):
+ * (4.0.0, #75):
  *   /updates                     bills, agendas, calendars (the aggregate feed)
  *   /laws/updates?detail=true    changed law documents: each law's tree is fetched again, and,
  *                                on a copy built with --include-law-text, each changed document

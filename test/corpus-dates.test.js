@@ -1,6 +1,6 @@
 // "As of" for an answer from the local copy is the date of THAT type of data. The nightly sync
 // (scripts/sync.js) reads a feed for bills, agendas, calendars, laws and both kinds of
-// transcript, and records fresh_at_<type> for each feed that worked (3.0.2, #75 #88). Members
+// transcript, and records fresh_at_<type> for each feed that worked (4.0.0, #75 #88). Members
 // and committees change only when scripts/fetch-data.js runs again: they get the time it
 // recorded (sync_state.fetched_at_<type>). A type's date is the latest of its keys. On a copy
 // with no date for a type, the answer says the date is not recorded and that the data comes

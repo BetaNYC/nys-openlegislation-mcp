@@ -5,7 +5,7 @@
  * calendars (the aggregate feed), laws, floor transcripts and hearing transcripts. For each type
  * whose feed worked it records sync_state.fresh_at_<type>; its watermark, last_synced_at, moves
  * only when every feed worked (so bills, agendas and calendars are at least that fresh, and on a
- * copy synced before 3.0.2 it is their only date). Members and committees have no feed: they
+ * copy synced before 4.0.0 it is their only date). Members and committees have no feed: they
  * change only when scripts/fetch-data.js downloads them again, which records
  * sync_state.fetched_at_<type> (fetched_at_transcripts for both kinds of transcript). A type's
  * date is the latest of its keys. The key table matches scripts/lib/freshness.js, which

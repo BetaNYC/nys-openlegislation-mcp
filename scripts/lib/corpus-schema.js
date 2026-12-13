@@ -3,7 +3,7 @@
 // The corpus schema version, written by fetch-data.js and sync.js as sync_state.schema_version
 // (a string, as every sync_state value is). A corpus release copies it into its manifest.
 //
-//   (none)  a copy made before 3.0.2
+//   (none)  a copy made before 4.0.0
 //   2       law_sections.repealed_date (set from /laws/repealed by sync.js), and the sync's
 //           per-type fresh_at_<type> dates in sync_state; detail_level ('summary' | 'full') on
 //           bills, agendas and calendars, and the committee_versions table (#72, #73)

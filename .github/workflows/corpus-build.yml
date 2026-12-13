@@ -1,0 +1,392 @@
+# Build the local corpus in Actions and publish it as a `corpus-*` data release (#89; epic #79).
+# Hosts install it with scripts/pull-corpus.sh (#90). README.md, "Data releases (corpus-*)", has
+# the whole story.
+#
+# When: every day at 08:41 UTC (03:41 EST, 04:41 EDT). The schedule picks the mode from the UTC
+# date: the 1st of the month is "monthly", a Sunday is "weekly", any other day is "daily".
+# workflow_dispatch runs any mode by hand; its `dry_run` input (default true) builds and checks
+# but publishes nothing.
+#
+# Modes:
+#   daily        start from the newest release, run scripts/sync.js
+#   weekly       daily, plus members and committees again (fetch-data.js --types=members,committees)
+#   monthly      weekly, plus every law again (fetch-data.js --types=laws), the backstop for the
+#                law changes the daily feed misses
+#   bootstrap    no release to start from (the first build, or every recent release is gone or
+#                bad): a full fetch-data.js, then sync.js. Allow 3 to 5 hours; jobs stop at 6.
+#   bill-detail  per-bill detail backfill for one `session`. It needs a fetch-data.js step that
+#                this version does not have (#73), so it stops with an error for now.
+#
+# Off until a maintainer turns it on: nothing is published unless the repository variable
+# CORPUS_AUTO_PUBLISH is "true" (Settings > Secrets and variables > Actions > Variables) and the
+# run is not a dry run. Until then every run builds and checks only.
+#
+#   1. plan (no permissions): picks the mode and the build's time limit.
+#   2. build (contents: read, and the only job with the Senate API key): installs the newest
+#      release with scripts/pull-corpus.sh (SHA-256, quick_check), syncs, refreshes what the mode
+#      asks for, checks freshness (scripts/check-freshness.js, #88), builds the release
+#      (scripts/build-release.js: VACUUM INTO, journal_mode=DELETE, integrity_check, zstd -19
+#      --long=27, manifest.json), checks it (scripts/verify-release.js, row-count floors against
+#      the last release's manifest), lists the releases to prune, and hands the files to publish.
+#   3. publish (contents: write, only this job; no API key, no npm install, no repository code
+#      run): checks the SHA-256 again, refuses a build that is not newer than the newest
+#      published one, creates a draft release tagged with the build id, uploads, then publishes
+#      it marked not "latest" (npm releases keep that badge). A failure deletes the draft. Then
+#      prunes to the newest 14 releases plus the first of each month for a year.
+#
+# Secrets and variables (named here, created by a maintainer):
+#   NYS_LEGISLATION_API_KEY  Actions secret. Best a second key used only here, so builds do not
+#                            share the live server's limit of 4 requests in flight.
+#   CORPUS_AUTO_PUBLISH      Actions variable. "true" turns publishing on.
+#
+# Actions are pinned by commit (the version in a comment), as this workflow can write releases.
+
+name: Corpus build
+
+on:
+  schedule:
+    - cron: "41 8 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "What to build"
+        type: choice
+        options: [daily, weekly, monthly, bootstrap, bill-detail]
+        default: daily
+      session:
+        description: "Session year, for bill-detail only (an odd year, e.g. 2025)"
+        type: string
+        default: ""
+      dry_run:
+        description: "Build and check only; publish nothing (uncheck to publish, if CORPUS_AUTO_PUBLISH is true)"
+        type: boolean
+        default: true
+      allow_size_change:
+        description: "Let a table shrink, or grow more than 4 times, against the last release"
+        type: boolean
+        default: false
+
+# Nothing by default; each job asks for what it needs.
+permissions: {}
+
+# One corpus build at a time, in order; a new run waits rather than cancelling one mid-upload.
+concurrency:
+  group: corpus
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Pick the mode
+    # This repository's main branch only: never a fork, never another branch.
+    if: github.repository == 'BetaNYC/nys-openlegislation-mcp' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      timeout: ${{ steps.plan.outputs.timeout }}
+    steps:
+      - name: Mode and time limit
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_SESSION: ${{ inputs.session }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "schedule" ]; then
+            if [ "$(date -u +%d)" = "01" ]; then MODE=monthly
+            elif [ "$(date -u +%u)" = "7" ]; then MODE=weekly
+            else MODE=daily; fi
+          else
+            MODE="$INPUT_MODE"
+          fi
+          case "$MODE" in
+            daily) T=120 ;; weekly) T=180 ;; monthly) T=330 ;; bootstrap|bill-detail) T=350 ;;
+            *) echo "::error::unknown mode '$MODE'"; exit 1 ;;
+          esac
+          if [ "$MODE" = "bill-detail" ]; then
+            case "$INPUT_SESSION" in 20[0-9][0-9]) ;; *) echo "::error::bill-detail needs a session year, e.g. 2025"; exit 1 ;; esac
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "timeout=$T" >> "$GITHUB_OUTPUT"
+          echo "Mode: $MODE (time limit $T minutes)" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build and check the corpus (${{ needs.plan.outputs.mode }})
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(needs.plan.outputs.timeout) }}
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    env:
+      MODE: ${{ needs.plan.outputs.mode }}
+      ALLOW_SIZE_CHANGE: ${{ inputs.allow_size_change && '1' || '0' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.x"
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: zstd is installed
+        run: |
+          set -euo pipefail
+          command -v zstd > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q zstd; }
+          zstd --version
+
+      - name: The API key is set
+        env:
+          NYS_LEGISLATION_API_KEY: ${{ secrets.NYS_LEGISLATION_API_KEY }}
+        run: |
+          if [ -z "$NYS_LEGISLATION_API_KEY" ]; then
+            echo "::error::The Actions secret NYS_LEGISLATION_API_KEY is not set. Nothing was built."
+            exit 1
+          fi
+
+      - name: bill-detail is not available yet
+        if: env.MODE == 'bill-detail'
+        run: |
+          echo "::error::bill-detail needs per-bill detail fetching in scripts/fetch-data.js (#73), which this version does not have. Nothing was built."
+          exit 1
+
+      # Every mode but bootstrap starts from the last good release. --allow-stale: it is
+      # yesterday's corpus, and the sync below brings it up to date before the freshness check.
+      - name: Start from the newest release
+        if: env.MODE != 'bootstrap'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          set +e
+          scripts/pull-corpus.sh --repo "$GITHUB_REPOSITORY" --data-dir "$RUNNER_TEMP/corpus" --allow-stale
+          rc=$?
+          set -e
+          if [ "$rc" -eq 3 ]; then
+            echo "::error::There is no corpus-* release to start from. Run this workflow by hand with mode 'bootstrap'."
+            exit 1
+          fi
+          [ "$rc" -eq 0 ] || exit "$rc"
+          ID=$(node scripts/lib/corpus-release.js current-build "$RUNNER_TEMP/corpus/corpus.db" | jq -r .build_id)
+          cp "$RUNNER_TEMP/corpus/$ID.manifest.json" "$RUNNER_TEMP/previous-manifest.json"
+          echo "Started from $ID" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Full fetch (bootstrap)
+        if: env.MODE == 'bootstrap'
+        env:
+          NYS_LEGISLATION_API_KEY: ${{ secrets.NYS_LEGISLATION_API_KEY }}
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/corpus"
+          node scripts/fetch-data.js
+
+      - name: Sync the changes since the last build
+        env:
+          NYS_LEGISLATION_API_KEY: ${{ secrets.NYS_LEGISLATION_API_KEY }}
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+        run: node scripts/sync.js
+
+      # fetch-data.js rewrites include_law_text and include_transcript_text in sync_state from
+      # its own flags, so every partial fetch passes the flags the corpus was built with.
+      - name: Members and committees again (weekly and monthly)
+        if: env.MODE == 'weekly' || env.MODE == 'monthly'
+        env:
+          NYS_LEGISLATION_API_KEY: ${{ secrets.NYS_LEGISLATION_API_KEY }}
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+        run: |
+          set -euo pipefail
+          FLAGS=$(node scripts/lib/corpus-release.js text-flags "$NYS_CORPUS_DB")
+          # shellcheck disable=SC2086 # FLAGS is zero or more plain flags
+          node scripts/fetch-data.js --types=members,committees $FLAGS
+
+      - name: Every law again (monthly)
+        if: env.MODE == 'monthly'
+        env:
+          NYS_LEGISLATION_API_KEY: ${{ secrets.NYS_LEGISLATION_API_KEY }}
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+        run: |
+          set -euo pipefail
+          FLAGS=$(node scripts/lib/corpus-release.js text-flags "$NYS_CORPUS_DB")
+          # shellcheck disable=SC2086 # FLAGS is zero or more plain flags
+          node scripts/fetch-data.js --types=laws $FLAGS
+
+      # The reviewed member and committee roster snapshots (#91) are loaded here once that
+      # change adds its loader.
+
+      - name: Build the release files
+        run: node scripts/build-release.js "$RUNNER_TEMP/corpus/corpus.db" "$RUNNER_TEMP/release"
+
+      # scripts/check-freshness.js (#88) fails when any data type is older than its limit. A
+      # stale corpus is never published.
+      - name: Freshness
+        run: |
+          set -euo pipefail
+          if [ -f scripts/check-freshness.js ]; then
+            node scripts/check-freshness.js --manifest "$RUNNER_TEMP/release/manifest.json"
+          else
+            echo "::warning::scripts/check-freshness.js is not in this commit; freshness not checked."
+          fi
+
+      - name: Check the release (SHA-256, quick_check, row-count floors)
+        run: |
+          set -euo pipefail
+          ARGS=(--dir="$RUNNER_TEMP/release" --require-raw)
+          if [ -f "$RUNNER_TEMP/previous-manifest.json" ]; then ARGS+=(--previous="$RUNNER_TEMP/previous-manifest.json"); fi
+          if [ "$ALLOW_SIZE_CHANGE" = "1" ]; then ARGS+=(--allow-size-change); fi
+          node scripts/verify-release.js "${ARGS[@]}"
+
+      - name: Tag, notes and the releases to prune
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          R="$RUNNER_TEMP/release"
+          OUT="$RUNNER_TEMP/upload"
+          mkdir -p "$OUT"
+          TAG=$(jq -r .build_id "$R/manifest.json")
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          cp "$R/manifest.json" "$R/$(jq -r .files.compressed.name "$R/manifest.json")" "$OUT/"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[]' | jq -s . > "$RUNNER_TEMP/releases.json"
+          node scripts/lib/corpus-release.js prune-plan "$RUNNER_TEMP/releases.json" "$TAG" > "$OUT/prune.txt"
+          jq -r '
+            "Local corpus for nys-openlegislation-mcp, built \(.created_at) from commit \(.source_commit).",
+            "",
+            "Data: the New York State Senate Open Legislation API (https://legislation.nysenate.gov/), saved and indexed by BetaNYC. BetaNYC modified this data: it is the Senate'"'"'s records reshaped into a SQLite database.",
+            "",
+            "Install it with `scripts/pull-corpus.sh` from a clone of this repository, or by hand: check the SHA-256 below, then `\(.compression.decompress) \(.files.compressed.name)`.",
+            "",
+            "| File | Bytes | SHA-256 |", "|---|---|---|",
+            "| \(.files.compressed.name) | \(.files.compressed.bytes) | `\(.files.compressed.sha256)` |",
+            "| \(.files.raw.name) (inside) | \(.files.raw.bytes) | `\(.files.raw.sha256)` |",
+            "",
+            "Rows: " + ([.row_counts | to_entries[] | "\(.key) \(.value)"] | join(", "))
+          ' "$R/manifest.json" > "$OUT/release-notes.md"
+          {
+            echo "Release $TAG: $(du -h "$OUT/$(jq -r .files.compressed.name "$R/manifest.json")" | cut -f1) compressed"
+            echo "Would prune: $(tr '\n' ' ' < "$OUT/prune.txt")"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Hand the checked files to the publish job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: corpus-release
+          path: ${{ runner.temp }}/upload
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Publish the release
+    needs: [plan, build]
+    # Scheduled runs have no inputs, so `inputs.dry_run != true` holds for them; a hand run
+    # publishes only with dry_run unchecked. Both need CORPUS_AUTO_PUBLISH to be "true".
+    if: >-
+      github.repository == 'BetaNYC/nys-openlegislation-mcp' && github.ref == 'refs/heads/main' &&
+      vars.CORPUS_AUTO_PUBLISH == 'true' && inputs.dry_run != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # create the tag and the release, delete pruned ones; nothing else
+    steps:
+      - name: Get the checked files
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: corpus-release
+          path: release
+
+      - name: Check the compressed file against the manifest again
+        working-directory: release
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          case "$TAG" in corpus-20[0-9][0-9]-[01][0-9]-[0-3][0-9]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) echo "::error::unexpected tag '$TAG'"; exit 1 ;; esac
+          test "$(jq -r .build_id manifest.json)" = "$TAG"
+          jq -r '.files.compressed | "\(.sha256)  \(.name)"' manifest.json | sha256sum --check --strict
+
+      # Hosts install the newest published release and refuse one older than theirs, so an old
+      # build published late (a re-run of an old run) would only stall them. Refuse it here.
+      - name: Newer than the newest published corpus
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          NEWEST=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '[.[] | select(.draft == false and .prerelease == false and (.tag_name | test("^corpus-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]{7}$")))] | sort_by(.published_at) | last | .tag_name // ""')
+          if [ -z "$NEWEST" ]; then echo "No corpus release published yet."; exit 0; fi
+          gh release download "$NEWEST" --repo "$GITHUB_REPOSITORY" --pattern manifest.json --output "$RUNNER_TEMP/newest-manifest.json"
+          THEIRS=$(date -d "$(jq -r .created_at "$RUNNER_TEMP/newest-manifest.json")" +%s)
+          OURS=$(date -d "$(jq -r .created_at manifest.json)" +%s)
+          if [ "$OURS" -le "$THEIRS" ]; then
+            echo "::error::$NEWEST is the same age or newer than this build; nothing published."
+            exit 1
+          fi
+
+      - name: Create the release (draft, upload, then publish)
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if DRAFT=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2> /dev/null); then
+            if [ "$DRAFT" = "true" ]; then
+              echo "::error::A draft release tagged $TAG exists, left by a run that did not finish; nothing published. Delete that draft on the Releases page, then run again."
+            else
+              echo "::error::A release tagged $TAG is already published; nothing to do."
+            fi
+            exit 1
+          fi
+          # From here on this step owns the draft: if anything fails before it is published,
+          # delete it, so the next run starts clean and hosts never see it.
+          OURS=0
+          DONE=0
+          cleanup() {
+            if [ "$OURS" = 1 ] && [ "$DONE" = 0 ]; then
+              echo "::warning::Publishing failed; deleting the draft $TAG."
+              gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || echo "::error::Could not delete the draft $TAG; delete it on the Releases page."
+            fi
+          }
+          trap cleanup EXIT
+          ZST=$(jq -r .files.compressed.name manifest.json)
+          OURS=1
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+            --title "Corpus $(echo "$TAG" | cut -d- -f2-4) ($(echo "$TAG" | cut -d- -f5))" \
+            --notes-file release-notes.md "$ZST" manifest.json
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+          DONE=1
+          echo "Published https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
+
+      # Keep the newest 14 and the first of each month for a year (the list was worked out in
+      # the build job). Only corpus-* tags, never this run's, at most 10 at a time.
+      - name: Prune old corpus releases
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          N=$(grep -c . prune.txt || true)
+          if [ "$N" -gt 10 ]; then
+            echo "::error::The prune list has $N releases (more than 10); pruned nothing. Check prune.txt in the run's artifact and prune by hand."
+            exit 1
+          fi
+          while IFS= read -r OLD; do
+            [ -n "$OLD" ] || continue
+            case "$OLD" in corpus-20[0-9][0-9]-[01][0-9]-[0-3][0-9]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) echo "::error::refusing to prune '$OLD'"; exit 1 ;; esac
+            [ "$OLD" != "$TAG" ] || { echo "::error::refusing to prune this run's release"; exit 1; }
+            gh release delete "$OLD" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+            echo "Pruned $OLD" >> "$GITHUB_STEP_SUMMARY"
+          done < prune.txt

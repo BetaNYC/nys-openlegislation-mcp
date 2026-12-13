@@ -5,6 +5,24 @@ All notable changes to `@betanyc/nys-openlegislation-mcp` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- **Corpus data releases (#89, #90).** `.github/workflows/corpus-build.yml` builds the local
+  corpus in GitHub Actions every day (weekly members and committees, monthly laws; `bootstrap` and
+  `bill-detail` by hand), checks it, and publishes it as a `corpus-YYYY-MM-DD-<sha7>` release
+  that is never marked latest. Publishing is off until the repository variable
+  `CORPUS_AUTO_PUBLISH` is `true`; the build needs the Actions secret `NYS_LEGISLATION_API_KEY`.
+  New scripts: `scripts/build-release.js` (`VACUUM INTO`, `journal_mode=DELETE`,
+  `integrity_check`, `zstd -19 --long=27`, `manifest.json`), `scripts/verify-release.js`
+  (checksums, `quick_check`, row-count floors against the last release), and
+  `scripts/pull-corpus.sh`, which installs the newest release on a host with no API key:
+  checksums before and after decompressing, `quick_check`, refuses an older or stale build, and
+  swaps the `data/corpus.db` symlink in one rename, keeping the previous file and moving older
+  ones to `data/.trash/`. README: "Data releases (corpus-*)". CI installs `zstd` if a runner
+  lacks it and runs on changes to shell scripts and the new workflow.
+
 ## [3.0.1] - 2026-12-09
 
 Hardening pass before the 2027 session (#57). 3.0.1 also carries the committee meetings fix (#55, PR #56).

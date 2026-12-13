@@ -98,6 +98,8 @@ By default the server queries the live NYS Open Legislation API on every request
 
 The corpus is also what makes the server usable **without** an API key: with a corpus present and no key, it starts in local-only mode instead of exiting. Building the corpus in the first place does require a key (`npm run sync` calls the live API), so this is a "borrow a colleague's corpus" or "key expired" path, not a way to skip registration entirely. The corpus location defaults to `data/corpus.db` in the package and can be overridden with `NYS_CORPUS_DB`.
 
+There are two ways to get one: install a data release that GitHub Actions built and checked (see [Data releases (corpus-*)](#data-releases-corpus-) below; no key needed), or build your own with the steps here.
+
 ### Requirements
 
 The fetch and sync scripts (`scripts/`) are **not included in the npm package** — building a local corpus requires a git clone:
@@ -163,6 +165,65 @@ Law section text and transcript full text fall back to the API unless `--include
 - **Laws, members and transcripts** are not incrementally synced either; re-run `fetch-data.js --types=laws` (or `members`, `transcripts`) periodically. Since this release `fetch-data.js` records when it downloaded each type, and answers give that date.
 - **Member full names** come from bill sponsor records already in the corpus, filled in by `npm run sync` and `fetch-data.js` (no extra API calls). A corpus built before this change gains the `members.full_name` column on its next sync. A member who has never prime-sponsored a bill in the corpus has no full name locally.
 - **Local results carry no `total`.** Paginated results served from the local corpus return `items` and `size` only; the `total`, `offsetStart`, `offsetEnd` and `limit` fields come from the live API.
+
+---
+
+## Data releases (corpus-*)
+
+A workflow, [`.github/workflows/corpus-build.yml`](.github/workflows/corpus-build.yml), builds the local corpus in GitHub Actions and publishes it as a GitHub release tagged `corpus-YYYY-MM-DD-<commit>` (the date is New York's). A host installs the newest one with `scripts/pull-corpus.sh` instead of running the sync itself, so every host has the same file with the same checksum, and needs no API key for data. The server still needs a key for live calls.
+
+**Publishing is off.** Until a maintainer sets the repository variable `CORPUS_AUTO_PUBLISH` to `true` (Settings > Secrets and variables > Actions > Variables), every run builds and checks but publishes nothing. Corpus releases are data, not npm releases: they are never marked "latest", and they do not start `release.yml` or `publish-mcp.yml`, which run on `v*` tags only.
+
+### How a build works
+
+Every day at 08:41 UTC, and by hand from the Actions tab (Corpus build > Run workflow; `dry_run` is checked by default):
+
+1. Install the newest `corpus-*` release with `scripts/pull-corpus.sh`, which checks its SHA-256.
+2. Run `scripts/sync.js`. On Sundays (`weekly`) also fetch members and committees again; on the 1st of the month (`monthly`) also every law. Partial fetches pass the law and transcript text flags the corpus was built with.
+3. Run `scripts/check-freshness.js` when this commit has it: a type older than its limit fails the run.
+4. `scripts/build-release.js`: `VACUUM INTO` a clean copy, set `journal_mode=DELETE`, write `build_id` and `build_created_at` into its `sync_state`, run `PRAGMA integrity_check`, compress with `zstd -19 --long=27`, and write `manifest.json`.
+5. `scripts/verify-release.js`: every checksum, `PRAGMA quick_check`, and row-count floors against the last release's manifest. No table may shrink, and no table of 100 rows or more may grow past four times its size, unless the run's `allow_size_change` input is checked.
+6. A separate publish job, the only one that can write to the repository and the only one without the API key, checks the checksum again, refuses a build no newer than the newest published one, creates a draft release, uploads `manifest.json` and the `.db.zst`, and then publishes it. A failure deletes the draft. It then deletes old corpus releases, keeping the newest 14 and the first of each month for a year.
+
+Other modes, by hand only: `bootstrap` builds from nothing with a full `fetch-data.js` (for the first release, or if every recent release is gone or bad; allow 3 to 5 hours, inside the 6-hour job limit), and `bill-detail` (with `session`) is reserved for the per-bill detail backfill and stops with an error until that fetch step exists.
+
+The build needs the Actions secret `NYS_LEGISLATION_API_KEY`. Use a second key registered only for this, so builds do not share the live server's limit of four requests in flight.
+
+### The manifest
+
+`manifest.json` (format 1) has these keys: `format`, `build_id`, `created_at` (ISO 8601 with offset), `source_commit`, `schema_version` (from `sync_state`, or `null`), `sync_state` (every row), `row_counts` (rows per table, not counting full-text index tables), and `files.compressed` and `files.raw`, each with `name`, `sha256` and `bytes`. It also says how the file was compressed. To install one by hand, check the `.db.zst` against `files.compressed.sha256`, then `zstd -d --long=27 corpus-….db.zst`, and check the result against `files.raw.sha256`.
+
+### Installing a release on a host
+
+From a clone with `npm install` done (it needs `better-sqlite3`), plus `zstd` and `curl`:
+
+```bash
+scripts/pull-corpus.sh                       # newest release into data/
+scripts/pull-corpus.sh --data-dir /srv/corpus # another folder; point NYS_CORPUS_DB at /srv/corpus/corpus.db
+```
+
+It downloads into a staging folder inside the data folder (on the same disk, never `/tmp`), checks the compressed and the decompressed SHA-256, runs `PRAGMA quick_check`, and refuses a build older than the one in place or one that fails the freshness check. It saves the file as `corpus-<build_id>.db` with its manifest beside it, and points the `corpus.db` symlink at it in one rename. The first time, a `corpus.db` that is a regular file is moved to `corpus-legacy-<date>.db`. Each corpus file has its own `-wal` and `-shm` names, so a leftover from the old one never meets the new one. Restart the server afterwards so it opens the new file.
+
+| Flag | What it does |
+|---|---|
+| `--data-dir DIR` | Folder holding `corpus.db` (default `data/` in the clone) |
+| `--release TAG` | Install this release instead of the newest (it must still be newer than the one in place) |
+| `--from-dir DIR` | Take `manifest.json` and the `.db.zst` from a local folder instead of GitHub |
+| `--repo OWNER/NAME` | Read releases from another repository (default `BetaNYC/nys-openlegislation-mcp`) |
+| `--dry-run` | Download and check everything, change nothing |
+| `--allow-stale` | Install even if the freshness check fails |
+
+Exit codes: `0` installed, already current, or a dry run passed; `1` a check failed; `2` usage error or missing dependency; `3` no release found; `4` older than the corpus in place; `5` failed the freshness check; `6` a download failed; `7` a file operation failed; `8` another pull is running on that folder. On every failure the corpus in place is left as it was.
+
+### Rollback
+
+The previous corpus stays in the data folder; older ones move to `data/.trash/`, which nothing empties for you. Each is about 1.1 GB, so empty `.trash/` when you no longer need those copies. To go back one build, point the symlink back (the same single rename the script uses):
+
+```bash
+node scripts/lib/corpus-release.js swap data/corpus.db corpus-<previous build_id>.db   # then restart the server
+```
+
+The next `pull-corpus.sh` moves forward again to the newest release (it reuses the file already there if it matches).
 
 ---
 

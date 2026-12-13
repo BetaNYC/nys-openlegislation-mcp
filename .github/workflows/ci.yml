@@ -30,6 +30,8 @@ on:
       - "WHATS-CHANGED.md"
       - "CHANGELOG.md"
       - "scripts/**"
+      - "**/*.sh"
+      - ".github/workflows/corpus-build.yml"
       - "eval/**"
       - "DATA-SOURCES.json"
       - "data.json"
@@ -44,6 +46,8 @@ on:
       - "WHATS-CHANGED.md"
       - "CHANGELOG.md"
       - "scripts/**"
+      - "**/*.sh"
+      - ".github/workflows/corpus-build.yml"
       - "eval/**"
       - "DATA-SOURCES.json"
       - "data.json"
@@ -71,6 +75,10 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      # The corpus release tests (build-release, pull-corpus) need the zstd command. Ubuntu
+      # runners ship it; install it if an image ever drops it, so the tests run, not skip.
+      - name: zstd is installed
+        run: command -v zstd > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q zstd; }; zstd --version
       - name: Build and test
         run: npm test
 

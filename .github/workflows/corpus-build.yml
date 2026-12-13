@@ -12,7 +12,9 @@
 #
 # Modes (every mode also runs scripts/fetch-lobbying.js, COELIG's lobbyist registrations from
 # data.ny.gov, #101: no key, one metadata request, and a download only when the dataset changed):
-#   daily        start from the newest release, run scripts/sync.js
+#   daily        start from the newest release, run scripts/sync.js, then read Assembly votes and
+#                memos from nyassembly.gov (scripts/fetch-assembly-bills.js; a warning, never a
+#                failed build, when the site stops it)
 #   weekly       daily, plus members and committees again for the current session
 #                (fetch-data.js --types=members,committees --start-year=current) and the State's
 #                district shapes (fetch-districts.js, #102; no API key)
@@ -216,6 +218,46 @@ jobs:
           NYS_LEGISLATION_API_KEY: ${{ secrets.NYS_LEGISLATION_API_KEY }}
           NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
         run: node scripts/sync.js
+
+      # Assembly votes and sponsor memos from nyassembly.gov (#95, #96), which the Senate's API
+      # does not carry: the bill pages of bills the sync just stored with action in the Assembly,
+      # then, with the time left, the next part of the current session's passed bills (resumable;
+      # once every one is read it reads nothing). Every request goes through
+      # scripts/assembly/fetch.js: one at a time, at least 4 s apart, robots.txt obeyed. Time-boxed
+      # to 30 + 15 minutes, so a busy session day cannot push the build past its limit.
+      #
+      # A stop (403, 429, CAPTCHA, robots: exit 2) or many unreadable pages (exit 3) is a warning,
+      # not a failed build: trouble on the Assembly's site must not hold back the Senate data.
+      # Each bill is written whole or not at all, so the corpus keeps every bill read before the
+      # stop, and every other bill keeps its last good read (and says its read date). Any other
+      # exit (a bug, an unreadable corpus) fails the build, as it should be seen. Not in
+      # bootstrap or bill-detail: a first build has no "changed" bills to speak of, and the
+      # backfill runs on the nights after.
+      - name: Assembly votes and memos from nyassembly.gov
+        if: env.MODE == 'daily' || env.MODE == 'weekly' || env.MODE == 'monthly'
+        env:
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+          NYS_ASSEMBLY_LOCK_DIR: ${{ runner.temp }}/assembly-lock
+        run: |
+          set -euo pipefail
+          step() {
+            set +e
+            node scripts/fetch-assembly-bills.js "$@"
+            local rc=$?
+            set -e
+            case "$rc" in
+              0) return 0 ;;
+              2) echo "::warning::nyassembly.gov stopped the Assembly step (block, rate limit or robot check). Bills read before the stop are kept; the rest keep their last read." ; return 2 ;;
+              3) echo "::warning::Many nyassembly.gov pages did not parse; the site may have changed. Pages that parsed were written. See the failed pages in the log." ; return 3 ;;
+              *) echo "::error::scripts/fetch-assembly-bills.js failed (exit $rc)." ; exit "$rc" ;;
+            esac
+          }
+          Y=$(TZ=America/New_York date +%Y)
+          SESSION=$(( Y % 2 == 0 ? Y - 1 : Y ))
+          if step --max-minutes=30 --page-cache="$RUNNER_TEMP/assembly-pages"; then
+            step --backfill --session="$SESSION" --limit=200 --max-minutes=15 || true
+          fi
+          echo "Assembly step done (session $SESSION backfill part included if the first part worked)" >> "$GITHUB_STEP_SUMMARY"
 
       # The current session only (--start-year=current, which moves to 2027 on January 1; in an
       # even year it also asks for the next session's members): about 46 requests. A --types run

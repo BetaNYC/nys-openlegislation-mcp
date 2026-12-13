@@ -9,6 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Assembly votes and sponsor memos from nyassembly.gov (#95, #96; the data half of #80 and #84).**
+  `scripts/fetch-assembly-bills.js` reads one nyassembly.gov page per bill through
+  `scripts/assembly/fetch.js` (bills the sync stored with action in the Assembly, or
+  `--backfill --session=YYYY` for a session's passed bills, resumable, `--limit`,
+  `--max-minutes`, `--skip-days`, `--page-cache`, `--dry-run`) and stores the Assembly's committee
+  and floor votes and Assembly bills' sponsor memos in new tables `assembly_bill_reads`,
+  `assembly_votes`, `assembly_vote_members` and `assembly_memos` (corpus schema 3;
+  `scripts/lib/assembly-store.js`), each bill in its own transaction after its page parses. Site
+  codes are kept (`ER` is not mapped); `member_id` only on a unique short-name match. Exit 2 on a
+  stop by the site keeps every bill written before it. `sync_state.fetched_at_assembly_bills`.
+  `get_bill_votes` adds the stored Assembly votes after the API's Senate votes (`chamber:
+  "ASSEMBLY"`, each labeled with its source and read date), and the "not in the API" note turns
+  off when they are there, or says the page showed none, with its date. With no API key it
+  still gives the stored Assembly votes, with `betanyc.senate_votes` saying the Senate's need a
+  key (a bill whose page was not read still gets the "needs a key" error). `get_bill` gives an
+  Assembly bill's memo in `betanyc.assembly_memo` (2,000 to 8,000 characters, placed first so a
+  record too big for one answer is cut after it). `about_data` has a new `nyassembly` source.
+  The corpus build runs it daily after the sync (30 + 15 minutes; a stop is a warning, not a
+  failed build). The release check no longer judges the Assembly tables' growth.
+- **Weekly cross-check against nyassembly.gov (#86).** `scripts/cross-check-assembly.js` compares
+  up to 25 recent bills with Assembly action (sponsor, cosponsor count, same-as, action count,
+  last action; vote totals recorded) and writes a dated markdown report, reusing pages read in
+  the same job. `.github/workflows/cross-check.yml` runs it on Mondays once a corpus release
+  exists, keeps the report as an artifact, and opens at most one rollup issue (`data-mismatch`).
 - **Assembly site reader, shared pieces (#94, part of #85).** `scripts/assembly/fetch.js` reads
   nyassembly.gov and www2.assembly.state.ny.us at build time only: one request at a time, at least
   4 seconds apart across processes (a lock in `NYS_ASSEMBLY_LOCK_DIR`), an honest User-Agent,

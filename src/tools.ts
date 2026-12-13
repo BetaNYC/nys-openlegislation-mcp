@@ -13,7 +13,7 @@ import { z } from "zod";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { createRequire } from "node:module";
 import { BETANYC_INSTRUCTIONS, FRESHNESS_NOT_FETCHED, annotateTools, createBetanycTools } from "./betanyc-tools.js";
-import { getSyncState, hasLocalCorpus } from "./db.js";
+import { assemblyLastReadAt, getSyncState, hasLocalCorpus } from "./db.js";
 import { syncedAtWithZone } from "./syncTime.js";
 import { lobbyingDownloadedAt } from "./lobbying.js";
 
@@ -57,13 +57,26 @@ export async function districtsFetchedAt(): Promise<string | typeof FRESHNESS_NO
   return syncedAtWithZone((await getSyncState())?.fetched_at_districts) ?? FRESHNESS_NOT_FETCHED;
 }
 
+/** What about_data says for the nyassembly.gov source when there is no local copy to hold it. */
+export const ASSEMBLY_UNAVAILABLE_REASON =
+  "no local copy on this server; Assembly votes and memos are read into a local copy at build time " +
+  "(scripts/fetch-assembly-bills.js), never fetched when asked";
+
+/**
+ * When the local copy last read a bill page on nyassembly.gov, for about_data's `nyassembly`
+ * source (#95, #96): the latest read time; "not fetched yet" when it has read none.
+ */
+export async function assemblyReadAt(): Promise<string | { readonly notFetched: true } | null> {
+  return (await assemblyLastReadAt()) ?? FRESHNESS_NOT_FETCHED;
+}
+
 /** The shared tools for a server with or without an API key and a local corpus. Sources this
  * server cannot reach are passed as unavailableSources (shared module 1.3.7), so about_data
  * never says live data is fetched when there is no key. `dataSourcesText` is for tests. */
 export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSourcesText?: string }) {
   const unavailable: Record<string, string> = {
     ...(ctx.hasKey ? {} : { live: LIVE_UNAVAILABLE_REASON }),
-    ...(ctx.hasCorpus ? {} : { corpus: CORPUS_UNAVAILABLE_REASON, districts: DISTRICTS_UNAVAILABLE_REASON, lobbying: LOBBYING_UNAVAILABLE_REASON }),
+    ...(ctx.hasCorpus ? {} : { corpus: CORPUS_UNAVAILABLE_REASON, districts: DISTRICTS_UNAVAILABLE_REASON, lobbying: LOBBYING_UNAVAILABLE_REASON, nyassembly: ASSEMBLY_UNAVAILABLE_REASON }),
   };
   return createBetanycTools({
     serverName: "nys-openlegislation-mcp",
@@ -75,6 +88,7 @@ export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSou
     freshness: {
       corpus_synced: corpusSyncedAt,
       districts_fetched: districtsFetchedAt,
+      assembly_read: assemblyReadAt,
       // When the lobbying copy was downloaded; "not fetched" when it never was on this machine.
       lobbying_downloaded: async () => (await lobbyingDownloadedAt()) ?? FRESHNESS_NOT_FETCHED,
     },
@@ -134,7 +148,7 @@ const DOMAIN_TOOLS: Tool[] = [
     description:
       "Get a specific NYS bill by print number and session year. " +
       "Returns status, sponsor, summary, actions, amendments with the active version's memo, Senate vote counts. " +
-      "Text only with full_text. The API has no Assembly votes or Assembly memos; betanyc.note says so and links nyassembly.gov.",
+      "Text only with full_text. An Assembly bill's memo is from nyassembly.gov if the local copy has it, else betanyc.note links it.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -180,9 +194,9 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_bill_votes",
     description:
-      "Get the Senate committee and floor votes on a NYS bill, each member's vote grouped by vote code " +
-      "(AYE, NAY, EXC, ABS, etc.). The API has no Assembly votes: for a bill that has " +
-      "been in the Assembly, betanyc.note says so and links them on nyassembly.gov; an empty list is not \"no votes\".",
+      "Get the Senate committee and floor votes on a NYS bill, members grouped by vote code (AYE, NAY, EXC, etc.), " +
+      "plus Assembly votes from nyassembly.gov if the local copy has them (chamber ASSEMBLY, site codes); " +
+      "else betanyc.note links them. An empty list is not \"no votes\".",
     inputSchema: {
       additionalProperties: false,
       type: "object",

@@ -162,6 +162,72 @@ export function localGetBill(sessionYear: number, printNo: string) {
   return oneDetailed("bill", "bills", "session_year=? AND print_no=?", sessionOf(sessionYear), localPrintNo(printNo));
 }
 
+// ─── Assembly votes and memos (nyassembly.gov, #95, #96) ──────────────────────
+//
+// Read from the tables scripts/fetch-assembly-bills.js writes (scripts/lib/assembly-store.js has
+// the schema). The server never reads nyassembly.gov itself.
+
+/** One Assembly vote as stored: the site's own codes, names as the site prints them. */
+export type AssemblyVoteRow = {
+  kind: "floor" | "committee";
+  seq: number;
+  committee: string | null;
+  chair: string | null;
+  vote_date: string | null;
+  yeas: number | null;
+  nays: number | null;
+  action: string | null;
+  label: string | null;
+  read_at: string;
+  source_url: string;
+  members: Array<{ name: string; vote: string; remote: boolean; member_id: number | null }>;
+};
+
+/** What the corpus holds from a bill's nyassembly.gov page. `read` is null when the page was
+ * never read; a read page with no votes means the site showed none. */
+export type AssemblyBillData = {
+  read: { read_at: string; source_url: string } | null;
+  votes: AssemblyVoteRow[];
+  memo: { text: string; headings: string[]; read_at: string; source_url: string } | null;
+};
+
+/** The Assembly data for a bill, or null when there is no corpus or it has no Assembly tables
+ * (a copy built before 3.0.2). */
+export function localAssemblyBill(sessionYear: number, printNo: string): Promise<AssemblyBillData | null> {
+  const session = sessionOf(sessionYear);
+  const p = localPrintNo(printNo);
+  return query((db) => {
+    const read = db.prepare("SELECT read_at, source_url FROM assembly_bill_reads WHERE session_year=? AND print_no=?").get(session, p) as
+      | { read_at: string; source_url: string } | undefined;
+    const votes = db.prepare(
+      "SELECT kind, seq, committee, chair, vote_date, yeas, nays, action, label, read_at, source_url FROM assembly_votes " +
+        "WHERE session_year=? AND print_no=? ORDER BY vote_date, CASE kind WHEN 'committee' THEN 0 ELSE 1 END, seq"
+    ).all(session, p) as Omit<AssemblyVoteRow, "members">[];
+    const members = db.prepare(
+      "SELECT kind, seq, name, vote, remote, member_id FROM assembly_vote_members WHERE session_year=? AND print_no=? ORDER BY kind, seq, position"
+    ).all(session, p) as Array<{ kind: string; seq: number; name: string; vote: string; remote: number; member_id: number | null }>;
+    const memo = db.prepare("SELECT text, headings_json, read_at, source_url FROM assembly_memos WHERE session_year=? AND print_no=?").get(session, p) as
+      | { text: string; headings_json: string; read_at: string; source_url: string } | undefined;
+    return {
+      read: read ?? null,
+      votes: votes.map((v) => ({
+        ...v,
+        members: members
+          .filter((m) => m.kind === v.kind && m.seq === v.seq)
+          .map((m) => ({ name: m.name, vote: m.vote, remote: m.remote === 1, member_id: m.member_id })),
+      })),
+      memo: memo ? { text: memo.text, headings: JSON.parse(memo.headings_json), read_at: memo.read_at, source_url: memo.source_url } : null,
+    };
+  });
+}
+
+/** When the corpus last read a bill page on nyassembly.gov (the latest read_at), or null when it
+ * has read none or has no Assembly tables. */
+export function assemblyLastReadAt(): Promise<string | null> {
+  return query((db) => (db.prepare("SELECT MAX(read_at) AS at FROM assembly_bill_reads").get() as { at: string | null }).at ?? null)
+    .then((v) => v ?? null);
+}
+
 /** Why a local search_bills answer reads a term the way it does (#77), for a term with syntax in it. */
 export function localSearchNote(fts: string): string {
   return `The local copy's search read this term as ${fts} (SQLite FTS5 over bill titles, summaries and ` +

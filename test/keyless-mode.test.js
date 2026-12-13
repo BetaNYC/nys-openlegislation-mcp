@@ -58,7 +58,9 @@ try {
   db.prepare("INSERT INTO bills VALUES (?, ?, ?, ?)").run(
     2025,
     "S1234",
-    JSON.stringify({ basePrintNo: "S1234", session: 2025, title: "A fixture bill" }),
+    // A full record (it has `amendments`), so it is served as it is; a list summary would be
+    // asked live with a key (#73, test/detail-level.test.js).
+    JSON.stringify({ basePrintNo: "S1234", session: 2025, title: "A fixture bill", amendments: { items: {}, size: 0 } }),
     "2025-01-08"
   );
   db.prepare("INSERT INTO sync_state VALUES (?, ?)").run("last_synced_at", SYNCED_AT);

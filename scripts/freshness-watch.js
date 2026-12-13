@@ -34,8 +34,8 @@
  */
 
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { pickLatestRelease } from "./lib/corpus-release.js";
+import { isMain } from "./lib/is-main.js";
 
 export const MAX_RELEASE_AGE_HOURS = 36;
 export const ISSUE_TITLE = "Corpus data is stale";
@@ -121,4 +121,4 @@ function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exitCode = main(process.argv.slice(2));
+if (isMain(import.meta.url)) process.exitCode = main(process.argv.slice(2));

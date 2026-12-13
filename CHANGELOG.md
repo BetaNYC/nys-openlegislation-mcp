@@ -315,6 +315,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Scripts run through a symlinked folder did nothing.** `scripts/lib/corpus-release.js` (and four other scripts) checked whether it was the script being run by comparing `process.argv[1]` as typed with its own real path. Through a symlinked folder (macOS `/tmp` is `/private/tmp`; a host's service folder may be a link) they printed nothing and exited 0, so `pull-corpus.sh` read an empty build id and refused every release. They now compare real paths (`scripts/lib/is-main.js`). Found in the end-to-end run of epic #79.
+- `test/corpus-helpers.test.js` assumed the machine has no local corpus; with a `data/corpus.db` whose bills were downloaded after the last sync it failed. It now accepts either wording.
 - **`get_committee` gave a Senate committee's name and date only: no chair, members, or meeting
   day, time and place (#72).** `fetch-data.js` saved the committee list's summaries, and
   `get_committee` answered any row it found. `fetch-data.js` now asks the list with `full=true`

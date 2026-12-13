@@ -708,6 +708,96 @@
         "Credit: Source: New York State Assembly, nyassembly.gov."
       ],
       "scopeNote": "Known gap: Only the transcripts linked from the bill pages the local copy has read are in it; a day no read bill page links to is missing. Known gap: Assembly hearing and committee meeting transcripts are not published online, so they are not here. Known gap: A copy built without transcript text has each file's bills and links but not its text. Caveat: Transcripts can be corrected after they are posted. Check anything important against the transcript's own link. Caveat: Not in the local copy does not mean there was no session that day."
+    },
+    {
+      "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#assembly-site",
+      "@type": "Dataset",
+      "title": "nyassembly.gov, BetaNYC's copy (NYS Open Legislation MCP server)",
+      "description": "What the Senate's Open Legislation API does not carry for the Assembly, read from the Assembly's website: its committees with their chairs and members, Assembly leadership, the list of members by district, Assembly committee agendas and floor calendars, public hearings (the Legislature's joint hearing calendar, which lists both chambers, and each Assembly committee's hearings page), and the Legislature's session days. BetaNYC keeps every version it reads, since the site shows only what is current.",
+      "identifier": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#assembly-site",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "BetaNYC (serves this dataset; report errors in the data to BetaNYC: https://github.com/BetaNYC/nys-openlegislation-mcp/issues; errors in the original records to New York State Assembly: https://nyassembly.gov/)",
+        "hasEmail": "mailto:lab@beta.nyc"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.beta.nyc/",
+        "name": "BetaNYC",
+        "subOrganizationOf": [
+          {
+            "@type": "Organization",
+            "name": "Fund for the City of New York"
+          }
+        ]
+      },
+      "source": [
+        {
+          "@id": "https://nyassembly.gov/leg/",
+          "@type": "Dataset",
+          "title": "New York State Assembly website (nyassembly.gov)",
+          "description": "New York State Assembly website (nyassembly.gov), published by New York State Assembly.",
+          "identifier": "https://nyassembly.gov/leg/",
+          "contactPoint": {
+            "@type": "Kind",
+            "fn": "New York State Assembly",
+            "hasEmail": "mailto:webmaster@nyassembly.gov"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "New York State Assembly",
+            "@id": "https://nyassembly.gov/"
+          },
+          "landingPage": {
+            "@type": "Document",
+            "title": "New York State Assembly website (nyassembly.gov)",
+            "accessURL": "https://nyassembly.gov/leg/"
+          },
+          "page": [
+            {
+              "@type": "Document",
+              "title": "Check a figure at the source",
+              "accessURL": "https://nyassembly.gov/leg/"
+            }
+          ],
+          "accrualPeriodicity": "daily",
+          "rights": [
+            "License: None stated by the publisher (the site has no terms, disclaimer or copyright page)"
+          ]
+        }
+      ],
+      "provenance": [
+        "BetaNYC modified this data: reshaped it and left some fields out. This copy should not be considered the official record. Official record: New York State Assembly website (nyassembly.gov), https://nyassembly.gov/leg/",
+        "Read from nyassembly.gov by this repository's scripts/fetch-assembly-site.js when the local copy is built, never when you ask: committees, rosters, leadership, the member list and each committee's hearings page weekly, subcommittee rosters monthly, and agendas, floor calendars, the hearing calendar and the session calendar daily. One request at a time, at least 4 seconds apart, with a User-Agent that names BetaNYC and this repository, obeying robots.txt, and stopping at once if the site refuses or rate-limits. Each page is checked against the shape the parser expects; if any page of a part fails, nothing from that part is written. Only stored where the copy is built with this script; the server itself never contacts nyassembly.gov.",
+        "Modified by BetaNYC: BetaNYC collects the pages and reshapes them into records: a committee with its chairs, each roster line (name, district, chair or member), each leadership post (vacant posts too), each agenda with its items, each floor calendar with its bills' print numbers, sections and titles, each hearing notice, and each year's session days. Every version read is kept, with the time BetaNYC read it; a record gone from a page that lists a whole set (the committees, a roster, leadership, the member list) is marked removed, not deleted. Email addresses, office addresses and hearing contact names on the pages are not kept. Answers give print numbers in the API's form (A01755 with amendment B becomes A1755B), give a floor calendar's bills as print numbers only, and say when each part of the site was last read."
+      ],
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://nyassembly.gov/leg/"
+        }
+      ],
+      "spatial": {
+        "@type": "Location",
+        "prefLabel": "New York State Legislature (Assembly; public hearings and session days for both chambers)"
+      },
+      "wasGeneratedBy": [
+        {
+          "@type": "Activity",
+          "label": "reshaped"
+        },
+        {
+          "@type": "Activity",
+          "label": "fields-removed"
+        }
+      ],
+      "accrualPeriodicity": "daily",
+      "rights": [
+        "License: None stated by the publisher (the site has no terms, disclaimer or copyright page)",
+        "Credit: Source: New York State Assembly, nyassembly.gov."
+      ],
+      "scopeNote": "Known gap: The site shows only what is current: today's committees and rosters, the agendas and floor calendars posted now, the hearings coming up. BetaNYC's copy has history only from the day it started reading, and only what was posted while it read. Known gap: Committee pages give a chair and members only: no party, vice chair or ranking member. Known gap: The joint public hearing calendar lists a Senate hearing only when the Senate puts it there; Senate-only hearings may be missing. Known gap: Subcommittee rosters are read monthly, and some list no chair; legislative commissions and task forces are listed without rosters. Known gap: The session calendar is the one the site shows (in December 2026, the 2027 session); earlier years are not on it. Caveat: Collected and reshaped by BetaNYC; nyassembly.gov is the official record. Check anything important there. Caveat: Each answer says when that part of the site was last read. Between reads the site may have changed. Caveat: For the Assembly, list_committees and get_committee answer from this copy only for the session it was read in; for an earlier session they say the API has no Assembly committees."
     }
   ]
 }

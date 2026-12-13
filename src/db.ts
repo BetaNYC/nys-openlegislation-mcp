@@ -78,6 +78,11 @@ async function query<T>(fn: (db: any) => T): Promise<T | null> {
   }
 }
 
+/** `query` for modules that read their own tables (assemblySite.ts, #98 #99 #100). */
+export function queryCorpus<T>(fn: (db: any) => T): Promise<T | null> {
+  return query(fn);
+}
+
 /** First row's parsed raw_json, or null. Rows with has_text=0 count as absent. */
 function one(sql: string, ...params: unknown[]): Promise<Record<string, unknown> | null> {
   return query((db) => {

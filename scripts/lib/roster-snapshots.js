@@ -352,8 +352,52 @@ export function diffCommittees(oldRows, newRows) {
 /** True when the rows differ (the header's build_id and fetched_at do not count). */
 export const rowsChanged = (oldRows, newRows) => JSON.stringify(oldRows ?? []) !== JSON.stringify(newRows ?? []);
 
+/**
+ * The Assembly members nyassembly.gov lists today (#98), from BetaNYC's copy of the site
+ * (scripts/lib/assembly-site-store.js, assembly_members_site: each district's latest version, not
+ * removed). { asOf, rows: [{ district, name }] }, or null when the corpus has no copy of it.
+ */
+export function assemblySiteRowsFromDb(db, state = {}) {
+  if (!hasTable(db, "assembly_members_site")) return null;
+  const rows = db.prepare(
+    `SELECT district, name FROM assembly_members_site t
+      WHERE version = (SELECT MAX(version) FROM assembly_members_site u WHERE u.key = t.key) AND removed = 0
+      ORDER BY district`
+  ).all();
+  return rows.length ? { asOf: state.fetched_at_assembly_members ?? null, rows } : null;
+}
+
+/**
+ * Where nyassembly.gov and the API disagree about who holds an Assembly seat in `session`: a
+ * district one lists and the other does not, or two different names. A name agrees when the
+ * site's name contains the API's short name (letters only, a trailing initial dropped: CARROLL P
+ * matches "Robert C. Carroll"). Plain sentences for a person to check; nothing is changed.
+ */
+export function assemblySiteDisagreements(memberRows, site, session) {
+  if (!site) return [];
+  const letters = (v) => String(v ?? "").toLowerCase().replace(/[^a-z]/g, "");
+  const surname = (r) => letters(String(r.short_name ?? "").replace(/(\s+[A-Za-z]\.?)+$/, "")) || letters(String(r.full_name ?? "").split(/\s+/).pop());
+  const api = new Map();
+  for (const r of memberRows ?? []) {
+    if (r.chamber !== "ASSEMBLY" || r.session_year !== session || r.incumbent_as_of_fetch === false) continue;
+    api.set(r.district, [...(api.get(r.district) ?? []), r]);
+  }
+  const onSite = new Map(site.rows.map((r) => [r.district, r.name]));
+  const out = [];
+  for (const d of [...new Set([...api.keys(), ...onSite.keys()])].sort((a, b) => a - b)) {
+    const rows = api.get(d) ?? [];
+    const siteName = onSite.get(d);
+    const apiNames = rows.map(name).join(" and ");
+    if (!siteName) out.push(`District ${d}: the API lists ${apiNames}; nyassembly.gov lists nobody`);
+    else if (rows.length === 0) out.push(`District ${d}: nyassembly.gov lists ${siteName}; the API has no serving member`);
+    else if (!rows.some((r) => surname(r) && letters(siteName).includes(surname(r)))) out.push(`District ${d}: the API lists ${apiNames}; nyassembly.gov lists ${siteName}`);
+    else if (rows.length > 1) out.push(`District ${d}: the API lists ${apiNames} as serving; nyassembly.gov lists ${siteName}`);
+  }
+  return out;
+}
+
 /** The pull request body: who appeared, left, changed district or committee, and what needs dates. */
-export function renderReport({ build_id, members, committees, skipped = [] }) {
+export function renderReport({ build_id, members, committees, skipped = [], assemblySite = null }) {
   const out = [];
   out.push(`Roster snapshot from corpus release \`${build_id ?? "unknown"}\` (#91).`);
   out.push("");
@@ -378,6 +422,11 @@ export function renderReport({ build_id, members, committees, skipped = [] }) {
   if (members) section("Member rows that need review (dates and a source)", members.needDates, 80);
   if (committees) section("Senate committees that need review", committees.needReview, 80);
   if (skipped.length) section("Not exported", skipped);
-  out.push("", "Assembly committees are not in the API; they are not in this snapshot yet (#85). A check against the official member pages is not part of this job yet (#94, #98).");
+  if (assemblySite) {
+    section(`Assembly seats where nyassembly.gov (read ${assemblySite.asOf ?? "on an unrecorded date"}) and the API disagree`, assemblySite.disagreements, 80);
+    if (!assemblySite.disagreements.length) out.push("", `nyassembly.gov (read ${assemblySite.asOf ?? "on an unrecorded date"}) and the API agree on who holds every Assembly seat this session.`);
+  }
+  out.push("", "Assembly committees are not in the API; they are not in this snapshot yet (#85)." +
+    (assemblySite ? "" : " The corpus has no copy of nyassembly.gov's member list, so the Assembly seats were not checked against it (scripts/fetch-assembly-site.js --part=members, #98)."));
   return `${out.join("\n")}\n`;
 }

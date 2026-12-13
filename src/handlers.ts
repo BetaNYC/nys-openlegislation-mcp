@@ -27,6 +27,26 @@ import {
   votesOf,
 } from "./bills.js";
 import { assemblyVotesNote, withAssemblyMemo, withAssemblyNotes, withAssemblyVotes } from "./assembly.js";
+import {
+  ASSEMBLY_SITE_CAVEAT,
+  ASSEMBLY_SITE_CHANGES,
+  ASSEMBLY_SITE_SOURCE,
+  NO_PARTY_NOTE,
+  findCommittee,
+  hasScheduleData,
+  oldest,
+  partDate,
+  rosterCounts,
+  sessionDays,
+  sessionWindow,
+  similarCommittees,
+  siteAgendas,
+  siteCommittees,
+  siteFloorCalendars,
+  siteHearings,
+  siteRoster,
+  type ScheduleItem,
+} from "./assemblySite.js";
 import { quoteHyphenated } from "./searchTerms.js";
 import { findDistrict, withLayerParty } from "./districts.js";
 import { listLaws, getLawTree, getLawSection, withNysenateUrl } from "./laws.js";
@@ -143,6 +163,7 @@ const TEXT_OFFSET_RULE = "must be a whole number, 0 or more (0 starts at the beg
 const TEXT_OFFSET = z.number({ invalid_type_error: TEXT_OFFSET_RULE }).int(TEXT_OFFSET_RULE).min(0, TEXT_OFFSET_RULE).optional();
 const DEPTH_RULE = "must be a whole number, 1 or more (1 shows one level)";
 const DEPTH = z.number({ invalid_type_error: DEPTH_RULE }).int(DEPTH_RULE).min(1, DEPTH_RULE).optional();
+const DAYS_RULE = "must be a whole number from 1 to 31";
 const CHAMBER = z.enum(["senate", "assembly"]);
 const FROM = ID("a start date and time, such as 2025-01-01T00:00:00");
 const TO = ID("an end date and time, such as 2025-01-02T00:00:00");
@@ -164,6 +185,139 @@ export const ASSEMBLY_COMMITTEES_NOTE =
   "The Senate's Open Legislation API does not publish Assembly committees (its documentation says " +
   "Assembly committee data is not sent to it), so this does not mean the Assembly has no such committee. " +
   "The Assembly lists its committees on its own website, nyassembly.gov.";
+
+/** A session year asked (or none) that the copy of nyassembly.gov read on `asOf` can answer: the
+ * site shows only the current committees, so only the session the read fell in. */
+function siteSession(sessionYear: number | undefined, asOf: string): boolean {
+  return sessionYear === undefined || sessionOf(sessionYear) === sessionOf(Number(asOf.slice(0, 4)));
+}
+
+/** The note on an Assembly committee answer from the copy of nyassembly.gov (#98). */
+function siteCommitteesNote(asOf: string): string {
+  return `Current per nyassembly.gov as of ${asOf}; collected by BetaNYC. The Senate's Open Legislation API ` +
+    `does not publish Assembly committees, so these come from the Assembly's website. ${NO_PARTY_NOTE}`;
+}
+
+/** list_committees for the Assembly from the copy of nyassembly.gov, or null when it has none
+ * for that session. */
+async function siteCommitteeList(sessionYear: number | undefined, page: Page): Promise<CallToolResult | null> {
+  const asOf = await partDate("committees");
+  const list = asOf ? await siteCommittees() : null;
+  if (!asOf || !list || !siteSession(sessionYear, asOf)) return null;
+  const counts = await rosterCounts();
+  const items = list.slice(page.offset, page.offset + page.limit).map((c) => ({ ...c, memberCount: counts.get(c.key) ?? null }));
+  const note = `${siteCommitteesNote(asOf)} memberCount is null for a committee whose roster BetaNYC has not read ` +
+    "(standing committees weekly, subcommittees monthly); get_committee gives the roster.";
+  return siteAnswer({ items, size: items.length, total: list.length, betanyc: { note } }, asOf, page,
+    "Order: BetaNYC's own (standing committees, subcommittees, commissions, then task forces, each by name).");
+}
+
+/** get_committee for the Assembly from the copy of nyassembly.gov, or null when it has none for
+ * that session. */
+async function siteCommittee(name: string, sessionYear: number | undefined): Promise<CallToolResult | null> {
+  const asOf = await partDate("committees");
+  const list = asOf ? await siteCommittees() : null;
+  if (!asOf || !list || !siteSession(sessionYear, asOf)) return null;
+  const c = findCommittee(list, name);
+  if (!c) {
+    const like = similarCommittees(list, name);
+    return toolError(
+      `nyassembly.gov, as BetaNYC read it on ${asOf}, lists no Assembly committee named '${name}'. ` +
+        (like.length ? `Similar names: ${like.join("; ")}.` : "list_committees with chamber 'assembly' gives every name.")
+    );
+  }
+  const roster = await siteRoster(c.key);
+  const rosterAsOf = roster ? await partDate(c.group === "Subcommittees" ? "subcommittee-roster" : "roster") : null;
+  const changes = roster?.changes ?? [];
+  const note = `${siteCommitteesNote(asOf)} ` + (roster
+    ? `members lists the chair and members from the committee's membership page${rosterAsOf ? `, read ${rosterAsOf}` : ""}; ` +
+      "firstSeenAt is when BetaNYC first read a name there, not when the member joined. rosterChanges lists what changed " +
+      `between BetaNYC's reads since ${roster.firstReadAt}.`
+    : "BetaNYC has not read this committee's membership page, so members is null.");
+  const payload = { ...c, members: roster?.members ?? null, rosterChanges: changes.slice(-50), betanyc: { note } };
+  return siteAnswer(payload, oldest([asOf, rosterAsOf]));
+}
+
+/** get_committee_meetings for the Assembly from BetaNYC's archive of nyassembly.gov (#99), or null
+ * when the copy has none of it. */
+async function siteCommitteeMeetings(name: string, sessionYear: number, page: Page): Promise<CallToolResult | null> {
+  if (!(await hasScheduleData())) return null;
+  const list = await siteCommittees();
+  const c = list ? findCommittee(list, name) : null;
+  const committee = c?.name ?? name;
+  const { from, to } = sessionWindow(sessionYear);
+  const all: ScheduleItem[] = [
+    ...((await siteAgendas(from, to, committee)) ?? []),
+    ...((await siteHearings(from, to, c?.key, committee)) ?? []),
+  ].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const items = all.slice(page.offset, page.offset + page.limit);
+  const asOf = oldest([await partDate("agendas"), await partDate("hearings"), await partDate("committee-hearings")]);
+  let note = `BetaNYC's archive of nyassembly.gov for the Assembly committee "${committee}", ${from} to ${to}: ` +
+    "committee agendas BetaNYC read while the site posted them (the site keeps no past agendas), and public " +
+    "hearings from the Legislature's joint hearing calendar and the committee's hearings page. The Senate's " +
+    "Open Legislation API has no Assembly committee meetings.";
+  if (list && !c) note += ` nyassembly.gov lists no committee named "${name}", so only agendas and hearings under that exact name are here.`;
+  return siteAnswer({ items, size: items.length, total: all.length, betanyc: { note } }, asOf, page);
+}
+
+/** Today in New York, YYYY-MM-DD. */
+function nyToday(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+
+/** `iso` plus `n` days. */
+function addDays(iso: string, n: number): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+const KIND_ORDER = ["public_hearing", "assembly_committee_agenda", "assembly_floor_calendar"];
+
+/** get_legislature_schedule (#99, #100). */
+async function legislatureSchedule(date: string | undefined, days: number | undefined, page: Page): Promise<CallToolResult> {
+  if (!(await hasScheduleData())) {
+    return toolError(
+      "This server's local copy has no nyassembly.gov data (session days, hearings, Assembly agendas and floor " +
+        "calendars). It is built by scripts/fetch-assembly-site.js (see the README); BetaNYC's hosted server has it."
+    );
+  }
+  const from = date ?? nyToday();
+  const to = addDays(from, (days ?? 14) - 1);
+  const years = (await sessionDays()) ?? new Map<number, string[]>();
+  const inRange = [...years.values()].flat().filter((d) => d >= from && d <= to);
+  const all: ScheduleItem[] = [
+    ...((await siteHearings(from, to)) ?? []),
+    ...((await siteAgendas(from, to)) ?? []),
+    ...((await siteFloorCalendars(from, to)) ?? []),
+  ].sort((a, b) => String(a.date).localeCompare(String(b.date)) || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
+  const items = all.slice(page.offset, page.offset + page.limit);
+  const known = [...years.keys()].sort();
+  const parts = ["session-calendar", "hearings", "committee-hearings", "agendas", "calendars"];
+  const dates = await Promise.all(parts.map(partDate));
+  const payload: Record<string, unknown> = { from, to, sessionDays: inRange, sessionCalendarYears: known };
+  if (from === to) {
+    const y = Number(from.slice(0, 4));
+    payload.inSession = years.has(y) ? years.get(y)!.includes(from) : null;
+  }
+  Object.assign(payload, {
+    items,
+    size: items.length,
+    total: all.length,
+    betanyc: {
+      note:
+        "sessionDays are the scheduled session days on the Legislature's joint session calendar " +
+        "(nyassembly.gov/leg/calendar/) that fall in the range; inSession (for a single day) is null when BetaNYC has no " +
+        `session calendar for that year (it has ${known.length ? known.join(", ") : "none"}). Public hearings come from the ` +
+        "Legislature's joint hearing calendar (Senate hearings appear only when listed there) and Assembly committees' " +
+        "hearings pages; the Open Legislation API has a hearing only once its transcript is out (list_hearing_transcripts). " +
+        "Assembly committee agendas and floor calendars are the ones BetaNYC read while the site posted them; for the " +
+        "Senate's, use list_agendas and list_calendars. A floor calendar lists its bills' print numbers; get_bill has each bill.",
+      read: Object.fromEntries(parts.map((p, i) => [p, dates[i]])),
+    },
+  });
+  return siteAnswer(payload, oldest(dates.filter((d, i) => d && parts[i] !== "committee-hearings")), page);
+}
 
 /** How a search_bills term was sent to the Senate's search when it was changed (#77). */
 export function liveSearchNote(sent: string): string {
@@ -299,26 +453,40 @@ export const SENATE_VOTES_NEED_KEY =
 
 export async function answer(payload: unknown, from: "live" | CorpusDate, page?: Page, order?: string, emptyHint?: string | null, sourceLines?: string[]): Promise<CallToolResult> {
   const local = from !== "live";
+  const p = provenance({
+    sourceName: "Open Legislation API",
+    publisher: "New York State Senate",
+    sourceUrl: VERIFY_AT,
+    kind: local ? "snapshot" : "live",
+    ...(local ? { asOf: from.asOf } : {}),
+    changedByBetanyc: local ? LOCAL_CHANGES : LIVE_CHANGES,
+  });
   // `sourceLines`: an answer from another source (the Assembly's transcripts, #97) gives its own
   // source lines in place of the Open Legislation ones.
-  const footer = sourceLines ?? [
-    provenance({
-      sourceName: "Open Legislation API",
-      publisher: "New York State Senate",
-      sourceUrl: VERIFY_AT,
-      kind: local ? "snapshot" : "live",
-      ...(local ? { asOf: from.asOf } : {}),
-      changedByBetanyc: local ? LOCAL_CHANGES : LIVE_CHANGES,
-    }).text,
-    local ? from.note : null,
-    CAVEAT,
-  ];
+  return respond(payload, { local, footer: sourceLines ?? [p.text, local ? from.note : null, CAVEAT] }, page, order, emptyHint);
+}
+
+/** An answer from BetaNYC's copy of nyassembly.gov (#98, #99, #100): the same shape as answer(),
+ * with nyassembly.gov as the source, the date that part of the site was read, and its own caveat. */
+export async function siteAnswer(payload: unknown, asOf: string | null, page?: Page, order?: string, emptyHint?: string | null): Promise<CallToolResult> {
+  const p = provenance({ ...ASSEMBLY_SITE_SOURCE, kind: "snapshot", asOf: asOf ?? undefined, changedByBetanyc: ASSEMBLY_SITE_CHANGES });
+  return respond(payload, { local: true, footer: [p.text, ASSEMBLY_SITE_CAVEAT] }, page, order, emptyHint);
+}
+
+async function respond(
+  payload: unknown,
+  src: { local: boolean; footer: (string | null)[] },
+  page?: Page,
+  order?: string,
+  emptyHint?: string | null
+): Promise<CallToolResult> {
+  const { local } = src;
   const build = (pl: unknown, pg: Page | undefined, pretty: boolean, cutNote?: string) => {
     const lines = [
       pg ? pagingLine(pl, pg, local, emptyHint) : null,
       cutNote ?? null,
       local && pg ? order ?? null : null,
-      ...footer,
+      ...src.footer,
     ].filter(Boolean);
     return `${pretty ? JSON.stringify(pl, null, 2) : JSON.stringify(pl)}${FOOTER_SEP}${lines.join("\n")}`;
   };
@@ -692,6 +860,11 @@ async function callToolUncapped(
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 100, 200);
+        // The Assembly from BetaNYC's copy of nyassembly.gov when it has that session (#98).
+        if (chamber === "assembly") {
+          const site = await siteCommitteeList(session_year, page);
+          if (site) return site;
+        }
         const year = session_year ?? currentSessionYear();
         // The Assembly is empty in every year (#60): its note, not a year hint.
         const hint = chamber === "senate" ? tryAnotherYear(year, session_year !== undefined, "session") : null;
@@ -711,6 +884,10 @@ async function callToolUncapped(
           chamber: z.enum(["senate", "assembly"]),
           session_year: YEAR.optional(),
         }, args);
+        if (chamber === "assembly") {
+          const site = await siteCommittee(committee_name, session_year);
+          if (site) return site;
+        }
         const year = session_year ?? currentSessionYear();
         const local = unlessSummary(await localGetCommittee(year, chamber, committee_name), "committee", sessionOf(year));
         const localResp = await localResponse(local, "committees");
@@ -735,8 +912,13 @@ async function callToolUncapped(
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 25, 100);
-        // Meeting history is always fetched live — schedule changes frequently
         const year = session_year ?? currentSessionYear();
+        // The Assembly from BetaNYC's archive of nyassembly.gov (#99): the API has no Assembly meetings.
+        if (chamber === "assembly") {
+          const site = await siteCommitteeMeetings(committee_name, year, page);
+          if (site) return site;
+        }
+        // Senate meeting history is always fetched live — schedule changes frequently
         const results = await getCommitteeMeetings(
           apiKey,
           year,
@@ -749,6 +931,18 @@ async function callToolUncapped(
         // Never for the Assembly, which has none in any year (#83); its note says why.
         const hint = chamber === "senate" && session_year === undefined ? tryAnotherYear(year, false, "session") : null;
         return answer(results, "live", page, undefined, hint);
+      }
+
+      // ── Schedule (nyassembly.gov copy, #99 #100) ────────────────────────────
+      case "get_legislature_schedule": {
+        const { date, days, limit, offset } = parseArgs(name, {
+          date: z.string().trim().refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) &&
+            new Date(`${v}T00:00:00Z`).toISOString().startsWith(v), "must be a date written YYYY-MM-DD, such as 2027-01-06").optional(),
+          days: z.number({ invalid_type_error: DAYS_RULE }).int(DAYS_RULE).min(1, DAYS_RULE).max(31, DAYS_RULE).optional(),
+          limit: LIMIT,
+          offset: OFFSET,
+        }, args);
+        return legislatureSchedule(date, days, pageOf(limit, offset, 50, 200));
       }
 
       // ── Calendars ───────────────────────────────────────────────────────────

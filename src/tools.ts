@@ -16,6 +16,7 @@ import { BETANYC_INSTRUCTIONS, FRESHNESS_NOT_FETCHED, annotateTools, createBetan
 import { assemblyLastReadAt, getSyncState, hasLocalCorpus } from "./db.js";
 import { syncedAtWithZone } from "./syncTime.js";
 import { lobbyingDownloadedAt } from "./lobbying.js";
+import { ASSEMBLY_SITE_PARTS, fetchedAtKey as siteFetchedAtKey } from "./assemblySite.js";
 
 /** package.json's version, the one npm published (index.ts reads it the same way for serverInfo). */
 export const PACKAGE_VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
@@ -81,6 +82,28 @@ export async function assemblyTranscriptsReadAt(): Promise<string | null> {
   return syncedAtWithZone((await getSyncState())?.fetched_at_assembly_transcripts);
 }
 
+/** What about_data says for the copy of nyassembly.gov when there is no local copy at all. */
+export const ASSEMBLY_SITE_UNAVAILABLE_REASON =
+  "no local copy on this server (the nyassembly.gov tables are filled by scripts/fetch-assembly-site.js; see the README)";
+
+/**
+ * How current the copy of nyassembly.gov is, for about_data's `assembly-site` source (#98, #99,
+ * #100): the oldest of the dates its parts were last read whole (sync_state
+ * fetched_at_assembly_<part>, scripts/lib/assembly-site-store.js), so every part read is at least that
+ * current. Parts never read are left out; not fetched when none was.
+ */
+export async function assemblySiteReadAt(): Promise<string | typeof FRESHNESS_NOT_FETCHED> {
+  const state = (await getSyncState()) ?? {};
+  // Only the site's parts: fetched_at_assembly_bills and _transcripts belong to the other
+  // Assembly sources (#95, #97).
+  const dates = ASSEMBLY_SITE_PARTS.map((part) => state[siteFetchedAtKey(part)])
+    .filter((v): v is string => Boolean(v))
+    .map((v) => syncedAtWithZone(v))
+    .filter((v): v is string => Boolean(v) && !Number.isNaN(Date.parse(v as string)));
+  if (dates.length === 0) return FRESHNESS_NOT_FETCHED;
+  return dates.reduce((a, b) => (Date.parse(a) <= Date.parse(b) ? a : b));
+}
+
 /** The shared tools for a server with or without an API key and a local corpus. Sources this
  * server cannot reach are passed as unavailableSources (shared module 1.3.7), so about_data
  * never says live data is fetched when there is no key. `dataSourcesText` is for tests. */
@@ -90,6 +113,7 @@ export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSou
     ...(ctx.hasCorpus ? {} : {
       corpus: CORPUS_UNAVAILABLE_REASON, districts: DISTRICTS_UNAVAILABLE_REASON, lobbying: LOBBYING_UNAVAILABLE_REASON,
       nyassembly: ASSEMBLY_UNAVAILABLE_REASON, "assembly-transcripts": ASSEMBLY_TRANSCRIPTS_UNAVAILABLE_REASON,
+      "assembly-site": ASSEMBLY_SITE_UNAVAILABLE_REASON,
     }),
   };
   return createBetanycTools({
@@ -104,6 +128,7 @@ export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSou
       districts_fetched: districtsFetchedAt,
       assembly_read: assemblyReadAt,
       assembly_transcripts_read: assemblyTranscriptsReadAt,
+      assembly_site_read: assemblySiteReadAt,
       // When the lobbying copy was downloaded; "not fetched" when it never was on this machine.
       lobbying_downloaded: async () => (await lobbyingDownloadedAt()) ?? FRESHNESS_NOT_FETCHED,
     },
@@ -407,7 +432,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "list_committees",
     description:
-      "List NYS Senate committees for a session year. The API has no Assembly committees, so 'assembly' returns none.",
+      "List a chamber's committees for a session year. Assembly: current ones, from BetaNYC's copy of nyassembly.gov.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -430,7 +455,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_committee",
     description:
-      "Get a NYS Senate committee: chair, schedule, members. Assembly ones are not in the API.",
+      "Get a committee: chair, members, Senate schedule. Assembly: from BetaNYC's copy of nyassembly.gov.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -455,8 +480,8 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_committee_meetings",
     description:
-      "List a Senate committee's meetings in a session, earliest first: time, place, chair, agenda. " +
-      "Bills and votes: get_agenda with the meeting's agendaId.",
+      "List a committee's meetings in a session, earliest first. Senate bills and votes: get_agenda " +
+      "with agendaId. Assembly: agendas and hearings BetaNYC kept from nyassembly.gov.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -478,6 +503,24 @@ const DOMAIN_TOOLS: Tool[] = [
         offset: { type: "number", description: "Results to skip (default 0)" },
       },
       required: ["committee_name", "chamber"],
+    },
+  },
+
+  // ── Schedule ──────────────────────────────────────────────────────────────
+  {
+    name: "get_legislature_schedule",
+    description:
+      "Days ahead or past: session days, public hearings (both chambers), Assembly agendas and " +
+      "floor calendars. From BetaNYC's copy of nyassembly.gov. One date: is the Legislature in session?",
+    inputSchema: {
+      additionalProperties: false,
+      type: "object",
+      properties: {
+        date: { type: "string", description: "First day, YYYY-MM-DD (default today)" },
+        days: { type: "number", description: "Days from date (default 14, max 31; 1 for one day)" },
+        limit: { type: "number", description: "Max results (default 50, max 200)" },
+        offset: { type: "number", description: "Results to skip (default 0)" },
+      },
     },
   },
 

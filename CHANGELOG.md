@@ -43,6 +43,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   time stamps (links only, never fetched) and a short passage when the copy keeps text; and the line
   that Assembly hearing transcripts are not published online. Passages and links only, cut to fit
   the answer budget. Tool list budget +700 for this tool's 647 characters.
+- **One schema 3 for every Assembly part (#95, #97, #98).** The bill-page store stays
+  `scripts/lib/assembly-store.js`; the committee and schedule store is
+  `scripts/lib/assembly-site-store.js`. `fetch-data.js` and `sync.js` create every new table.
+  about_data's `nyassembly`, `assembly-transcripts` and `assembly-site` sources name one upstream
+  (nyassembly.gov) and keep their own read dates; `assembly-site`'s date reads only the site's
+  parts. The corpus build reads bill pages, then the transcripts they link, then the site's parts
+  for the mode (not in `bill-detail`), each a warning when the site refuses.
 - **Bill pages feed the transcript step (#95, #97).** `scripts/fetch-assembly-bills.js` asks each
   bill page with its Chamber Video/Transcript section too (same request) and stores the links with
   `storeAssemblyTranscriptLinks`, which is what `scripts/fetch-assembly-transcripts.js` reads.
@@ -67,6 +74,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `chamber: "assembly"` (default `senate`, unchanged), answered from the local copy with the line
   "from www2.assembly.state.ny.us, read {date}; collected by BetaNYC"; with no such copy they say
   so. DATA-SOURCES.json: new source `assembly-transcripts`.
+- **Assembly committees, rosters, leadership, agendas, floor calendars, hearings and session days
+  from nyassembly.gov (#98, #99, #100, part of #85).** `scripts/fetch-assembly-site.js
+  --part=<part>|daily|weekly|monthly` reads them through `scripts/assembly/fetch.js` into new
+  corpus tables (`scripts/lib/assembly-site-store.js`) that keep history: a new version only when a
+  record's hash changes, a "removed" version for a committee, roster line, leadership post or
+  member gone from its page, nothing deleted; agendas, floor calendars and hearings are an
+  archive. Each part is all or nothing, dated by `sync_state.fetched_at_assembly_<part>`. Exit 1
+  when a part fails (nothing from it written), 3 when the site refuses (every part stops).
+  Emails, office addresses and hearing contacts are not kept. `corpus-build.yml` runs `daily`,
+  `weekly` or `monthly` with its mode, and treats exit 3 as a warning. Corpus schema version 3
+  (`fetch-data.js` and `sync.js` create the empty tables).
+- **`get_legislature_schedule` (#99, #100).** From a date (default today) for 1 to 31 days: the
+  scheduled session days (`inSession` for one day), public hearings of both chambers from the
+  joint hearing calendar and the Assembly committees' hearings pages, and Assembly committee
+  agendas and floor calendars (bills as API print numbers), from BetaNYC's copy of nyassembly.gov.
+  Tool-list budget raised by 800 characters for it.
+- **The roster snapshot report checks the Assembly seats against nyassembly.gov (#91 seam, #98).**
+  `scripts/export-snapshots.js` reads the copy of `/mem/` in the corpus (`assembly_members_site`)
+  and lists each current-session district where it and the API disagree; with no copy it says
+  the seats were not checked.
 - **Assembly site reader, shared pieces (#94, part of #85).** `scripts/assembly/fetch.js` reads
   nyassembly.gov and www2.assembly.state.ny.us at build time only: one request at a time, at least
   4 seconds apart across processes (a lock in `NYS_ASSEMBLY_LOCK_DIR`), an honest User-Agent,
@@ -166,6 +193,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Shorter descriptions for `search`, `get_updates`, `get_floor_transcript`, `get_hearing_transcript`
   and `list_floor_transcripts` (same meaning), to make room in the tool-list budget for the
   `chamber` parameter and the new `assembly-transcripts` topic (#97).
+- **`list_committees`, `get_committee` and `get_committee_meetings` answer for the Assembly from
+  BetaNYC's copy of nyassembly.gov (#98, #99)** when the local copy has it, for the session it was
+  read in: the committees with chairs and member counts, a committee's chair and members with the
+  roster changes seen, and its archived agendas and public hearings. Each answer names
+  nyassembly.gov (New York State Assembly) as the source, says BetaNYC collected and reshaped it,
+  gives the date that part was read, and says the site has no party, vice chair or ranking
+  member. Otherwise the #60 note stands: the API has no Assembly committees. `about_data` has a
+  third source, `assembly-site`.
 - **`fetch-data.js --detail --session=YYYY [--types=bills,agendas,calendars]` (#73).** Fetches
   each of a session's summary rows from its own endpoint (`/bills/{session}/{printNo}`,
   `/agendas/{year}/{no}`, `/calendars/{year}/{no}`, as `sync.js` does) and saves it whole. Agendas

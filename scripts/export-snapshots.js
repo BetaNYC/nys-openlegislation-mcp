@@ -47,6 +47,8 @@ import {
   rowsChanged,
   serializeSnapshot,
   sessionAt,
+  assemblySiteRowsFromDb,
+  assemblySiteDisagreements,
   validateSnapshot,
 } from "./lib/roster-snapshots.js";
 
@@ -97,11 +99,13 @@ let db;
 let state;
 let members;
 let committees;
+let assemblySite; // nyassembly.gov's member list (#98), to check the Assembly seats against
 try {
   db = new Database(opts.db, { readonly: true, fileMustExist: true });
   const hasState = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'sync_state'").get();
   state = hasState ? Object.fromEntries(db.prepare("SELECT key, value FROM sync_state").all().map((r) => [r.key, r.value])) : {};
   members = memberRowsFromDb(db, { fromSession });
+  assemblySite = assemblySiteRowsFromDb(db, state);
   committees = committeeRowsFromDb(db, { fromSession });
 } catch (e) {
   console.error(`export-snapshots: cannot read ${opts.db}: ${e.message}`);
@@ -185,6 +189,9 @@ const pending = [];
 for (const [path, text] of pending) writeAtomic(path, text);
 summary.changed = pending.length > 0;
 
-if (opts.report) writeAtomic(resolve(opts.report), renderReport({ build_id: buildId, members: memberDiff, committees: committeeDiff, skipped }));
+// The Assembly seats against nyassembly.gov (#98), for the person reviewing; nothing is changed.
+const siteCheck = assemblySite && members ? { asOf: assemblySite.asOf, disagreements: assemblySiteDisagreements(members, assemblySite, sessionAt(now)) } : null;
+if (siteCheck) log(`nyassembly.gov member list: ${siteCheck.disagreements.length} Assembly seat(s) disagree with the API`);
+if (opts.report) writeAtomic(resolve(opts.report), renderReport({ build_id: buildId, members: memberDiff, committees: committeeDiff, skipped, assemblySite: siteCheck }));
 if (opts.summary) writeAtomic(resolve(opts.summary), `${JSON.stringify(summary, null, 2)}\n`);
 log(summary.changed ? "the rosters changed" : "no change in the rosters (fetch dates do not count)");

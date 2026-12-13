@@ -43,12 +43,18 @@ const one = (body, topic) => body.sources.find((s) => s.topic === topic);
 test("every tool says where its data comes from, so a new tool cannot ship unexplained", () => {
   assertEveryToolExplained(DS_TEXT, NAMES);
   assert.throws(() => assertEveryToolExplained(DS_TEXT, [...NAMES, "brand_new_tool"]), /brand_new_tool/);
-  assert.equal(NAMES.length, 30); // + find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103)
+  assert.equal(NAMES.length, 31); // + find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103), get_legislature_schedule (#99, #100)
 });
 
-test("six sources: the Senate's official records twice (shared module 1.4.0), the State's district shapes (#102), COELIG's lobbying registrations (#101), nyassembly.gov (#95, #96) and the Assembly's floor transcripts (#97)", async () => {
+test("seven sources: the Senate's official records twice (shared module 1.4.0), the State's district shapes (#102), COELIG's lobbying registrations (#101), nyassembly.gov bill pages (#95, #96), the Assembly's floor transcripts (#97) and BetaNYC's copy of nyassembly.gov's committee and schedule pages (#98)", async () => {
   const { body } = await ask({});
-  assert.deepEqual(body.topics, ["live", "corpus", "districts", "lobbying", "nyassembly", "assembly-transcripts"]);
+  assert.deepEqual(body.topics, ["live", "corpus", "districts", "lobbying", "nyassembly", "assembly-transcripts", "assembly-site"]);
+  const site = one(body, "assembly-site");
+  assert.equal(site.publisher, "New York State Assembly");
+  assert.equal(site.source_url, "https://nyassembly.gov/leg/"); // one upstream with nyassembly and assembly-transcripts
+  assert.equal(site.official, true);
+  assert.deepEqual(site.changed_by_betanyc.steps, ["reshaped", "fields-removed"]);
+  assert.deepEqual(site.tools, ["list_committees", "get_committee", "get_committee_meetings", "get_legislature_schedule"]);
   const d = one(body, "districts");
   assert.equal(d.publisher, "New York State Office of Information Technology Services");
   assert.equal(d.official, true);
@@ -60,7 +66,7 @@ test("six sources: the Senate's official records twice (shared module 1.4.0), th
   assert.equal(asm.official, true);
   assert.equal(asm.figures_official, false);
   assert.deepEqual(asm.changed_by_betanyc.steps, ["reshaped", "fields-removed"]);
-  for (const s of body.sources.filter((x) => !["districts", "lobbying", "nyassembly", "assembly-transcripts"].includes(x.topic))) {
+  for (const s of body.sources.filter((x) => !["districts", "lobbying", "nyassembly", "assembly-transcripts", "assembly-site"].includes(x.topic))) {
     assert.equal(s.publisher, "New York State Senate", s.topic);
     assert.equal(s.source_url, "https://legislation.nysenate.gov/static/docs/html/index.html", s.topic);
     assert.equal(s.official, true, s.topic);
@@ -125,6 +131,9 @@ test("a tool name works as a topic: each source a tool answers from is listed", 
   assert.deepEqual((await ask({ topic: "get_bill_votes" })).body.sources.map((s) => s.topic), ["live", "nyassembly"]);
   assert.deepEqual((await ask({ topic: "get_bill" })).body.sources.map((s) => s.topic), ["live", "corpus", "nyassembly"]);
   assert.deepEqual((await ask({ topic: "list_bills" })).body.sources.map((s) => s.topic), ["live", "corpus"]);
+  // #98 #99 #100: the Assembly committee tools also answer from the copy of nyassembly.gov.
+  assert.deepEqual((await ask({ topic: "get_committee" })).body.sources.map((s) => s.topic), ["live", "corpus", "assembly-site"]);
+  assert.deepEqual((await ask({ topic: "get_legislature_schedule" })).body.sources.map((s) => s.topic), ["assembly-site"]);
 });
 
 test("an unknown topic is an error that lists the topics", async () => {
@@ -165,9 +174,9 @@ test("about_data over stdio, with no key: live is not available, the copy gives 
   await client.connect(new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"], env, stderr: "ignore" }));
   try {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 30); // with find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103)
+    assert.equal(tools.length, 31); // with find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103), get_legislature_schedule (#99, #100)
     const listed = tools.find((t) => t.name === "about_data");
-    assert.match(listed.description, /Topics on this server: live, corpus, districts, lobbying, nyassembly, assembly-transcripts/);
+    assert.match(listed.description, /Topics on this server: live, corpus, districts, lobbying, nyassembly, assembly-transcripts, assembly-site/);
     assert.match(client.getInstructions() ?? "", /call about_data/);
 
     const r = await client.callTool({ name: "about_data", arguments: {} });

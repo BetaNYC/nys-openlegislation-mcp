@@ -11,16 +11,20 @@
 # but publishes nothing.
 #
 # Modes (every mode also runs scripts/fetch-lobbying.js, COELIG's lobbyist registrations from
-# data.ny.gov, #101: no key, one metadata request, and a download only when the dataset changed):
+# data.ny.gov, #101: no key, one metadata request, and a download only when the dataset changed;
+# and scripts/fetch-assembly-site.js, nyassembly.gov through the shared paced fetcher, #98-#100):
 #   daily        start from the newest release, run scripts/sync.js, then read Assembly votes and
 #                memos from nyassembly.gov (scripts/fetch-assembly-bills.js; a warning, never a
 #                failed build, when the site stops it), then the Assembly floor transcripts those
-#                bill pages link (scripts/fetch-assembly-transcripts.js, #97; the same)
+#                bill pages link (scripts/fetch-assembly-transcripts.js, #97; the same), then
+#                nyassembly.gov's agendas, floor calendars, hearing calendar and session calendar
+#                (fetch-assembly-site.js --part=daily; the same)
 #   weekly       daily, plus members and committees again for the current session
-#                (fetch-data.js --types=members,committees --start-year=current) and the State's
-#                district shapes (fetch-districts.js, #102; no API key)
+#                (fetch-data.js --types=members,committees --start-year=current), the State's
+#                district shapes (fetch-districts.js, #102; no API key), and the Assembly's
+#                committees, rosters, leadership and members (--part=weekly)
 #   monthly      weekly, plus every law again (fetch-data.js --types=laws), the backstop for the
-#                law changes the daily feed misses
+#                law changes the daily feed misses, and the Assembly's subcommittee rosters
 #   bootstrap    no release to start from (the first build, or every recent release is gone or
 #                bad): a full fetch-data.js, then sync.js, then the district shapes. Allow 3 to 5
 #                hours; jobs stop at 6.
@@ -279,6 +283,41 @@ jobs:
           node scripts/fetch-assembly-transcripts.js || rc=$?
           if [ "$rc" -eq 3 ]; then
             echo "::warning::The Assembly's site asked us to stop; Assembly floor transcripts were not refreshed this run."
+            exit 0
+          fi
+          exit "$rc"
+
+      # nyassembly.gov (#98, #99, #100): what the API does not carry for the Assembly (committees,
+      # rosters, leadership, agendas, floor calendars, hearings) and the Legislature's session days.
+      # Every request goes through scripts/assembly/fetch.js: one at a time, at least 4 seconds
+      # apart, robots.txt obeyed, an honest User-Agent. Pages per run (README, "Assembly site
+      # reader"): daily about 5 out of session and up to about 25 in session (under 2 minutes);
+      # weekly about 85 (about 6 minutes); monthly about 125 (about 9 minutes).
+      # Exit 3 means the site answered 403, 429 or a robot check: the step stopped at once, asked
+      # nothing more and wrote nothing from the part it was in. That is a warning, not a failure:
+      # the Assembly copy keeps its last good data, every answer from it says when each part was
+      # last read, and blocking the Senate's data (most of the corpus) on another site's refusal
+      # would only make everything stale. Retrying would be the wrong answer to a refusal, so the
+      # next scheduled run is the retry. Exit 1 (a page no longer looks as its parser expects)
+      # fails the build, so a changed page is fixed before that part quietly goes stale.
+      - name: nyassembly.gov (Assembly committees, agendas, floor calendars, hearings; session days)
+        if: env.MODE != 'bill-detail'
+        env:
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+          NYS_ASSEMBLY_LOCK_DIR: ${{ runner.temp }}/assembly-lock
+        run: |
+          set -euo pipefail
+          case "$MODE" in
+            daily) PARTS=daily ;;
+            weekly|bootstrap) PARTS=weekly ;;
+            monthly) PARTS=monthly ;;
+            *) echo "::error::no nyassembly.gov parts for mode '$MODE'"; exit 1 ;;
+          esac
+          rc=0
+          node scripts/fetch-assembly-site.js --part="$PARTS" || rc=$?
+          if [ "$rc" -eq 3 ]; then
+            echo "::warning::nyassembly.gov refused a request (403, 429 or a robot check). The Assembly step stopped at once; its last good data stays in the corpus."
+            echo "nyassembly.gov: stopped by the site (exit 3); last good Assembly data kept" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           exit "$rc"

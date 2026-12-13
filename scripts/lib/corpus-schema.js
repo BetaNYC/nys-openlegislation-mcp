@@ -11,7 +11,11 @@
 //           assembly_memos (scripts/lib/assembly-store.js; filled by scripts/fetch-assembly-bills.js,
 //           created empty by fetch-data.js and sync.js), and sync_state.fetched_at_assembly_bills;
 //           assembly_transcripts and assembly_transcript_bills (scripts/assembly/store-transcripts.js,
-//           #97; also created by fetch-data.js and sync.js), sync_state.fetched_at_assembly_transcripts
+//           #97; also created by fetch-data.js and sync.js), sync_state.fetched_at_assembly_transcripts;
+//           and the nyassembly.gov tables of scripts/lib/assembly-site-store.js (assembly_committees,
+//           assembly_committee_members, assembly_leadership, assembly_members_site,
+//           assembly_agendas and _items, assembly_floor_calendars and _entries, assembly_hearings,
+//           legislature_session_days) and sync_state.fetched_at_assembly_<part> (#98, #99, #100)
 //
 // Bump it when a table or column the server or a script relies on is added, and say here what
 // the new number adds. Every change is additive: an older copy still opens.

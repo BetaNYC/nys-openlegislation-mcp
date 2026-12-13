@@ -42,6 +42,7 @@ import { SCHEMA_VERSION, ensureColumn } from "./lib/corpus-schema.js";
 import { ensureAssemblyTables } from "./lib/assembly-store.js";
 import { ensureAssemblyTranscriptTables } from "./assembly/store-transcripts.js";
 import { SYNCED_TYPES, freshAtKey, typeDate } from "./lib/freshness.js";
+import { ensureAssemblySchema } from "./lib/assembly-site-store.js";
 
 let Database;
 try {
@@ -136,6 +137,7 @@ ensureColumn(db, "law_sections", "repealed_date", "TEXT");
 if (!DRY_RUN) ensureDetailLevel(db);
 if (!DRY_RUN) ensureAssemblyTables(db); // schema 3: filled by scripts/fetch-assembly-bills.js
 if (!DRY_RUN) ensureAssemblyTranscriptTables(db); // schema 3: scripts/fetch-assembly-transcripts.js (#97)
+if (!DRY_RUN) ensureAssemblySchema(db); // schema 3: the nyassembly.gov tables, filled by fetch-assembly-site.js
 
 const upsertBill = DRY_RUN ? null : db.prepare(`
   INSERT INTO bills (session_year, print_no, base_print_no, title, summary, sponsor_name, status_desc, committee, published_date, last_updated, active_version, raw_json, detail_level)

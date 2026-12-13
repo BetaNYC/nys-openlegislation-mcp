@@ -37,8 +37,11 @@ test("every tool is annotated: read-only, with openWorldHint and a title", () =>
 // 2026-12-13: +700 for find_bill_discussion (#103), epic #79: its definition is 647 characters,
 // rounded up to the next 100. The chamber parameter on list_floor_transcripts and
 // get_floor_transcript (#97) and the assembly-transcripts topic were paid for by shorter wording.
-// Merged: 29,500 + 700 + 1,000 + 700.
-const BUDGET_CHARS = 31_900;
+// 2026-12-13: +800 for get_legislature_schedule (#99, #100), epic #79: its definition is 722
+// characters, rounded up to the next 100. The Assembly wording on list_committees, get_committee
+// and get_committee_meetings (#98, #99) fit the old budget.
+// Merged: 29,500 + 700 + 1,000 + 700 + 800.
+const BUDGET_CHARS = 32_700;
 
 test("tool definitions plus server instructions stay within the size budget", () => {
   const size = toolListSize(TOOLS, SERVER_INSTRUCTIONS);

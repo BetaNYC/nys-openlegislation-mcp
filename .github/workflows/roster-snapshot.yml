@@ -28,9 +28,10 @@
 # served_until and source_url, and merges. Merging is a person's call. The next corpus build
 # loads the reviewed fields (scripts/load-snapshots.js); no version bump is needed.
 #
-# Seam for later: a check of "current" against the official member pages (nyassembly.gov /mem/)
-# belongs between steps 3 and 4. The Assembly reader (#94, #98) will feed it; this job does not
-# fetch any page outside GitHub.
+# The check of "current" against the official member pages: export-snapshots.js compares the
+# Assembly seats with BetaNYC's copy of nyassembly.gov /mem/ in the corpus release
+# (assembly_members_site, read by the corpus build, #98) and lists disagreements in the report.
+# This job still fetches no page outside GitHub.
 #
 # Needs the repository setting "Allow GitHub Actions to create and approve pull requests"
 # (Settings > Actions > General > Workflow permissions). Without it the job pushes the branch and
@@ -147,7 +148,8 @@ jobs:
             cat "$RUNNER_TEMP/roster-report.md" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      # Seam (#94, #98): a check against the official member pages goes here, before the PR.
+      # The Assembly seats are checked against nyassembly.gov's member list inside
+      # export-snapshots.js, from the corpus (#98); disagreements are in the report above.
 
       - name: Push the branch and open (or update) the pull request
         if: steps.corpus.outputs.skip == 'false' && steps.export.outputs.changed == 'true'

@@ -16,7 +16,8 @@ Built by [BetaNYC](https://beta.nyc) as part of a suite of civic data MCP server
 | **Laws** | List all law bodies, browse law trees, retrieve section text |
 | **Members** | List and search Senate and Assembly members |
 | **Districts** | Which Senate and Assembly districts hold a point, from the State's district shapes in the local corpus |
-| **Committees** | List Senate committees, get details and meeting history (the API has no Assembly committees) |
+| **Committees** | List Senate committees, get details and meeting history; Assembly committees, rosters, agendas and hearings from BetaNYC's copy of nyassembly.gov (the API has none) |
+| **Schedule** | Session days, upcoming public hearings for both chambers, Assembly agendas and floor calendars, from BetaNYC's copy of nyassembly.gov |
 | **Floor Calendars** | List and get Senate floor calendars |
 | **Agendas** | List and get Senate committee agendas with vote records |
 | **Transcripts** | Senate floor session and public hearing transcripts; Assembly floor transcripts from a local copy; what was said about a bill |
@@ -221,7 +222,7 @@ A failure that is left after the retries counts as a failed item. `fetch-data.js
 
 ### Assembly site reader (nyassembly.gov)
 
-The API has no Assembly floor or committee votes, Assembly sponsor memos, Assembly committees or Assembly floor transcripts. nyassembly.gov has them, as HTML pages with no API. `scripts/assembly/` reads them at build time, for the corpus build; the server never fetches nyassembly.gov while answering a question. This release adds the shared pieces (#94, part of #85) and the steps that store Assembly votes and sponsor memos (#95, #96) and floor transcripts (#97), below; committees, agendas, calendars and hearings come later.
+The API has no Assembly floor or committee votes, Assembly sponsor memos, Assembly committees or Assembly floor transcripts. nyassembly.gov has them, as HTML pages with no API. `scripts/assembly/` reads them at build time, for the corpus build; the server never fetches nyassembly.gov while answering a question. This release adds the shared pieces (#94, part of #85) and the steps that store Assembly votes and sponsor memos (#95, #96) and floor transcripts (#97), and `scripts/fetch-assembly-site.js` stores committees, rosters, leadership, members, agendas, floor calendars, hearings and session days (#98, #99, #100), below.
 
 - `scripts/assembly/fetch.js` is the only way these scripts reach the Assembly's sites. Rules:
   - Only `nyassembly.gov` and `www2.assembly.state.ny.us` (transcripts and files). Every other host is refused, and so is `nystateassembly.granicus.com`, the Assembly's video host, whose robots.txt disallows bots: video is linked, never fetched. Redirects are checked the same way.
@@ -259,6 +260,36 @@ NYS_CORPUS_DB=data/corpus.db node scripts/fetch-assembly-bills.js --dry-run
 #### Weekly cross-check
 
 `scripts/cross-check-assembly.js --out=<report.md>` compares up to 25 bills the corpus saw change in the last 7 days, with action in the Assembly, against their nyassembly.gov pages: sponsor, cosponsor count, same-as bills, the bill's own action count and last action (without case), with each chamber's vote totals recorded. It reuses pages `fetch-assembly-bills.js --page-cache=<dir>` kept in the same job (`--page-cache=<dir>`), and writes a dated markdown report (`--summary-json` for counts). `.github/workflows/cross-check.yml` runs it on Mondays once a `corpus-*` release exists, keeps the report as the run's artifact and step summary, and opens one rollup issue (label `data-mismatch`), or comments on the open one, when more than 2 bills mismatch.
+
+#### Committees, agendas, calendars, hearings, session days: `scripts/fetch-assembly-site.js`
+
+The site shows only what is current: today's committees and rosters, the agendas and floor calendars posted now, the hearings coming up. So the script keeps its own history in the corpus (`scripts/lib/assembly-site-store.js`): each row is one version of one record, a new version is written only when the record's hash changes, and nothing is deleted. A committee, roster line, leadership post or member gone from its page gets a "removed" version; agendas, floor calendars and hearings are an archive and stay when the site drops them. Email addresses, office addresses and hearing contact names are not kept.
+
+```bash
+node scripts/fetch-assembly-site.js --part=daily     # agendas, calendars, hearings, session-calendar
+node scripts/fetch-assembly-site.js --part=weekly    # daily + committees, roster, leadership, members, committee-hearings
+node scripts/fetch-assembly-site.js --part=monthly   # weekly + subcommittee-roster
+node scripts/fetch-assembly-site.js --part=committees,roster --limit=2   # a short check: 2 roster pages
+```
+
+| Part | Pages | Requests per run | Table(s) |
+|---|---|---|---|
+| `committees` | `/comm/` | 1 | `assembly_committees` |
+| `roster` | `/comm/?id=N&sec=membership`, the 39 standing committees | 40 (with `/comm/`) | `assembly_committee_members` |
+| `subcommittee-roster` | the same, for the subcommittees | 40 | `assembly_committee_members` |
+| `leadership` | `/mem/leadership/` (vacant posts too) | 1 | `assembly_leadership` |
+| `members` | `/mem/` (district, name, page) | 1 | `assembly_members_site` |
+| `committee-hearings` | `/comm/?id=N&sec=hearings`, the 39 standing committees | 40 | `assembly_hearings` |
+| `agendas` | `/leg/?sh=agen` and each agenda not yet stored | 1 + new ones | `assembly_agendas`, `assembly_agenda_items` |
+| `calendars` | `/leg/?sh=sked` and each floor calendar version not yet stored or posted again | 1 + new ones | `assembly_floor_calendars`, `assembly_floor_calendar_entries` |
+| `hearings` | `/leg/?sh=hear`, the Legislature's joint public hearing calendar | 1 | `assembly_hearings` |
+| `session-calendar` | `/leg/calendar/` | 1 | `legislature_session_days` |
+
+`/comm/` is read once per run however many parts need it, and robots.txt adds one request per run. At one request every 4 seconds: **daily** is about 5 pages out of session and up to about 25 in session (under 2 minutes); **weekly** about 85 (about 6 minutes); **monthly** about 125 (about 9 minutes). The corpus build runs the group that matches its mode.
+
+Each part is all or nothing: every page of the part is read and parsed, each against its parser's contract, before anything is written, and then the part is written in one transaction with `sync_state.fetched_at_assembly_<part>` (New York time with its offset). If any page fails, nothing from that part is written and the script exits 1. If the site answers 403, 429 or a robot check, every part stops at once and the script exits 3; the corpus build treats that as a warning, so the Senate's data still publishes and the Assembly data keeps its last good read. `--limit=N` caps the detail pages per part and then leaves the part's date alone; `--refetch` reads every listed agenda and calendar again; `--expected-members=N` lowers the 150-seat check after a known vacancy.
+
+The server reads these tables for the Assembly in `list_committees`, `get_committee` and `get_committee_meetings`, and for `get_legislature_schedule`. Each answer names nyassembly.gov as the source, says BetaNYC collected and reshaped it, and gives the date that part was last read. The committee pages have no party, vice chair or ranking member, and the answers say so.
 
 ### How local-first works
 
@@ -399,7 +430,7 @@ node scripts/export-snapshots.js --db data/corpus.db --report /tmp/roster.md   #
 node scripts/load-snapshots.js --db data/corpus.db                             # loads the reviewed dates
 ```
 
-`export-snapshots.js` exports sessions from the current one on (`--from-session` for another odd year); rows for older sessions already in a file stay as they are. It leaves a file alone, with a warning, when the corpus cannot give it (a corpus made before `member_sessions` or full committee records). A check against the official member pages (nyassembly.gov `/mem/`) is not part of the job yet; it will come from the Assembly reader (#94, #98).
+`export-snapshots.js` exports sessions from the current one on (`--from-session` for another odd year); rows for older sessions already in a file stay as they are. It leaves a file alone, with a warning, when the corpus cannot give it (a corpus made before `member_sessions` or full committee records). The report also checks the current session's Assembly seats against nyassembly.gov's member list, from the copy in the corpus (`assembly_members_site`, filled by `scripts/fetch-assembly-site.js`, #98), and lists each district where the two disagree (a seat one lists and the other does not, or two different names) for the person reviewing; it changes nothing.
 
 The job needs the repository setting **"Allow GitHub Actions to create and approve pull requests"** (Settings > Actions > General > Workflow permissions). Without it the job pushes the branch and fails when it opens the pull request. Because a pull request opened with the workflow's token starts no other workflows, the job starts CI on the branch itself (`gh workflow run ci.yml`).
 
@@ -476,9 +507,15 @@ new doc type in a browser before adding it.
 
 | Tool | Description |
 |---|---|
-| `list_committees` | List Senate committees (the API has no Assembly committees; an Assembly request says so) |
-| `get_committee` | Get a Senate committee: members with their titles (chair, vice chair, member), meeting day, time and place |
-| `get_committee_meetings` | Get a Senate committee's meetings in a session (bills and votes: `get_agenda`). An Assembly committee has none, in any year; the answer says so and does not suggest another year |
+| `list_committees` | List a chamber's committees. Senate: from the API. Assembly (the API has none): the current committees, chairs and member counts from BetaNYC's copy of nyassembly.gov, "current per nyassembly.gov as of" the date it was read; for an earlier session, or with no copy, the answer says the API has no Assembly committees |
+| `get_committee` | Get committee details. Senate: members with their titles (chair, vice chair, member), meeting day, time and place. Assembly: chair and members (each with the date BetaNYC first saw them there) and the roster changes BetaNYC has seen, from its copy of nyassembly.gov; the site gives no party, vice chair or ranking member |
+| `get_committee_meetings` | Get a committee's meetings in a session, earliest first. Senate: from the API (bills and votes: `get_agenda`). Assembly: the committee agendas BetaNYC kept while the site posted them, and the committee's public hearings |
+
+### Schedule
+
+| Tool | Description |
+|---|---|
+| `get_legislature_schedule` | What is on the Legislature's schedule from `date` (default today) for `days` days (default 14, at most 31): the scheduled session days, public hearings for both chambers (the joint hearing calendar and the Assembly committees' hearings pages; the API has a hearing only once its transcript is out), and Assembly committee agendas and floor calendars. With `days: 1`, `inSession` answers "is the Legislature in session that day?" (null for a year with no session calendar in the copy). From BetaNYC's copy of nyassembly.gov only |
 
 ### Calendars & Agendas
 

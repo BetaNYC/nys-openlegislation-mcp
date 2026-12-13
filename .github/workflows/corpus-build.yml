@@ -77,8 +77,13 @@ concurrency:
 jobs:
   plan:
     name: Pick the mode
-    # This repository's main branch only: never a fork, never another branch.
-    if: github.repository == 'BetaNYC/nys-openlegislation-mcp' && github.ref == 'refs/heads/main'
+    # This repository's main branch only: never a fork, never another branch. Scheduled runs
+    # also wait until CORPUS_AUTO_PUBLISH is "true" (Noel's decision, with the
+    # NYS_LEGISLATION_API_KEY secret in place), so the schedule does not fail every day before
+    # then. A hand run (workflow_dispatch) always runs and publishes only as the publish job allows.
+    if: >-
+      github.repository == 'BetaNYC/nys-openlegislation-mcp' && github.ref == 'refs/heads/main' &&
+      (github.event_name != 'schedule' || vars.CORPUS_AUTO_PUBLISH == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

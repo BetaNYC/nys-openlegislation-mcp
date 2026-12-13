@@ -9,6 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Assembly votes and sponsor memos from nyassembly.gov (#95, #96; the data half of #80 and #84).**
+  `scripts/fetch-assembly-bills.js` reads one nyassembly.gov page per bill through
+  `scripts/assembly/fetch.js` (bills the sync stored with action in the Assembly, or
+  `--backfill --session=YYYY` for a session's passed bills, resumable, `--limit`,
+  `--max-minutes`, `--skip-days`, `--page-cache`, `--dry-run`) and stores the Assembly's committee
+  and floor votes and Assembly bills' sponsor memos in new tables `assembly_bill_reads`,
+  `assembly_votes`, `assembly_vote_members` and `assembly_memos` (corpus schema 3;
+  `scripts/lib/assembly-store.js`), each bill in its own transaction after its page parses. Site
+  codes are kept (`ER` is not mapped); `member_id` only on a unique short-name match. Exit 2 on a
+  stop by the site keeps every bill written before it. `sync_state.fetched_at_assembly_bills`.
+  `get_bill_votes` adds the stored Assembly votes after the API's Senate votes (`chamber:
+  "ASSEMBLY"`, each labeled with its source and read date), and the "not in the API" note turns
+  off when they are there, or says the page showed none, with its date. With no API key it
+  still gives the stored Assembly votes, with `betanyc.senate_votes` saying the Senate's need a
+  key (a bill whose page was not read still gets the "needs a key" error). `get_bill` gives an
+  Assembly bill's memo in `betanyc.assembly_memo` (2,000 to 8,000 characters, placed first so a
+  record too big for one answer is cut after it). `about_data` has a new `nyassembly` source.
+  The corpus build runs it daily after the sync (30 + 15 minutes; a stop is a warning, not a
+  failed build). The release check no longer judges the Assembly tables' growth.
+- **Weekly cross-check against nyassembly.gov (#86).** `scripts/cross-check-assembly.js` compares
+  up to 25 recent bills with Assembly action (sponsor, cosponsor count, same-as, action count,
+  last action; vote totals recorded) and writes a dated markdown report, reusing pages read in
+  the same job. `.github/workflows/cross-check.yml` runs it on Mondays once a corpus release
+  exists, keeps the report as an artifact, and opens at most one rollup issue (`data-mismatch`).
 - **`find_bill_discussion` (#103).** "What was said about this bill": passages from Senate floor
   and public hearing transcripts that name the bill, from the local copy's transcript text when it
   has some for the bill's two years, else from the API's `/transcripts/{year}/search` and
@@ -19,6 +43,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   time stamps (links only, never fetched) and a short passage when the copy keeps text; and the line
   that Assembly hearing transcripts are not published online. Passages and links only, cut to fit
   the answer budget. Tool list budget +700 for this tool's 647 characters.
+- **Bill pages feed the transcript step (#95, #97).** `scripts/fetch-assembly-bills.js` asks each
+  bill page with its Chamber Video/Transcript section too (same request) and stores the links with
+  `storeAssemblyTranscriptLinks`, which is what `scripts/fetch-assembly-transcripts.js` reads.
+  `fetch-data.js` and `sync.js` create the transcript tables empty (schema 3), and the release
+  check does not judge their growth. In the corpus build the transcript step runs after the bill
+  step (daily, weekly, monthly). The `nyassembly` and `assembly-transcripts` about_data sources
+  stay separate (bill pages and transcript files) but name the same upstream site.
 - **Assembly floor transcripts in the local copy (#97).** New tables `assembly_transcripts` (one
   row per file: `session`, `file_name`, `date` from the file name, `header_date` as printed,
   `html_url`, `pdf_url`, `etag`, `last_modified`, `fetched_at`, `checked_at`, `byte_size`,
@@ -46,6 +77,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   calendar and floor transcripts); a failed contract writes nothing. Fixtures saved on 2026-12-12
   in `test/fixtures/nyassembly/` (contact details scrubbed), and `scripts/assembly/canary.js`, a
   manual check of three live pages before a release. No tool changes yet.
+- **`find_district` and party on member rows, from the State's district layers (#102).**
+  `scripts/fetch-districts.js` (no API key) downloads the NYS GIS Clearinghouse's NYS Senate
+  Districts and NYS Assembly Districts layers (ITS GIS Program Office; ArcGIS items
+  `789201a43191477dbbc2078864a05bf1` and `bce964dbd79049e6880c6070d54aab80`) as GeoJSON in
+  WGS 84, paging with `resultOffset`/`resultRecordCount` and checking the count query, into a new
+  `districts` table (chamber, district, name, party, phone, email, district phone, office address,
+  bounding box, `geometry_json`, `layer_edited_at` from the layer's `editingInfo.dataLastEditDate`,
+  `fetched_at`, `source_url`), plus `sync_state` keys `fetched_at_districts`,
+  `districts_senate_edited_at`, `districts_assembly_edited_at` and `districts_<chamber>_fetched_at`.
+  Shapes are saved unsimplified (about 21 MB). A layer that does not come back as every district
+  once is not saved. The corpus build runs it weekly (and in `bootstrap`); a failure warns and
+  keeps the earlier shapes. The new tool `find_district {lat, lon}` (local corpus only,
+  `openWorldHint: false`) finds the district shapes holding the point (ray casting, even-odd over
+  every ring, so holes and MultiPolygons work) and gives each seat's members from the corpus for
+  the current session beside the layer's name, party, office and edit date, with a note when they
+  disagree saying which is older. Member answers from the local corpus get `party` (and
+  `betanyc.party_from`) only when the layer's district and name match the member in the current
+  session; a summary row without a chamber tries both chambers and takes the party only when
+  exactly one matches. The layers' terms (`licenseInfo`) are a disclaimer with no limit on
+  download or reuse. New `about_data` source `districts`, which gives their date (the corpus
+  source's per-type line leaves them out, so the date is not said twice). `check-freshness.js`
+  holds them to 9 days (`scripts/lib/freshness.js` and `src/corpusDates.ts`, type `districts`).
+  The tool-list budget rises by 700 for the new tool (693 characters).
 - **Corpus data releases (#89, #90).** `.github/workflows/corpus-build.yml` builds the local
   corpus in GitHub Actions every day (weekly members and committees, monthly laws; `bootstrap` and
   `bill-detail` by hand), checks it, and publishes it as a `corpus-YYYY-MM-DD-<sha7>` release
@@ -76,8 +130,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - README "New session (January 2027)": what runs on its own, what a person reviews, and the
   daily members and committees refresh from January 1 to February 15, 2027 (#93).
 
+- **`get_bill_lobbying` (#101).** Who registered to lobby on a bill, from COELIG's
+  lobbyist registrations on data.ny.gov (`se5j-cmbb`), 2019 on: one item per filing with the
+  lobbyist, clients, people lobbied, contract period, focus as filed and a link to the filing's
+  rows. Local copy only (`openWorldHint: false`). New script `scripts/fetch-lobbying.js`
+  (`npm run fetch-lobbying`; `--sessions`, `--from-dir`, `--save-dir`, `--force`,
+  `--delay-ms`): no key; one metadata request, then, when the dataset changed, one SODA query
+  per two-year period for its State Bill rows grouped to distinct rows (386,284 rows for 2019 to
+  2026, under 3 minutes, measured 2026-12-13). New tables `lobbying_filings` (raw values),
+  `lobbying_bill_refs` (normalized print numbers: `S568-B` is `S568B`, base `S568`) and
+  `lobbying_sessions`; `sync_state.fetched_at_lobbying` and `lobbying_source_updated_at`.
+  `scripts/lib/lobbying.js` reads bill numbers out of COELIG's free-text focus field and holds a
+  streaming CSV reader. The corpus build runs it in every mode, and a failure fails the build.
+  New `lobbying` source in `DATA-SOURCES.json` and `data.json`, with an about_data freshness
+  hook; `check-freshness.js` holds `fetched_at_lobbying` to 9 days (type `lobbying` in
+  `scripts/lib/freshness.js` and `src/corpusDates.ts`, dated in its own about_data source only).
+  An empty answer says no filing named the bill number, never that no one lobbied.
+  Tool-list budget raised by 1,000 characters for the new tool. The bi-monthly reports
+  (`t9kf-dqbc`) and client reports (`qym9-xzj6`) are not downloaded: too large to query (a
+  filtered count timed out after 240 s).
+
 ### Changed
 
+- **Corpus build wired to the merged scripts (#93, #73; epic #79).** `weekly` (and `monthly`)
+  fetches only the current session's members and committees
+  (`fetch-data.js --types=members,committees --start-year=current`). `bill-detail` now runs
+  `fetch-data.js --detail --session=<session> --types=bills,agendas,calendars` after the sync,
+  keeping bill text unless the new `no_text` input is checked; the fetch stops itself after 240
+  minutes and the build publishes what it saved, so a second run goes on from there. Two
+  schedule lines, `17 11 1-31 1 *` and `17 11 1-15 2 *`, start a `weekly` build each day from
+  January 1 to February 15, 2027 (the plan job tells them from the daily line by
+  `github.event.schedule`; they wait for `CORPUS_AUTO_PUBLISH` like the daily run). README "New
+  session" says to remove them after February 15, 2027. `test/corpus-build-workflow.test.js`
+  keeps the plan job and the cron lines in step.
 - Shorter descriptions for `search`, `get_updates`, `get_floor_transcript`, `get_hearing_transcript`
   and `list_floor_transcripts` (same meaning), to make room in the tool-list budget for the
   `chamber` parameter and the new `assembly-transcripts` topic (#97).
@@ -95,6 +180,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without one (`betanyc.text_note`).
 - `start_year` describes the full load: a `fetch-data.js` run with `--types` never writes it, and
   a full run never moves it later, so the weekly members and committees refresh leaves it alone.
+- **Roster snapshots reviewed by a person (#91).** `.github/workflows/roster-snapshot.yml`
+  (Mondays 10:23 UTC, and by hand) installs the newest corpus release, runs
+  `scripts/export-snapshots.js`, and opens a pull request when the rosters changed, listing who
+  appeared, who the API now shows as not serving, who changed district or committee, and which
+  rows need dates; then it starts CI on the branch with `gh workflow run`. A week where only the
+  fetch date changed opens nothing, and before the first corpus release the job stops green.
+  Files: `data/snapshots/member-terms.json` (one row per member, chamber, session and district;
+  a person fills `served_from`, `served_until`, `source_url`) and
+  `data/snapshots/senate-committees.json` (chair, vice chair, members with titles, meeting day,
+  time and place), one row per line in a stable order. An export never drops a row or a field a
+  person filled, and marks new or changed rows `needs_review`. `scripts/load-snapshots.js` loads
+  the reviewed dates and sources into `member_sessions`; the corpus build runs it ("Load the
+  reviewed roster snapshots"), and writes `member_terms_loaded_at` and `member_terms_with_dates`
+  to `sync_state`. Needs the repository setting "Allow GitHub Actions to create and approve pull
+  requests". README: "Roster snapshots".
+- **Freshness watcher (#92).** `.github/workflows/freshness-watch.yml` (daily 13:53 UTC) reads the
+  newest corpus release's manifest, runs `scripts/check-freshness.js --manifest`, and keeps one
+  issue labeled `data-stale` open while a type is over its limit or no release appeared in 36
+  hours, commenting daily and closing it when fresh again. It opens nothing while
+  `CORPUS_AUTO_PUBLISH` is not `true` or before the first release. The decision is
+  `scripts/freshness-watch.js`. README: "Freshness watcher".
+- CI can be started by hand (`workflow_dispatch`), so the roster workflow can start it on its
+  branch, and runs on changes to `data/snapshots/`.
 - `scripts/fetch-data.js` and `scripts/sync.js` send every request through one shared client, `scripts/lib/api-client.js` (#87). It sends one request at a time, at least `NYS_API_MIN_INTERVAL_MS` apart (default 500 ms). On a 429 it waits `Retry-After` plus jitter and retries; on a 502, 503, 504 or network error it backs off exponentially with jitter. It gives up after four retries and never retries a 400 or other 4xx. Before, one 429 or 503 lost the item. The key is removed from every error message and log line.
 - `scripts/sync.js` now exits non-zero when an item fails or the updates list cannot be read. It already left the sync time unchanged; now a scheduled job also sees the failure.
 - **Tool descriptions match what the API and the local copy give (#78).** `get_member` no longer

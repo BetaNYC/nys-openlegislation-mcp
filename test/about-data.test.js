@@ -25,7 +25,7 @@ const CORPUS = join(dir, "corpus.db");
 }
 process.env.NYS_CORPUS_DB = CORPUS;
 
-const { TOOLS, betanycTools, SERVER_INSTRUCTIONS, LIVE_UNAVAILABLE_REASON, CORPUS_UNAVAILABLE_REASON } =
+const { TOOLS, betanycTools, SERVER_INSTRUCTIONS, LIVE_UNAVAILABLE_REASON, CORPUS_UNAVAILABLE_REASON, ASSEMBLY_UNAVAILABLE_REASON } =
   await import("../dist/tools.js");
 const { assertEveryToolExplained } = await import("../dist/betanyc-tools.js");
 const { syncedAtWithZone } = await import("../dist/syncTime.js");
@@ -43,19 +43,24 @@ const one = (body, topic) => body.sources.find((s) => s.topic === topic);
 test("every tool says where its data comes from, so a new tool cannot ship unexplained", () => {
   assertEveryToolExplained(DS_TEXT, NAMES);
   assert.throws(() => assertEveryToolExplained(DS_TEXT, [...NAMES, "brand_new_tool"]), /brand_new_tool/);
-  assert.equal(NAMES.length, 28);
+  assert.equal(NAMES.length, 30); // + find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103)
 });
 
-test("three sources: the Senate's official records and the Assembly's floor transcripts, reshaped by BetaNYC (shared module 1.4.0)", async () => {
+test("six sources: the Senate's official records twice (shared module 1.4.0), the State's district shapes (#102), COELIG's lobbying registrations (#101), nyassembly.gov (#95, #96) and the Assembly's floor transcripts (#97)", async () => {
   const { body } = await ask({});
-  assert.deepEqual(body.topics, ["live", "corpus", "assembly-transcripts"]);
+  assert.deepEqual(body.topics, ["live", "corpus", "districts", "lobbying", "nyassembly", "assembly-transcripts"]);
+  const d = one(body, "districts");
+  assert.equal(d.publisher, "New York State Office of Information Technology Services");
+  assert.equal(d.official, true);
+  assert.equal(d.figures_official, false);
+  assert.deepEqual(d.changed_by_betanyc.steps, ["fields-removed", "merged"]);
   // #97: the Assembly's own transcripts, read from its site into the local copy.
   const asm = one(body, "assembly-transcripts");
   assert.equal(asm.publisher, "New York State Assembly");
   assert.equal(asm.official, true);
   assert.equal(asm.figures_official, false);
   assert.deepEqual(asm.changed_by_betanyc.steps, ["reshaped", "fields-removed"]);
-  for (const s of body.sources.filter((x) => x.topic !== "assembly-transcripts")) {
+  for (const s of body.sources.filter((x) => !["districts", "lobbying", "nyassembly", "assembly-transcripts"].includes(x.topic))) {
     assert.equal(s.publisher, "New York State Senate", s.topic);
     assert.equal(s.source_url, "https://legislation.nysenate.gov/static/docs/html/index.html", s.topic);
     assert.equal(s.official, true, s.topic);
@@ -63,6 +68,17 @@ test("three sources: the Senate's official records and the Assembly's floor tran
     // #76: answers leave some fields out to stay small.
     assert.deepEqual(s.changed_by_betanyc.steps, ["reshaped", "fields-removed"], s.topic);
   }
+});
+
+test("the Assembly's votes and memos (#95, #96): nyassembly.gov, collected and modified by BetaNYC", async () => {
+  const s = one((await ask({ topic: "nyassembly" })).body, "nyassembly");
+  assert.equal(s.publisher, "New York State Assembly");
+  assert.equal(s.figures_official, false, "BetaNYC reshaped it: modified");
+  assert.deepEqual(s.changed_by_betanyc.steps, ["reshaped", "filtered"]);
+  // A copy that has read no bill page yet says so; it never gives a made-up date.
+  assert.equal(s.as_of_status, "not-fetched");
+  const none = one((await ask({ topic: "nyassembly" }, { hasKey: true, hasCorpus: false })).body, "nyassembly");
+  assert.equal(none.as_of, `not available on this server: ${ASSEMBLY_UNAVAILABLE_REASON}`);
 });
 
 test("about_data gives BetaNYC's contact address, lab@beta.nyc", async () => {
@@ -105,9 +121,10 @@ test("a corpus synced by 3.0.0 or later: the stored New York time, with its offs
   assert.equal(syncedAtWithZone("2026-11-13T16:58:00-05:00"), "2026-11-13T16:58:00-05:00");
 });
 
-test("a tool name works as a topic: live-only tools have one source, corpus-backed tools two", async () => {
-  assert.deepEqual((await ask({ topic: "get_bill_votes" })).body.sources.map((s) => s.topic), ["live"]);
-  assert.deepEqual((await ask({ topic: "get_bill" })).body.sources.map((s) => s.topic), ["live", "corpus"]);
+test("a tool name works as a topic: each source a tool answers from is listed", async () => {
+  assert.deepEqual((await ask({ topic: "get_bill_votes" })).body.sources.map((s) => s.topic), ["live", "nyassembly"]);
+  assert.deepEqual((await ask({ topic: "get_bill" })).body.sources.map((s) => s.topic), ["live", "corpus", "nyassembly"]);
+  assert.deepEqual((await ask({ topic: "list_bills" })).body.sources.map((s) => s.topic), ["live", "corpus"]);
 });
 
 test("an unknown topic is an error that lists the topics", async () => {
@@ -148,9 +165,9 @@ test("about_data over stdio, with no key: live is not available, the copy gives 
   await client.connect(new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"], env, stderr: "ignore" }));
   try {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 28);
+    assert.equal(tools.length, 30); // with find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103)
     const listed = tools.find((t) => t.name === "about_data");
-    assert.match(listed.description, /Topics on this server: live, corpus/);
+    assert.match(listed.description, /Topics on this server: live, corpus, districts, lobbying, nyassembly, assembly-transcripts/);
     assert.match(client.getInstructions() ?? "", /call about_data/);
 
     const r = await client.callTool({ name: "about_data", arguments: {} });

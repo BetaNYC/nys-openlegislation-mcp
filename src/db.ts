@@ -162,6 +162,72 @@ export function localGetBill(sessionYear: number, printNo: string) {
   return oneDetailed("bill", "bills", "session_year=? AND print_no=?", sessionOf(sessionYear), localPrintNo(printNo));
 }
 
+// ─── Assembly votes and memos (nyassembly.gov, #95, #96) ──────────────────────
+//
+// Read from the tables scripts/fetch-assembly-bills.js writes (scripts/lib/assembly-store.js has
+// the schema). The server never reads nyassembly.gov itself.
+
+/** One Assembly vote as stored: the site's own codes, names as the site prints them. */
+export type AssemblyVoteRow = {
+  kind: "floor" | "committee";
+  seq: number;
+  committee: string | null;
+  chair: string | null;
+  vote_date: string | null;
+  yeas: number | null;
+  nays: number | null;
+  action: string | null;
+  label: string | null;
+  read_at: string;
+  source_url: string;
+  members: Array<{ name: string; vote: string; remote: boolean; member_id: number | null }>;
+};
+
+/** What the corpus holds from a bill's nyassembly.gov page. `read` is null when the page was
+ * never read; a read page with no votes means the site showed none. */
+export type AssemblyBillData = {
+  read: { read_at: string; source_url: string } | null;
+  votes: AssemblyVoteRow[];
+  memo: { text: string; headings: string[]; read_at: string; source_url: string } | null;
+};
+
+/** The Assembly data for a bill, or null when there is no corpus or it has no Assembly tables
+ * (a copy built before 3.0.2). */
+export function localAssemblyBill(sessionYear: number, printNo: string): Promise<AssemblyBillData | null> {
+  const session = sessionOf(sessionYear);
+  const p = localPrintNo(printNo);
+  return query((db) => {
+    const read = db.prepare("SELECT read_at, source_url FROM assembly_bill_reads WHERE session_year=? AND print_no=?").get(session, p) as
+      | { read_at: string; source_url: string } | undefined;
+    const votes = db.prepare(
+      "SELECT kind, seq, committee, chair, vote_date, yeas, nays, action, label, read_at, source_url FROM assembly_votes " +
+        "WHERE session_year=? AND print_no=? ORDER BY vote_date, CASE kind WHEN 'committee' THEN 0 ELSE 1 END, seq"
+    ).all(session, p) as Omit<AssemblyVoteRow, "members">[];
+    const members = db.prepare(
+      "SELECT kind, seq, name, vote, remote, member_id FROM assembly_vote_members WHERE session_year=? AND print_no=? ORDER BY kind, seq, position"
+    ).all(session, p) as Array<{ kind: string; seq: number; name: string; vote: string; remote: number; member_id: number | null }>;
+    const memo = db.prepare("SELECT text, headings_json, read_at, source_url FROM assembly_memos WHERE session_year=? AND print_no=?").get(session, p) as
+      | { text: string; headings_json: string; read_at: string; source_url: string } | undefined;
+    return {
+      read: read ?? null,
+      votes: votes.map((v) => ({
+        ...v,
+        members: members
+          .filter((m) => m.kind === v.kind && m.seq === v.seq)
+          .map((m) => ({ name: m.name, vote: m.vote, remote: m.remote === 1, member_id: m.member_id })),
+      })),
+      memo: memo ? { text: memo.text, headings: JSON.parse(memo.headings_json), read_at: memo.read_at, source_url: memo.source_url } : null,
+    };
+  });
+}
+
+/** When the corpus last read a bill page on nyassembly.gov (the latest read_at), or null when it
+ * has read none or has no Assembly tables. */
+export function assemblyLastReadAt(): Promise<string | null> {
+  return query((db) => (db.prepare("SELECT MAX(read_at) AS at FROM assembly_bill_reads").get() as { at: string | null }).at ?? null)
+    .then((v) => v ?? null);
+}
+
 /** Why a local search_bills answer reads a term the way it does (#77), for a term with syntax in it. */
 export function localSearchNote(fts: string): string {
   return `The local copy's search read this term as ${fts} (SQLite FTS5 over bill titles, summaries and ` +
@@ -487,6 +553,130 @@ export function localListHearingTranscripts(year: number, limit = 50, offset = 0
 
 export function localGetHearingTranscript(filename: string) {
   return one("SELECT raw_json, has_text FROM hearing_transcripts WHERE filename=? LIMIT 1", filename);
+}
+
+// ─── Districts (#102) ─────────────────────────────────────────────────────────
+// The NYS GIS Clearinghouse district layers, saved by scripts/fetch-districts.js into table
+// `districts`. A corpus without that table answers null here, as with no corpus at all.
+
+/** One district row without its geometry. */
+export type DistrictRow = {
+  chamber: string;
+  district: number;
+  name: string | null;
+  party: string | null;
+  phone: string | null;
+  email: string | null;
+  district_phone: string | null;
+  address: string | null;
+  address2: string | null;
+  city: string | null;
+  state: string | null;
+  zip: string | null;
+  layer_edited_at: string | null;
+  fetched_at: string;
+  source_url: string;
+};
+
+const DISTRICT_COLS =
+  "chamber, district, name, party, phone, email, district_phone, address, address2, city, state, zip, layer_edited_at, fetched_at, source_url";
+
+/** Districts whose bounding box holds the point, with their geometry JSON. null: no districts table. */
+export function localDistrictCandidates(lon: number, lat: number): Promise<Array<DistrictRow & { geometry_json: string }> | null> {
+  return query((db) =>
+    db
+      .prepare(`SELECT ${DISTRICT_COLS}, geometry_json FROM districts WHERE ? BETWEEN min_lon AND max_lon AND ? BETWEEN min_lat AND max_lat ORDER BY chamber, district`)
+      .all(lon, lat)
+  );
+}
+
+/** Every district row without geometry (213 rows), for matching member rows. null: no table. */
+export function localDistrictRows(): Promise<DistrictRow[] | null> {
+  return query((db) => db.prepare(`SELECT ${DISTRICT_COLS} FROM districts`).all());
+}
+
+/** The members table's rows for one seat in one session (chamber upper-case, as stored). */
+export function localSeatMembers(
+  sessionYear: number,
+  chamber: string,
+  district: number
+): Promise<Array<{ member_id: number; short_name: string | null; full_name: string | null; raw_json: string }> | null> {
+  return query((db) =>
+    db
+      .prepare("SELECT member_id, short_name, full_name, raw_json FROM members WHERE session_year=? AND chamber=? AND district=? ORDER BY short_name")
+      .all(sessionOf(sessionYear), chamber.toUpperCase(), district)
+  );
+}
+
+// ─── Lobbying (COELIG registrations, #101) ────────────────────────────────────
+// Built by scripts/fetch-lobbying.js into lobbying_filings, lobbying_bill_refs and
+// lobbying_sessions. Read only here; a copy without those tables answers null.
+
+export interface LobbyingSession {
+  session_year: number;
+  dataset_id: string;
+  reporting_year: string;
+  rows_total: number;
+  rows_naming_bills: number;
+  downloaded_at: string;
+  source_updated_at: string | null;
+}
+
+export interface LobbyingRow {
+  form_submission_id: string;
+  dataset_id: string;
+  reporting_year: string | null;
+  filing_type: string | null;
+  principal_lobbyist: string | null;
+  contractual_client: string | null;
+  beneficial_client: string | null;
+  relationship_type: string | null;
+  contract_start: string | null;
+  contract_end: string | null;
+  focus_text: string | null;
+  government_body: string | null;
+  party_name: string | null;
+  print_no: string;
+}
+
+/** The sessions the copy holds lobbying registrations for; null when it has none (no table). */
+export function localLobbyingSessions(): Promise<LobbyingSession[] | null> {
+  return query((db) => db.prepare("SELECT * FROM lobbying_sessions ORDER BY session_year").all() as LobbyingSession[]);
+}
+
+/**
+ * The registrations that name a bill, any version, in one session: every row of the filings on
+ * this page (filings ordered by form submission ID, newest first), and how many filings there
+ * are in all. `base` is the base print number (S568, not S568B).
+ */
+export function localBillLobbying(
+  session: number,
+  base: string,
+  limit: number,
+  offset: number
+): Promise<{ total: number; rows: LobbyingRow[] } | null> {
+  return query((db) => {
+    const total = (db.prepare(
+      `SELECT COUNT(DISTINCT f.form_submission_id) AS n FROM lobbying_bill_refs r
+       JOIN lobbying_filings f ON f.id = r.filing_id
+       WHERE r.session_year = ? AND r.base_print_no = ?`
+    ).get(session, base) as { n: number }).n;
+    const rows = db.prepare(
+      `WITH page AS (
+         SELECT DISTINCT f.form_submission_id AS id FROM lobbying_bill_refs r
+         JOIN lobbying_filings f ON f.id = r.filing_id
+         WHERE r.session_year = ? AND r.base_print_no = ?
+         ORDER BY CAST(f.form_submission_id AS INTEGER) DESC LIMIT ? OFFSET ?
+       )
+       SELECT f.form_submission_id, f.dataset_id, f.reporting_year, f.filing_type, f.principal_lobbyist,
+              f.contractual_client, f.beneficial_client, f.relationship_type, f.contract_start, f.contract_end,
+              f.focus_text, f.government_body, f.party_name, r.print_no
+       FROM lobbying_bill_refs r JOIN lobbying_filings f ON f.id = r.filing_id
+       WHERE r.session_year = ? AND r.base_print_no = ? AND f.form_submission_id IN (SELECT id FROM page)
+       ORDER BY CAST(f.form_submission_id AS INTEGER) DESC, f.id`
+    ).all(session, base, limit, offset, session, base) as LobbyingRow[];
+    return { total, rows };
+  });
 }
 
 // ─── Assembly floor transcripts (#97) ─────────────────────────────────────────

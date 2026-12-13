@@ -26,8 +26,9 @@ import {
   getBillForVotes,
   votesOf,
 } from "./bills.js";
-import { assemblyVotesNote, withAssemblyNotes } from "./assembly.js";
+import { assemblyVotesNote, withAssemblyMemo, withAssemblyNotes, withAssemblyVotes } from "./assembly.js";
 import { quoteHyphenated } from "./searchTerms.js";
+import { findDistrict, withLayerParty } from "./districts.js";
 import { listLaws, getLawTree, getLawSection, withNysenateUrl } from "./laws.js";
 import { listMembers, getMember, searchMembers, forSession, memberSummary, sessionEntry, midSessionNote, FORMER_MEMBERS_NOTE } from "./members.js";
 import {
@@ -44,6 +45,7 @@ import {
   getHearingTranscript,
 } from "./transcripts.js";
 import { getUpdates } from "./updates.js";
+import { billLobbying } from "./lobbying.js";
 import {
   isEmptyLocalResult,
   annotateLocalResult,
@@ -68,6 +70,7 @@ import {
 } from "./limits.js";
 import {
   localGetBill,
+  localAssemblyBill,
   localSearchBills,
   localListBills,
   localListLaws,
@@ -143,6 +146,10 @@ const DEPTH = z.number({ invalid_type_error: DEPTH_RULE }).int(DEPTH_RULE).min(1
 const CHAMBER = z.enum(["senate", "assembly"]);
 const FROM = ID("a start date and time, such as 2025-01-01T00:00:00");
 const TO = ID("an end date and time, such as 2025-01-02T00:00:00");
+const LAT_RULE = "must be a latitude in degrees, -90 to 90 (New York is about 40.5 to 45)";
+const LON_RULE = "must be a longitude in degrees, -180 to 180 (New York is about -79.8 to -71.8)";
+const LAT = z.number({ invalid_type_error: LAT_RULE }).min(-90, LAT_RULE).max(90, LAT_RULE);
+const LON = z.number({ invalid_type_error: LON_RULE }).min(-180, LON_RULE).max(180, LON_RULE);
 
 export function pageOf(limit: number | undefined, offset: number | undefined, dflt: number, max: number): Page {
   const asked = limit ?? dflt;
@@ -285,6 +292,11 @@ export const LOCAL_SEARCH_ORDER =
  * data, corpusDates.ts: the sync time only for the types the sync refreshes), saying what
  * BetaNYC did to the data (changedByBetanyc, as about_data says it), and the caveat.
  */
+/** get_bill_votes with no API key: the Assembly's stored votes are given, the Senate's are not. */
+export const SENATE_VOTES_NEED_KEY =
+  "Not in this answer: the Senate's votes come only from the Senate's live API, which needs an API key this " +
+  "server does not have. The votes here are the Assembly's, from the local copy.";
+
 export async function answer(payload: unknown, from: "live" | CorpusDate, page?: Page, order?: string, emptyHint?: string | null, sourceLines?: string[]): Promise<CallToolResult> {
   const local = from !== "live";
   // `sourceLines`: an answer from another source (the Assembly's transcripts, #97) gives its own
@@ -387,6 +399,8 @@ async function callToolUncapped(
       return answer(emptyHint ? { ...nf, message: `${nf.message} ${emptyHint}` } : nf, date);
     }
     const date = await corpusDateFor(type);
+    // #102: party from the State's district layer, only where its district and name match.
+    if (type === "members") local = await withLayerParty(local);
     const annotated = await annotateLocalResult(local as object, !apiKey, date);
     return answer(annotated, date, page, order);
   }
@@ -441,13 +455,19 @@ async function callToolUncapped(
         if (full_text && local && billTextOmitted(local)) {
           local = apiKey ? null : { ...local, betanyc: { ...((local as { betanyc?: object }).betanyc ?? {}), text_note: BILL_TEXT_OMITTED_NOTE } };
         }
-        // An Assembly bill's memo and votes are not in the API: the answer says so (#80, #84). The
-        // notes are read from the whole record, before billRecord leaves fields out.
-        const localResp = await fitText((size) => localResponse(local && view(withAssemblyNotes(local, print_no, year), size), "bills"));
+        // An Assembly bill's memo and votes are not in the API: the answer says so (#80, #84), or,
+        // when the corpus has read the bill's nyassembly.gov page, gives the memo from there
+        // (#96) and points to get_bill_votes for the Assembly's votes (#95). The notes are read
+        // from the whole record, before billRecord leaves fields out. With full_text (the bill's
+        // text, in parts) the memo is left out, and its note stays.
+        const asm = await localAssemblyBill(year, print_no);
+        const shape = (bill: Parameters<typeof withAssemblyNotes>[0], size: number) => full_text
+          ? view(withAssemblyNotes(bill, print_no, year, asm && { ...asm, memo: null }), size)
+          : withAssemblyMemo(view(withAssemblyNotes(bill, print_no, year, asm), size), asm, print_no, size);
+        const localResp = await fitText((size) => localResponse(local && shape(local, size), "bills"));
         if (localResp) return localResp;
         const result = await getBill(apiKey, year, print_no, full_text === true);
-        const noted = withAssemblyNotes(result, print_no, year);
-        return (await fitText((size) => answer(view(noted, size), "live")))!;
+        return (await fitText((size) => answer(shape(result, size), "live")))!;
       }
 
       case "list_bills": {
@@ -471,13 +491,27 @@ async function callToolUncapped(
         // Votes always fetched live — they change frequently. They come from
         // the bill response; there is no separate votes endpoint (issue #20).
         const year = session_year ?? currentSessionYear();
+        // With no API key the Senate's votes cannot be asked for, but the Assembly's votes the
+        // corpus holds can still be given, with the Senate side said to be missing.
+        if (!apiKey) {
+          const stored = await localAssemblyBill(year, print_no);
+          if (stored && stored.votes.length > 0) {
+            const votes = withAssemblyVotes({ items: [], size: 0 }, stored);
+            return answer({ ...votes, betanyc: { ...((votes as { betanyc?: object }).betanyc ?? {}), senate_votes: SENATE_VOTES_NEED_KEY } },
+              await corpusDateFor("bills"));
+          }
+        }
         const bill = await getBillForVotes(apiKey, year, print_no);
-        const votes = votesOf(bill);
-        // The API has Senate votes only: for a bill that has been in the Assembly, the answer says
-        // so and links the Assembly's votes, so an empty list is not read as "no votes" (#80).
-        const note = assemblyVotesNote(bill, votes, print_no, year);
-        // #76: each member by who they are (slimVoteMembers keeps the note).
-        return answer(slimVoteMembers(note ? { ...votes, betanyc: { note } } : votes), "live");
+        // #76: each Senate member by who they are. Then the Assembly's votes, which the API lacks,
+        // from the bill's nyassembly.gov page as the corpus stored it (#95), each labeled with
+        // its source and read date. Never read from nyassembly.gov here.
+        const asm = await localAssemblyBill(year, print_no);
+        const votes = withAssemblyVotes(slimVoteMembers(votesOf(bill)), asm);
+        // For a bill that has been in the Assembly with no Assembly votes here, the answer says so
+        // and links them, so an empty list is not read as "no votes" (#80); when BetaNYC read the
+        // page and it showed none, it says that, with the date. Off when Assembly votes are here.
+        const note = assemblyVotesNote(bill, votes, print_no, year, asm?.read);
+        return answer(note ? { ...votes, betanyc: { ...((votes as { betanyc?: object }).betanyc ?? {}), note } } : votes, "live");
       }
 
       case "get_bill_updates": {
@@ -492,6 +526,18 @@ async function callToolUncapped(
         // with content_type "bills" (issue #19 merged the duplicate).
         const results = await getUpdates(apiKey, from, to, undefined, "bills", page.limit, page.offset);
         return answer(results, "live", page);
+      }
+
+      // ── Lobbying (local copy of COELIG open data only; #101) ───────────────
+      case "get_bill_lobbying": {
+        const { print_no, session_year, limit, offset } = parseArgs(name, {
+          print_no: PRINT_NO,
+          session_year: YEAR.optional(),
+          limit: LIMIT,
+          offset: OFFSET,
+        }, args);
+        const page = pageOf(limit, offset, 20, 50);
+        return billLobbying(print_no, sessionOf(session_year ?? currentSessionYear()), page.limit, page.offset, page.lowered === true);
       }
 
       // ── Laws ────────────────────────────────────────────────────────────────
@@ -867,6 +913,12 @@ async function callToolUncapped(
           page.offset
         );
         return answer(results, "live", page);
+      }
+
+      // ── Districts (#102) ────────────────────────────────────────────────────
+      case "find_district": {
+        const { lat, lon } = parseArgs(name, { lat: LAT, lon: LON }, args);
+        return await findDistrict(lat, lon);
       }
 
       default:

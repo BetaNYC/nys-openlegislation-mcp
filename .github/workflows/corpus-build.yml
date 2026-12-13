@@ -4,19 +4,30 @@
 #
 # When: every day at 08:41 UTC (03:41 EST, 04:41 EDT). The schedule picks the mode from the UTC
 # date: the 1st of the month is "monthly", a Sunday is "weekly", any other day is "daily".
+# While the 2027 Legislature is seated, January 1 to February 15, a second run at 11:17 UTC each
+# day is "weekly", so members and committees are fetched daily (#93). Remove those two cron lines
+# after February 15, 2027 (README, "New session").
 # workflow_dispatch runs any mode by hand; its `dry_run` input (default true) builds and checks
 # but publishes nothing.
 #
-# Modes:
-#   daily        start from the newest release, run scripts/sync.js, then the Assembly floor
-#                transcripts (scripts/fetch-assembly-transcripts.js, #97)
-#   weekly       daily, plus members and committees again (fetch-data.js --types=members,committees)
+# Modes (every mode also runs scripts/fetch-lobbying.js, COELIG's lobbyist registrations from
+# data.ny.gov, #101: no key, one metadata request, and a download only when the dataset changed):
+#   daily        start from the newest release, run scripts/sync.js, then read Assembly votes and
+#                memos from nyassembly.gov (scripts/fetch-assembly-bills.js; a warning, never a
+#                failed build, when the site stops it), then the Assembly floor transcripts those
+#                bill pages link (scripts/fetch-assembly-transcripts.js, #97; the same)
+#   weekly       daily, plus members and committees again for the current session
+#                (fetch-data.js --types=members,committees --start-year=current) and the State's
+#                district shapes (fetch-districts.js, #102; no API key)
 #   monthly      weekly, plus every law again (fetch-data.js --types=laws), the backstop for the
 #                law changes the daily feed misses
 #   bootstrap    no release to start from (the first build, or every recent release is gone or
-#                bad): a full fetch-data.js, then sync.js. Allow 3 to 5 hours; jobs stop at 6.
-#   bill-detail  per-bill detail backfill for one `session`. It needs a fetch-data.js step that
-#                this version does not have (#73), so it stops with an error for now.
+#                bad): a full fetch-data.js, then sync.js, then the district shapes. Allow 3 to 5
+#                hours; jobs stop at 6.
+#   bill-detail  by hand: daily, plus each of one `session`'s bills, agendas and calendars saved
+#                whole (fetch-data.js --detail, #73). Bill text is kept unless `no_text` is checked.
+#                It stops itself after 240 minutes and publishes what it saved; run it again to
+#                go on from there.
 #
 # Off until a maintainer turns it on: nothing is published unless the repository variable
 # CORPUS_AUTO_PUBLISH is "true" (Settings > Secrets and variables > Actions > Variables) and the
@@ -25,9 +36,10 @@
 #   1. plan (no permissions): picks the mode and the build's time limit.
 #   2. build (contents: read, and the only job with the Senate API key): installs the newest
 #      release with scripts/pull-corpus.sh (SHA-256, quick_check), syncs, refreshes what the mode
-#      asks for, checks freshness (scripts/check-freshness.js, #88), builds the release
-#      (scripts/build-release.js: VACUUM INTO, journal_mode=DELETE, integrity_check, zstd -19
-#      --long=27, manifest.json), checks it (scripts/verify-release.js, row-count floors against
+#      asks for, loads the reviewed roster snapshots (scripts/load-snapshots.js, #91), checks
+#      freshness (scripts/check-freshness.js, #88), builds the release (scripts/build-release.js:
+#      VACUUM INTO, journal_mode=DELETE, integrity_check, zstd -19 --long=27, manifest.json),
+#      checks it (scripts/verify-release.js, row-count floors against
 #      the last release's manifest), lists the releases to prune, and hands the files to publish.
 #   3. publish (contents: write, only this job; no API key, no npm install, no repository code
 #      run): checks the SHA-256 again, refuses a build that is not newer than the newest
@@ -47,6 +59,10 @@ name: Corpus build
 on:
   schedule:
     - cron: "41 8 * * *"
+    # The 2027 seating window (#93): members and committees daily, January 1 to February 15.
+    # Remove these two lines after February 15, 2027.
+    - cron: "17 11 1-31 1 *"
+    - cron: "17 11 1-15 2 *"
   workflow_dispatch:
     inputs:
       mode:
@@ -58,6 +74,10 @@ on:
         description: "Session year, for bill-detail only (an odd year, e.g. 2025)"
         type: string
         default: ""
+      no_text:
+        description: "bill-detail only: save bills without their full text (smaller release)"
+        type: boolean
+        default: false
       dry_run:
         description: "Build and check only; publish nothing (uncheck to publish, if CORPUS_AUTO_PUBLISH is true)"
         type: boolean
@@ -79,7 +99,7 @@ jobs:
   plan:
     name: Pick the mode
     # This repository's main branch only: never a fork, never another branch. Scheduled runs
-    # also wait until CORPUS_AUTO_PUBLISH is "true" (Noel's decision, with the
+    # (all three cron lines) also wait until CORPUS_AUTO_PUBLISH is "true" (Noel's decision, with the
     # NYS_LEGISLATION_API_KEY secret in place), so the schedule does not fail every day before
     # then. A hand run (workflow_dispatch) always runs and publishes only as the publish job allows.
     if: >-
@@ -96,11 +116,14 @@ jobs:
         id: plan
         env:
           EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
           INPUT_MODE: ${{ inputs.mode }}
           INPUT_SESSION: ${{ inputs.session }}
         run: |
           set -euo pipefail
-          if [ "$EVENT" = "schedule" ]; then
+          if [ "$EVENT" = "schedule" ] && [ "$SCHEDULE" != "41 8 * * *" ]; then
+            MODE=weekly # the seating window's second daily run (#93)
+          elif [ "$EVENT" = "schedule" ]; then
             if [ "$(date -u +%d)" = "01" ]; then MODE=monthly
             elif [ "$(date -u +%u)" = "7" ]; then MODE=weekly
             else MODE=daily; fi
@@ -160,12 +183,6 @@ jobs:
             exit 1
           fi
 
-      - name: bill-detail is not available yet
-        if: env.MODE == 'bill-detail'
-        run: |
-          echo "::error::bill-detail needs per-bill detail fetching in scripts/fetch-data.js (#73), which this version does not have. Nothing was built."
-          exit 1
-
       # Every mode but bootstrap starts from the last good release. --allow-stale: it is
       # yesterday's corpus, and the sync below brings it up to date before the freshness check.
       - name: Start from the newest release
@@ -203,40 +220,106 @@ jobs:
           NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
         run: node scripts/sync.js
 
+      # Assembly votes and sponsor memos from nyassembly.gov (#95, #96), which the Senate's API
+      # does not carry: the bill pages of bills the sync just stored with action in the Assembly,
+      # then, with the time left, the next part of the current session's passed bills (resumable;
+      # once every one is read it reads nothing). Every request goes through
+      # scripts/assembly/fetch.js: one at a time, at least 4 s apart, robots.txt obeyed. Time-boxed
+      # to 30 + 15 minutes, so a busy session day cannot push the build past its limit.
+      #
+      # A stop (403, 429, CAPTCHA, robots: exit 2) or many unreadable pages (exit 3) is a warning,
+      # not a failed build: trouble on the Assembly's site must not hold back the Senate data.
+      # Each bill is written whole or not at all, so the corpus keeps every bill read before the
+      # stop, and every other bill keeps its last good read (and says its read date). Any other
+      # exit (a bug, an unreadable corpus) fails the build, as it should be seen. Not in
+      # bootstrap or bill-detail: a first build has no "changed" bills to speak of, and the
+      # backfill runs on the nights after.
+      - name: Assembly votes and memos from nyassembly.gov
+        if: env.MODE == 'daily' || env.MODE == 'weekly' || env.MODE == 'monthly'
+        env:
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+          NYS_ASSEMBLY_LOCK_DIR: ${{ runner.temp }}/assembly-lock
+        run: |
+          set -euo pipefail
+          step() {
+            set +e
+            node scripts/fetch-assembly-bills.js "$@"
+            local rc=$?
+            set -e
+            case "$rc" in
+              0) return 0 ;;
+              2) echo "::warning::nyassembly.gov stopped the Assembly step (block, rate limit or robot check). Bills read before the stop are kept; the rest keep their last read." ; return 2 ;;
+              3) echo "::warning::Many nyassembly.gov pages did not parse; the site may have changed. Pages that parsed were written. See the failed pages in the log." ; return 3 ;;
+              *) echo "::error::scripts/fetch-assembly-bills.js failed (exit $rc)." ; exit "$rc" ;;
+            esac
+          }
+          Y=$(TZ=America/New_York date +%Y)
+          SESSION=$(( Y % 2 == 0 ? Y - 1 : Y ))
+          if step --max-minutes=30 --page-cache="$RUNNER_TEMP/assembly-pages"; then
+            step --backfill --session="$SESSION" --limit=200 --max-minutes=15 || true
+          fi
+          echo "Assembly step done (session $SESSION backfill part included if the first part worked)" >> "$GITHUB_STEP_SUMMARY"
+
       # Assembly floor transcripts (#97): the files linked from the bill pages the Assembly bill
-      # step records (#95; until it runs, nothing is linked and this reads nothing). Every mode,
-      # after the bills, through scripts/assembly/fetch.js (one request at least 4 s apart, robots
-      # obeyed, If-None-Match). Exit 3 means the Assembly's site said stop (403, 429, CAPTCHA or
+      # step records (#95). Daily, weekly and monthly, after the bills, through
+      # scripts/assembly/fetch.js (one request at least 4 s apart, robots obeyed, If-None-Match). Exit 3 means the Assembly's site said stop (403, 429, CAPTCHA or
       # robots.txt): the Senate's data, the bulk of the corpus, is still published, the Assembly
       # files read before the stop are complete, and fetched_at_assembly_transcripts keeps its old
       # value, so about_data shows the Assembly data's real age. Any other
       # failure (a parser contract, a bug) fails the build.
       - name: Assembly floor transcripts
+        if: env.MODE == 'daily' || env.MODE == 'weekly' || env.MODE == 'monthly'
         env:
           NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
           NYS_ASSEMBLY_LOCK_DIR: ${{ runner.temp }}/assembly-lock
         run: |
           set -uo pipefail
-          node scripts/fetch-assembly-transcripts.js
-          rc=$?
+          # Actions runs bash with -e: catch the exit code rather than stop at it.
+          rc=0
+          node scripts/fetch-assembly-transcripts.js || rc=$?
           if [ "$rc" -eq 3 ]; then
             echo "::warning::The Assembly's site asked us to stop; Assembly floor transcripts were not refreshed this run."
             exit 0
           fi
           exit "$rc"
 
-      # fetch-data.js rewrites include_law_text and include_transcript_text in sync_state from
-      # its own flags, so every partial fetch passes the flags the corpus was built with.
+      # The current session only (--start-year=current, which moves to 2027 on January 1; in an
+      # even year it also asks for the next session's members): about 46 requests. A --types run
+      # leaves start_year and the law and transcript text settings alone.
       - name: Members and committees again (weekly and monthly)
         if: env.MODE == 'weekly' || env.MODE == 'monthly'
         env:
           NYS_LEGISLATION_API_KEY: ${{ secrets.NYS_LEGISLATION_API_KEY }}
           NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+        run: node scripts/fetch-data.js --types=members,committees --start-year=current
+
+      # Each summary row of one session fetched whole from its own endpoint, saved as it arrives
+      # and skipped when already full, so a stopped run goes on where it left off (#73). A
+      # session is tens of thousands of requests at the client's 500 ms pace, more than one job
+      # can hold: after 240 minutes it is stopped and the build publishes what it saved. A failed
+      # item fails the step, so nothing is published. Text is kept, as sync.js keeps it, unless
+      # no_text is checked (--no-text: bills asked with view=no_fulltext).
+      - name: Per-item detail for one session (bill-detail)
+        if: env.MODE == 'bill-detail'
+        env:
+          NYS_LEGISLATION_API_KEY: ${{ secrets.NYS_LEGISLATION_API_KEY }}
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+          INPUT_SESSION: ${{ inputs.session }}
+          NO_TEXT: ${{ inputs.no_text && '1' || '0' }}
         run: |
           set -euo pipefail
-          FLAGS=$(node scripts/lib/corpus-release.js text-flags "$NYS_CORPUS_DB")
-          # shellcheck disable=SC2086 # FLAGS is zero or more plain flags
-          node scripts/fetch-data.js --types=members,committees $FLAGS
+          ARGS=(--detail "--session=$INPUT_SESSION" "--types=bills,agendas,calendars")
+          if [ "$NO_TEXT" = "1" ]; then ARGS+=(--no-text); fi
+          set +e
+          timeout --signal=TERM 240m node scripts/fetch-data.js "${ARGS[@]}"
+          rc=$?
+          set -e
+          if [ "$rc" -eq 124 ]; then
+            echo "::warning::The detail fetch for session $INPUT_SESSION stopped after 240 minutes. What it saved is published; run bill-detail again to go on."
+            echo "Detail fetch for $INPUT_SESSION stopped after 240 minutes (partial)." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$rc" -ne 0 ]; then
+            exit "$rc"
+          fi
 
       - name: Every law again (monthly)
         if: env.MODE == 'monthly'
@@ -249,8 +332,42 @@ jobs:
           # shellcheck disable=SC2086 # FLAGS is zero or more plain flags
           node scripts/fetch-data.js --types=laws $FLAGS
 
-      # The reviewed member and committee roster snapshots (#91) are loaded here once that
-      # change adds its loader.
+      # The State's Senate and Assembly district shapes (#102), for find_district and the party on
+      # member rows: about six requests to the NYS GIS Clearinghouse's public ArcGIS services, no
+      # API key. A failed download keeps the copy the corpus already has (or none) and warns; it
+      # does not stop the build. Re-running is safe: each chamber's rows are replaced together.
+      - name: District shapes (weekly, monthly and bootstrap)
+        if: env.MODE == 'weekly' || env.MODE == 'monthly' || env.MODE == 'bootstrap'
+        env:
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+        run: |
+          if ! node scripts/fetch-districts.js; then
+            echo "::warning::The district shapes could not be downloaded; the corpus keeps the copy it had (or none)."
+          fi
+
+      # The person-reviewed roster (#91): served_from, served_until and source_url from
+      # data/snapshots/member-terms.json on this commit, into member_sessions. No file, or a
+      # corpus without member_sessions, loads nothing; a file that is not valid fails the build
+      # (CI checks the file before it can merge).
+      - name: Load the reviewed roster snapshots
+        env:
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+        run: node scripts/load-snapshots.js --db "$NYS_CORPUS_DB"
+
+      # COELIG's lobbyist registrations that name a bill, from data.ny.gov, for get_bill_lobbying
+      # (#101). No key. It reads the dataset's metadata (one request) and downloads only when
+      # COELIG's dataset has changed or a period is missing: one grouped query per two-year period,
+      # one at a time, under 3 minutes in all (measured 2026-12-13). A failure fails the build,
+      # so no corpus is published with an out-of-date lobbying copy.
+      - name: Lobbying registrations from data.ny.gov (COELIG)
+        env:
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+        run: |
+          set -euo pipefail
+          if ! node scripts/fetch-lobbying.js; then
+            echo "::error::The COELIG lobbying download from data.ny.gov failed (the log above says which part). Nothing was published. Run again later, or check https://data.ny.gov/d/se5j-cmbb."
+            exit 1
+          fi
 
       - name: Build the release files
         run: node scripts/build-release.js "$RUNNER_TEMP/corpus/corpus.db" "$RUNNER_TEMP/release"

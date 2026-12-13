@@ -1,0 +1,197 @@
+# Export the member and Senate committee rosters from the newest corpus release and, when they
+# changed, open a pull request for a person to review (#91; epic #79). README.md, "Roster
+# snapshots", has the whole story.
+#
+# Why: the Senate's Open Legislation API has no member or committee updates feed and no term
+# dates, and a roster that is never looked at goes stale and mixes former members with current
+# ones (#74). A reviewed file in git turns each roster change into something a person checks.
+#
+# When: Mondays at 10:23 UTC, after Sunday's weekly corpus build has fetched members and
+# committees again, and by hand (Actions > Roster snapshot > Run workflow).
+#
+#   1. Install the newest corpus-* release with scripts/pull-corpus.sh into the runner's temp
+#      folder (no API key; the repository is public). No release yet: say so and stop, green.
+#   2. If a roster pull request is already open (branch data/rosters-*), start from its files,
+#      so a person's edits there are kept, and add a commit to it instead of opening another.
+#   3. scripts/export-snapshots.js merges the corpus's rosters into data/snapshots/, keeping every
+#      row and every field a person filled. A file is rewritten only when its rows change: when
+#      nothing but the fetch date changed, there is nothing to commit and the job stops.
+#   4. Push a branch data/rosters-YYYY-MM-DD-<run id> and open a pull request whose body lists who
+#      appeared, who left, who changed district or committee, and which rows need dates.
+#   5. Start CI on the branch with `gh workflow run ci.yml` (a pull request opened with
+#      GITHUB_TOKEN starts no workflows).
+#
+# A person checks each change against nysenate.gov and nyassembly.gov, fills served_from,
+# served_until and source_url, and merges. Merging is a person's call. The next corpus build
+# loads the reviewed fields (scripts/load-snapshots.js); no version bump is needed.
+#
+# The check of "current" against the official member pages: export-snapshots.js compares the
+# Assembly seats with BetaNYC's copy of nyassembly.gov /mem/ in the corpus release
+# (assembly_members_site, read by the corpus build, #98) and lists disagreements in the report.
+# This job still fetches no page outside GitHub.
+#
+# Needs the repository setting "Allow GitHub Actions to create and approve pull requests"
+# (Settings > Actions > General > Workflow permissions). Without it the job pushes the branch and
+# fails at the pull request step, which still shows the change.
+#
+# Actions are pinned by commit (the version in a comment), as this workflow can push branches.
+
+name: Roster snapshot
+
+on:
+  schedule:
+    - cron: "23 10 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: roster-snapshot
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    name: Export the rosters and open a pull request if they changed
+    # This repository's main branch only: never a fork, never another branch.
+    if: github.repository == 'BetaNYC/nys-openlegislation-mcp' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # push the data/rosters-* branch
+      pull-requests: write # open the pull request, or comment on the open one
+      actions: write # start CI on the branch: pull requests opened with GITHUB_TOKEN start no workflows
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.x"
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: zstd is installed
+        run: |
+          set -euo pipefail
+          command -v zstd > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q zstd; }
+          zstd --version
+
+      # --allow-stale: a stale corpus still has a roster worth reviewing; the freshness watcher
+      # (freshness-watch.yml, #92) is what reports staleness.
+      - name: Install the newest corpus release
+        id: corpus
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          set +e
+          scripts/pull-corpus.sh --repo "$GITHUB_REPOSITORY" --data-dir "$RUNNER_TEMP/corpus" --allow-stale
+          rc=$?
+          set -e
+          if [ "$rc" -eq 3 ]; then
+            echo "No corpus-* release has been published yet, so there is no roster to export. Nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ "$rc" -eq 0 ] || exit "$rc"
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      # The scripts always run from main; only the two data files come from an open roster PR.
+      - name: Start from an open roster pull request, if there is one
+        id: open
+        if: steps.corpus.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          OPEN=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base main --limit 100 --json number,headRefName \
+            --jq '[.[] | select(.headRefName | startswith("data/rosters-"))] | sort_by(.number) | first // empty | "\(.number) \(.headRefName)"')
+          if [ -z "$OPEN" ]; then
+            echo "number=" >> "$GITHUB_OUTPUT"
+            echo "No roster pull request is open."
+            exit 0
+          fi
+          NUMBER=${OPEN%% *}
+          BRANCH=${OPEN#* }
+          case "$BRANCH" in data/rosters-[0-9A-Za-z-]*) ;; *) echo "::error::unexpected branch name '$BRANCH'"; exit 1 ;; esac
+          git fetch --no-tags origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+          for F in member-terms.json senate-committees.json; do
+            if git cat-file -e "origin/$BRANCH:data/snapshots/$F" 2> /dev/null; then
+              mkdir -p data/snapshots
+              git show "origin/$BRANCH:data/snapshots/$F" > "data/snapshots/$F"
+            fi
+          done
+          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          echo "Starting from the files in #$NUMBER ($BRANCH)." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Export the rosters
+        id: export
+        if: steps.corpus.outputs.skip == 'false'
+        run: |
+          set -euo pipefail
+          node scripts/export-snapshots.js --db "$RUNNER_TEMP/corpus/corpus.db" \
+            --report "$RUNNER_TEMP/roster-report.md" --summary "$RUNNER_TEMP/roster-summary.json"
+          CHANGED=$(jq -r .changed "$RUNNER_TEMP/roster-summary.json")
+          BUILD=$(jq -r '.build_id // "unknown"' "$RUNNER_TEMP/roster-summary.json")
+          echo "changed=$CHANGED" >> "$GITHUB_OUTPUT"
+          echo "build_id=$BUILD" >> "$GITHUB_OUTPUT"
+          if [ "$CHANGED" != "true" ]; then
+            echo "No change in the rosters from $BUILD (fetch dates do not count). Nothing to review." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/roster-report.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # The Assembly seats are checked against nyassembly.gov's member list inside
+      # export-snapshots.js, from the corpus (#98); disagreements are in the report above.
+
+      - name: Push the branch and open (or update) the pull request
+        if: steps.corpus.outputs.skip == 'false' && steps.export.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPEN_NUMBER: ${{ steps.open.outputs.number }}
+          OPEN_BRANCH: ${{ steps.open.outputs.branch }}
+          BUILD_ID: ${{ steps.export.outputs.build_id }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          # Set the new files aside, then put them on the branch they go to.
+          mkdir -p "$RUNNER_TEMP/snapshots"
+          cp data/snapshots/*.json "$RUNNER_TEMP/snapshots/"
+          git checkout -- . 2> /dev/null || true
+          git clean -fdq -- data/snapshots
+          if [ -n "$OPEN_NUMBER" ]; then
+            BRANCH="$OPEN_BRANCH"
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+          else
+            BRANCH="data/rosters-$(date -u +%Y-%m-%d)-$RUN_ID"
+            git checkout -b "$BRANCH"
+          fi
+          mkdir -p data/snapshots
+          cp "$RUNNER_TEMP/snapshots/"*.json data/snapshots/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/snapshots
+          if git diff --cached --quiet; then
+            echo "Nothing to commit on $BRANCH."
+            exit 0
+          fi
+          git commit -q -m "data: roster snapshot from $BUILD_ID (#91)"
+          git push -u origin "$BRANCH"
+          if [ -n "$OPEN_NUMBER" ]; then
+            {
+              echo "A newer roster export, from \`$BUILD_ID\`, was added to this pull request. Fields filled in here were kept."
+              echo
+              cat "$RUNNER_TEMP/roster-report.md"
+            } > "$RUNNER_TEMP/comment.md"
+            gh pr comment "$OPEN_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comment.md"
+          else
+            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+              --title "data: roster changes for review ($(date -u +%Y-%m-%d))" \
+              --body-file "$RUNNER_TEMP/roster-report.md"
+          fi
+          # A pull request opened or pushed with GITHUB_TOKEN starts no workflows, so start CI here.
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"

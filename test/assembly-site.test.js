@@ -393,3 +393,36 @@ test("get_committee shows what changed between BetaNYC's reads, and today's rost
   const list = json(await call("list_committees", { chamber: "assembly" }));
   assert.equal(list.items.find((c) => c.id === 159).memberCount, 8);
 });
+
+// #91's roster snapshot report checks the Assembly seats against nyassembly.gov's member list.
+test("the roster snapshot report flags Assembly seats where nyassembly.gov and the API disagree", { skip }, async () => {
+  const { assemblySiteRowsFromDb, assemblySiteDisagreements, renderReport } = await import("../scripts/lib/roster-snapshots.js");
+  const db = freshDb();
+  assert.equal(assemblySiteRowsFromDb(db, {}), null, "no copy of the site: no check");
+  clock = Date.parse("2026-12-13T08:00:00Z");
+  await run(db, fakeFetcher(), "members");
+  const site = assemblySiteRowsFromDb(db, state(db));
+  assert.equal(site.rows.length, 150);
+  assert.equal(site.asOf, "2026-12-13T03:00:00-05:00");
+  const row = (district, short_name, extra = {}) => ({ member_id: district, chamber: "ASSEMBLY", session_year: 2025, district, short_name, full_name: null, incumbent_as_of_fetch: true, ...extra });
+  const bores = site.rows.find((r) => r.district === 73).name; // Alex Bores
+  assert.equal(bores, "Alex Bores");
+  const api = site.rows.filter((r) => ![1, 2, 3].includes(r.district)).map((r) => row(r.district, r.name.split(" ").pop().toUpperCase().replace(/[^A-Z-]/g, "")));
+  api.find((r) => r.district === 73).short_name = "BORES A"; // a trailing initial still matches
+  api.push(row(1, "SOMEONE"));                                 // the site lists a different name
+  api.push(row(2, "GONE", { incumbent_as_of_fetch: false }));  // not serving: no API member for 2
+  api.push(row(151, "EXTRA"));                                 // a district the site does not list
+  api.push(row(73, "BORES", { session_year: 2023 }));          // another session: ignored
+  const d = assemblySiteDisagreements(api, site, 2025);
+  const n = (k) => site.rows.find((r) => r.district === k).name;
+  assert.deepEqual(d, [
+    `District 1: the API lists SOMEONE; nyassembly.gov lists ${n(1)}`,
+    `District 2: nyassembly.gov lists ${n(2)}; the API has no serving member`,
+    `District 3: nyassembly.gov lists ${n(3)}; the API has no serving member`,
+    "District 151: the API lists EXTRA; nyassembly.gov lists nobody",
+  ]);
+  const report = renderReport({ build_id: "corpus-x", members: null, committees: null, assemblySite: { asOf: site.asOf, disagreements: d } });
+  assert.match(report, /### Assembly seats where nyassembly\.gov \(read 2026-12-13T03:00:00-05:00\) and the API disagree \(4\)/);
+  assert.match(renderReport({ build_id: "x", members: null, committees: null, assemblySite: { asOf: site.asOf, disagreements: [] } }), /agree on who holds every Assembly seat/);
+  assert.match(renderReport({ build_id: "x", members: null, committees: null }), /were not checked against it/);
+});

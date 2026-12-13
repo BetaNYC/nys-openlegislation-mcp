@@ -443,7 +443,7 @@ It stays quiet, opening no issue, while the repository variable `CORPUS_AUTO_PUB
 
 ## Tools
 
-33 tools, listed below by kind.
+34 tools, listed below by kind.
 
 Every tool rejects parameters it does not declare, rather than ignoring them.
 Passing an undeclared key returns an error naming both the offending key and the
@@ -497,6 +497,7 @@ new doc type in a browser before adding it.
 | `list_members` | List Senate or Assembly members for a session year, or with `district`, everyone who held that seat in the session, oldest first, with a note when it changed hands mid-session. Rows are summaries: ID, short and full name, chamber, district, `sessionYearsServed`, and `incumbent` for the current session (`false`: no longer serving) |
 | `get_member` | Get a specific legislator by member ID; errors if the member sits in the other chamber from `chamber`. Full and short name, district, chamber, sessions served, and an email address under `person`; the API has no party, phone or office address. The record is read as of the session asked; when the API has only another session's record, `betanyc.note` says which (a corpus downloaded before 4.0.0 may have only the short name and district) |
 | `search_members` | Search legislators by name; every row carries `chamber`, and `fullName` where known (a locally served member who has never prime-sponsored a bill has none). Defaults to the current session. Served from the local corpus when present (works without a key), as summaries like `list_members` rows; live rows are full records read as of the session asked |
+| `get_member_bills` | Bills a member sponsored (`role: "sponsor"`, the default), co-sponsored (`"cosponsor"`) or multi-sponsored (`"multisponsor"`, Assembly bills only) in one session: print number, title, status and its date, committee, signed or vetoed, the member's role, and the nysenate.gov link; paged (`limit` default 25, max 100; `offset`). Resolutions are left out unless `include_resolutions: true`. Prime sponsors come from the local copy when it has the session (works without a key), otherwise from the live bill search (`sponsor.member.memberId:{id}`); co- and multi-sponsors only from the live search (`\*.coSponsors.items.memberId:{id}`), since the local copy keeps each bill's sponsor but not its co-sponsors. The member is checked first: the wrong chamber or an unknown ID is an error, and a member who left is noted |
 
 ### Districts
 
@@ -611,6 +612,7 @@ Once connected to Claude Desktop, you can ask:
 - *"Show me the text of Section 701 of the Education Law"*
 - *"What NYS legislation changed this week?"*
 - *"Search for bills sponsored by Krueger about climate"*
+- *"Which bills did Senator Addabbo co-sponsor in the 2025 session?"*
 - *"What was said on the floor about S6953 in the 2025 session?"*
 - *"Where is the video of the Assembly debate on A11560?"*
 - *"Which committees met in the Senate on June 12, 2025, and where is the video?"*

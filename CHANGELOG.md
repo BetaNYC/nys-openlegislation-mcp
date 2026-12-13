@@ -22,6 +22,11 @@ Epic #134. Not yet in a version: the version and release are BetaNYC's call.
   hearing search by `date:`; keyless, from the local copy. Senate video is not linked: an optional
   YouTube Data API lookup is built **off by default** (`NYS_SENATE_VIDEO=youtube`,
   `YOUTUBE_API_KEY`, `NYS_SENATE_YOUTUBE_CHANNEL_ID`), waiting for BetaNYC's decision.
+- **`get_member_bills` (#124).** The bills a member sponsored, co-sponsored or multi-sponsored
+  (Assembly) in one session, with status and link, paged. Prime sponsors from the local copy first
+  (keyless), else the live search `sponsor.member.memberId:{id}`; co- and multi-sponsors live only
+  (`\*.coSponsors.items.memberId`, `\*.multiSponsors.items.memberId`). Resolutions are left out
+  unless asked (`billType.resolution:false`). The member is checked for chamber and session first.
 - `fetchMeetings` in `src/committees.ts`, shared by `get_committee_meetings` and the video finder.
 
 ## [4.0.0] - Unreleased

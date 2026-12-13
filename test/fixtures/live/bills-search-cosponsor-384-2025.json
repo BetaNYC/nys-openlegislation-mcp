@@ -1,0 +1,409 @@
+{
+  "request": "GET /bills/2025/search?term=%5C*.coSponsors.items.memberId%3A384+AND+billType.resolution%3Afalse&limit=3&offset=1",
+  "recorded": "2026-12-13T13:32:33.720Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "search-results list",
+    "total": 497,
+    "offsetStart": 1,
+    "offsetEnd": 3,
+    "limit": 3,
+    "result": {
+      "items": [
+        {
+          "result": {
+            "basePrintNo": "S9073",
+            "session": 2025,
+            "basePrintNoStr": "S9073-2025",
+            "printNo": "S9073A",
+            "billType": {
+              "chamber": "SENATE",
+              "desc": "Senate",
+              "resolution": false
+            },
+            "title": "Prohibits the sale of certain products that contain regulated perfluoroalkyl and polyfluoroalkyl substances; and provides penalties for violations",
+            "activeVersion": "A",
+            "year": 2026,
+            "publishedDateTime": "2026-01-28T17:38:44.672203",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 1233,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Pete Harckham",
+                "shortName": "HARCKHAM",
+                "imgName": "1053_Pete_Harckham.jpg",
+                "sessionMemberId": 2357,
+                "sessionYear": 2025,
+                "districtCode": 40,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "Prohibits the sale of certain products that contain regulated perfluoroalkyl and polyfluoroalkyl substances; requires manufacturers of products containing PFAS to provide notice of such fact to persons that offer the products for sale or distribution; provides penalties for violations.",
+            "signed": false,
+            "adopted": false,
+            "vetoed": false,
+            "status": {
+              "statusType": "IN_ASSEMBLY_COMM",
+              "statusDesc": "In Assembly Committee",
+              "actionDate": "2026-02-10",
+              "committeeName": "Environmental Conservation",
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "IN_SENATE_COMM",
+                  "statusDesc": "In Senate Committee",
+                  "actionDate": "2026-01-28",
+                  "committeeName": "Environmental Conservation",
+                  "billCalNo": null
+                },
+                {
+                  "statusType": "SENATE_FLOOR",
+                  "statusDesc": "Senate Floor Calendar",
+                  "actionDate": "2026-02-09",
+                  "committeeName": null,
+                  "billCalNo": 266
+                },
+                {
+                  "statusType": "PASSED_SENATE",
+                  "statusDesc": "Passed Senate",
+                  "actionDate": "2026-02-10",
+                  "committeeName": null,
+                  "billCalNo": null
+                },
+                {
+                  "statusType": "IN_ASSEMBLY_COMM",
+                  "statusDesc": "In Assembly Committee",
+                  "actionDate": "2026-02-10",
+                  "committeeName": "Environmental Conservation",
+                  "billCalNo": null
+                }
+              ],
+              "size": 4
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "S9073",
+                    "session": 2025,
+                    "basePrintNoStr": "S9073-2025",
+                    "printNo": "S9073",
+                    "version": ""
+                  },
+                  "date": "2026-01-28",
+                  "chamber": "SENATE",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO ENVIRONMENTAL CONSERVATION"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9073",
+                    "session": 2025,
+                    "basePrintNoStr": "S9073-2025",
+                    "printNo": "S9073",
+                    "version": ""
+                  },
+                  "date": "2026-02-04",
+                  "chamber": "SENATE",
+                  "sequenceNo": 2,
+                  "text": "1ST REPORT CAL.266"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9073",
+                    "session": 2025,
+                    "basePrintNoStr": "S9073-2025",
+                    "printNo": "S9073A",
+                    "version": "A"
+                  },
+                  "date": "2026-02-05",
+                  "chamber": "SENATE",
+                  "sequenceNo": 3,
+                  "text": "AMENDED 9073A"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9073",
+                    "session": 2025,
+                    "basePrintNoStr": "S9073-2025",
+                    "printNo": "S9073A",
+                    "version": "A"
+                  },
+                  "date": "2026-02-05",
+                  "chamber": "SENATE",
+                  "sequenceNo": 4,
+                  "text": "2ND REPORT CAL."
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9073",
+                    "session": 2025,
+                    "basePrintNoStr": "S9073-2025",
+                    "printNo": "S9073A",
+                    "version": "A"
+                  },
+                  "date": "2026-02-09",
+                  "chamber": "SENATE",
+                  "sequenceNo": 5,
+                  "text": "ADVANCED TO THIRD READING"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9073",
+                    "session": 2025,
+                    "basePrintNoStr": "S9073-2025",
+                    "printNo": "S9073A",
+                    "version": "A"
+                  },
+                  "date": "2026-02-10",
+                  "chamber": "SENATE",
+                  "sequenceNo": 6,
+                  "text": "PASSED SENATE"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9073",
+                    "session": 2025,
+                    "basePrintNoStr": "S9073-2025",
+                    "printNo": "S9073A",
+                    "version": "A"
+                  },
+                  "date": "2026-02-10",
+                  "chamber": "SENATE",
+                  "sequenceNo": 7,
+                  "text": "DELIVERED TO ASSEMBLY"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9073",
+                    "session": 2025,
+                    "basePrintNoStr": "S9073-2025",
+                    "printNo": "S9073A",
+                    "version": "A"
+                  },
+                  "date": "2026-02-10",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 8,
+                  "text": "REFERRED TO ENVIRONMENTAL CONSERVATION"
+                }
+              ],
+              "size": 8
+            },
+            "publishStatusMap": {
+              "items": {
+                "": {
+                  "version": "",
+                  "published": true,
+                  "effectDateTime": "2026-01-28T17:38:44.722789"
+                },
+                "A": {
+                  "version": "A",
+                  "published": true,
+                  "effectDateTime": "2026-02-05T00:00"
+                }
+              },
+              "size": 2
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        },
+        {
+          "result": {
+            "basePrintNo": "S9169",
+            "session": 2025,
+            "basePrintNoStr": "S9169-2025",
+            "printNo": "S9169",
+            "billType": {
+              "chamber": "SENATE",
+              "desc": "Senate",
+              "resolution": false
+            },
+            "title": "Establishes the managed long term care high acuity stabilization pool; appropriation",
+            "activeVersion": "",
+            "year": 2026,
+            "publishedDateTime": "2026-02-10T13:16:25.094968",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 1504,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Cordell Cleare",
+                "shortName": "CLEARE",
+                "imgName": "Cordell Cleare.jpg",
+                "sessionMemberId": 2347,
+                "sessionYear": 2025,
+                "districtCode": 30,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "Establishes the managed long term care high acuity stabilization pool to support managed long term care plans that demonstrate high performance on quality measures established by the department and serve a disproportionately high share of members with complex long term care needs or high service utilization.",
+            "signed": false,
+            "adopted": false,
+            "vetoed": false,
+            "status": {
+              "statusType": "IN_SENATE_COMM",
+              "statusDesc": "In Senate Committee",
+              "actionDate": "2026-02-10",
+              "committeeName": "Finance",
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "IN_SENATE_COMM",
+                  "statusDesc": "In Senate Committee",
+                  "actionDate": "2026-02-10",
+                  "committeeName": "Finance",
+                  "billCalNo": null
+                }
+              ],
+              "size": 1
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "S9169",
+                    "session": 2025,
+                    "basePrintNoStr": "S9169-2025",
+                    "printNo": "S9169",
+                    "version": ""
+                  },
+                  "date": "2026-02-10",
+                  "chamber": "SENATE",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO FINANCE"
+                }
+              ],
+              "size": 1
+            },
+            "publishStatusMap": {
+              "items": {
+                "": {
+                  "version": "",
+                  "published": true,
+                  "effectDateTime": "2026-02-10T13:16:25.145930"
+                }
+              },
+              "size": 1
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        },
+        {
+          "result": {
+            "basePrintNo": "S9171",
+            "session": 2025,
+            "basePrintNoStr": "S9171-2025",
+            "printNo": "S9171",
+            "billType": {
+              "chamber": "SENATE",
+              "desc": "Senate",
+              "resolution": false
+            },
+            "title": "Establishes a central business district toll credit for commercial trucks",
+            "activeVersion": "",
+            "year": 2026,
+            "publishedDateTime": "2026-02-10T13:17:02.71989",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 1512,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Jessica Scarcella-Spanton",
+                "shortName": "SCARCELLA-SPANTON",
+                "imgName": "1329_Jessica_Scarcella-Spanton.jpg",
+                "sessionMemberId": 2340,
+                "sessionYear": 2025,
+                "districtCode": 23,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "Establishes a tax credit for commercial trucks entering into the central business district for all additional tolls charged on trips into the central business district after the first entry per day.",
+            "signed": false,
+            "adopted": false,
+            "vetoed": false,
+            "status": {
+              "statusType": "IN_SENATE_COMM",
+              "statusDesc": "In Senate Committee",
+              "actionDate": "2026-02-10",
+              "committeeName": "Budget And Revenue",
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "IN_SENATE_COMM",
+                  "statusDesc": "In Senate Committee",
+                  "actionDate": "2026-02-10",
+                  "committeeName": "Budget And Revenue",
+                  "billCalNo": null
+                }
+              ],
+              "size": 1
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "S9171",
+                    "session": 2025,
+                    "basePrintNoStr": "S9171-2025",
+                    "printNo": "S9171",
+                    "version": ""
+                  },
+                  "date": "2026-02-10",
+                  "chamber": "SENATE",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO BUDGET AND REVENUE"
+                }
+              ],
+              "size": 1
+            },
+            "publishStatusMap": {
+              "items": {
+                "": {
+                  "version": "",
+                  "published": true,
+                  "effectDateTime": "2026-02-10T13:17:02.771780"
+                }
+              },
+              "size": 1
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        }
+      ],
+      "size": 3
+    }
+  }
+}

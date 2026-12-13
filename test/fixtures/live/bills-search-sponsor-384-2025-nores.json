@@ -1,0 +1,355 @@
+{
+  "request": "GET /bills/2025/search?term=sponsor.member.memberId%3A384+AND+billType.resolution%3Afalse&limit=3&offset=1",
+  "recorded": "2026-12-13T13:32:31.627Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "search-results list",
+    "total": 139,
+    "offsetStart": 1,
+    "offsetEnd": 3,
+    "limit": 3,
+    "result": {
+      "items": [
+        {
+          "result": {
+            "basePrintNo": "S9064",
+            "session": 2025,
+            "basePrintNoStr": "S9064-2025",
+            "printNo": "S9064",
+            "billType": {
+              "chamber": "SENATE",
+              "desc": "Senate",
+              "resolution": false
+            },
+            "title": "Makes intentional damage to an authorized emergency vehicle a crime of criminal mischief in the third degree",
+            "activeVersion": "",
+            "year": 2026,
+            "publishedDateTime": "2026-01-28T14:22:46.296383",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 384,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Joseph P. Addabbo Jr.",
+                "shortName": "ADDABBO",
+                "imgName": "384_joseph_p._addabbo_jr.jpg",
+                "sessionMemberId": 2332,
+                "sessionYear": 2025,
+                "districtCode": 15,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "Makes intentional damage to an authorized emergency vehicle a crime of criminal mischief in the third degree.",
+            "signed": false,
+            "adopted": false,
+            "vetoed": false,
+            "status": {
+              "statusType": "IN_SENATE_COMM",
+              "statusDesc": "In Senate Committee",
+              "actionDate": "2026-01-28",
+              "committeeName": "Codes",
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "IN_SENATE_COMM",
+                  "statusDesc": "In Senate Committee",
+                  "actionDate": "2026-01-28",
+                  "committeeName": "Codes",
+                  "billCalNo": null
+                }
+              ],
+              "size": 1
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "S9064",
+                    "session": 2025,
+                    "basePrintNoStr": "S9064-2025",
+                    "printNo": "S9064",
+                    "version": ""
+                  },
+                  "date": "2026-01-28",
+                  "chamber": "SENATE",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO CODES"
+                }
+              ],
+              "size": 1
+            },
+            "publishStatusMap": {
+              "items": {
+                "": {
+                  "version": "",
+                  "published": true,
+                  "effectDateTime": "2026-01-28T14:22:46.345562"
+                }
+              },
+              "size": 1
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        },
+        {
+          "result": {
+            "basePrintNo": "S9319",
+            "session": 2025,
+            "basePrintNoStr": "S9319-2025",
+            "printNo": "S9319",
+            "billType": {
+              "chamber": "SENATE",
+              "desc": "Senate",
+              "resolution": false
+            },
+            "title": "Relates to the use of assumed and corporate names pertaining to household goods moving",
+            "activeVersion": "",
+            "year": 2026,
+            "publishedDateTime": "2026-02-27T10:18:29.651866",
+            "substitutedBy": {
+              "basePrintNo": "A8742",
+              "session": 2025,
+              "basePrintNoStr": "A8742-2025"
+            },
+            "sponsor": {
+              "member": {
+                "memberId": 384,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Joseph P. Addabbo Jr.",
+                "shortName": "ADDABBO",
+                "imgName": "384_joseph_p._addabbo_jr.jpg",
+                "sessionMemberId": 2332,
+                "sessionYear": 2025,
+                "districtCode": 15,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "Relates to the use of assumed and corporate names by companies in the business of household goods moving; provides that companies may not use the words \"mover\", \"moving\", or \"relocation service\" or any abbreviation or derivative thereof unless approved by the commissioner of transportation.",
+            "signed": false,
+            "adopted": false,
+            "vetoed": false,
+            "status": {
+              "statusType": "SENATE_FLOOR",
+              "statusDesc": "Senate Floor Calendar",
+              "actionDate": "2026-05-21",
+              "committeeName": null,
+              "billCalNo": 1227
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "IN_SENATE_COMM",
+                  "statusDesc": "In Senate Committee",
+                  "actionDate": "2026-02-27",
+                  "committeeName": "Corporations, Authorities And Commissions",
+                  "billCalNo": null
+                },
+                {
+                  "statusType": "SENATE_FLOOR",
+                  "statusDesc": "Senate Floor Calendar",
+                  "actionDate": "2026-05-21",
+                  "committeeName": null,
+                  "billCalNo": 1227
+                }
+              ],
+              "size": 2
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "S9319",
+                    "session": 2025,
+                    "basePrintNoStr": "S9319-2025",
+                    "printNo": "S9319",
+                    "version": ""
+                  },
+                  "date": "2026-02-27",
+                  "chamber": "SENATE",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO CORPORATIONS, AUTHORITIES AND COMMISSIONS"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9319",
+                    "session": 2025,
+                    "basePrintNoStr": "S9319-2025",
+                    "printNo": "S9319",
+                    "version": ""
+                  },
+                  "date": "2026-05-19",
+                  "chamber": "SENATE",
+                  "sequenceNo": 2,
+                  "text": "1ST REPORT CAL.1227"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9319",
+                    "session": 2025,
+                    "basePrintNoStr": "S9319-2025",
+                    "printNo": "S9319",
+                    "version": ""
+                  },
+                  "date": "2026-05-20",
+                  "chamber": "SENATE",
+                  "sequenceNo": 3,
+                  "text": "2ND REPORT CAL."
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9319",
+                    "session": 2025,
+                    "basePrintNoStr": "S9319-2025",
+                    "printNo": "S9319",
+                    "version": ""
+                  },
+                  "date": "2026-05-21",
+                  "chamber": "SENATE",
+                  "sequenceNo": 4,
+                  "text": "ADVANCED TO THIRD READING"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9319",
+                    "session": 2025,
+                    "basePrintNoStr": "S9319-2025",
+                    "printNo": "S9319",
+                    "version": ""
+                  },
+                  "date": "2026-06-03",
+                  "chamber": "SENATE",
+                  "sequenceNo": 5,
+                  "text": "SUBSTITUTED BY A8742"
+                }
+              ],
+              "size": 5
+            },
+            "publishStatusMap": {
+              "items": {
+                "": {
+                  "version": "",
+                  "published": true,
+                  "effectDateTime": "2026-02-27T10:18:29.885267"
+                }
+              },
+              "size": 1
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        },
+        {
+          "result": {
+            "basePrintNo": "S10104",
+            "session": 2025,
+            "basePrintNoStr": "S10104-2025",
+            "printNo": "S10104",
+            "billType": {
+              "chamber": "SENATE",
+              "desc": "Senate",
+              "resolution": false
+            },
+            "title": "Includes offenses involving physical harm or danger to others to be qualifying offenses for the purpose of allowing a principal to be eligible to be held on bail",
+            "activeVersion": "",
+            "year": 2026,
+            "publishedDateTime": "2026-04-29T14:10:09.895696",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 384,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Joseph P. Addabbo Jr.",
+                "shortName": "ADDABBO",
+                "imgName": "384_joseph_p._addabbo_jr.jpg",
+                "sessionMemberId": 2332,
+                "sessionYear": 2025,
+                "districtCode": 15,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "Includes offenses involving situations where a person physically harms another or engages in conduct that results in an unacceptable level of danger as qualifying offenses for the purpose of allowing a principal to be eligible to be held on bail; requires the Office of Court Administration, in conjunction with the New York State Division of Criminal Justice Services, to manage an electronic tracking system maintaining a record of all bail decisions and to deliver a report to the legislature.",
+            "signed": false,
+            "adopted": false,
+            "vetoed": false,
+            "status": {
+              "statusType": "IN_SENATE_COMM",
+              "statusDesc": "In Senate Committee",
+              "actionDate": "2026-04-29",
+              "committeeName": "Codes",
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "IN_SENATE_COMM",
+                  "statusDesc": "In Senate Committee",
+                  "actionDate": "2026-04-29",
+                  "committeeName": "Codes",
+                  "billCalNo": null
+                }
+              ],
+              "size": 1
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "S10104",
+                    "session": 2025,
+                    "basePrintNoStr": "S10104-2025",
+                    "printNo": "S10104",
+                    "version": ""
+                  },
+                  "date": "2026-04-29",
+                  "chamber": "SENATE",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO CODES"
+                }
+              ],
+              "size": 1
+            },
+            "publishStatusMap": {
+              "items": {
+                "": {
+                  "version": "",
+                  "published": true,
+                  "effectDateTime": "2026-04-29T14:10:09.946321"
+                }
+              },
+              "size": 1
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        }
+      ],
+      "size": 3
+    }
+  }
+}

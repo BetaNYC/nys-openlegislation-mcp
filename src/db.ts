@@ -874,3 +874,25 @@ export function localAssemblyFloorOn(date: string): Promise<Array<{ session: num
     }));
   });
 }
+
+// ─── A member's bills (#124) ──────────────────────────────────────────────────
+
+/** Bills in a session whose prime sponsor is this member, from the local copy: every row keeps
+ * its sponsor, summary or full. Senate and Assembly bills only unless `resolutions`. Ordered by
+ * chamber letter, then number. Null when the copy cannot say. */
+export function localMemberBills(sessionYear: number, memberId: number, resolutions: boolean, limit: number, offset: number): Promise<{ items: Record<string, unknown>[]; total: number } | null> {
+  return query((db) => {
+    const where = `session_year = ? AND json_extract(raw_json, '$.sponsor.member.memberId') = ?${resolutions ? "" : " AND substr(print_no, 1, 1) IN ('S', 'A')"}`;
+    const session = sessionOf(sessionYear);
+    const total = (db.prepare(`SELECT COUNT(*) AS n FROM bills WHERE ${where}`).get(session, memberId) as Row).n as number;
+    const rows = db.prepare(
+      `SELECT raw_json FROM bills WHERE ${where} ORDER BY substr(print_no, 1, 1), CAST(substr(print_no, 2) AS INTEGER) LIMIT ? OFFSET ?`
+    ).all(session, memberId, limit, offset) as Row[];
+    return { items: rows.map((r) => JSON.parse(r.raw_json)), total };
+  });
+}
+
+/** Whether the local copy holds any bill rows for a session (an empty answer means something only then). */
+export function localHasBills(sessionYear: number): Promise<boolean | null> {
+  return query((db) => Boolean(db.prepare("SELECT 1 FROM bills WHERE session_year = ? LIMIT 1").get(sessionOf(sessionYear))));
+}

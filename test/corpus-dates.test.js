@@ -1,9 +1,10 @@
 // "As of" for an answer from the local copy is the date of THAT type of data. The nightly sync
-// (scripts/sync.js) refreshes only bills, agendas and calendars, so only they get the sync time.
-// Laws, members, committees and transcripts change only when scripts/fetch-data.js runs again:
-// they get the time fetch-data.js recorded for that type (sync_state.fetched_at_<type>), or,
-// on a copy that has no such time, an answer saying the date is not recorded and that the data
-// comes from the last full download. Never the sync time. Offline: no key, fetch refuses.
+// (scripts/sync.js) reads a feed for bills, agendas, calendars, laws and both kinds of
+// transcript, and records fresh_at_<type> for each feed that worked (3.0.2, #75 #88). Members
+// and committees change only when scripts/fetch-data.js runs again: they get the time it
+// recorded (sync_state.fetched_at_<type>). A type's date is the latest of its keys. On a copy
+// with no date for a type, the answer says the date is not recorded and that the data comes
+// from the last full download. Never another type's date. Offline: no key, fetch refuses.
 
 import { test, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
@@ -120,7 +121,18 @@ for (const type of ["bills", "agendas", "calendars"]) {
   });
 }
 
-for (const [tool, at, type] of [["laws", LAWS_AT, "laws"], ["members", MEMBERS_AT, "members"], ["law_section", LAWS_AT, "laws"]]) {
+for (const tool of ["laws", "law_section"]) {
+  test(`${tool}: synced type with only a download date: the answer gives the download time`, { skip }, async () => {
+    const r = await call(tool);
+    assert.match(text(r), asOfLine(LAWS_AT));
+    assert.ok(!text(r).includes(SYNCED), "the bills' sync time must not appear");
+    assert.doesNotMatch(text(r), /nightly sync does not update/);
+    assert.equal(payloadOf(r).source, `local corpus (laws downloaded ${LAWS_AT})`);
+    assert.match(payloadOf(r).freshness, /npm run sync/, "the sync now refreshes laws");
+  });
+}
+
+for (const [tool, at, type] of [["members", MEMBERS_AT, "members"]]) {
   test(`${tool}: the sync does not refresh them, so the answer gives their download time`, { skip }, async () => {
     const r = await call(tool);
     assert.match(text(r), asOfLine(at));
@@ -132,7 +144,7 @@ for (const [tool, at, type] of [["laws", LAWS_AT, "laws"], ["members", MEMBERS_A
 }
 
 for (const type of ["committees", "floor_transcripts", "hearing_transcripts", "floor_transcript", "hearing_transcript"]) {
-  const word = /transcripts?$/.test(type) ? "transcripts" : type;
+  const word = type.startsWith("floor") ? "floor transcripts" : type.startsWith("hearing") ? "hearing transcripts" : type;
   test(`${type}: no recorded download time, so the answer says so, not the sync time`, { skip }, async () => {
     const r = await call(type);
     assert.match(text(r), UNKNOWN);
@@ -155,7 +167,7 @@ test("corpusDate: per type, from sync_state alone, with no guessing", () => {
   assert.equal(corpusDate("bills", state).asOf, SYNCED);
   assert.equal(corpusDate("calendars", state).note, null);
   assert.equal(corpusDate("laws", state).asOf, LAWS_AT);
-  for (const t of ["members", "committees", "transcripts"]) {
+  for (const t of ["members", "committees", "floor_transcripts", "hearing_transcripts"]) {
     assert.equal(corpusDate(t, state).asOf, null, `${t} has no date of its own`);
     assert.match(corpusDate(t, state).note, /last full download/);
   }
@@ -224,12 +236,37 @@ test("a local list says its order is the local copy's own; a single item does no
   assert.doesNotMatch(text(await call("law_section")), /^Order:/m);
 });
 
-test("about_data's local copy: the sync time only for synced types, each other type's own date", async () => {
+test("about_data's local copy: every type's own date; 'not recorded' only where an old copy has none", async () => {
   const { typeDatesSentence } = await import("../dist/corpusDates.js");
   const s = typeDatesSentence(SYNCED, { last_synced_at: SYNCED, fetched_at_laws: LAWS_AT });
-  assert.equal(s, `bills, agendas and calendars: ${SYNCED} (the last sync; only these are synced). The sync does not update the rest; ` +
-    `laws: downloaded ${LAWS_AT}; members: not recorded (from the last full download); committees: not recorded (from the last full download); ` +
-    "transcripts: not recorded (from the last full download)");
+  assert.equal(s, `Last sync: ${SYNCED}. By type: bills: synced ${SYNCED}; agendas: synced ${SYNCED}; calendars: synced ${SYNCED}; ` +
+    `laws: downloaded ${LAWS_AT}; floor transcripts: not recorded (from the last full download); ` +
+    "hearing transcripts: not recorded (from the last full download); members: not recorded (from the last full download); " +
+    "committees: not recorded (from the last full download)");
+});
+
+test("about_data names the corpus release and a date for every type of a current copy", async () => {
+  const { typeDatesSentence, corpusDate, CORPUS_TYPES } = await import("../dist/corpusDates.js");
+  const F = "2026-12-13T03:00:00-05:00";
+  const state = {
+    last_synced_at: F, build_id: "corpus-2026-12-13-abc1234", build_created_at: "2026-12-13T03:41:00-05:00",
+    fresh_at_bills: F, fresh_at_agendas: F, fresh_at_calendars: F, fresh_at_laws: F,
+    fresh_at_floor_transcripts: F, fresh_at_hearing_transcripts: F, fetched_at_laws: "2026-12-01T00:00:00-05:00",
+    fetched_at_members: MEMBERS_AT, fetched_at_committees: MEMBERS_AT, fetched_at_districts: MEMBERS_AT,
+    fetched_at_lobbying: MEMBERS_AT,
+  };
+  const s = typeDatesSentence(F, state);
+  assert.equal(s, `release corpus-2026-12-13-abc1234 (built 2026-12-13T03:41:00-05:00). Last sync: ${F}. By type: ` +
+    `bills: synced ${F}; agendas: synced ${F}; calendars: synced ${F}; laws: synced ${F}; floor transcripts: synced ${F}; ` +
+    `hearing transcripts: synced ${F}; members: downloaded ${MEMBERS_AT}; committees: downloaded ${MEMBERS_AT}`);
+  assert.doesNotMatch(s, /not recorded/);
+  assert.doesNotMatch(s, /district|lobbying/, "district shapes and lobbying are dated in their own about_data sources, not twice");
+  assert.equal(corpusDate("lobbying", {}).refresh, "download them again (`npm run fetch-lobbying`)");
+  assert.equal(corpusDate("districts", {}).refresh, "download them again (`node scripts/fetch-districts.js`)");
+  for (const t of CORPUS_TYPES) assert.ok(corpusDate(t, state).asOf, `${t} has a date`);
+  // A later full download beats an older sync date, for a synced type too.
+  assert.equal(corpusDate("laws", { fresh_at_laws: "2026-11-01T00:00:00-05:00", fetched_at_laws: "2026-12-01T00:00:00-05:00" }).how, "downloaded");
+  assert.equal(corpusDate("floor_transcripts", { fetched_at_transcripts: F }).asOf, F, "fetch-data dates both kinds of transcript");
 });
 
 test("DATA-SOURCES.json lists what BetaNYC adds or chooses", async () => {
@@ -243,5 +280,5 @@ test("DATA-SOURCES.json lists what BetaNYC adds or chooses", async () => {
   assert.match(corpus, /betanyc\.filled/);
   const gaps = ds.sources.find((x) => x.id === "corpus").coverage.known_gaps.join(" ");
   assert.doesNotMatch(gaps, /, and is only as current as its last sync/, "the whole copy is not as current as the sync");
-  assert.match(gaps, /Its bills, agendas and calendars are only as current as its last sync/);
+  assert.match(gaps, /Its bills, agendas and calendars are only as current as its last sync, and so are its laws and transcripts/);
 });

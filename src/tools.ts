@@ -47,13 +47,23 @@ export async function corpusSyncedAt(): Promise<string | null> {
   return syncedAtWithZone((await getSyncState())?.last_synced_at);
 }
 
+/** What about_data says for the district shapes when there is no local copy (#102). */
+export const DISTRICTS_UNAVAILABLE_REASON =
+  "no local copy on this server (the district shapes are saved into one with scripts/fetch-districts.js; see the README)";
+
+/** When the district shapes were downloaded into the local copy (#102): sync_state
+ * fetched_at_districts, written by scripts/fetch-districts.js; not fetched when absent. */
+export async function districtsFetchedAt(): Promise<string | typeof FRESHNESS_NOT_FETCHED> {
+  return syncedAtWithZone((await getSyncState())?.fetched_at_districts) ?? FRESHNESS_NOT_FETCHED;
+}
+
 /** The shared tools for a server with or without an API key and a local corpus. Sources this
  * server cannot reach are passed as unavailableSources (shared module 1.3.7), so about_data
  * never says live data is fetched when there is no key. `dataSourcesText` is for tests. */
 export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSourcesText?: string }) {
   const unavailable: Record<string, string> = {
     ...(ctx.hasKey ? {} : { live: LIVE_UNAVAILABLE_REASON }),
-    ...(ctx.hasCorpus ? {} : { corpus: CORPUS_UNAVAILABLE_REASON, lobbying: LOBBYING_UNAVAILABLE_REASON }),
+    ...(ctx.hasCorpus ? {} : { corpus: CORPUS_UNAVAILABLE_REASON, districts: DISTRICTS_UNAVAILABLE_REASON, lobbying: LOBBYING_UNAVAILABLE_REASON }),
   };
   return createBetanycTools({
     serverName: "nys-openlegislation-mcp",
@@ -64,6 +74,7 @@ export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSou
     ...(ctx.dataSourcesText !== undefined ? { dataSourcesText: ctx.dataSourcesText } : {}),
     freshness: {
       corpus_synced: corpusSyncedAt,
+      districts_fetched: districtsFetchedAt,
       // When the lobbying copy was downloaded; "not fetched" when it never was on this machine.
       lobbying_downloaded: async () => (await lobbyingDownloadedAt()) ?? FRESHNESS_NOT_FETCHED,
     },
@@ -284,8 +295,8 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "list_members",
     description:
-      "List all members of the NYS Senate or Assembly for a given session year. " +
-      "Rows are summaries (ID, short name, district); for full name and contact use get_member or search_members.",
+      "List Senate or Assembly members for a session, or who held a district, as summaries: " +
+      "ID, names, district, sessions served, incumbent (if current; false: left). Contact: get_member.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -299,6 +310,7 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "number",
           description: "Session year (odd year, e.g. 2025). Defaults to the current session.",
         },
+        district: { type: "number", description: "Who held this district, oldest first" },
         limit: { type: "number", description: "Max results (default 100, max 200)" },
         offset: { type: "number", description: "Results to skip (default 0)" },
       },
@@ -311,7 +323,7 @@ const DOMAIN_TOOLS: Tool[] = [
       "Get a specific NYS legislator by their member ID. " +
       "Live, returns the member's full and short name, district, chamber, sessions served and, under " +
       "person, name parts and an email address; the API has no party, phone or office address. " +
-      "From the local copy the record may have only the short name and district. " +
+      "Notes when the record is from another session. " +
       "Errors if the member sits in the other chamber from `chamber`.",
     inputSchema: {
       additionalProperties: false,
@@ -692,13 +704,31 @@ const DOMAIN_TOOLS: Tool[] = [
       required: ["term"],
     },
   },
+  // ── Districts (#102) ──────────────────────────────────────────────────────
+  {
+    name: "find_district",
+    description:
+      "Which NYS Senate and Assembly districts hold a point (lat and lon; no address lookup), " +
+      "from the State's district shapes in the local copy (current plan only). Gives each seat's members from " +
+      "the Senate's data and the State layer's name, party, office and edit date; says when they disagree and which is older.",
+    inputSchema: {
+      additionalProperties: false,
+      type: "object",
+      properties: {
+        lat: { type: "number", description: "Latitude in degrees, e.g. 40.7128" },
+        lon: { type: "number", description: "Longitude in degrees, e.g. -74.006" },
+      },
+      required: ["lat", "lon"],
+    },
+  },
 ];
 
-/** Tools that answer only from this machine's files, never the network. */
-export const LOCAL_ONLY_TOOLS: ReadonlySet<string> = new Set(["get_bill_lobbying"]);
+/** Tools that answer only from this machine's files, never the network: find_district (#102)
+ * and get_bill_lobbying (#101). */
+export const LOCAL_ONLY_TOOLS: ReadonlySet<string> = new Set(["find_district", "get_bill_lobbying"]);
 
 /** Every tool, annotated (shared module 1.5.2): all only read (readOnlyHint), the Open Legislation
- * tools may call the live API (openWorldHint true), and the three shared tools, which answer from
+ * tools may call the live API (openWorldHint true; find_district and get_bill_lobbying read the local copy only, false), and the three shared tools, which answer from
  * this repo's own files, carry their own annotations. annotateTools throws at startup on a gap. */
 export const TOOLS: Tool[] = annotateTools(
   [
@@ -706,7 +736,7 @@ export const TOOLS: Tool[] = annotateTools(
     // What changed in this server, who built it, and where its data comes from (BetaNYC standard tools).
     ...betanyc.tools,
   ],
-  // get_bill_lobbying reads only the local copy (#101), so it is not open-world.
+  // find_district and get_bill_lobbying read only the local copy, so they are not open-world.
   Object.fromEntries(DOMAIN_TOOLS.map((t) => [t.name, !LOCAL_ONLY_TOOLS.has(t.name)])),
 );
 

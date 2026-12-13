@@ -43,13 +43,18 @@ const one = (body, topic) => body.sources.find((s) => s.topic === topic);
 test("every tool says where its data comes from, so a new tool cannot ship unexplained", () => {
   assertEveryToolExplained(DS_TEXT, NAMES);
   assert.throws(() => assertEveryToolExplained(DS_TEXT, [...NAMES, "brand_new_tool"]), /brand_new_tool/);
-  assert.equal(NAMES.length, 28); // + get_bill_lobbying (#101)
+  assert.equal(NAMES.length, 29); // + find_district (#102) and get_bill_lobbying (#101)
 });
 
-test("two sources, both the Senate's official records, reshaped by BetaNYC (shared module 1.4.0)", async () => {
+test("four sources: the Senate's official records twice, reshaped by BetaNYC (shared module 1.4.0), the State's district shapes (#102) and COELIG's lobbying registrations (#101)", async () => {
   const { body } = await ask({});
-  assert.deepEqual(body.topics, ["live", "corpus", "lobbying"]);
-  for (const s of body.sources.filter((x) => x.topic !== "lobbying")) {
+  assert.deepEqual(body.topics, ["live", "corpus", "districts", "lobbying"]);
+  const d = one(body, "districts");
+  assert.equal(d.publisher, "New York State Office of Information Technology Services");
+  assert.equal(d.official, true);
+  assert.equal(d.figures_official, false);
+  assert.deepEqual(d.changed_by_betanyc.steps, ["fields-removed", "merged"]);
+  for (const s of body.sources.filter((x) => x.topic !== "districts" && x.topic !== "lobbying")) {
     assert.equal(s.publisher, "New York State Senate", s.topic);
     assert.equal(s.source_url, "https://legislation.nysenate.gov/static/docs/html/index.html", s.topic);
     assert.equal(s.official, true, s.topic);
@@ -142,9 +147,9 @@ test("about_data over stdio, with no key: live is not available, the copy gives 
   await client.connect(new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"], env, stderr: "ignore" }));
   try {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 28);
+    assert.equal(tools.length, 29); // with find_district (#102) and get_bill_lobbying (#101)
     const listed = tools.find((t) => t.name === "about_data");
-    assert.match(listed.description, /Topics on this server: live, corpus, lobbying/);
+    assert.match(listed.description, /Topics on this server: live, corpus, districts, lobbying/);
     assert.match(client.getInstructions() ?? "", /call about_data/);
 
     const r = await client.callTool({ name: "about_data", arguments: {} });
@@ -152,10 +157,12 @@ test("about_data over stdio, with no key: live is not available, the copy gives 
     const corpus = r.structuredContent.sources.find((s) => s.topic === "corpus");
     assert.equal(live.as_of_status, "unavailable");
     assert.match(live.as_of, /no NYS_LEGISLATION_API_KEY/);
-    // The sync time is only for the synced types; the others give their own date or "not recorded".
-    assert.equal(corpus.as_of, "bills, agendas and calendars: 2026-10-22T04:00:00Z (the last sync; only these are synced). " +
-      "The sync does not update the rest; laws: not recorded (from the last full download); members: not recorded (from the last full download); " +
-      "committees: not recorded (from the last full download); transcripts: not recorded (from the last full download)");
+    // Each type gives its own date; on this old copy only the sync time is recorded, which dates
+    // bills, agendas and calendars and no other type.
+    const T = "2026-10-22T04:00:00Z";
+    const NR = "not recorded (from the last full download)";
+    assert.equal(corpus.as_of, `Last sync: ${T}. By type: bills: synced ${T}; agendas: synced ${T}; calendars: synced ${T}; ` +
+      `laws: ${NR}; floor transcripts: ${NR}; hearing transcripts: ${NR}; members: ${NR}; committees: ${NR}`);
     assert.ok(r.content[0].text.includes(`How current on this server: ${corpus.as_of}`), "the text says the same");
     assert.equal(r.structuredContent.contact_email, "lab@beta.nyc");
     assert.match(r.content[0].text, /^BetaNYC modified this data: reshaped it and left some fields out\. This copy should not be considered the official record\. Official record: Open Legislation API \(New York State Senate\), https:\/\/legislation\.nysenate\.gov\/static\/docs\/html\/index\.html$/m);

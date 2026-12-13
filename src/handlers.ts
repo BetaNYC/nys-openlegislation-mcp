@@ -28,8 +28,9 @@ import {
 } from "./bills.js";
 import { assemblyVotesNote, withAssemblyNotes } from "./assembly.js";
 import { quoteHyphenated } from "./searchTerms.js";
+import { findDistrict, withLayerParty } from "./districts.js";
 import { listLaws, getLawTree, getLawSection, withNysenateUrl } from "./laws.js";
-import { listMembers, getMember, searchMembers } from "./members.js";
+import { listMembers, getMember, searchMembers, forSession, memberSummary, sessionEntry, midSessionNote, FORMER_MEMBERS_NOTE } from "./members.js";
 import {
   listCommittees,
   getCommittee,
@@ -51,6 +52,7 @@ import {
   notInLocalCorpus,
 } from "./localResult.js";
 import { search, SearchFilterError } from "./search.js";
+import { isSummaryRecord, withSummaryNote, billTextOmitted, BILL_TEXT_OMITTED_NOTE, type DetailKind } from "./detailLevel.js";
 import {
   ANSWER_BUDGET,
   BUDGET_WORDS,
@@ -75,6 +77,9 @@ import {
   localListMembers,
   localGetMember,
   localSearchMembers,
+  localDistrictMembers,
+  localMemberSessions,
+  localLaterMatch,
   localListCommittees,
   localGetCommittee,
   localListAgendas,
@@ -124,6 +129,10 @@ const DEPTH_RULE = "must be a whole number, 1 or more (1 shows one level)";
 const DEPTH = z.number({ invalid_type_error: DEPTH_RULE }).int(DEPTH_RULE).min(1, DEPTH_RULE).optional();
 const FROM = ID("a start date and time, such as 2025-01-01T00:00:00");
 const TO = ID("an end date and time, such as 2025-01-02T00:00:00");
+const LAT_RULE = "must be a latitude in degrees, -90 to 90 (New York is about 40.5 to 45)";
+const LON_RULE = "must be a longitude in degrees, -180 to 180 (New York is about -79.8 to -71.8)";
+const LAT = z.number({ invalid_type_error: LAT_RULE }).min(-90, LAT_RULE).max(90, LAT_RULE);
+const LON = z.number({ invalid_type_error: LON_RULE }).min(-180, LON_RULE).max(180, LON_RULE);
 
 export function pageOf(limit: number | undefined, offset: number | undefined, dflt: number, max: number): Page {
   const asked = limit ?? dflt;
@@ -202,6 +211,34 @@ export function tryAnotherYear(year: number, given: boolean, kind: "session" | "
   return `${asked} Try another year, such as ${earlier}.`;
 }
 
+/** search_members' hint when a later session has the name (#82). */
+export function laterSessionHint(year: number, later: number): string {
+  return `No session_year was given, so this asked the current session, ${year}. ` +
+    `The name is in session ${later}: ask with session_year ${later}.`;
+}
+
+/** A live member list as summary rows read as of the session asked (#82), with the former-member note. */
+export function summarized<T extends { items?: unknown[] }>(results: T, year: number): T & { betanyc?: { note: string } } {
+  const current = currentSessionYear();
+  const items = (results.items ?? []).map((m) => memberSummary(m as Record<string, unknown>, year, current));
+  const out = { ...results, items };
+  return items.some((i) => i.incumbent === false) ? { ...out, betanyc: { note: FORMER_MEMBERS_NOTE } } : out;
+}
+
+/** A live seat lookup (#82): the members whose session entry is for this district, oldest first. */
+export function districtAnswer(records: unknown[], year: number, chamber: string, district: number) {
+  const current = currentSessionYear();
+  const held = (records as Array<Record<string, any>>)
+    .filter((m) => (m.sessionShortNameMap?.[String(year)] ?? []).some((e: { districtCode?: number }) => e.districtCode === district) ||
+      (!m.sessionShortNameMap && m.sessionYear === year && m.districtCode === district))
+    .sort((a, b) => (sessionEntry(a, year)?.sessionMemberId ?? 0) - (sessionEntry(b, year)?.sessionMemberId ?? 0));
+  const items = held.map((m) => memberSummary(m, year, current));
+  const notes: string[] = [];
+  if (items.some((i) => i.incumbent === false)) notes.push(FORMER_MEMBERS_NOTE);
+  if (items.length > 1) notes.push(midSessionNote(items.length, chamber, district, year));
+  return notes.length ? { items, size: items.length, betanyc: { note: notes.join(" ") } } : { items, size: items.length };
+}
+
 /** What BetaNYC did to a live answer: the same as about_data's "live" source (DATA-SOURCES.json,
  * changes: reshaped), so the answer and about_data agree. */
 export const LIVE_CHANGES: ChangedByBetanyc = {
@@ -209,7 +246,8 @@ export const LIVE_CHANGES: ChangedByBetanyc = {
   detail: "passed on as the Senate's Open Legislation API returns it, with additions that change no value " +
     "(the API's paging totals, links to nysenate.gov, an empty vote list for a bill with no votes, and a note " +
     "where the API lacks what was asked, such as an Assembly bill's votes or sponsor memo) and, to keep answers " +
-    "small, some fields left out and long text given in parts, as each answer's betanyc notes say",
+    "small, some fields left out and long text given in parts, as each answer's betanyc notes say. Member " +
+    "records are read as of the session asked, and member lists are cut to summaries",
 };
 
 /** What BetaNYC did to an answer from the local copy (about_data's "corpus" source). */
@@ -335,8 +373,20 @@ async function callToolUncapped(
       return answer(emptyHint ? { ...nf, message: `${nf.message} ${emptyHint}` } : nf, date);
     }
     const date = await corpusDateFor(type);
+    // #102: party from the State's district layer, only where its district and name match.
+    if (type === "members") local = await withLayerParty(local);
     const annotated = await annotateLocalResult(local as object, !apiKey, date);
     return answer(annotated, date, page, order);
+  }
+
+  /**
+   * A list summary from the local copy (#72, #73): with an API key it counts as missing, so the
+   * answer comes live; with none it is answered, and says it is a summary, what it leaves out and
+   * how to get the whole record. A full row, or none, is returned as it is.
+   */
+  function unlessSummary<T>(local: T | null, kind: DetailKind, session: number): T | null {
+    if (!local || !isSummaryRecord(local)) return local;
+    return apiKey ? null : (withSummaryNote(local as object, kind, session) as T);
   }
 
   try {
@@ -372,7 +422,13 @@ async function callToolUncapped(
         const year = session_year ?? currentSessionYear();
         // #53, #76: the record without text by default; with full_text, the text one part at a time.
         const view = (bill: unknown, size: number) => billRecord(bill, { fullText: full_text, textOffset: text_offset, size });
-        const local = await localGetBill(year, print_no);
+        // A list summary goes live with a key, or says it is a summary without one (#73).
+        let local = unlessSummary(await localGetBill(year, print_no), "bill", sessionOf(year));
+        // Asked for its text, a bill the copy saved without text (fetch-data.js --detail --no-text)
+        // goes live with a key; with none, the answer says the copy has no text.
+        if (full_text && local && billTextOmitted(local)) {
+          local = apiKey ? null : { ...local, betanyc: { ...((local as { betanyc?: object }).betanyc ?? {}), text_note: BILL_TEXT_OMITTED_NOTE } };
+        }
         // An Assembly bill's memo and votes are not in the API: the answer says so (#80, #84). The
         // notes are read from the whole record, before billRecord leaves fields out.
         const localResp = await fitText((size) => localResponse(local && view(withAssemblyNotes(local, print_no, year), size), "bills"));
@@ -495,20 +551,30 @@ async function callToolUncapped(
 
       // ── Members ─────────────────────────────────────────────────────────────
       case "list_members": {
-        const { chamber, session_year, limit, offset } = parseArgs(name, {
+        const { chamber, session_year, district, limit, offset } = parseArgs(name, {
           chamber: z.enum(["senate", "assembly"]),
           session_year: YEAR.optional(),
+          district: WHOLE.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 100, 200);
         const year = session_year ?? currentSessionYear();
         const hint = tryAnotherYear(year, session_year !== undefined, "session");
+        if (district !== undefined) {
+          // Who held one seat in one session (#82): every member, oldest first, with a note when
+          // the seat changed hands mid-session.
+          const local = await localDistrictMembers(year, chamber, district);
+          const localResp = await localResponse(local, "members", undefined, undefined, hint);
+          if (localResp) return localResp;
+          const all = await listMembers(apiKey, year, chamber, 1000, 0);
+          return answer(districtAnswer(all.items ?? [], sessionOf(year), chamber, district), "live");
+        }
         const local = await localListMembers(year, chamber, page.limit, page.offset);
         const localResp = await localResponse(local, "members", page, localOrderLine("by short name"), hint);
         if (localResp) return localResp;
         const results = await listMembers(apiKey, year, chamber, page.limit, page.offset);
-        return answer(results, "live", page, undefined, hint);
+        return answer(summarized(results, sessionOf(year)), "live", page, undefined, hint);
       }
 
       case "get_member": {
@@ -519,12 +585,19 @@ async function callToolUncapped(
         }, args);
         const year = session_year ?? currentSessionYear();
         const local = await localGetMember(year, chamber, member_id);
-        const localResp = await localResponse(local, "members");
+        // Keyless and not in this session: say which sessions the copy has for the member (#82).
+        const has = local ? null : await localMemberSessions(chamber, member_id);
+        const memberHint = has?.length
+          ? `The local copy has this member for session${has.length > 1 ? "s" : ""} ${has.join(", ")}: ask with session_year ${has[0]}.`
+          : undefined;
+        const localResp = await localResponse(local, "members", undefined, undefined, memberHint);
         if (localResp) return localResp;
         // chamber is passed so a live result from the other chamber is an
         // error, not a silent substitute (issue #17).
         const result = await getMember(apiKey, year, member_id, chamber);
-        return answer(result, "live");
+        // The API gives the member's latest record; read it as of the session asked, or say which
+        // session it is from (#82).
+        return answer(forSession(result, sessionOf(year), currentSessionYear()), "live");
       }
 
       case "search_members": {
@@ -542,13 +615,26 @@ async function callToolUncapped(
         // Unscoped, one legislator appears once per session served, which is
         // the near-duplicate list the disambiguation rule cannot work from.
         const year = session_year ?? currentSessionYear();
-        // A search can be empty in a full session, so the hint is only for a year not given.
-        const hint = session_year === undefined ? tryAnotherYear(year, false, "session") : null;
+        // A search can be empty in a full session, so the hint is only for a year not given. It
+        // points forward when a later session has the name (#82: Frank Jereis is filed under 2027).
+        let hint = session_year === undefined ? tryAnotherYear(year, false, "session") : null;
         const local = await localSearchMembers(term, year, chamber, page.limit, page.offset);
+        if (hint && isEmptyLocalResult(local)) {
+          const later = await localLaterMatch(term, year, chamber);
+          if (later) hint = laterSessionHint(year, later);
+        }
         const localResp = await localResponse(local, "members", page, localOrderLine("newest session first, then by short name"), hint);
         if (localResp) return localResp;
         const results = await searchMembers(apiKey, term, year, chamber, page.limit, page.offset);
-        return answer(results, "live", page, undefined, hint);
+        const items = Array.isArray(results.items) ? results.items : [];
+        if (hint && items.length === 0 && !hint.includes("ask with session_year")) {
+          // One search across all sessions, only for an empty answer: is the name in a later one?
+          const any = await searchMembers(apiKey, term, undefined, chamber, 1, 0);
+          const newest = Math.max(0, ...(any.items ?? []).map((m: any) => Number(m?.sessionYear) || 0));
+          if (newest > sessionOf(year)) hint = laterSessionHint(year, newest);
+        }
+        const current = currentSessionYear();
+        return answer({ ...results, items: items.map((m) => forSession(m as any, sessionOf(year), current)) }, "live", page, undefined, hint);
       }
 
       // ── Committees ──────────────────────────────────────────────────────────
@@ -580,7 +666,7 @@ async function callToolUncapped(
           session_year: YEAR.optional(),
         }, args);
         const year = session_year ?? currentSessionYear();
-        const local = await localGetCommittee(year, chamber, committee_name);
+        const local = unlessSummary(await localGetCommittee(year, chamber, committee_name), "committee", sessionOf(year));
         const localResp = await localResponse(local, "committees");
         if (localResp) return localResp;
         try {
@@ -638,7 +724,7 @@ async function callToolUncapped(
 
       case "get_calendar": {
         const { year, calendar_no } = parseArgs(name, { year: YEAR, calendar_no: WHOLE }, args);
-        const local = await localGetCalendar(year, calendar_no);
+        const local = unlessSummary(await localGetCalendar(year, calendar_no), "calendar", sessionOf(year));
         const localResp = await localResponse(local, "calendars");
         if (localResp) return localResp;
         const result = await getCalendar(apiKey, year, calendar_no);
@@ -664,7 +750,7 @@ async function callToolUncapped(
 
       case "get_agenda": {
         const { year, agenda_no } = parseArgs(name, { year: YEAR, agenda_no: WHOLE }, args);
-        const local = await localGetAgenda(year, agenda_no);
+        const local = unlessSummary(await localGetAgenda(year, agenda_no), "agenda", sessionOf(year));
         const localResp = await localResponse(local, "agendas");
         if (localResp) return localResp;
         const result = await getAgenda(apiKey, year, agenda_no);
@@ -682,7 +768,7 @@ async function callToolUncapped(
         const ftYear = year ?? new Date().getFullYear();
         const hint = tryAnotherYear(ftYear, year !== undefined, "year");
         const local = await localListFloorTranscripts(ftYear, page.limit, page.offset);
-        const localResp = await localResponse(local, "transcripts", page, localOrderLine("newest first"), hint);
+        const localResp = await localResponse(local, "floor_transcripts", page, localOrderLine("newest first"), hint);
         if (localResp) return localResp;
         const results = await listFloorTranscripts(apiKey, ftYear, page.limit, page.offset);
         return answer(results, "live", page, undefined, hint);
@@ -694,7 +780,7 @@ async function callToolUncapped(
         const part = (t: unknown, size: number) => withTextPage(t, "text", text_offset ?? 0, size, "get_floor_transcript with text_offset");
         // Returns null from local if text wasn't fetched (--include-transcript-text not used)
         const local = await localGetFloorTranscript(date_time);
-        const localResp = await fitText((size) => localResponse(local && part(local, size), "transcripts"));
+        const localResp = await fitText((size) => localResponse(local && part(local, size), "floor_transcripts"));
         if (localResp) return localResp;
         const result = await getFloorTranscript(apiKey, date_time);
         return (await fitText((size) => answer(part(result, size), "live")))!;
@@ -710,7 +796,7 @@ async function callToolUncapped(
         const htYear = year ?? new Date().getFullYear();
         const hint = tryAnotherYear(htYear, year !== undefined, "year");
         const local = await localListHearingTranscripts(htYear, page.limit, page.offset);
-        const localResp = await localResponse(local, "transcripts", page, localOrderLine("newest first"), hint);
+        const localResp = await localResponse(local, "hearing_transcripts", page, localOrderLine("newest first"), hint);
         if (localResp) return localResp;
         const results = await listHearingTranscripts(apiKey, htYear, page.limit, page.offset);
         return answer(results, "live", page, undefined, hint);
@@ -722,7 +808,7 @@ async function callToolUncapped(
         const part = (t: unknown, size: number) => withTextPage(t, "text", text_offset ?? 0, size, "get_hearing_transcript with text_offset");
         // Returns null from local if text wasn't fetched (--include-transcript-text not used)
         const local = await localGetHearingTranscript(filename);
-        const localResp = await fitText((size) => localResponse(local && part(local, size), "transcripts"));
+        const localResp = await fitText((size) => localResponse(local && part(local, size), "hearing_transcripts"));
         if (localResp) return localResp;
         const result = await getHearingTranscript(apiKey, filename);
         return (await fitText((size) => answer(part(result, size), "live")))!;
@@ -770,6 +856,12 @@ async function callToolUncapped(
           page.offset
         );
         return answer(results, "live", page);
+      }
+
+      // ── Districts (#102) ────────────────────────────────────────────────────
+      case "find_district": {
+        const { lat, lon } = parseArgs(name, { lat: LAT, lon: LON }, args);
+        return await findDistrict(lat, lon);
       }
 
       default:

@@ -51,6 +51,40 @@
       ]
     },
     {
+      "@id": "https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0",
+      "@type": "Dataset",
+      "title": "NYS Senate Districts and NYS Assembly Districts",
+      "description": "NYS Senate Districts and NYS Assembly Districts, published by New York State Office of Information Technology Services.",
+      "identifier": "https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "NYS ITS Geospatial Services",
+        "hasEmail": "mailto:nysgis@its.ny.gov"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "New York State Office of Information Technology Services",
+        "@id": "https://gis.ny.gov/"
+      },
+      "landingPage": {
+        "@type": "Document",
+        "title": "NYS Senate Districts and NYS Assembly Districts",
+        "accessURL": "https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0"
+      },
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://data.gis.ny.gov/"
+        }
+      ],
+      "accrualPeriodicity": "irregular",
+      "rights": [
+        "License: None stated; each layer's metadata carries a disclaimer only: the State makes no warranties, the data is provided as is, and users should be aware that changes may have occurred since it was created",
+        "Terms of use: https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0"
+      ]
+    },
+    {
       "@id": "https://data.ny.gov/d/se5j-cmbb",
       "@type": "Dataset",
       "title": "Lobbyist Statement of Registration: Beginning 2019 (se5j-cmbb)",
@@ -145,7 +179,7 @@
       "provenance": [
         "BetaNYC modified this data: reshaped it and left some fields out. This copy should not be considered the official record. Official record: Open Legislation API (New York State Senate), https://legislation.nysenate.gov/static/docs/html/index.html",
         "Read-only requests to the Senate's Open Legislation API at the moment you ask. The Senate receives the legislative data from the Legislative Bill Drafting Commission (LBDC) in a raw file format, and Open Legislation cleans it up before publishing it through the API. Needs NYS_LEGISLATION_API_KEY (a free key from the Senate); a server without one cannot reach this source.",
-        "Modified by BetaNYC: Passed on as the API returns it, with additions that change no value: the paging totals the API puts beside a list of results are copied in with the results, each bill gets a link to its page on nysenate.gov, each law document gets a link to the law on nysenate.gov, get_bill_votes gives an empty vote list (items: [], size: 0) for a bill whose answer has no votes, where the API leaves the field out, and get_bill and get_bill_votes add a note (betanyc.note) with a link to nyassembly.gov when the API lacks a bill's Assembly votes or Assembly sponsor memo. search_bills sends a word with a hyphen inside, such as e-commerce, to the API in double quotes, so the API searches it as a phrase, and the answer says so. To keep each answer small enough for a chat client (about 25,000 bytes at most), some fields are left out and long text comes in parts: list_bills and search_bills give each bill's summary fields (identity, sponsor, summary, current status) without actions, milestones, text or votes; get_bill asks the API for its no_fulltext view and gives the active version's memo only and the count for each vote code, and gives the active version's text only when asked for it with full_text, one part at a time; get_bill_votes gives each member's memberId, shortName, fullName and districtCode; transcripts and law sections give their text one part at a time (text_offset); get_law_tree gives as many levels as fit, and only each document's location, title, type, level, section range and repealed flag when the full documents do not fit; and an answer still too large is cut, saying so. Each answer's betanyc notes say what was left out and how to get it. Each answer says BetaNYC modified the data, as here, and links to the official record."
+        "Modified by BetaNYC: Passed on as the API returns it, with additions that change no value: the paging totals the API puts beside a list of results are copied in with the results, each bill gets a link to its page on nysenate.gov, each law document gets a link to the law on nysenate.gov, get_bill_votes gives an empty vote list (items: [], size: 0) for a bill whose answer has no votes, where the API leaves the field out, and get_bill and get_bill_votes add a note (betanyc.note) with a link to nyassembly.gov when the API lacks a bill's Assembly votes or Assembly sponsor memo. search_bills sends a word with a hyphen inside, such as e-commerce, to the API in double quotes, so the API searches it as a phrase, and the answer says so. The API gives a member's latest session record whatever session is asked, so member answers are read as of the session asked: the session, district, short name and session member ID come from that session's entry in the record's sessionShortNameMap, the incumbent flag (whether the member serves now) is left out of a past session's record, and a note (betanyc.note) says when the record is from another session. list_members cuts each record to a summary (ID, names, chamber, district, sessions served, incumbent) and, with a district, keeps the members who held that seat, oldest first, with a note when it changed hands mid-session. To keep each answer small enough for a chat client (about 25,000 bytes at most), some fields are left out and long text comes in parts: list_bills and search_bills give each bill's summary fields (identity, sponsor, summary, current status) without actions, milestones, text or votes; get_bill asks the API for its no_fulltext view and gives the active version's memo only and the count for each vote code, and gives the active version's text only when asked for it with full_text, one part at a time; get_bill_votes gives each member's memberId, shortName, fullName and districtCode; transcripts and law sections give their text one part at a time (text_offset); get_law_tree gives as many levels as fit, and only each document's location, title, type, level, section range and repealed flag when the full documents do not fit; and an answer still too large is cut, saying so. Each answer's betanyc notes say what was left out and how to get it. Each answer says BetaNYC modified the data, as here, and links to the official record."
       ],
       "page": [
         {
@@ -174,7 +208,7 @@
         "Credit: Source: New York State Senate, Open Legislation.",
         "Terms of use: https://www.nysenate.gov/policies-and-waivers"
       ],
-      "scopeNote": "Known gap: Committees, committee meetings, floor calendars, agendas and floor transcripts are the Senate's only. The Senate does not say how far back each kind of data goes. Known gap: Votes are the Senate's only: the API has no Assembly committee or floor votes. Sponsor memos are for Senate bills only. The Assembly publishes both on nyassembly.gov. Caveat: Bill text, status, votes and law text are official legislative data but may be corrected or amended later. Check anything important at legislation.nysenate.gov. Caveat: Dates and times in the API's answers are New York local time, written without a time zone. Caveat: When this server also has a local copy (topic corpus), most tools answer from that copy first and ask the API only when the copy has nothing. An answer from the copy says so and gives the date of that kind of data: the last sync for bills, agendas and calendars, the last download for the rest."
+      "scopeNote": "Known gap: Committees, committee meetings, floor calendars, agendas and floor transcripts are the Senate's only. The Senate does not say how far back each kind of data goes. Known gap: Votes are the Senate's only: the API has no Assembly committee or floor votes. Sponsor memos are for Senate bills only. The Assembly publishes both on nyassembly.gov. Caveat: Bill text, status, votes and law text are official legislative data but may be corrected or amended later. Check anything important at legislation.nysenate.gov. Caveat: Dates and times in the API's answers are New York local time, written without a time zone. Caveat: When this server also has a local copy (topic corpus), most tools answer from that copy first and ask the API only when the copy has nothing. An answer from the copy says so and gives the date of that kind of data: the last sync that brought it up to date for bills, agendas, calendars, laws and transcripts, the last download for members and committees."
     },
     {
       "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#corpus",
@@ -236,8 +270,8 @@
       ],
       "provenance": [
         "BetaNYC modified this data: reshaped it and left some fields out. This copy should not be considered the official record. Official record: Open Legislation API (New York State Senate), https://legislation.nysenate.gov/static/docs/html/index.html",
-        "Built on your own machine, not shipped in the package: this repository's scripts download the data from the Open Legislation API (scripts/fetch-data.js once, then scripts/sync.js to pick up changes, both with an API key) and save each item's JSON as the API returned it. Each sync asks for the changes since the last one ended, in New York time as the API expects, and records when it ended. The server then reads that copy with no network call.",
-        "Modified by BetaNYC: Each item is the API's own JSON, saved and read back unchanged, with a note on each answer giving how current that kind of data is: the time of the last sync for bills, agendas and calendars, and for laws, members, committees and transcripts the time they were last downloaded, or that this was not recorded. BetaNYC indexes the copy and chooses its order: lists are sorted by BetaNYC (bills newest published first, members and committees by name, agendas and calendars highest number first, transcripts newest first), so a page can differ from the Senate's page with the same offset, and each list answer says so. search_bills answers from BetaNYC's own search over bill titles, summaries and sponsor names (not full text), reading the term in the Senate's search syntax, and says how it read a term with syntax in it; its order and its score (betanyc.search_score) are BetaNYC's, not the Senate's search or rank. search_members keeps every field of the Senate's member record; only when the record lacks a chamber or full name does BetaNYC fill it (the full name from the member's most recent sponsored bill, used for every session) and name the field in betanyc.filled. Answers from the copy leave out the same fields and give long text in parts the same way as live answers, to keep each answer small: a synced bill in the copy is the whole record with every version's text, but list and search rows give only its summary fields, and get_bill gives its text only when asked. Each answer says BetaNYC modified the data and links to the official record."
+        "Built on your own machine, not shipped in the package: this repository's scripts download the data from the Open Legislation API (scripts/fetch-data.js once, then scripts/sync.js to pick up changes, both with an API key) and save each item's JSON as the API returned it. Each sync reads the API's update lists for bills, agendas, calendars, laws, floor transcripts and hearing transcripts, asks for the changes since the last one ended, in New York time as the API expects, and records, per kind of data, when it ended. The server then reads that copy with no network call.",
+        "Modified by BetaNYC: Each item is the API's own JSON, saved and read back unchanged (except members, below), with a note on each answer giving how current that kind of data is: for bills, agendas, calendars, laws and transcripts the end of the last sync that brought them up to date (or, if later, their last download), for members and committees the time they were last downloaded, or that this was not recorded. BetaNYC indexes the copy and chooses its order: lists are sorted by BetaNYC (bills newest published first, members and committees by name, agendas and calendars highest number first, transcripts newest first), so a page can differ from the Senate's page with the same offset, and each list answer says so. search_bills answers from BetaNYC's own search over bill titles, summaries and sponsor names (not full text), reading the term in the Senate's search syntax, and says how it read a term with syntax in it; its order and its score (betanyc.search_score) are BetaNYC's, not the Senate's search or rank. Members are saved one row per session the member's full record lists, read as of that session (its sessionShortNameMap entry gives the session, district and short name; the incumbent flag is kept only for the current session), and BetaNYC records when each fetch saw a member and the first fetch that saw them marked as no longer serving (an observation, not an official end date). list_members and search_members answer with summaries: ID, names, chamber, district, sessions served and incumbent. Only when the record lacks a chamber or full name does BetaNYC fill it (the full name from the member's most recent sponsored bill, used for every session) and name the field in betanyc.filled. Answers from the copy leave out the same fields and give long text in parts the same way as live answers, to keep each answer small: a synced bill in the copy is the whole record with every version's text, but list and search rows give only its summary fields, and get_bill gives its text only when asked. Each answer says BetaNYC modified the data and links to the official record."
       ],
       "page": [
         {
@@ -266,7 +300,99 @@
         "Credit: Source: New York State Senate, Open Legislation.",
         "Terms of use: https://www.nysenate.gov/policies-and-waivers"
       ],
-      "scopeNote": "Known gap: Committees, committee meetings, floor calendars, agendas and floor transcripts are the Senate's only. The Senate does not say how far back each kind of data goes. Known gap: The copy starts at the session year chosen when it was built (2009 unless the person who built it chose otherwise). Its bills, agendas and calendars are only as current as its last sync. Known gap: Laws, members, committees and transcripts are not picked up by the sync; they are as current as the last download of that type, and answers about them say when that was, or that it was not recorded. Known gap: Law text and transcript text are in the copy only if it was built with them, and are not picked up by the sync. Without them, those tools ask the live API, or, with no API key, say the item is not in the copy. Known gap: A member who has never been the prime sponsor of a bill in the copy has no full name in it. Known gap: Lists answered from the copy have no total count; only the live API gives one. Known gap: Lists answered from the copy are in BetaNYC's order, not the Senate's, so page 1 from the copy can differ from the live page 1. Known gap: A copy last synced by a version before 3.0.0 can be missing changes made in the hours after each of its syncs, and during its first download. Running the sync once from the date the copy was built picks them up (see What's changed). Caveat: Not found in the local copy is not the same as does not exist: the copy may not have synced that item. With an API key, an empty answer from the copy is checked against the live API. Caveat: Without an API key, this copy is the only data the server has, and it may be out of date."
+      "scopeNote": "Known gap: Committees, committee meetings, floor calendars, agendas and floor transcripts are the Senate's only. The Senate does not say how far back each kind of data goes. Known gap: The copy starts at the session year chosen when it was built (2009 unless the person who built it chose otherwise). Its bills, agendas and calendars are only as current as its last sync, and so are its laws and transcripts. Known gap: Members and committees have no update list in the API, so the sync does not pick them up; they are as current as the last download of that type, and answers about them say when that was, or that it was not recorded. The Senate sends law changes once a week, so laws can be up to a week behind the official text even right after a sync. Known gap: Law text and transcript text are in the copy only if it was built with them; the sync then fetches the text of each changed law section and transcript. Without them, those tools ask the live API, or, with no API key, say the item is not in the copy. Known gap: Bills, agendas and calendars downloaded in bulk are the Senate's list summaries (a bill without its versions, votes or text; an agenda or calendar without its bills) until the sync or a detail download saves them whole. With an API key, a summary is asked from the live API; without one, the answer says it is a summary and what it leaves out (betanyc.summary_note). A copy built before 3.0.2 holds committees without their members, handled the same way. Known gap: A member who has never been the prime sponsor of a bill in the copy has no full name in it. Known gap: Lists answered from the copy have no total count; only the live API gives one. Known gap: Lists answered from the copy are in BetaNYC's order, not the Senate's, so page 1 from the copy can differ from the live page 1. Known gap: A copy last synced by a version before 3.0.0 can be missing changes made in the hours after each of its syncs, and during its first download. Running the sync once from the date the copy was built picks them up (see What's changed). Caveat: Not found in the local copy is not the same as does not exist: the copy may not have synced that item. With an API key, an empty answer from the copy is checked against the live API. Caveat: Without an API key, this copy is the only data the server has, and it may be out of date."
+    },
+    {
+      "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#districts",
+      "@type": "Dataset",
+      "title": "NYS Senate and Assembly district shapes, local copy (NYS Open Legislation MCP server)",
+      "description": "One shape per New York State Senate district (63) and Assembly district (150), each with the member's name, party, phone, email and office address as the State's layer gives them, saved on this machine. find_district uses the shapes to say which districts hold a point, and member answers from the local copy add a party from them when the district and name both match.",
+      "identifier": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#districts",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "BetaNYC (serves this dataset; report errors in the data to BetaNYC: https://github.com/BetaNYC/nys-openlegislation-mcp/issues; errors in the original records to NYS ITS Geospatial Services: https://gis.ny.gov/)",
+        "hasEmail": "mailto:lab@beta.nyc"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.beta.nyc/",
+        "name": "BetaNYC",
+        "subOrganizationOf": [
+          {
+            "@type": "Organization",
+            "name": "Fund for the City of New York"
+          }
+        ]
+      },
+      "source": [
+        {
+          "@id": "https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0",
+          "@type": "Dataset",
+          "title": "NYS Senate Districts and NYS Assembly Districts",
+          "description": "NYS Senate Districts and NYS Assembly Districts, published by New York State Office of Information Technology Services.",
+          "identifier": "https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0",
+          "contactPoint": {
+            "@type": "Kind",
+            "fn": "NYS ITS Geospatial Services",
+            "hasEmail": "mailto:nysgis@its.ny.gov"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "New York State Office of Information Technology Services",
+            "@id": "https://gis.ny.gov/"
+          },
+          "landingPage": {
+            "@type": "Document",
+            "title": "NYS Senate Districts and NYS Assembly Districts",
+            "accessURL": "https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0"
+          },
+          "page": [
+            {
+              "@type": "Document",
+              "title": "Check a figure at the source",
+              "accessURL": "https://data.gis.ny.gov/"
+            }
+          ],
+          "accrualPeriodicity": "irregular",
+          "rights": [
+            "License: None stated; each layer's metadata carries a disclaimer only: the State makes no warranties, the data is provided as is, and users should be aware that changes may have occurred since it was created",
+            "Terms of use: https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0"
+          ]
+        }
+      ],
+      "provenance": [
+        "BetaNYC modified this data: left some fields out and joined it with other data. This copy should not be considered the official record. Official record: NYS Senate Districts and NYS Assembly Districts (New York State Office of Information Technology Services), https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0",
+        "Downloaded into the local copy by this repository's scripts/fetch-districts.js (no API key), from the State's two public ArcGIS feature services (NYS Senate Districts, https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0, and NYS Assembly Districts, https://data.gis.ny.gov/datasets/bce964dbd79049e6880c6070d54aab80_0) as GeoJSON in longitude and latitude, about six requests. Each layer's own last edit date is saved with it, and the download time as fetched_at_districts. A layer that does not come back whole (every district once) is not saved. The State builds the shapes from the Legislative Task Force on Demographic Research and Reapportionment's plans.",
+        "Modified by BetaNYC: The shapes are saved as the layers give them, not simplified or rounded, and used only to find which districts hold a point; answers do not include them. The layers' area and length fields are not kept. find_district adds, for each seat, the members BetaNYC's copy of the Senate's Open Legislation data has for it in the current session, and says when the layer's name does not match them and which of the two is older. A member answer from the local copy gets party only when the layer's chamber, district and name all match that member; the party is the layer's, with the layer's edit date. Each answer says BetaNYC modified the data and links to the State's layer."
+      ],
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://data.gis.ny.gov/"
+        }
+      ],
+      "spatial": {
+        "@type": "Location",
+        "prefLabel": "New York State, cut at the shoreline"
+      },
+      "wasGeneratedBy": [
+        {
+          "@type": "Activity",
+          "label": "fields-removed"
+        },
+        {
+          "@type": "Activity",
+          "label": "merged"
+        }
+      ],
+      "accrualPeriodicity": "irregular",
+      "rights": [
+        "License: None stated; each layer's metadata carries a disclaimer only: the State makes no warranties, the data is provided as is, and users should be aware that changes may have occurred since it was created",
+        "Credit: Source: New York State Office of Information Technology Services, GIS Program Office, NYS GIS Clearinghouse.",
+        "Terms of use: https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0"
+      ],
+      "scopeNote": "Known gap: The current district plan only: the Senate layer says it follows the 2022 redistricting, the Assembly layer 2024. There are no past years' maps on these portals, so a point cannot be placed in an older district. Known gap: The layers' member name, party and contact fields are edited by hand and run behind: on 2026-12-12 Assembly District 90 still named Nader Sayegh (nyassembly.gov named Frank Jereis) and Senate District 12 said VACANT (nysenate.gov named Kawas). Answers give the layer's edit date and our members beside it. Known gap: No address lookup: find_district takes a latitude and longitude. Known gap: A point in water, or exactly on a boundary, may fall in no district or in either. Caveat: Who represents a district is the Senate's and Assembly's to say: check nysenate.gov or nyassembly.gov before relying on a name or party. Caveat: Built only when someone runs scripts/fetch-districts.js; a local copy without it cannot answer find_district."
     },
     {
       "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#lobbying",

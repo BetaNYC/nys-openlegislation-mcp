@@ -15,6 +15,7 @@ Built by [BetaNYC](https://beta.nyc) as part of a suite of civic data MCP server
 | **Bills** | Search, get by print number, list by session, get votes, track updates |
 | **Laws** | List all law bodies, browse law trees, retrieve section text |
 | **Members** | List and search Senate and Assembly members |
+| **Districts** | Which Senate and Assembly districts hold a point, from the State's district shapes in the local corpus |
 | **Committees** | List Senate committees, get details and meeting history (the API has no Assembly committees) |
 | **Floor Calendars** | List and get Senate floor calendars |
 | **Agendas** | List and get Senate committee agendas with vote records |
@@ -123,14 +124,26 @@ NYS_LEGISLATION_API_KEY=your-key node scripts/fetch-data.js
 
 | Flag | Default | Description |
 |---|---|---|
-| `--start-year=YYYY` | `2009` | Earliest session year to fetch |
+| `--start-year=YYYY` | `2009` | Earliest session year to fetch; `current` means the session current today |
 | `--types=bills,laws,...` | all types | Comma-separated list: `bills,laws,members,committees,agendas,calendars,transcripts` |
 | `--include-law-text` | off | Fetch full text of every law section (large — adds significant download time) |
 | `--include-transcript-text` | off | Fetch full text of floor and hearing transcripts (very large) |
 | `--delay-ms=N` | `150` | Extra pause after each API call, in ms, on top of the pacing below |
 | `--dry-run` | off | Print what would be fetched without writing |
+| `--detail --session=YYYY` | off | Instead of the list downloads, fetch each of that session's summary rows whole (see below) |
+| `--no-text` | off | With `--detail`: save bills without their text (`view=no_fulltext`) |
 
 The corpus lands in `data/corpus.db` (override the location with the `NYS_CORPUS_DB` environment variable — both the server and the scripts honor it). `fetch-data.js` saves when it downloaded each type, but only when every item of that type came through: if any law, transcript list, year of agendas or calendars, or other item fails, that type keeps its earlier date (or none), and the run ends with a non-zero exit code and a line saying how many items failed and the command to run again. A full fetch without law or transcript text takes **2–6 hours** depending on your start year and network speed. The `--types` flag lets you fetch only what you need.
+
+**Summaries and whole records.** The list endpoints for bills, agendas and calendars give summaries: a bill without its versions, votes or text, an agenda with counts only, a calendar without its bills. `fetch-data.js` saves those, marked `detail_level = 'summary'`; the nightly sync saves each changed item whole (`'full'`). When the server has an API key, it asks the API for any record the copy holds only as a summary; without a key it answers the summary and says what it leaves out. To make one session's rows whole, run:
+
+```bash
+NYS_LEGISLATION_API_KEY=your-key node scripts/fetch-data.js --detail --session=2025 --types=bills,agendas,calendars
+```
+
+That is one call per row (about 25,000 for a session's bills, so a few hours at the default pacing). Bills are saved as the sync saves them, text included; add `--no-text` to save them without their text (the API's `view=no_fulltext`), which keeps the copy much smaller. `get_bill` with `full_text` then asks the API for the text when a key is set. It saves each row as it arrives and skips rows already whole, so a stopped run carries on where it left off; it exits non-zero if any row failed, and stops after 10 failures in a row.
+
+**Committees** are the Senate's only (the API has no Assembly committees). `fetch-data.js --types=committees` saves each one whole, with its members and their titles, and every earlier version of it from the API's history in the `committee_versions` table. It takes about 42 calls a session, so refreshing the current session weekly is cheap: `node scripts/fetch-data.js --types=committees --start-year=2025`.
 
 ### 2. Run incremental sync (nightly)
 
@@ -148,10 +161,47 @@ NYS_LEGISLATION_API_KEY=your-key node scripts/sync.js
 
 The Senate's API reads every time as New York local time. Each sync asks for the changes from where the last one ended up to two minutes ago, and saves that end time with its New York offset (for example `2026-11-13T16:58:00-05:00`). A copy last synced by a version before 3.0.0 saved UTC times with no zone, which made each sync skip the changes made in the four or five hours after the previous one; the next sync reads such a value as UTC and starts from the right time. To pick up changes an older version missed, run the sync once with `--from` set to the day you first built the copy. `fetch-data.js` never moves an existing sync time forward, so a partial load such as `--types=committees` does not make the next sync skip anything.
 
+**What the sync reads.** Every update list the API has ([laws](https://legislation.nysenate.gov/static/docs/html/laws.html), [floor transcripts](https://legislation.nysenate.gov/static/docs/html/transcripts_floor.html), [hearings](https://legislation.nysenate.gov/static/docs/html/transcripts_ph.html), and the [aggregate updates](https://legislation.nysenate.gov/static/docs/html/agg_updates.html)):
+
+| Feed | Types | What the sync does |
+|---|---|---|
+| `/updates` | bills, agendas, calendars | fetches each changed item |
+| `/laws/updates?detail=true` | laws | fetches each changed law's tree again; on a copy built with `--include-law-text`, also each changed document with its text |
+| `/laws/tree/updates` | laws | fetches that law's tree again (a row that holds a section's text keeps it) |
+| `/laws/repealed` | laws | sets `law_sections.repealed_date`. This list filters on the date a repeal was published, so the sync asks for the 31 days before its window too |
+| `/transcripts/updates` | floor transcripts | fetches each changed transcript; its text is kept only on a copy built with `--include-transcript-text` |
+| `/hearings/updates` | hearing transcripts | the same |
+
+Members and committees have no update list: re-run `fetch-data.js --types=members,committees`. The Senate receives law changes in one batch a week, so laws can trail the official text by up to a week even after a sync.
+
+**Per-type dates in `sync_state`.** Each value is New York time with its offset.
+
+| Key | Written by | Meaning |
+|---|---|---|
+| `fresh_at_<type>` | `sync.js` | The end of the last window in which that type's feed had no failed item, and that started no later than the type's previous date (so no change can fall in a gap). Types: `bills`, `agendas`, `calendars`, `laws`, `floor_transcripts`, `hearing_transcripts` |
+| `fetched_at_<type>` | `fetch-data.js` | When its last complete download of a type began, by its `--types` name (`transcripts` covers both kinds) |
+| `fetched_at_districts` | `fetch-districts.js` | When both district layers were last saved (see "District shapes") |
+| `fetched_at_lobbying` | `fetch-lobbying.js` | When the lobbying copy last matched COELIG's dataset, downloaded or found unchanged (see "Lobbying registrations") |
+| `last_synced_at` | `sync.js` | The next window's start. It moves only when every feed of a window worked |
+| `include_law_text`, `include_transcript_text` | `fetch-data.js` | Whether the copy's laws and transcripts hold their text, which tells the sync whether to fetch it. Written only by a run that downloaded that type |
+| `schema_version` | both | `2` since 3.0.2 (`scripts/lib/corpus-schema.js`) |
+| `build_id`, `build_created_at` | corpus release build | Which release a copy came from |
+
+A type's date is the latest of its keys (`scripts/lib/freshness.js`). On a copy built before 3.0.2, laws and transcripts have no date the sync can follow on from, so the sync writes no `fresh_at` for them and says so: run `fetch-data.js --types=laws,transcripts` once, and the sync keeps them current after that.
+
 **Cron example** (nightly at 2am):
 ```
 0 2 * * * NYS_LEGISLATION_API_KEY=your-key node /path/to/scripts/sync.js >> /var/log/nys-sync.log 2>&1
 ```
+
+### 3. Check freshness
+
+```bash
+node scripts/check-freshness.js --db=data/corpus.db
+node scripts/check-freshness.js --manifest=manifest.json   # a corpus release's manifest
+```
+
+It prints each type's date, its age in days, its limit and whether it is within it. Limits: bills, agendas and calendars 2 days; laws, floor transcripts and hearing transcripts 3; members and committees 9, but 2 from January 1 to February 15 of an odd year, while a new Legislature is seated; district shapes and lobbying registrations 9. A type with no date fails. Exit code 0 means every type is fresh, 1 that one is stale or undated, 2 a usage error or a database or manifest that cannot be read. `--json` prints the same as JSON; `--now=<ISO 8601 with zone>` judges at another time. It needs no API key.
 
 ### How the scripts talk to the API
 
@@ -161,7 +211,7 @@ Both scripts send every request through one client, `scripts/lib/api-client.js`,
 - On HTTP 429 the client waits as long as `Retry-After` says, plus a little jitter, and tries again. On 502, 503, 504 or a network error it backs off (1 s, 2 s, 4 s, 8 s, plus jitter). It gives up after four retries. It never retries a 400 or any other 4xx, or a request that timed out.
 - The key travels in the URL, so the client removes it from every error message and log line.
 
-A failure that is left after the retries counts as a failed item. `fetch-data.js` then saves no download date for that type and exits non-zero. A year with no agendas or calendars is not a failure. `sync.js` leaves the sync time where it was and exits non-zero, so the next run retries the same window and a scheduled job can see that something failed.
+A failure that is left after the retries counts as a failed item. `fetch-data.js` then saves no download date for that type and exits non-zero. A year with no agendas or calendars is not a failure. `sync.js` writes no `fresh_at` for that type, leaves the sync time where it was and exits non-zero, so the next run retries the same window and a scheduled job can see that something failed. The other types' `fresh_at` still move.
 
 | Environment variable | Default | Used by |
 |---|---|---|
@@ -169,20 +219,59 @@ A failure that is left after the retries counts as a failed item. `fetch-data.js
 | `NYS_CORPUS_DB` | `data/corpus.db` | both scripts and the server |
 | `NYS_API_MIN_INTERVAL_MS` | `500` | both scripts: the least time between two requests |
 
+### Assembly site reader (nyassembly.gov)
+
+The API has no Assembly floor or committee votes, Assembly sponsor memos, Assembly committees or Assembly floor transcripts. nyassembly.gov has them, as HTML pages with no API. `scripts/assembly/` reads them at build time, for the corpus build; the server never fetches nyassembly.gov while answering a question. This release adds the shared pieces (#94, part of #85); the steps that store votes, memos, committees, transcripts, agendas, calendars and hearings come later.
+
+- `scripts/assembly/fetch.js` is the only way these scripts reach the Assembly's sites. Rules:
+  - Only `nyassembly.gov` and `www2.assembly.state.ny.us` (transcripts and files). Every other host is refused, and so is `nystateassembly.granicus.com`, the Assembly's video host, whose robots.txt disallows bots: video is linked, never fetched. Redirects are checked the same way.
+  - One request at a time, at least 4 seconds apart, across both hosts and across processes: a lock directory and a last-request time in `NYS_ASSEMBLY_LOCK_DIR` (default: a folder in the system temp directory). A lock whose process is gone, or older than five minutes, is taken over.
+  - User-Agent `BetaNYC-nys-openlegislation-mcp/<version> (+https://github.com/BetaNYC/nys-openlegislation-mcp)`.
+  - robots.txt is read once per run per host and obeyed.
+  - On 403, 429, a CAPTCHA or a challenge page it stops the whole Assembly step and changes nothing; there is no retry. On a 5xx, a timeout or a network error it retries once after 60 seconds, then skips that page.
+  - Files under `/write/upload/` send `ETag` and `Last-Modified`, so they are fetched with `If-None-Match`; an unchanged file costs a 304 with no body. The PHP pages send neither, so callers hash each parsed record (`recordHash`) and write only what changed.
+- `scripts/assembly/parse/` has one parser per page type: the bill page (summary, actions, committee votes, floor votes, memo, text, transcript links), `/mem/`, `/comm/`, a committee's roster and hearings, `/mem/leadership/`, agendas, floor calendars, the hearing calendar, the session calendar, and a floor transcript. Each checks a contract first (the sections asked for are there, vote rows add up to the caption's totals, 150 members, 39 standing committees, and so on) and throws when the page has changed. A failed contract writes nothing.
+- Site codes are kept as printed: a floor vote's `ER` is not defined on the page and is not mapped to an API code; `‡` marks a vote by video. A transcript's date comes from its file name, because the header inside can be wrong.
+- Tests read pages saved on 2026-12-12 (`test/fixtures/nyassembly/`, with email addresses and phone numbers replaced). Before a release, a person runs `node scripts/assembly/canary.js`: it reads three live pages through the fetcher and compares them with the saved ones (exit 0 same, 2 data differs, 1 a page no longer parses).
+
 ### How local-first works
 
-When `data/corpus.db` exists and `better-sqlite3` is available, every tool handler queries the local DB first. If the record is found locally, it returns immediately without an API call, annotated with a `source` note so staleness is visible: `"local corpus (synced <date>)"` for bills, agendas and calendars, which the sync refreshes, and the date that type was downloaded for laws, members, committees and transcripts, which it does not (see "Data disclaimer"). If the record is not found — or the local result is **empty** (0 items) — it falls through to the live API transparently; an empty local slice never shadows live data.
+When `data/corpus.db` exists and `better-sqlite3` is available, every tool handler queries the local DB first. If the record is found locally, it returns immediately without an API call, annotated with a `source` note so staleness is visible: `"local corpus (synced <date>)"` for the types the sync refreshes, and the date that type was downloaded for members and committees, which it does not (see "Data disclaimer"). If the record is not found — or the local result is **empty** (0 items) — it falls through to the live API transparently; an empty local slice never shadows live data.
 
 Law section text and transcript full text fall back to the API unless `--include-law-text` / `--include-transcript-text` were used during the initial fetch.
 
 ### Known limitations
 
 - **Calendars were never saved before 3.0.1.** The scripts read the calendar number under the wrong name (#63). A copy built earlier has no calendars: run `fetch-data.js --types=calendars` once.
-- **Committees go stale between full fetches.** The incremental sync consumes the aggregate updates feed, which only carries `AGENDA` / `BILL` / `CALENDAR` / `LAW` content types — committee changes never appear in it. Re-run `fetch-data.js --types=committees` periodically (it is a quick fetch) to refresh committee data.
-- **Laws, members and transcripts** are not incrementally synced either; re-run `fetch-data.js --types=laws` (or `members`, `transcripts`) periodically. Since this release `fetch-data.js` records when it downloaded each type, and answers give that date.
-- **Member full names** come from bill sponsor records already in the corpus, filled in by `npm run sync` and `fetch-data.js` (no extra API calls). A corpus built before this change gains the `members.full_name` column on its next sync. A member who has never prime-sponsored a bill in the corpus has no full name locally.
+- **Committees go stale between full fetches.** The incremental sync consumes the aggregate updates feed, which only carries `AGENDA` / `BILL` / `CALENDAR` / `LAW` content types — committee changes never appear in it. Re-run `fetch-data.js --types=committees --start-year=current` weekly (about 42 calls; `current` is the session current that day) to refresh committee data. A copy built before 3.0.2 holds committee summaries, with no members: run it once.
+- **Bills, agendas and calendars from `fetch-data.js` are summaries** until the sync updates them or `fetch-data.js --detail --session=YYYY` fetches them whole. With a key the server asks the API for those records; without one the answer says it is a summary.
+- **Laws and transcripts** are synced since 3.0.2; a copy built earlier needs `fetch-data.js --types=laws,transcripts` once first (see "Per-type dates").
+- **Members: refresh weekly.** The API has no updates feed for members, so a change (a resignation, a special election) reaches the copy only when members are downloaded again. The weekly refresh is one command, a handful of requests: `node scripts/fetch-data.js --types=members --start-year=current` (`current` is the session current that day; a year such as `--start-year=2025` works too). It fetches the current session's full member records (and, in an even year, the next session's, where the API files some members early) and rewrites every session row those records list, each with that session's own district. Past members not in the current list keep their rows. It does not change `start_year` or the law and transcript text settings.
+- **Members before 3.0.2 held the wrong session's record (#81).** The member list endpoint gives each member's latest record whatever session is asked, and older versions saved it under the session asked, so past sessions showed later districts (Pretlow under AD-89 in 2009; he held AD-87). Since 3.0.2 `fetch-data.js` asks for full records (`full=true`) and writes one row per entry in each member's `sessionShortNameMap`, marked `detail_level = 'full'`. To repair an older copy, run `node scripts/fetch-data.js --types=members` once (from 2009; about 20 list requests). Rows it has not rewritten have no `detail_level`, and an answer from one says which session its record is from.
+- **Member seats (`member_sessions`).** One row per member, chamber, session and district, with `first_seen_at` and `last_seen_at` (when BetaNYC's fetches saw it), `incumbent_as_of_fetch` (the API's "currently serving" flag, kept for the current session only) and `left_observed_at` (the first fetch that saw the flag false). `left_observed_at` is BetaNYC's observation, not an official end date: the member left on or before it. The API has no start or end dates; `served_from`, `served_until` and `source_url` are empty, kept for a person-reviewed roster (#91). Rows are only ever added or updated, never deleted.
+- **Member full names** come from the API's full records, and otherwise from bill sponsor records already in the corpus, filled in by `npm run sync` and `fetch-data.js` (no extra API calls). The API gives one current name per member, so a name change shows in every session. A member who has never prime-sponsored a bill and was downloaded before 3.0.2 has no full name locally.
+- **District shapes are a separate download.** `find_district` and the party on member rows need the State's district layers in the corpus; see "District shapes" below.
 - **Lobbying registrations are a separate download.** `get_bill_lobbying` reads only the copy `scripts/fetch-lobbying.js` builds; see [Lobbying registrations](#lobbying-registrations-coelig).
 - **Local results carry no `total`.** Paginated results served from the local corpus return `items` and `size` only; the `total`, `offsetStart`, `offsetEnd` and `limit` fields come from the live API.
+
+### District shapes (find_district)
+
+New York State's Office of Information Technology Services (ITS), GIS Program Office, publishes the Senate and Assembly district boundaries on the NYS GIS Clearinghouse, one shape per district, with the member's name, party, phone, email and office address: [NYS Senate Districts](https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0) and [NYS Assembly Districts](https://data.gis.ny.gov/datasets/bce964dbd79049e6880c6070d54aab80_0). Save both into the corpus with:
+
+```bash
+node scripts/fetch-districts.js
+```
+
+No API key; about six requests to the State's public ArcGIS services, one at a time. It writes the `districts` table (one row per chamber and district: name, party, phone, email, office address, bounding box, the shape as GeoJSON, the layer's own edit date) and the `sync_state` keys `fetched_at_districts`, `districts_senate_edited_at` and `districts_assembly_edited_at`. A layer that does not come back whole (every district once) is not saved, and the run exits 1; the copy already there stays. Re-running is safe. `--save-geojson=DIR` also writes each layer to `DIR`. The shapes are saved as the State gives them, not simplified (about 21 MB). The corpus build workflow runs it weekly.
+
+What it is used for:
+
+- **`find_district`** says which Senate and Assembly district shapes hold a latitude and longitude, using a ray-casting test that handles holes and multi-part districts. For each seat it gives the members the corpus has for the current session, and the layer's name, party and office with the layer's edit date.
+- **Party on member rows.** `get_member`, `list_members` and `search_members` answers from the local corpus get `party`, with `betanyc.party_from` naming the layer and its edit date, only when the layer's district and name both match that member in the current session. The Senate's API has no party.
+
+The layers' names and parties are edited by hand and run months behind. On 2026-12-12 Assembly District 90 still named Nader Sayegh (nyassembly.gov named Frank Jereis) and Senate District 12 said VACANT. So the shapes are used as they are, but the name and party only after a match, and `find_district` shows both when they disagree and says which is older. The shapes are the current plan only: the Senate layer says it follows the 2022 redistricting, the Assembly layer 2024. There are no past years' maps. There is no address lookup: give a latitude and longitude.
+
+Terms: each layer's metadata (`licenseInfo`, read 2026-12-13) carries a disclaimer only. The State "makes no representations or warranties", the user "accepts the Data provided 'as is'", and "temporal changes may have occurred since this Data was created". It sets no limit on downloading or reusing the data.
 
 ### Lobbying registrations (COELIG)
 
@@ -218,7 +307,7 @@ A workflow, [`.github/workflows/corpus-build.yml`](.github/workflows/corpus-buil
 Every day at 08:41 UTC, and by hand from the Actions tab (Corpus build > Run workflow; `dry_run` is checked by default):
 
 1. Install the newest `corpus-*` release with `scripts/pull-corpus.sh`, which checks its SHA-256.
-2. Run `scripts/sync.js`. On Sundays (`weekly`) also fetch members and committees again; on the 1st of the month (`monthly`) also every law. Partial fetches pass the law and transcript text flags the corpus was built with. Every mode then runs `scripts/fetch-lobbying.js`, which downloads COELIG's lobbying registrations only when data.ny.gov's dataset has changed; a failure fails the build.
+2. Run `scripts/sync.js`. On Sundays (`weekly`) also fetch members and committees again, and the State's district shapes (`scripts/fetch-districts.js`; a failure there warns and keeps the earlier shapes); on the 1st of the month (`monthly`) also every law. Partial fetches pass the law and transcript text flags the corpus was built with. Every mode runs `scripts/fetch-lobbying.js`, which downloads COELIG's lobbying registrations only when data.ny.gov's dataset has changed; a failure fails the build. Then load the reviewed roster dates from `data/snapshots/member-terms.json` (`scripts/load-snapshots.js`; see "Roster snapshots" below).
 3. Run `scripts/check-freshness.js` when this commit has it: a type older than its limit fails the run.
 4. `scripts/build-release.js`: `VACUUM INTO` a clean copy, set `journal_mode=DELETE`, write `build_id` and `build_created_at` into its `sync_state`, run `PRAGMA integrity_check`, compress with `zstd -19 --long=27`, and write `manifest.json`.
 5. `scripts/verify-release.js`: every checksum, `PRAGMA quick_check`, and row-count floors against the last release's manifest. No table may shrink, and no table of 100 rows or more may grow past four times its size, unless the run's `allow_size_change` input is checked. The lobbying tables can shrink when COELIG removes or corrects filings; check the dataset before allowing it.
@@ -264,6 +353,36 @@ node scripts/lib/corpus-release.js swap data/corpus.db corpus-<previous build_id
 
 The next `pull-corpus.sh` moves forward again to the newest release (it reuses the file already there if it matches).
 
+### Roster snapshots (reviewed by a person)
+
+The Senate's API has no updates feed for members or committees and no term dates, so a roster nobody looks at goes stale and mixes former members with current ones. Every Monday at 10:23 UTC, after Sunday's weekly build has fetched members and committees again, [`.github/workflows/roster-snapshot.yml`](.github/workflows/roster-snapshot.yml) installs the newest corpus release, exports the rosters into `data/snapshots/`, and opens a pull request when they changed. A week where nothing but the fetch date changed opens nothing. Until the first corpus release exists, the job says so and stops.
+
+| File | One row per | From the API | Filled in by a person |
+|---|---|---|---|
+| `data/snapshots/member-terms.json` | member, chamber, session and district (both chambers) | `member_id`, `chamber`, `session_year`, `district`, `short_name`, `full_name`, `incumbent_as_of_fetch`, `left_observed_at` | `served_from`, `served_until` (YYYY-MM-DD), `source_url` (https), `needs_review`, `note` |
+| `data/snapshots/senate-committees.json` | Senate committee and session | `reference_date`, `chair`, `vice_chair`, `members` (with titles), `meet_day`, `meet_time`, `meet_alt_week`, `meet_alt_week_text`, `location`, `listed` | `source_url`, `needs_review`, `note` |
+
+Each file is one JSON object with one row per line, in a stable order, so a diff shows one line per changed row. An export never drops a row and never changes a field a person filled; it sets `needs_review` to `true` on a new row, on a member the API now shows as not serving, and on a committee whose chair, vice chair or members changed. A committee no longer in the API's list is kept with `listed: false`. Assembly committees are not in the API and not in these files yet (#85).
+
+To review: check each change in the pull request body against nysenate.gov and nyassembly.gov, fill in the dates and a source, set `needs_review` to `false` on each row you checked, and merge. CI checks the files (dates, an end date after a start date, https sources). The next corpus build loads `served_from`, `served_until` and `source_url` into the corpus's `member_sessions` table (`scripts/load-snapshots.js`), so a merge ships with no version bump. The committee file is for review only: its members and titles are already in the corpus. If a roster pull request is still open the next Monday, the job adds a commit to it and keeps what was filled in there.
+
+By hand:
+
+```bash
+node scripts/export-snapshots.js --db data/corpus.db --report /tmp/roster.md   # writes data/snapshots/
+node scripts/load-snapshots.js --db data/corpus.db                             # loads the reviewed dates
+```
+
+`export-snapshots.js` exports sessions from the current one on (`--from-session` for another odd year); rows for older sessions already in a file stay as they are. It leaves a file alone, with a warning, when the corpus cannot give it (a corpus made before `member_sessions` or full committee records). A check against the official member pages (nyassembly.gov `/mem/`) is not part of the job yet; it will come from the Assembly reader (#94, #98).
+
+The job needs the repository setting **"Allow GitHub Actions to create and approve pull requests"** (Settings > Actions > General > Workflow permissions). Without it the job pushes the branch and fails when it opens the pull request. Because a pull request opened with the workflow's token starts no other workflows, the job starts CI on the branch itself (`gh workflow run ci.yml`).
+
+### Freshness watcher
+
+Every day at 13:53 UTC, [`.github/workflows/freshness-watch.yml`](.github/workflows/freshness-watch.yml) reads the newest corpus release's `manifest.json` (no API key) and runs `scripts/check-freshness.js --manifest` on it. If a type is over its limit, or no corpus release was published in the last 36 hours, it opens one issue labeled `data-stale` (creating the label the first time), or comments on the one already open. When the data is fresh again, it comments and closes the issue. The decision is made by `scripts/freshness-watch.js`, which the tests cover.
+
+It stays quiet, opening no issue, while the repository variable `CORPUS_AUTO_PUBLISH` is not `true` and until the first corpus release is published. GitHub turns off scheduled workflows on a public repository after 60 days with no activity; a watcher outside this repository is what notices that.
+
 ---
 
 ## Tools
@@ -282,8 +401,8 @@ are whole four-digit numbers and IDs whole numbers; an even session year, such a
 
 Every tool is marked read-only (`readOnlyHint: true`); none changes anything. The
 Open Legislation tools are also marked `openWorldHint: true`, since they may call
-the live API; `get_bill_lobbying` reads only the local copy, and the three tools
-under "About this server" read only this package's own files.
+the live API; `find_district` and `get_bill_lobbying` read only the local copy, and the
+three tools under "About this server" read only this package's own files.
 
 ### Bills
 
@@ -317,16 +436,22 @@ new doc type in a browser before adding it.
 
 | Tool | Description |
 |---|---|
-| `list_members` | List Senate or Assembly members for a session year (summaries: ID, short name, district) |
-| `get_member` | Get a specific legislator by member ID; errors if the member sits in the other chamber from `chamber`. Live: full and short name, district, chamber, sessions served, and an email address under `person`; the API has no party, phone or office address. From the local corpus a record may have only the short name and district |
+| `list_members` | List Senate or Assembly members for a session year, or with `district`, everyone who held that seat in the session, oldest first, with a note when it changed hands mid-session. Rows are summaries: ID, short and full name, chamber, district, `sessionYearsServed`, and `incumbent` for the current session (`false`: no longer serving) |
+| `get_member` | Get a specific legislator by member ID; errors if the member sits in the other chamber from `chamber`. Full and short name, district, chamber, sessions served, and an email address under `person`; the API has no party, phone or office address. The record is read as of the session asked; when the API has only another session's record, `betanyc.note` says which (a corpus downloaded before 3.0.2 may have only the short name and district) |
 | `search_members` | Search legislators by name; every row carries `chamber`, and `fullName` where known (a locally served member who has never prime-sponsored a bill has none). Defaults to the current session. Served from the local corpus when present (works without a key) |
+
+### Districts
+
+| Tool | Description |
+|---|---|
+| `find_district` | Which Senate and Assembly districts hold a point (`lat`, `lon`; no address lookup), from the State's district shapes in the local corpus (current plan only; see "District shapes"). For each seat: the members the corpus has for the current session, and the State layer's name, party, phone, email and office with the layer's edit date; `party` on a member only when the layer's name matches; a note when they disagree, saying which is older. Errors if the corpus has no district shapes |
 
 ### Committees
 
 | Tool | Description |
 |---|---|
 | `list_committees` | List Senate committees (the API has no Assembly committees; an Assembly request says so) |
-| `get_committee` | Get committee details — chair, schedule, location |
+| `get_committee` | Get a Senate committee: members with their titles (chair, vice chair, member), meeting day, time and place |
 | `get_committee_meetings` | Get a Senate committee's meetings in a session (bills and votes: `get_agenda`). An Assembly committee has none, in any year; the answer says so and does not suggest another year |
 
 ### Calendars & Agendas
@@ -366,7 +491,7 @@ new doc type in a browser before adding it.
 |---|---|
 | `whats_changed` | What changed in this server, newest first, from [WHATS-CHANGED.md](WHATS-CHANGED.md), which ships with the package: new tools and corrections, with what to re-check if you used an old answer. Optional `since` (`YYYY-MM-DD`), `tag` (`Site`, `Data`, `MCP` or `Correction`) and `limit` (1 to 50) |
 | `about_betanyc` | Who built the server (BetaNYC, a project of the Fund for the City of New York), its version and repository, where to report a bug in this server or ask for a new feature, and BetaNYC's links. No parameters |
-| `about_data` | Where the data comes from, from [DATA-SOURCES.json](DATA-SOURCES.json), which ships with the package: the source and its publisher (the New York State Senate), whether it is an official record, how current it is on this server, the terms, where to check a record and where to report an error, and BetaNYC's address for questions, lab@beta.nyc. Optional `topic`: `live` (the API), `corpus` (the local copy), `lobbying` (COELIG's registrations), or a tool name |
+| `about_data` | Where the data comes from, from [DATA-SOURCES.json](DATA-SOURCES.json), which ships with the package: the source and its publisher (the New York State Senate), whether it is an official record, how current it is on this server, the terms, where to check a record and where to report an error, and BetaNYC's address for questions, lab@beta.nyc. Optional `topic`: `live` (the API), `corpus` (the local copy), `districts` (the State's district shapes), `lobbying` (COELIG's registrations), or a tool name |
 
 These three need no API key and never call the network. Without a key, `about_data` says the live API is not available on this server; without a local copy, it says the same for the copy, and with one it gives the copy's last sync time. BetaNYC is adding them to each of its MCP servers; `src/betanyc-tools.ts` is a copy of the canonical file in BetaNYC's workspace, so never edit the copy.
 
@@ -391,6 +516,25 @@ Once connected to Claude Desktop, you can ask:
 
 NYS legislative sessions run in two-year cycles beginning in odd-numbered years. The current session is **2025** (covering 2025–2026). When no session year is specified, tools default to the current session.
 
+### New session (January 2027)
+
+On January 1, 2027 the current session becomes 2027 by itself: every tool asked without a year asks for 2027, and `fetch-data.js` adds 2027 to the sessions it fetches. Nothing deletes 2025 rows; they stay as history.
+
+What runs on its own:
+
+- The nightly bill sync picks up 2027 bills as the Legislature introduces them.
+- The weekly members refresh, `fetch-data.js --types=members --start-year=current` (scheduled in the corpus workflow, `.github/workflows/corpus-build.yml`, once that workflow is in place), fetches 2027 from January 1: `current` is the session current on the day it runs.
+
+What does not happen on its own:
+
+- **The 2027 roster arrives when the API publishes it, and the docs do not say when.** On 2026-12-12 the API had one 2027 Assembly member (Frank Jereis, AD-90) and a 2027 entry for Senator Kawas. Until the roster is in the copy, a member tool asked without a year finds no 2027 members and says to try 2025; with an API key it asks the API.
+- **Refresh members daily from January 1 to February 15, 2027.** Add a second schedule line to the corpus workflow (`.github/workflows/corpus-build.yml`) for those weeks, running only the members and committees refresh, for example `cron: "17 11 1-31 1 *"` and `cron: "17 11 1-15 2 *"` (UTC), and remove both lines after February 15. Without the workflow, run `node scripts/fetch-data.js --types=members,committees --start-year=current` by hand each morning in that window.
+
+What a person reviews:
+
+- Who is current. In the copy, "current" is the API's `incumbent` flag at the last fetch, for the current session only. A 2025 member who did not return has no 2027 row; their 2025 rows keep the last values seen in 2026. When the person-reviewed roster (#91) exists, a reviewer sets `served_until` on the 2025 rows that end and `served_from` on the new 2027 rows, checked against nyassembly.gov and nysenate.gov.
+- Seats that changed hands mid-session. Two members for one seat in one session is how the API shows it; it gives no dates.
+
 ---
 
 ## Data disclaimer
@@ -403,8 +547,9 @@ Every data answer ends with the same few lines: for a list, which results it sho
 
 **How current is it?** A live answer gives the time it was fetched, in New York time. An answer from the local copy gives the date of that kind of data:
 
-- **Bills, agendas and calendars:** the nightly sync (`scripts/sync.js`) keeps these current from the API's updates feed, so the answer gives the time of the last sync.
-- **Laws, members, committees and transcripts:** the nightly sync does not touch these. They change in the copy only when `scripts/fetch-data.js` downloads them again, so the answer gives the time that download started (stored per type as `fetched_at_<type>`), and says the sync does not update them. A copy downloaded before this was recorded has no such date: the answer then says the date is not recorded and that the data comes from the last full download. It never shows the sync time for these, and never guesses a date: not in a data answer, and not in `about_data`, whose "How current on this server" for the local copy gives the sync time for bills, agendas and calendars only and each other type's own download date, or "not recorded". Re-running `fetch-data.js --types=<type>` records it.
+- **Bills, agendas, calendars, laws, floor transcripts and hearing transcripts:** the nightly sync (`scripts/sync.js`) keeps these current from the API's update lists, so the answer gives the end of the last sync that brought that type up to date (`fresh_at_<type>`), or its last download if that is later. On a copy synced before 3.0.2, bills, agendas and calendars give the last sync time.
+- **Members and committees:** the API has no update list for these. They change in the copy only when `scripts/fetch-data.js` downloads them again, so the answer gives the time that download started (`fetched_at_<type>`), and says the sync does not update them.
+- A copy downloaded before a type's date was recorded has none: the answer then says the date is not recorded and that the data comes from the last full download. It never shows another type's date and never guesses one: not in a data answer, and not in `about_data`, whose "How current on this server" for the local copy names the corpus release it came from (when it came from one), the last sync, and each type's own date, or "not recorded".
 
 ---
 

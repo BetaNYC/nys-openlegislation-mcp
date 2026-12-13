@@ -11,10 +11,12 @@
 # data.ny.gov, #101: no key, one metadata request, and a download only when the dataset changed):
 #   daily        start from the newest release, run scripts/sync.js
 #   weekly       daily, plus members and committees again (fetch-data.js --types=members,committees)
+#                and the State's district shapes (fetch-districts.js, #102; no API key)
 #   monthly      weekly, plus every law again (fetch-data.js --types=laws), the backstop for the
 #                law changes the daily feed misses
 #   bootstrap    no release to start from (the first build, or every recent release is gone or
-#                bad): a full fetch-data.js, then sync.js. Allow 3 to 5 hours; jobs stop at 6.
+#                bad): a full fetch-data.js, then sync.js, then the district shapes. Allow 3 to 5
+#                hours; jobs stop at 6.
 #   bill-detail  per-bill detail backfill for one `session`. It needs a fetch-data.js step that
 #                this version does not have (#73), so it stops with an error for now.
 #
@@ -25,9 +27,10 @@
 #   1. plan (no permissions): picks the mode and the build's time limit.
 #   2. build (contents: read, and the only job with the Senate API key): installs the newest
 #      release with scripts/pull-corpus.sh (SHA-256, quick_check), syncs, refreshes what the mode
-#      asks for, checks freshness (scripts/check-freshness.js, #88), builds the release
-#      (scripts/build-release.js: VACUUM INTO, journal_mode=DELETE, integrity_check, zstd -19
-#      --long=27, manifest.json), checks it (scripts/verify-release.js, row-count floors against
+#      asks for, loads the reviewed roster snapshots (scripts/load-snapshots.js, #91), checks
+#      freshness (scripts/check-freshness.js, #88), builds the release (scripts/build-release.js:
+#      VACUUM INTO, journal_mode=DELETE, integrity_check, zstd -19 --long=27, manifest.json),
+#      checks it (scripts/verify-release.js, row-count floors against
 #      the last release's manifest), lists the releases to prune, and hands the files to publish.
 #   3. publish (contents: write, only this job; no API key, no npm install, no repository code
 #      run): checks the SHA-256 again, refuses a build that is not newer than the newest
@@ -227,6 +230,28 @@ jobs:
           # shellcheck disable=SC2086 # FLAGS is zero or more plain flags
           node scripts/fetch-data.js --types=laws $FLAGS
 
+      # The State's Senate and Assembly district shapes (#102), for find_district and the party on
+      # member rows: about six requests to the NYS GIS Clearinghouse's public ArcGIS services, no
+      # API key. A failed download keeps the copy the corpus already has (or none) and warns; it
+      # does not stop the build. Re-running is safe: each chamber's rows are replaced together.
+      - name: District shapes (weekly, monthly and bootstrap)
+        if: env.MODE == 'weekly' || env.MODE == 'monthly' || env.MODE == 'bootstrap'
+        env:
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+        run: |
+          if ! node scripts/fetch-districts.js; then
+            echo "::warning::The district shapes could not be downloaded; the corpus keeps the copy it had (or none)."
+          fi
+
+      # The person-reviewed roster (#91): served_from, served_until and source_url from
+      # data/snapshots/member-terms.json on this commit, into member_sessions. No file, or a
+      # corpus without member_sessions, loads nothing; a file that is not valid fails the build
+      # (CI checks the file before it can merge).
+      - name: Load the reviewed roster snapshots
+        env:
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+        run: node scripts/load-snapshots.js --db "$NYS_CORPUS_DB"
+
       # COELIG's lobbyist registrations that name a bill, from data.ny.gov, for get_bill_lobbying
       # (#101). No key. It reads the dataset's metadata (one request) and downloads only when
       # COELIG's dataset has changed or a period is missing: one grouped query per two-year period,
@@ -241,9 +266,6 @@ jobs:
             echo "::error::The COELIG lobbying download from data.ny.gov failed (the log above says which part). Nothing was published. Run again later, or check https://data.ny.gov/d/se5j-cmbb."
             exit 1
           fi
-
-      # The reviewed member and committee roster snapshots (#91) are loaded here once that
-      # change adds its loader.
 
       - name: Build the release files
         run: node scripts/build-release.js "$RUNNER_TEMP/corpus/corpus.db" "$RUNNER_TEMP/release"

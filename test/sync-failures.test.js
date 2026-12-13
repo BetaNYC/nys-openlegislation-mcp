@@ -33,6 +33,10 @@ const fail = (status) => ({ ok: false, status, statusText: "Failed", text: async
 globalThis.fetch = async (url) => {
   const p = new URL(String(url)).pathname.replace(/^\\/api\\/3/, "");
   if (/^\\/(agendas)\\/\\d{4}$/.test(p)) return ok({ total: 0, result: { items: [] } });
+  // The law, floor transcript and hearing feeds (#75): nothing changed in the window.
+  if (/^\\/(laws\\/updates|laws\\/tree\\/updates|transcripts\\/updates|hearings\\/updates)\\//.test(p) || p === "/laws/repealed") {
+    return ok({ total: 0, result: { items: [] } });
+  }
   if (p.startsWith("/updates/")) {
     if (mode === "list") return fail(400);
     return ok({ total: 1, result: { items: [{ contentType: "BILL", id: { basePrintNo: "S1", session: 2025 } }] } });

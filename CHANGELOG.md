@@ -21,7 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stop by the site keeps every bill written before it. `sync_state.fetched_at_assembly_bills`.
   `get_bill_votes` adds the stored Assembly votes after the API's Senate votes (`chamber:
   "ASSEMBLY"`, each labeled with its source and read date), and the "not in the API" note turns
-  off when they are there, or says the page showed none, with its date. `get_bill` gives an
+  off when they are there, or says the page showed none, with its date. With no API key it
+  still gives the stored Assembly votes, with `betanyc.senate_votes` saying the Senate's need a
+  key (a bill whose page was not read still gets the "needs a key" error). `get_bill` gives an
   Assembly bill's memo in `betanyc.assembly_memo` (2,000 to 8,000 characters, placed first so a
   record too big for one answer is cut after it). `about_data` has a new `nyassembly` source.
   The corpus build runs it daily after the sync (30 + 15 minutes; a stop is a warning, not a
@@ -116,6 +118,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Corpus build wired to the merged scripts (#93, #73; epic #79).** `weekly` (and `monthly`)
+  fetches only the current session's members and committees
+  (`fetch-data.js --types=members,committees --start-year=current`). `bill-detail` now runs
+  `fetch-data.js --detail --session=<session> --types=bills,agendas,calendars` after the sync,
+  keeping bill text unless the new `no_text` input is checked; the fetch stops itself after 240
+  minutes and the build publishes what it saved, so a second run goes on from there. Two
+  schedule lines, `17 11 1-31 1 *` and `17 11 1-15 2 *`, start a `weekly` build each day from
+  January 1 to February 15, 2027 (the plan job tells them from the daily line by
+  `github.event.schedule`; they wait for `CORPUS_AUTO_PUBLISH` like the daily run). README "New
+  session" says to remove them after February 15, 2027. `test/corpus-build-workflow.test.js`
+  keeps the plan job and the cron lines in step.
 - **`fetch-data.js --detail --session=YYYY [--types=bills,agendas,calendars]` (#73).** Fetches
   each of a session's summary rows from its own endpoint (`/bills/{session}/{printNo}`,
   `/agendas/{year}/{no}`, `/calendars/{year}/{no}`, as `sync.js` does) and saves it whole. Agendas

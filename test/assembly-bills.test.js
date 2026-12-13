@@ -351,6 +351,18 @@ test("get_bill_votes A6453-2025: no votes in the API; the Assembly's three commi
   assert.equal(p.betanyc.note, undefined);
 });
 
+test("get_bill_votes with no API key: the Assembly's votes from the copy, the Senate's said to be missing", { skip }, async () => {
+  await corpusWithPages();
+  const r = await callTool(null, "get_bill_votes", { print_no: "A6453", session_year: 2025 });
+  assert.notEqual(r.isError, true);
+  const p = payload(r);
+  assert.deepEqual(p.items.map((v) => v.chamber), ["ASSEMBLY", "ASSEMBLY", "ASSEMBLY"]);
+  assert.match(p.betanyc.senate_votes, /needs an API key/);
+  // Not read: still the usual "needs a key" error, no answer made up.
+  await corpusWithPages(["S6953"]);
+  assert.equal((await callTool(null, "get_bill_votes", { print_no: "A6453", session_year: 2025 })).isError, true);
+});
+
 test("get_bill_votes keeps the note when the copy has not read the bill's page", { skip }, async () => {
   await corpusWithPages(["S6953"]); // A6453 not read
   serveApi("bill-A6453-2025-assembly-committees");

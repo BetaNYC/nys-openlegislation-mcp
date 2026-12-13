@@ -276,6 +276,11 @@ export const LOCAL_SEARCH_ORDER =
  * data, corpusDates.ts: the sync time only for the types the sync refreshes), saying what
  * BetaNYC did to the data (changedByBetanyc, as about_data says it), and the caveat.
  */
+/** get_bill_votes with no API key: the Assembly's stored votes are given, the Senate's are not. */
+export const SENATE_VOTES_NEED_KEY =
+  "Not in this answer: the Senate's votes come only from the Senate's live API, which needs an API key this " +
+  "server does not have. The votes here are the Assembly's, from the local copy.";
+
 export async function answer(payload: unknown, from: "live" | CorpusDate, page?: Page, order?: string, emptyHint?: string | null): Promise<CallToolResult> {
   const local = from !== "live";
   const p = provenance({
@@ -466,6 +471,16 @@ async function callToolUncapped(
         // Votes always fetched live — they change frequently. They come from
         // the bill response; there is no separate votes endpoint (issue #20).
         const year = session_year ?? currentSessionYear();
+        // With no API key the Senate's votes cannot be asked for, but the Assembly's votes the
+        // corpus holds can still be given, with the Senate side said to be missing.
+        if (!apiKey) {
+          const stored = await localAssemblyBill(year, print_no);
+          if (stored && stored.votes.length > 0) {
+            const votes = withAssemblyVotes({ items: [], size: 0 }, stored);
+            return answer({ ...votes, betanyc: { ...((votes as { betanyc?: object }).betanyc ?? {}), senate_votes: SENATE_VOTES_NEED_KEY } },
+              await corpusDateFor("bills"));
+          }
+        }
         const bill = await getBillForVotes(apiKey, year, print_no);
         // #76: each Senate member by who they are. Then the Assembly's votes, which the API lacks,
         // from the bill's nyassembly.gov page as the corpus stored it (#95), each labeled with

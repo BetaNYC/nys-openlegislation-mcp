@@ -7,37 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.0.2] - Unreleased
 
-### Fixed
+### Added
 
-- **`get_bill_votes` let an empty list read as "no votes" for the Assembly (#80).** Every vote
-  record in the Open Legislation API is a Senate vote (bills.html documents `votes` with a Senate
-  example only; checked against the data: no Assembly vote records on 2025 bills, though 1,015
-  Assembly bills that session passed the Assembly). For an Assembly bill, or a bill whose status,
-  milestones or actions show it in the Assembly, the answer now carries `betanyc.note` saying the
-  API has no Assembly votes and linking
-  `https://nyassembly.gov/leg/?bn=<A|S + 5 digits>&term=<odd year>&Committee%26nbspVotes=Y&Floor%26nbspVotes=Y`.
-  The note turns itself off when the votes include an Assembly vote (`src/assembly.ts`). The bill
-  is still read with `view=no_fulltext`; `getBillForVotes` returns the record, `votesOf` its votes.
-  The tool description now says "Senate committee and floor votes".
-- **`get_bill` said nothing about an Assembly bill's sponsor memo (#84).** bills.html: the memo is
-  "Only available for senate bills." An Assembly bill's answer, live or local, now carries
-  `betanyc.note` with a link to the memo on nyassembly.gov (`&Memo=Y`), plus the votes note above
-  when it applies.
-- **`search_bills` sent a term the local search could not parse to the live search, where a hyphen
-  means NOT (#77).** `e-commerce` made FTS5 throw ("no such column: commerce"), `query()` in
-  `src/db.ts` swallowed it, and the live search returned 21,981 unrelated bills. The term is no
-  longer passed to FTS5 as is: `src/searchTerms.ts` reads it in the Senate's syntax and writes an
-  FTS5 query in which every word and phrase is an FTS5 string (so punctuation inside a word is
-  text), keeping AND, OR, NOT, parentheses, `word*`, `-word` (NOT) and the `title:`, `summary:` and
-  `sponsor:` fields; another field goes live. A query FTS5 still cannot parse is retried with every
-  word required. A term with syntax in it gets `betanyc.note` saying how it was read. The live
-  search gets each hyphenated word, outside quotes, in double quotes, and the answer says so.
-- **`get_committee_meetings` for an Assembly committee ended with "Try another year" (#83).** The
-  hint is now skipped for the Assembly, as `list_committees` does.
-- `fetch-data.js` skipped a failed year of agendas or calendars without a word, still saved that type's download date, and exited 0 (#54). A failed year now counts as a failed item, like the other types: no date for that type, and a non-zero exit. A 400 fails the run. An empty year (or the API's 404) is still fine.
+- **Corpus data releases (#89, #90).** `.github/workflows/corpus-build.yml` builds the local
+  corpus in GitHub Actions every day (weekly members and committees, monthly laws; `bootstrap` and
+  `bill-detail` by hand), checks it, and publishes it as a `corpus-YYYY-MM-DD-<sha7>` release
+  that is never marked latest. Publishing is off until the repository variable
+  `CORPUS_AUTO_PUBLISH` is `true`; the build needs the Actions secret `NYS_LEGISLATION_API_KEY`.
+  New scripts: `scripts/build-release.js` (`VACUUM INTO`, `journal_mode=DELETE`,
+  `integrity_check`, `zstd -19 --long=27`, `manifest.json`), `scripts/verify-release.js`
+  (checksums, `quick_check`, row-count floors against the last release), and
+  `scripts/pull-corpus.sh`, which installs the newest release on a host with no API key:
+  checksums before and after decompressing, `quick_check`, refuses an older or stale build, and
+  swaps the `data/corpus.db` symlink in one rename, keeping the previous file and moving older
+  ones to `data/.trash/`. README: "Data releases (corpus-*)". CI installs `zstd` if a runner
+  lacks it and runs on changes to shell scripts and the new workflow.
 
 ### Changed
 
+- `scripts/fetch-data.js` and `scripts/sync.js` send every request through one shared client, `scripts/lib/api-client.js` (#87). It sends one request at a time, at least `NYS_API_MIN_INTERVAL_MS` apart (default 500 ms). On a 429 it waits `Retry-After` plus jitter and retries; on a 502, 503, 504 or network error it backs off exponentially with jitter. It gives up after four retries and never retries a 400 or other 4xx. Before, one 429 or 503 lost the item. The key is removed from every error message and log line.
+- `scripts/sync.js` now exits non-zero when an item fails or the updates list cannot be read. It already left the sync time unchanged; now a scheduled job also sees the failure.
 - **Tool descriptions match what the API and the local copy give (#78).** `get_member` no longer
   promises contact information and party (live: names, district, chamber, sessions served, and an
   email under `person`; no party or phone); `list_laws` no longer lists the NYC Administrative
@@ -94,6 +83,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - DATA-SOURCES.json: both sources add the `fields-removed` step, and their `changes.detail`
     says what is left out; the source line of every answer says so in short. data.json
     regenerated.
+
+### Fixed
+
+- **`get_bill_votes` let an empty list read as "no votes" for the Assembly (#80).** Every vote
+  record in the Open Legislation API is a Senate vote (bills.html documents `votes` with a Senate
+  example only; checked against the data: no Assembly vote records on 2025 bills, though 1,015
+  Assembly bills that session passed the Assembly). For an Assembly bill, or a bill whose status,
+  milestones or actions show it in the Assembly, the answer now carries `betanyc.note` saying the
+  API has no Assembly votes and linking
+  `https://nyassembly.gov/leg/?bn=<A|S + 5 digits>&term=<odd year>&Committee%26nbspVotes=Y&Floor%26nbspVotes=Y`.
+  The note turns itself off when the votes include an Assembly vote (`src/assembly.ts`). The bill
+  is still read with `view=no_fulltext`; `getBillForVotes` returns the record, `votesOf` its votes.
+  The tool description now says "Senate committee and floor votes".
+- **`get_bill` said nothing about an Assembly bill's sponsor memo (#84).** bills.html: the memo is
+  "Only available for senate bills." An Assembly bill's answer, live or local, now carries
+  `betanyc.note` with a link to the memo on nyassembly.gov (`&Memo=Y`), plus the votes note above
+  when it applies.
+- **`search_bills` sent a term the local search could not parse to the live search, where a hyphen
+  means NOT (#77).** `e-commerce` made FTS5 throw ("no such column: commerce"), `query()` in
+  `src/db.ts` swallowed it, and the live search returned 21,981 unrelated bills. The term is no
+  longer passed to FTS5 as is: `src/searchTerms.ts` reads it in the Senate's syntax and writes an
+  FTS5 query in which every word and phrase is an FTS5 string (so punctuation inside a word is
+  text), keeping AND, OR, NOT, parentheses, `word*`, `-word` (NOT) and the `title:`, `summary:` and
+  `sponsor:` fields; another field goes live. A query FTS5 still cannot parse is retried with every
+  word required. A term with syntax in it gets `betanyc.note` saying how it was read. The live
+  search gets each hyphenated word, outside quotes, in double quotes, and the answer says so.
+- **`get_committee_meetings` for an Assembly committee ended with "Try another year" (#83).** The
+  hint is now skipped for the Assembly, as `list_committees` does.
+- `fetch-data.js` skipped a failed year of agendas or calendars without a word, still saved that type's download date, and exited 0 (#54). A failed year now counts as a failed item, like the other types: no date for that type, and a non-zero exit. A 400 fails the run. An empty year (or the API's 404) is still fine.
 
 ### Tests
 

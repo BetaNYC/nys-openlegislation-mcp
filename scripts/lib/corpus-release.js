@@ -1,0 +1,351 @@
+#!/usr/bin/env node
+/**
+ * scripts/lib/corpus-release.js
+ *
+ * Shared pieces of the corpus data releases (`corpus-*` GitHub releases, #89 and #90):
+ * the manifest contract, checksums, row-count floors, which release is newest, which
+ * releases to prune, and the small steps scripts/pull-corpus.sh needs from Node
+ * (quick_check, reading the build id in place, the atomic symlink swap).
+ *
+ * The manifest (format 1) is a contract other scripts and workflows read. Keep these keys:
+ *
+ *   {
+ *     "format": 1,
+ *     "build_id": "corpus-YYYY-MM-DD-<sha7>",      // date in New York, commit of the build
+ *     "created_at": "2026-12-13T03:41:00-05:00",    // ISO 8601 with offset
+ *     "source_commit": "<40-hex sha>",
+ *     "schema_version": "<sync_state.schema_version>" | null,
+ *     "sync_state": { "<key>": "<value>", ... },    // every row, after build_id is written
+ *     "row_counts": { "<table>": n, ... },          // ordinary tables (no FTS internals)
+ *     "files": {
+ *       "compressed": { "name": "corpus-<id>.db.zst", "sha256": "...", "bytes": n },
+ *       "raw":        { "name": "corpus-<id>.db",     "sha256": "...", "bytes": n }
+ *     }
+ *   }
+ *
+ * Used as a library by build-release.js and verify-release.js, and as a CLI by
+ * pull-corpus.sh and .github/workflows/corpus-build.yml:
+ *
+ *   node scripts/lib/corpus-release.js latest-release <releases.json>
+ *   node scripts/lib/corpus-release.js manifest-get <manifest.json> <key>
+ *   node scripts/lib/corpus-release.js current-build <db>
+ *   node scripts/lib/corpus-release.js check-newer <manifest.json> <db>
+ *   node scripts/lib/corpus-release.js quick-check <db>
+ *   node scripts/lib/corpus-release.js swap <link> <target>
+ *   node scripts/lib/corpus-release.js prune-plan <releases.json> <new-tag> [--now=ISO]
+ *   node scripts/lib/corpus-release.js text-flags <db>
+ */
+
+import { createHash } from "node:crypto";
+import { createReadStream, existsSync, lstatSync, readFileSync, renameSync, symlinkSync, unlinkSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const MANIFEST_FORMAT = 1;
+export const MANIFEST_KEYS = [
+  "format",
+  "build_id",
+  "created_at",
+  "source_commit",
+  "schema_version",
+  "sync_state",
+  "row_counts",
+  "files",
+];
+export const BUILD_ID = /^corpus-(\d{4}-\d{2}-\d{2})-([0-9a-f]{7})$/;
+const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const SHA256 = /^[0-9a-f]{64}$/;
+
+// zstd settings. --long=27 is a 128 MiB window, which is also the largest window zstd will
+// decompress without being told (ZSTD_WINDOWLOG_LIMIT_DEFAULT), so `zstd -d --long=27` (or
+// plain `zstd -d`) reads these files and needs about 128 MiB of memory to do it.
+export const ZSTD_LONG = 27;
+export const ZSTD_DECOMPRESS = `zstd -d --long=${ZSTD_LONG}`;
+
+/** SHA-256 of a file, streamed (the corpus is over a gigabyte). */
+export function sha256File(path) {
+  return new Promise((resolve, reject) => {
+    const h = createHash("sha256");
+    createReadStream(path)
+      .on("error", reject)
+      .on("data", (chunk) => h.update(chunk))
+      .on("end", () => resolve(h.digest("hex")));
+  });
+}
+
+/** The build id: New York date of the build, and the first 7 characters of its commit. */
+export function makeBuildId(nyDate, commit) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(nyDate)) throw new Error(`bad date "${nyDate}"`);
+  if (!/^[0-9a-f]{7,40}$/.test(commit ?? "")) throw new Error(`bad commit "${commit}"`);
+  return `corpus-${nyDate}-${commit.slice(0, 7)}`;
+}
+
+/** Every row of sync_state, as { key: value }. Empty when the table is missing. */
+export function readSyncState(db) {
+  const has = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'sync_state'").get();
+  if (!has) return {};
+  return Object.fromEntries(db.prepare("SELECT key, value FROM sync_state ORDER BY key").all().map((r) => [r.key, r.value]));
+}
+
+/**
+ * Rows in each ordinary table. FTS5 tables and their internal tables are left out: their
+ * counts follow the tables they index and only add noise to the floors.
+ */
+export function rowCounts(db) {
+  const tables = db
+    .prepare("SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+    .all()
+    .map((r) => r.name);
+  const out = {};
+  for (const t of tables) out[t] = db.prepare(`SELECT COUNT(*) AS n FROM "${t.replace(/"/g, '""')}"`).get().n;
+  return out;
+}
+
+/** What is wrong with a manifest, as a list of plain sentences. Empty means it keeps the contract. */
+export function validateManifest(m) {
+  const errors = [];
+  if (!m || typeof m !== "object" || Array.isArray(m)) return ["the manifest is not a JSON object"];
+  for (const k of MANIFEST_KEYS) if (!(k in m)) errors.push(`missing key "${k}"`);
+  if (m.format !== MANIFEST_FORMAT) errors.push(`format is ${JSON.stringify(m.format)}, expected ${MANIFEST_FORMAT}`);
+  if (typeof m.build_id !== "string" || !BUILD_ID.test(m.build_id)) errors.push(`build_id ${JSON.stringify(m.build_id)} is not corpus-YYYY-MM-DD-<sha7>`);
+  if (typeof m.created_at !== "string" || !ISO_WITH_OFFSET.test(m.created_at)) errors.push(`created_at ${JSON.stringify(m.created_at)} is not ISO 8601 with an offset`);
+  if (typeof m.source_commit !== "string" || !/^[0-9a-f]{40}$/.test(m.source_commit)) errors.push("source_commit is not a 40-character commit");
+  else if (typeof m.build_id === "string" && BUILD_ID.test(m.build_id) && !m.source_commit.startsWith(m.build_id.slice(-7))) errors.push("build_id does not end with the source commit");
+  if (m.schema_version !== null && m.schema_version !== undefined && typeof m.schema_version !== "string") errors.push("schema_version is neither a string nor null");
+  if (!m.sync_state || typeof m.sync_state !== "object") errors.push("sync_state is not an object");
+  else if (m.sync_state.build_id !== m.build_id) errors.push("sync_state.build_id does not match build_id");
+  if (!m.row_counts || typeof m.row_counts !== "object") errors.push("row_counts is not an object");
+  else for (const [t, n] of Object.entries(m.row_counts)) if (!Number.isInteger(n) || n < 0) errors.push(`row_counts.${t} is not a count`);
+  for (const which of ["compressed", "raw"]) {
+    const f = m.files?.[which];
+    if (!f) { errors.push(`files.${which} is missing`); continue; }
+    if (typeof f.name !== "string" || f.name !== basename(f.name) || f.name.startsWith(".")) errors.push(`files.${which}.name is not a plain file name`);
+    if (typeof f.sha256 !== "string" || !SHA256.test(f.sha256)) errors.push(`files.${which}.sha256 is not a SHA-256`);
+    if (!Number.isInteger(f.bytes) || f.bytes <= 0) errors.push(`files.${which}.bytes is not a size`);
+  }
+  return errors;
+}
+
+/**
+ * Row-count floors against the previous release (the charter repo's rule): no table may shrink
+ * or disappear, and none may grow past `maxGrowth` times its old size. Growth is only judged for
+ * tables that had at least `minRowsForGrowth` rows, so a small table (sync_state) can gain keys.
+ * `allowSizeChange` turns every finding into a note. Returns { errors, notes }.
+ */
+export function compareRowCounts(previous, next, { allowSizeChange = false, maxGrowth = 4, minRowsForGrowth = 100 } = {}) {
+  const findings = [];
+  const notes = [];
+  for (const [table, before] of Object.entries(previous ?? {})) {
+    if (!(table in (next ?? {}))) { findings.push(`table ${table} is gone (had ${before} rows)`); continue; }
+    const after = next[table];
+    if (after < before) findings.push(`table ${table} shrank from ${before} to ${after} rows`);
+    else if (before >= minRowsForGrowth && after > before * maxGrowth) findings.push(`table ${table} grew from ${before} to ${after} rows, more than ${maxGrowth} times`);
+  }
+  for (const table of Object.keys(next ?? {})) if (!(table in (previous ?? {}))) notes.push(`table ${table} is new (${next[table]} rows)`);
+  if (allowSizeChange) return { errors: [], notes: [...notes, ...findings.map((f) => `allowed by --allow-size-change: ${f}`)] };
+  return { errors: findings, notes };
+}
+
+/** Milliseconds of an ISO time, or NaN. */
+const instant = (s) => (typeof s === "string" ? Date.parse(s) : NaN);
+
+/**
+ * Is the release newer than the corpus in place? `current` is { build_id, build_created_at }
+ * from that corpus's sync_state (either may be missing on a copy built by hand).
+ * Returns "newer", "same" or "older". A corpus with no build id is a hand-built copy: any
+ * release is newer.
+ */
+export function compareBuilds(manifest, current) {
+  const cur = current ?? {};
+  if (!cur.build_id) return "newer";
+  if (cur.build_id === manifest.build_id) return "same";
+  const a = instant(manifest.created_at);
+  const b = instant(cur.build_created_at);
+  if (!Number.isNaN(a) && !Number.isNaN(b)) return a > b ? "newer" : "older";
+  // No time recorded in place: fall back to the dates in the build ids.
+  const da = BUILD_ID.exec(manifest.build_id)?.[1];
+  const db = BUILD_ID.exec(cur.build_id)?.[1];
+  if (!da || !db) return "newer";
+  return da >= db ? "newer" : "older";
+}
+
+/** Corpus release tags only: corpus-YYYY-MM-DD-<sha7>. */
+export const isCorpusTag = (tag) => typeof tag === "string" && BUILD_ID.test(tag);
+
+/**
+ * The newest published, non-draft, non-prerelease corpus release from a GitHub
+ * "list releases" answer (https://docs.github.com/en/rest/releases/releases#list-releases),
+ * with the URLs of its manifest and compressed corpus. null when there is none.
+ */
+export function pickLatestRelease(releases) {
+  const usable = (Array.isArray(releases) ? releases : [])
+    .filter((r) => r && r.draft === false && r.prerelease === false && isCorpusTag(r.tag_name) && r.published_at)
+    .map((r) => ({ r, manifest: r.assets?.find((a) => a.name === "manifest.json"), zst: r.assets?.find((a) => /\.db\.zst$/.test(a.name)) }))
+    .filter((x) => x.manifest && x.zst)
+    .sort((x, y) => instant(y.r.published_at) - instant(x.r.published_at) || (y.r.tag_name > x.r.tag_name ? 1 : -1));
+  if (!usable.length) return null;
+  const { r, manifest, zst } = usable[0];
+  return {
+    tag: r.tag_name,
+    published_at: r.published_at,
+    manifest_url: manifest.browser_download_url,
+    zst_name: zst.name,
+    zst_url: zst.browser_download_url,
+    zst_digest: typeof zst.digest === "string" ? zst.digest.replace(/^sha256:/, "") : null,
+  };
+}
+
+/**
+ * Which corpus releases to delete so that what remains is the newest `keepDaily` and the first
+ * release of each month for the last `monthsBack` months (#89). `newTag` is the release this run
+ * publishes; it counts as the newest and is never deleted. Only corpus-* tags are considered.
+ * Returns the tags to delete, oldest first.
+ */
+export function prunePlan(releases, newTag, { keepDaily = 14, monthsBack = 12, now = new Date() } = {}) {
+  const tags = new Set((Array.isArray(releases) ? releases : []).filter((r) => r && r.draft === false && isCorpusTag(r.tag_name)).map((r) => r.tag_name));
+  if (isCorpusTag(newTag)) tags.add(newTag);
+  const dated = [...tags].map((tag) => ({ tag, date: BUILD_ID.exec(tag)[1] })).sort((a, b) => (a.date === b.date ? (a.tag < b.tag ? -1 : 1) : a.date < b.date ? -1 : 1));
+  const keep = new Set(dated.slice(-keepDaily).map((d) => d.tag));
+  if (isCorpusTag(newTag)) keep.add(newTag);
+  const cutoff = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsBack + 1, 1)).toISOString().slice(0, 7);
+  const firstOfMonth = new Map();
+  for (const d of dated) {
+    const month = d.date.slice(0, 7);
+    if (month >= cutoff && !firstOfMonth.has(month)) firstOfMonth.set(month, d.tag);
+  }
+  for (const tag of firstOfMonth.values()) keep.add(tag);
+  return dated.filter((d) => !keep.has(d.tag)).map((d) => d.tag);
+}
+
+async function openDb(path, { readonly = true } = {}) {
+  const { default: Database } = await import("better-sqlite3");
+  return new Database(path, { readonly, fileMustExist: true });
+}
+
+/** { build_id, build_created_at } of a corpus file, or {} when it has none or cannot be read. */
+export async function currentBuild(path) {
+  if (!existsSync(path)) return {};
+  let db;
+  try {
+    db = await openDb(path);
+    const s = readSyncState(db);
+    return { build_id: s.build_id ?? null, build_created_at: s.build_created_at ?? null };
+  } catch {
+    return {};
+  } finally {
+    db?.close();
+  }
+}
+
+/**
+ * The fetch-data.js flags a corpus was built with. fetch-data.js rewrites include_law_text and
+ * include_transcript_text from its own flags on every run, so a partial re-fetch must pass them
+ * again or the corpus would claim to lack text it has.
+ */
+export function textFlags(syncState) {
+  const flags = [];
+  if (syncState.include_law_text === "1") flags.push("--include-law-text");
+  if (syncState.include_transcript_text === "1") flags.push("--include-transcript-text");
+  return flags;
+}
+
+/** PRAGMA quick_check (or integrity_check). Returns the list of problems; empty means "ok". */
+export async function sqliteCheck(path, pragma = "quick_check") {
+  const db = await openDb(path);
+  try {
+    const rows = db.pragma(pragma).map((r) => r[pragma]);
+    return rows.length === 1 && rows[0] === "ok" ? [] : rows;
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Point `link` at `target` atomically: make the symlink under a temporary name in the same
+ * folder, then rename(2) it over `link`. Readers see the old file or the new one, never neither.
+ * `target` should be a name relative to the link's folder, so the folder can move.
+ */
+export function swapSymlink(link, target) {
+  const tmp = join(dirname(link), `.${basename(link)}.tmp-${process.pid}`);
+  if (isSymlink(tmp) || existsSync(tmp)) unlinkSync(tmp);
+  symlinkSync(target, tmp);
+  renameSync(tmp, link);
+}
+
+function isSymlink(p) {
+  try {
+    return lstatSync(p).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+// ─── CLI ────────────────────────────────────────────────────────────────────
+
+async function main(argv) {
+  const [cmd, ...rest] = argv;
+  const flags = Object.fromEntries(rest.filter((a) => a.startsWith("--")).map((a) => a.slice(2).split("=")));
+  const pos = rest.filter((a) => !a.startsWith("--"));
+  const readJson = (p) => JSON.parse(readFileSync(p, "utf8"));
+  switch (cmd) {
+    case "latest-release": {
+      const pick = pickLatestRelease(readJson(pos[0]));
+      if (!pick) return 3;
+      console.log(JSON.stringify(pick));
+      return 0;
+    }
+    case "manifest-get": {
+      const m = readJson(pos[0]);
+      const v = pos[1].split(".").reduce((o, k) => (o == null ? undefined : o[k]), m);
+      if (v === undefined) return 1;
+      console.log(typeof v === "object" ? JSON.stringify(v) : String(v));
+      return 0;
+    }
+    case "current-build": {
+      console.log(JSON.stringify(await currentBuild(pos[0])));
+      return 0;
+    }
+    case "check-newer": {
+      // 0 newer (or nothing in place), 10 the same build, 4 older.
+      const result = compareBuilds(readJson(pos[0]), await currentBuild(pos[1]));
+      console.log(result);
+      return result === "newer" ? 0 : result === "same" ? 10 : 4;
+    }
+    case "text-flags": {
+      const db = await openDb(pos[0]);
+      try {
+        console.log(textFlags(readSyncState(db)).join(" "));
+      } finally {
+        db.close();
+      }
+      return 0;
+    }
+    case "quick-check": {
+      const problems = await sqliteCheck(pos[0], flags.integrity !== undefined ? "integrity_check" : "quick_check");
+      for (const p of problems) console.error(p);
+      return problems.length ? 1 : 0;
+    }
+    case "swap": {
+      swapSymlink(pos[0], pos[1]);
+      return 0;
+    }
+    case "prune-plan": {
+      const now = flags.now ? new Date(flags.now) : new Date();
+      for (const t of prunePlan(readJson(pos[0]), pos[1], { now })) console.log(t);
+      return 0;
+    }
+    default:
+      console.error(`unknown command "${cmd ?? ""}"`);
+      return 2;
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  main(process.argv.slice(2)).then(
+    (code) => process.exit(code),
+    (err) => {
+      console.error(`corpus-release: ${err.message}`);
+      process.exit(1);
+    }
+  );
+}

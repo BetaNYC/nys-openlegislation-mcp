@@ -908,3 +908,33 @@ export function localCommitteesWithMembers(sessionYear: number, chamber: string)
     return rows.length && rows.every((c) => c && typeof c === "object" && "committeeMembers" in c) ? rows : null;
   });
 }
+
+// ─── Remarks by speaker (#126) ────────────────────────────────────────────────
+
+/** Senate transcripts with text for these calendar years whose raw record holds `needle` (a
+ * speaker label in capitals, as transcripts print it), newest first, with how many have text at
+ * all. Null when the copy cannot say. */
+export function localTranscriptTexts(kind: "floor" | "hearing", years: number[], needle: string): Promise<{ withText: number; rows: Record<string, unknown>[] } | null> {
+  const table = kind === "floor" ? "floor_transcripts" : "hearing_transcripts";
+  const order = kind === "floor" ? "date_time DESC" : "year DESC, filename DESC";
+  return query((db) => {
+    const marks = years.map(() => "?").join(", ");
+    const withText = (db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE has_text = 1 AND year IN (${marks})`).get(...years) as Row).n as number;
+    if (!withText) return { withText: 0, rows: [] };
+    const rows = (db.prepare(`SELECT raw_json FROM ${table} WHERE has_text = 1 AND year IN (${marks}) AND instr(raw_json, ?) > 0 ORDER BY ${order}`)
+      .all(...years, needle) as Row[]).map((r) => JSON.parse(r.raw_json));
+    return { withText, rows };
+  });
+}
+
+/** Assembly floor transcripts with text in a session whose text holds `needle`, newest first,
+ * and how many files of the session have text. Null when the copy has no Assembly transcripts. */
+export function localAssemblyTranscriptTexts(session: number, needle: string): Promise<{ withText: number; rows: Array<{ date: string; fileName: string; htmlUrl: string; text: string }> } | null> {
+  return query((db) => {
+    const withText = (db.prepare("SELECT COUNT(*) AS n FROM assembly_transcripts WHERE session = ? AND has_text = 1").get(sessionOf(session)) as Row).n as number;
+    if (!withText) return { withText: 0, rows: [] };
+    const rows = db.prepare("SELECT date, file_name, html_url, text FROM assembly_transcripts WHERE session = ? AND has_text = 1 AND instr(text, ?) > 0 ORDER BY date DESC")
+      .all(sessionOf(session), needle) as Row[];
+    return { withText, rows: rows.map((r) => ({ date: r.date, fileName: r.file_name, htmlUrl: r.html_url, text: r.text })) };
+  });
+}

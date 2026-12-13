@@ -1,0 +1,42 @@
+{
+ "request": "GET /hearings/330",
+ "recorded": "2026-12-13T13:25:00.000Z",
+ "status": 200,
+ "retryAfter": null,
+ "contentType": "application/json;charset=UTF-8",
+ "trimmed": [
+  "body.result.text: string 711156 chars (kept the opening and SENATOR KAVANAGH's first turns; the rest cut, as marked)"
+ ],
+ "body": {
+  "success": true,
+  "message": "Data for hearing with id #330",
+  "responseType": "hearing",
+  "result": {
+   "id": 330,
+   "filename": "11-18-2025 NYS Senate Hearing FINAL dmr-dcc.txt",
+   "title": "JOINT PUBLIC HEARING: TO ANALYZE ALL ASPECTS OF THE PROPERTY/CASUALTY AND LIABILITY INSURANCE MARKETS FOR RESIDENTIAL PROPERTIES IN NEW YORK, AND TO CONSIDER LEGISLATIVE AND POLICY CHANGES TO PROMOTE ACCESS AND AFFORDABILITY FOR ALL PROPERTY OWNERS AND THE LONG-TERM STABILITY OF INSURANCE MARKETS",
+   "address": "Location:  Hearing Room 250\n250 Broadway, 19th Floor\nNew York, New York 10007",
+   "startTime": "10:00",
+   "endTime": null,
+   "date": "2025-11-18",
+   "committees": [
+    {
+     "chamber": "SENATE",
+     "type": "COMMITTEE",
+     "name": "INSURANCE"
+    },
+    {
+     "chamber": "SENATE",
+     "type": "COMMITTEE",
+     "name": "INVESTIGATIONS AND GOVERNMENT OPERATIONS"
+    },
+    {
+     "chamber": "SENATE",
+     "type": "COMMITTEE",
+     "name": "HOUSING, CONSTRUCTION AND COMMUNITY DEVELOPMENT"
+    }
+   ],
+   "text": "\r\n\r\n\r\n 1      BEFORE THE NEW YORK STATE SENATE\r\n        STANDING COMMITTEE ON HOUSING, CONSTRUCTION & COMMUNITY\r\n 2      DEVELOPMENT\r\n        AND\r\n 3      STANDING COMMITTEE ON INVESTIGATIONS & GOVERNMENT\r\n        OPERATIONS\r\n 4      AND\r\n        STANDING COMMITTEE ON INSURANCE\r\n 5      ----------------------------------------------------\r\n\r\n 6                     JOINT PUBLIC HEARING:\r\n\r\n 7      TO ANALYZE ALL ASPECTS OF THE PROPERTY/CASUALTY AND\r\n            LIABILITY INSURANCE MARKETS FOR RESIDENTIAL\r\n 8      PROPERTIES IN NEW YORK, AND TO CONSIDER LEGISLATIVE\r\n             AND POLICY CHANGES TO PROMOTE ACCESS AND\r\n 9         AFFORDABILITY FOR ALL PROPERTY OWNERS AND THE\r\n              LONG-TERM STABILITY OF INSURANCE MARKETS\r\n10\r\n        ----------------------------------------------------\r\n11\r\n                         Location:  Hearing Room 250\r\n12                                  250 Broadway, 19th Floor\r\n                                    New York, New York 10007\r\n13\r\n                             Date:  November 18, 2025\r\n14                           Time:  10:00 a.m.\r\n\r\n15      PRESIDING:\r\n\r\n16         Senator Brian Kavanagh, Chairman\r\n           NYS Senate Standing Committee on Housing,\r\n17         Construction & Community Development\r\n\r\n18         Senator James Skoufis, Chairman\r\n           NYS Senate Standing Committee on\r\n19         Investigations and Government Operations\r\n\r\n20         Senator Jamaal Bailey, Chairman\r\n           NYS Senate Standing Committee on Insurance\r\n21\r\n        SENATE MEMBERS PRESENT:\r\n22\r\n           Senator Pamela Helming (RM)\r\n23     \r\n[... trimmed for a BetaNYC test fixture ...]\r\n      Industry Affairs\r\n        Professional Insurance Agents of NY\r\n19\r\n        Joseph Culver\r\n20      Executive Director &\r\n          Chief Operating Officer\r\n21      New York Mortgage Bankers Association\r\n\r\n22\r\n\r\n23\r\n\r\n24\r\n\r\n25\r\n\r\n\r\n\r\n\r\n\r\n\f\r\n\r\n                                                             7\r\n 1             SENATOR KAVANAGH:  Okay, good morning,\r\n\r\n 2      everyone and welcome to this joint public hearing on\r\n\r\n 3      insurance for residential properties throughout\r\n\r\n 4      New York State.\r\n\r\n 5             I am State Senator Brian Kavanagh.  I chair\r\n\r\n 6      the Committee on Housing Construction and Community\r\n\r\n 7      Development, and this is a joint hearing of the\r\n\r\n 8      Insurance Committee -- the Housing Committee, which\r\n\r\n 9      I chair, and the Insurance Committee, chaired by\r\n\r\n10      Senator Bailey, who you will hear from in a moment,\r\n\r\n11      and Senator Skoufis, chairing the Investigations and\r\n\r\n12      Government Operations Committee who is in the room.\r\n\r\n13             Elvis has left the room, but Senator Bailey\r\n\r\n14      has arrived.\r\n\r\n15             We also have a number of senators with us,\r\n\r\n16      including currently our ranker, Senator O'Mara is\r\n\r\n17      the ranker of the Investigations and Government\r\n\r\n18      Operations Committee.  And Senators Nathalia\r\n\r\n19      Fernandez and Andrew Gounardes who are members of\r\n\r\n20      the committees here.  And we do expect that we will\r\n\r\n21      be joined by Pam Helming, who is the ranking member\r\n\r\n22      of the Insurance Committee.\r\n\r\n23             So I thank everybody for their collaboration\r\n\r\n24      and also the many staffers of the Senate, including\r\n\r\n25      my own staff, who have worked very hard to prepare\r\n\r\n\r\n\r\n\r\n\r\n\f\r\n\r\n                                                             8\r\n 1      us for today.\r\n\r\n 2             The scope of this hearing, as I mentioned, is\r\n\r\n 3      insurance products that are necessary for\r\n\r\n 4      residential property throughout the state.  So that\r\n\r\n 5      includes single-family homes, multi-family\r\n\r\n 6      buildings, co-ops, condos, rentals.\r\n\r\n 7             It does not specifically include buildings\r\n\r\n 8      that are exclusively commercial, other than maybe\r\n\r\n 9      some substantial overlap between the insurance\r\n\r\n10      issues in commercial and residential.  And we are\r\n\r\n11      here to examine an issue that really has been\r\n\r\n12      something that many of our constituents bring to us\r\n\r\n13  "
+  }
+ }
+}

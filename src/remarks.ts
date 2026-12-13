@@ -1,0 +1,243 @@
+/**
+ * search_remarks (#126): what a member said, by speaker, with links to the record.
+ *
+ * What the transcripts look like (read 2026-12-13; docs/speaker-data-map.md has the full map):
+ * - Senate floor and hearing transcripts (Open Legislation API): each turn starts a numbered
+ *   line with the speaker in capitals and a colon: `SENATOR KRUEGER:`, `ACTING PRESIDENT MAYER:`,
+ *   `THE SECRETARY:`. Senators with the same surname are written `SENATOR C. RYAN`, where the
+ *   API's shortName is `RYAN C`. Joint hearings name Assemblymembers `ASSEMBLYMEMBER <NAME>`.
+ * - Assembly floor transcripts (local copy, #97): `MS. BARRETT:`, `ACTING SPEAKER HUNTER:`.
+ *
+ * Only a member's own turns are kept, never a presiding officer's (procedural) or a witness's.
+ * An Assembly member whose shortName carries an initial (`BROWN K`) is matched only when the
+ * label carries the same initial; a bare `MR. BROWN` is left out and counted, never guessed.
+ * Passages only, never whole transcripts (#76). Turns are computed when asked.
+ */
+import type { ApiKey } from "./api.js";
+import { search } from "./search.js";
+import { getFloorTranscript, getHearingTranscript } from "./transcripts.js";
+import { localTranscriptTexts, localAssemblyTranscriptTexts, sessionOf } from "./db.js";
+import { plainPassage } from "./billDiscussion.js";
+
+export type Turn = { label: string; text: string; index: number };
+
+const LABEL = /^[ \t]*(?:\d{1,2}[ \t]+)?([A-Z][A-Z.'\- ]{1,60}?):[ \t]/gm;
+
+/** A transcript cut into speaker turns, in order. Text before the first label is left out. */
+export function splitTurns(raw: string): Turn[] {
+  const text = raw.replace(/\r\n?/g, "\n").replace(/\f/g, "\n");
+  const marks: Array<{ label: string; start: number; body: number }> = [];
+  let m: RegExpExecArray | null;
+  LABEL.lastIndex = 0;
+  while ((m = LABEL.exec(text))) {
+    const label = m[1].trim().replace(/\s+/g, " ");
+    if (!/[A-Z]{2}/.test(label)) continue;
+    marks.push({ label, start: m.index, body: m.index + m[0].length });
+  }
+  return marks.map((k, i) => ({
+    label: k.label,
+    index: i,
+    text: cleanTurn(text.slice(k.body, i + 1 < marks.length ? marks[i + 1].start : text.length)),
+  }));
+}
+
+/** A turn's text as one line: page numbers, line numbers and runs of white space out. */
+export function cleanTurn(s: string): string {
+  return plainPassage(s.replace(/\n[ \t]*\d{3,5}[ \t]*(?=\n)/g, "\n"));
+}
+
+/** The label a Senate transcript prints for a senator: `RYAN C` -> `SENATOR C. RYAN`. */
+export function senateLabel(shortName: string): string {
+  const m = /^(.+?)\s+([A-Z])$/.exec(shortName.trim().toUpperCase());
+  return m ? `SENATOR ${m[2]}. ${m[1]}` : `SENATOR ${shortName.trim().toUpperCase()}`;
+}
+
+export type Matcher = { needle: string; test: (label: string) => "yes" | "no" | "ambiguous"; describe: string };
+
+/** Who counts as this member in a transcript. */
+export function speakerMatcher(chamber: "senate" | "assembly", shortName: string): Matcher {
+  const short = shortName.trim().toUpperCase();
+  if (chamber === "senate") {
+    const label = senateLabel(short);
+    return { needle: label, describe: label, test: (l) => (l === label ? "yes" : "no") };
+  }
+  const m = /^(.+?)\s+([A-Z])$/.exec(short);
+  const surname = m ? m[1] : short;
+  const initial = m ? m[2] : null;
+  const esc = surname.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`^(?:(?:MR|MS|MRS|MX|DR)\\.?|ASSEMBLY(?:MEMBER|WOMAN|MAN))\\s+(?:([A-Z])\\.\\s+)?${esc}$`);
+  return {
+    needle: surname,
+    describe: initial ? `MR./MS. ${initial}. ${surname} or ASSEMBLYMEMBER ${initial}. ${surname}` : `MR./MS. ${surname} or ASSEMBLYMEMBER ${surname}`,
+    test: (l) => {
+      const x = re.exec(l);
+      if (!x) return "no";
+      if (!initial) return x[1] ? "no" : "yes";
+      return x[1] === initial ? "yes" : x[1] ? "no" : "ambiguous";
+    },
+  };
+}
+
+/** Topic words: every word must appear in the turn (any case, word start). Quoted phrases stay whole. */
+export function topicTerms(topic: string | undefined): string[] {
+  if (!topic?.trim()) return [];
+  const out: string[] = [];
+  topic.replace(/"([^"]+)"|(\S+)/g, (_, q, w) => {
+    const t = String(q ?? w).trim().toLowerCase();
+    if (t && !["and", "or"].includes(t)) out.push(t);
+    return "";
+  });
+  return out;
+}
+
+const termRe = (t: string) => new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i");
+
+/** The passage of a turn to show: around the first topic word, or its start; at most `chars`. */
+export function passageOf(text: string, terms: string[], chars = 500): string {
+  if (text.length <= chars) return text;
+  let at = 0;
+  for (const t of terms) {
+    const i = text.search(termRe(t));
+    if (i >= 0) { at = i; break; }
+  }
+  const start = Math.max(0, at - Math.floor(chars / 3));
+  return `${start > 0 ? "…" : ""}${text.slice(start, start + chars).trim()}…`;
+}
+
+export type Remark = {
+  date: string | null;
+  kind: "senate_floor" | "senate_hearing" | "assembly_floor";
+  title?: string;
+  speaker_label: string;
+  passage: string;
+  turn: number;
+  record: { tool?: { name: string; arguments: Record<string, unknown> }; url?: string };
+};
+
+type Source = { kind: Remark["kind"]; date: string | null; title?: string; text: string; record: Remark["record"] };
+
+/** The member's turns in some transcripts that hold every topic word. */
+export function remarksIn(sources: Source[], matcher: Matcher, terms: string[], chars = 500): { remarks: Remark[]; ambiguous: number } {
+  const remarks: Remark[] = [];
+  let ambiguous = 0;
+  for (const s of sources) {
+    for (const t of splitTurns(s.text)) {
+      const v = matcher.test(t.label);
+      if (v === "ambiguous") { ambiguous++; continue; }
+      if (v !== "yes") continue;
+      if (!terms.every((x) => termRe(x).test(t.text))) continue;
+      remarks.push({ date: s.date, kind: s.kind, ...(s.title ? { title: s.title } : {}), speaker_label: t.label, passage: passageOf(t.text, terms, chars), turn: t.index, record: s.record });
+    }
+  }
+  return { remarks, ambiguous };
+}
+
+type Obj = Record<string, any>;
+
+/** At most this many whole transcripts are read live for one answer (each can be ~800,000 characters). */
+export const LIVE_TRANSCRIPTS = 3;
+
+export type RemarksFound = {
+  remarks: Remark[];
+  ambiguous: number;
+  answered_from: Record<string, string>;
+  notes: string[];
+  live: boolean;
+  local: boolean;
+  assemblyCopy: boolean;
+  more: boolean;
+};
+
+/**
+ * Find a member's remarks for a session: Senate floor and hearings (local text, else the live
+ * search plus at most LIVE_TRANSCRIPTS whole transcripts, newest first) and, for an Assembly
+ * member, the Assembly floor (local copy only).
+ */
+export async function findRemarks(apiKey: ApiKey, o: {
+  chamber: "senate" | "assembly"; shortName: string; session: number; topic?: string; kinds: Array<"floor" | "hearing">; until?: string;
+}): Promise<RemarksFound> {
+  const session = sessionOf(o.session);
+  const years = [session, session + 1];
+  const matcher = speakerMatcher(o.chamber, o.shortName);
+  const terms = topicTerms(o.topic);
+  const out: RemarksFound = { remarks: [], ambiguous: 0, answered_from: {}, notes: [], live: false, local: false, assemblyCopy: false, more: false };
+  const keep = (r: { remarks: Remark[]; ambiguous: number }) => { out.remarks.push(...r.remarks); out.ambiguous += r.ambiguous; };
+  const before = (d: string | null) => !o.until || (d !== null && d.slice(0, 10) <= o.until);
+  const senateLabelNeedle = o.chamber === "senate" ? matcher.needle : `ASSEMBLYMEMBER`;
+
+  // Senate floor (senators only) and Senate hearings (senators, and Assemblymembers at joint hearings).
+  for (const kind of o.kinds) {
+    if (kind === "floor" && o.chamber === "assembly") continue;
+    const local = await localTranscriptTexts(kind, years, senateLabelNeedle);
+    const key = kind === "floor" ? "senate_floor" : "senate_hearings";
+    if (local && local.withText > 0) {
+      out.local = true;
+      out.answered_from[key] = "local copy";
+      const sources: Source[] = local.rows
+        .map((r: Obj) => kind === "floor"
+          ? { kind: "senate_floor" as const, date: String(r.dateTime ?? "") || null, text: String(r.text ?? ""), record: { tool: { name: "get_floor_transcript", arguments: { date_time: r.dateTime } } } }
+          : { kind: "senate_hearing" as const, date: r.date ?? null, title: r.title ?? r.filename, text: String(r.text ?? ""), record: { tool: { name: "get_hearing_transcript", arguments: { filename: String(r.filename ?? r.id) } } } })
+        .filter((s) => before(s.date));
+      keep(remarksIn(sources, matcher, terms));
+      continue;
+    }
+    if (!apiKey) {
+      out.answered_from[key] = "not available";
+      out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearing"} transcripts: the local copy holds no transcript text for ${years.join(" and ")}, and there is no API key to ask the Senate's API.`);
+      continue;
+    }
+    if (o.chamber === "assembly") {
+      // The live search cannot tell one Assemblymember's label from another's without the text.
+      out.answered_from[key] = "not searched";
+      out.notes.push("Senate hearings: Assemblymembers at joint hearings are found only in a local copy with transcript text.");
+      continue;
+    }
+    out.live = true;
+    out.answered_from[key] = "Open Legislation API (search, then the newest matching transcripts read whole)";
+    const term = `"${matcher.needle}"${terms.length ? ` AND ${terms.map((t) => (/\s/.test(t) ? `"${t}"` : t)).join(" AND ")}` : ""}`;
+    const cands: Obj[] = [];
+    for (const year of [...years].reverse()) {
+      const res = await search(apiKey, term, kind === "floor" ? "transcripts" : "hearings", year, 25, 0);
+      for (const it of (res.items ?? []) as Array<{ result?: Obj }>) if (it.result) cands.push(it.result);
+      if (typeof res.total === "number" && res.total > (res.items?.length ?? 0)) out.more = true;
+    }
+    const dated = cands
+      .map((r) => ({ r, date: kind === "floor" ? String(r.dateTime ?? "") : String(r.date ?? "") }))
+      .filter((c) => before(c.date || null))
+      .sort((a, b) => b.date.localeCompare(a.date));
+    if (dated.length > LIVE_TRANSCRIPTS) out.more = true;
+    const had = out.remarks.length;
+    for (const c of dated.slice(0, LIVE_TRANSCRIPTS)) {
+      const full = (kind === "floor" ? await getFloorTranscript(apiKey, String(c.r.dateTime)) : await getHearingTranscript(apiKey, String(c.r.id ?? c.r.filename))) as unknown as Obj;
+      const src: Source = kind === "floor"
+        ? { kind: "senate_floor", date: c.date || null, text: String(full.text ?? ""), record: { tool: { name: "get_floor_transcript", arguments: { date_time: c.r.dateTime } } } }
+        : { kind: "senate_hearing", date: c.date || null, title: full.title ?? c.r.title, text: String(full.text ?? ""), record: { tool: { name: "get_hearing_transcript", arguments: { filename: String(c.r.filename ?? c.r.id) } } } };
+      keep(remarksIn([src], matcher, terms));
+    }
+    if (dated.length && out.remarks.length === had) {
+      out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: the transcripts read mention this member and the topic, but none has a turn by the member holding every topic word.`);
+    }
+    if (dated.length > LIVE_TRANSCRIPTS) {
+      const oldest = dated[LIVE_TRANSCRIPTS - 1].date.slice(0, 10);
+      out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: ${dated.length} transcripts matched; the newest ${LIVE_TRANSCRIPTS} were read. For older ones, call again with until set to the day before ${oldest}.`);
+    }
+  }
+
+  // Assembly floor: local copy only.
+  if (o.chamber === "assembly" && o.kinds.includes("floor")) {
+    const local = await localAssemblyTranscriptTexts(session, matcher.needle);
+    if (local && local.withText > 0) {
+      out.assemblyCopy = true;
+      out.answered_from.assembly_floor = "local copy";
+      keep(remarksIn(local.rows.filter((r) => before(r.date)).map((r) => ({ kind: "assembly_floor" as const, date: r.date, text: r.text, record: { url: r.htmlUrl } })), matcher, terms));
+    } else {
+      out.answered_from.assembly_floor = "not available";
+      out.notes.push("Assembly floor transcripts: this server's local copy holds no Assembly transcript text for this session (the Open Legislation API has none).");
+    }
+    out.notes.push("Assembly hearings and committee meetings have no published transcripts, so they cannot be searched by speaker.");
+  }
+  if (o.chamber === "senate") out.notes.push("Senate committee meetings have no transcripts, so they cannot be searched by speaker.");
+  if (out.ambiguous) out.notes.push(`${out.ambiguous} turns were by a speaker with this surname but no initial, so they could be another member and are left out.`);
+  out.remarks.sort((a, b) => String(b.date ?? "").localeCompare(String(a.date ?? "")) || a.turn - b.turn);
+  return out;
+}

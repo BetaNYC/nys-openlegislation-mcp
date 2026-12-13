@@ -443,7 +443,7 @@ It stays quiet, opening no issue, while the repository variable `CORPUS_AUTO_PUB
 
 ## Tools
 
-35 tools, listed below by kind.
+36 tools, listed below by kind.
 
 Every tool rejects parameters it does not declare, rather than ignoring them.
 Passing an undeclared key returns an error naming both the offending key and the
@@ -537,6 +537,7 @@ new doc type in a browser before adding it.
 | `get_floor_transcript` | Get one floor session transcript, in parts (`text_offset`); for the Assembly, by date, with the bills taken up |
 | `list_hearing_transcripts` | List public hearing transcripts |
 | `get_hearing_transcript` | Get a specific hearing transcript, in parts (`text_offset`) |
+| `search_remarks` | What a member said, by speaker: their own turns in Senate floor and hearing transcripts (and Assembly floor transcripts in a local copy), optionally holding every word of `topic`, newest first, as passages of at most 500 characters with the speaker label as printed and the transcript to open. `kind` (`floor` or `hearing`), `until` (last day), `limit` (default 10, max 25), `offset`. From the local copy's transcript text when it has some for the session; otherwise the Senate's search finds the transcripts and the newest three are read whole, so every passage is the member's own turn. Presiding officers' turns are left out; an Assembly member whose short name has an initial is matched only with that initial. What can and cannot be searched: [docs/speaker-data-map.md](docs/speaker-data-map.md) |
 | `find_bill_discussion` | What was said about a bill: passages from Senate floor and hearing transcripts that name it, and the Assembly floor days where it came up, with transcript and video links |
 
 `find_bill_discussion` returns passages and links, never whole transcripts. The Senate side comes
@@ -614,6 +615,7 @@ Once connected to Claude Desktop, you can ask:
 - *"What NYS legislation changed this week?"*
 - *"Search for bills sponsored by Krueger about climate"*
 - *"Which bills did Senator Addabbo co-sponsor in the 2025 session?"*
+- *"What has Senator Krueger said on the floor about workers this session?"*
 - *"What was said on the floor about S6953 in the 2025 session?"*
 - *"Where is the video of the Assembly debate on A11560?"*
 - *"Which committees met in the Senate on June 12, 2025, and where is the video?"*

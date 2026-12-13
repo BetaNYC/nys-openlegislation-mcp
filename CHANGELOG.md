@@ -31,6 +31,12 @@ Epic #134. Not yet in a version: the version and release are BetaNYC's call.
   sessions served, committees (Senate committee records with titles; Assembly rosters from the
   copy of nyassembly.gov), sponsored and co-sponsored bill counts (from `get_member_bills`) and
   links. Each part names its source; a part with no data says why.
+- **`search_remarks` (#126).** What a member said, by speaker: their own turns in Senate floor and
+  hearing transcripts, and Assembly floor transcripts in a local copy, optionally on a topic, as
+  passages with the transcript to open. Local transcript text first; otherwise the Senate's search
+  plus the newest three matching transcripts read whole. Same-surname senators (`SENATOR C. RYAN`
+  for shortName `RYAN C`) and Assembly initials are matched exactly; presiding turns are left out.
+  The data map is `docs/speaker-data-map.md`.
 - `fetchMeetings` in `src/committees.ts`, shared by `get_committee_meetings` and the video finder.
 
 ## [4.0.0] - Unreleased

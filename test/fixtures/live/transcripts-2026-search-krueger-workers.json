@@ -1,0 +1,23 @@
+{
+ "request": "GET /transcripts/2026/search?term=%22SENATOR+KRUEGER%22+AND+workers&limit=3&offset=1",
+ "recorded": "2026-12-13T13:40:25.135Z",
+ "status": 200,
+ "retryAfter": null,
+ "contentType": "application/json;charset=UTF-8",
+ "trimmed": [
+  "body.result.items: array 3 items (kept only none, the transcripts saved for the tests)"
+ ],
+ "body": {
+  "success": true,
+  "message": "",
+  "responseType": "search-results list",
+  "total": 32,
+  "offsetStart": 1,
+  "offsetEnd": 3,
+  "limit": 3,
+  "result": {
+   "items": [],
+   "size": 0
+  }
+ }
+}

@@ -52,24 +52,25 @@ test("a live answer names the source, links to it, and gives the retrieval time"
 });
 
 // A large fixture: the bill listing for a session, 25,520 bills in all (the size the API's own
-// paging example shows), read 500 at a time.
+// paging example shows), read 100 at a time. (A page of 500 is more than one answer holds since
+// #76; "a page too large for one answer" below covers that.)
 const bills = (n, from) => Array.from({ length: n }, (_, i) => ({ basePrintNo: `S${from + i}`, session: 2025 }));
 
 test("a long live list says which results it shows, of how many, and the next offset", async () => {
-  let calls = mockFetch({ total: 25520, offsetStart: 1, offsetEnd: 500, limit: 500, result: { items: bills(500, 1), size: 500 } });
-  let r = await callTool(KEY, "list_bills", { session_year: 2025, limit: 500 });
-  assert.match(text(r), /^Showing results 1–500 of 25520\. For the next 500, call again with offset 500\.$/m);
+  let calls = mockFetch({ total: 25520, offsetStart: 1, offsetEnd: 100, limit: 100, result: { items: bills(100, 1), size: 100 } });
+  let r = await callTool(KEY, "list_bills", { session_year: 2025, limit: 100 });
+  assert.match(text(r), /^Showing results 1–100 of 25520\. For the next 100, call again with offset 100\.$/m);
   assert.equal(calls[0].searchParams.get("offset"), "1", "offset 0 is the API's position 1");
 
   mock.restoreAll();
-  calls = mockFetch({ total: 25520, offsetStart: 501, offsetEnd: 1000, limit: 500, result: { items: bills(500, 501), size: 500 } });
-  r = await callTool(KEY, "list_bills", { session_year: 2025, limit: 500, offset: 500 });
-  assert.equal(calls[0].searchParams.get("offset"), "501", "the next page starts after the last result, no repeat (#36)");
-  assert.match(text(r), /^Showing results 501–1000 of 25520\. For the next 500, call again with offset 1000\.$/m);
+  calls = mockFetch({ total: 25520, offsetStart: 101, offsetEnd: 200, limit: 100, result: { items: bills(100, 101), size: 100 } });
+  r = await callTool(KEY, "list_bills", { session_year: 2025, limit: 100, offset: 100 });
+  assert.equal(calls[0].searchParams.get("offset"), "101", "the next page starts after the last result, no repeat (#36)");
+  assert.match(text(r), /^Showing results 101–200 of 25520\. For the next 100, call again with offset 200\.$/m);
 
   mock.restoreAll();
-  mockFetch({ total: 25520, offsetStart: 25501, offsetEnd: 25520, limit: 500, result: { items: bills(20, 25501), size: 20 } });
-  r = await callTool(KEY, "list_bills", { session_year: 2025, limit: 500, offset: 25500 });
+  mockFetch({ total: 25520, offsetStart: 25501, offsetEnd: 25520, limit: 100, result: { items: bills(20, 25501), size: 20 } });
+  r = await callTool(KEY, "list_bills", { session_year: 2025, limit: 100, offset: 25500 });
   assert.match(text(r), /^Showing results 25501–25520 of 25520: the last page\.$/m);
 });
 

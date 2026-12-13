@@ -85,7 +85,7 @@ afterEach(() => mock.restoreAll());
 const text = (r) => r.content[0].text;
 const payloadOf = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
 // Shared module 1.5.2: what BetaNYC did to the local copy, its date, and the official record.
-const LOCAL_HEAD = String.raw`^BetaNYC modified this data: a copy of the Senate's Open Legislation data that BetaNYC saved and indexed on this machine; searching it and the order of its lists are BetaNYC's own, not the Senate's\. This copy should not be considered the official record\. `;
+const LOCAL_HEAD = String.raw`^BetaNYC modified this data: a copy of the Senate's Open Legislation data that BetaNYC saved and indexed on this machine; searching it and the order of its lists are BetaNYC's own, not the Senate's; to keep answers small, some fields are left out and long text is given in parts, as each answer's betanyc notes say\. This copy should not be considered the official record\. `;
 const TAIL = String.raw` Official record: Open Legislation API \(New York State Senate\), https:\/\/legislation\.nysenate\.gov\/$`;
 const asOfLine = (d) => new RegExp(`${LOCAL_HEAD}As of ${d.replace(/[+.]/g, "\\$&")} \\(the date of the copy this server answers from\\)\\.${TAIL}`, "m");
 const UNKNOWN = new RegExp(`${LOCAL_HEAD}As of: unknown \\(this server has no usable date for it\\)\\.${TAIL}`, "m");

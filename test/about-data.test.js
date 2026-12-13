@@ -54,7 +54,8 @@ test("two sources, both the Senate's official records, reshaped by BetaNYC (shar
     assert.equal(s.source_url, "https://legislation.nysenate.gov/static/docs/html/index.html", s.topic);
     assert.equal(s.official, true, s.topic);
     assert.equal(s.figures_official, false, `${s.topic}: from 1.4.0 any step, reshaping too, means BetaNYC modified the data`);
-    assert.deepEqual(s.changed_by_betanyc.steps, ["reshaped"], s.topic);
+    // #76: answers leave some fields out to stay small.
+    assert.deepEqual(s.changed_by_betanyc.steps, ["reshaped", "fields-removed"], s.topic);
   }
 });
 
@@ -159,7 +160,7 @@ test("about_data over stdio, with no key: live is not available, the copy gives 
       `laws: ${NR}; floor transcripts: ${NR}; hearing transcripts: ${NR}; members: ${NR}; committees: ${NR}`);
     assert.ok(r.content[0].text.includes(`How current on this server: ${corpus.as_of}`), "the text says the same");
     assert.equal(r.structuredContent.contact_email, "lab@beta.nyc");
-    assert.match(r.content[0].text, /^BetaNYC modified this data: reshaped it\. This copy should not be considered the official record\. Official record: Open Legislation API \(New York State Senate\), https:\/\/legislation\.nysenate\.gov\/static\/docs\/html\/index\.html$/m);
+    assert.match(r.content[0].text, /^BetaNYC modified this data: reshaped it and left some fields out\. This copy should not be considered the official record\. Official record: Open Legislation API \(New York State Senate\), https:\/\/legislation\.nysenate\.gov\/static\/docs\/html\/index\.html$/m);
   } finally {
     await client.close();
   }

@@ -78,6 +78,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   0 fresh, 1 stale or undated, 2 usage or unreadable. Limits: bills, agendas, calendars 2 days;
   laws and transcripts 3; members and committees 9, or 2 from January 1 to February 15 of an odd
   year.
+- **No answer is larger than about 25,000 bytes (#76, #53).** In the 2026-12-12 QA pass,
+  `list_bills` with `limit: 5` from the local copy was 110,769 characters (synced bills are the
+  whole `/bills/{session}/{printNo}` record, with every amendment's full text: up to 417,906
+  characters for S2026-2025), a `search_bills` answer 55.7 KB, `get_floor_transcript` 912,806
+  characters, and `get_law_tree` up to 3 MB (PBA). Claude Code refused the first two inline; it
+  documents a 25,000-token ceiling per MCP answer and warns above 10,000 tokens. `ANSWER_BUDGET`
+  (`src/limits.ts`) is 25,000 UTF-8 bytes, about 7,000–8,000 tokens of JSON. Measured on real
+  records from the local copy, before → after: `list_bills` limit 5, 111,078 → 8,796 bytes;
+  `list_bills` default 25, 427,848 → 24,995 (21 rows shown, next offset given); the search above,
+  57,272 → 4,650; `get_bill` S2026, 424,021 → 24,534; `get_bill` S1327 (8 votes), 168,070 →
+  20,316; the floor transcript, 914,111 → 21,591 per part; PBA's tree, 3,077,347 → 15,540; PBH
+  §2807-C, 547,858 → 24,945 per part.
+  - `list_bills` and `search_bills` rows keep the bill summary fields that identify a bill and say
+    where it stands (`BILL_ROW_FIELDS`: `basePrintNo`, `session`, `basePrintNoStr`, `printNo`,
+    `billType`, `title`, `activeVersion`, `year`, `publishedDateTime`, `substitutedBy`, `sponsor`,
+    `summary`, `signed`, `adopted`, `vetoed`, `status`, `programInfo`, `url`), live or local; the
+    payload's `betanyc.rows` says so. A live row also dropped `actions`, `milestones`,
+    `publishStatusMap` and `reprintOf` (a recorded live row was about 5,700 bytes).
+  - `get_bill` asks the API for `view=no_fulltext` ("identical to the default response except the
+    full text will be omitted", bills.html) and, live or local, leaves out every amendment's
+    `fullText`, `fullTextHtml` and `fullTextTemplate`, the memo of each version but the active one,
+    and the member lists in `votes` (each vote code keeps its `size`). New parameters:
+    `full_text` (default false) gives the bill's identity and the active version's `fullText`
+    instead, and `text_offset` (characters, with `full_text` only) pages through it.
+    `betanyc.left_out` and `betanyc.text_page` say what was left out and where the next part
+    starts.
+  - `get_bill_votes` keeps each member's `memberId`, `shortName`, `fullName` and `districtCode`
+    (`betanyc.members` says so): S1327-2025's eight votes were 61 KB without indentation.
+  - `get_floor_transcript`, `get_hearing_transcript` and `get_law_section` take `text_offset` and
+    give the `text` one part at a time (`betanyc.text_page`: `text_offset`, `characters_shown`,
+    `characters_total`, `next_text_offset`, `note`). A part is as large as fits the budget
+    (up to 20,000 characters).
+  - `get_law_tree` takes `location_id` (start at that document, found without case) and `depth`
+    (levels to show). By default it shows the deepest view that fits, every field before slim
+    nodes at each depth (`LAW_NODE_FIELDS`: `locationId`, `title`, `docType`, `docLevelId`,
+    `fromSection`, `toSection`, `repealed`); a document at the edge carries
+    `betanyc.documents_not_shown`. A `location_id` not in the tree is an error (keyless) or is
+    asked live (with a key).
+  - The backstop, for every data tool (not `whats_changed`, `about_betanyc`, `about_data`): an
+    answer over the budget is sent as JSON without indentation; a list then keeps the results that
+    fit and its paging line says the next offset; anything still over is cut, keeping the source
+    lines, with a note giving the original size and how to ask for less (`capAnswer`).
+  - DATA-SOURCES.json: both sources add the `fields-removed` step, and their `changes.detail`
+    says what is left out; the source line of every answer says so in short. data.json
+    regenerated.
 
 ### Tests
 
@@ -90,6 +135,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `test/check-freshness.test.js`: dates, limits and the seating window, the CLI on a database and
   a manifest, exit codes, and the server's type table matching the script's.
 - `test/corpus-dates.test.js`: a date for every type, and the release in `about_data`.
+- `test/answer-size.test.js`: oversized bills, transcripts, a law section and a law tree stay under the 25,000-byte budget, with notes; `full_text` and `text_offset` page through text; the backstop cuts and keeps the source lines (#76).
 
 ## [3.0.1] - 2026-12-09
 

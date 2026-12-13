@@ -22,6 +22,7 @@ import { START_OFFSET, nextOffset, isLastPage, basePrintNo } from "./lib/api-hel
 import { backfillMemberFullNames } from "./lib/members.js";
 import { nyStamp, nyWallTime, rangeEnd, resolveFrom } from "./lib/ny-time.js";
 import { createApiClient } from "./lib/api-client.js";
+import { ensureDetailLevel } from "./lib/detail-level.js";
 
 let Database;
 try {
@@ -110,15 +111,20 @@ const billCols = db.prepare("PRAGMA table_info(bills)").all().map((c) => c.name)
 if (!billCols.includes("active_version")) {
   db.exec("ALTER TABLE bills ADD COLUMN active_version TEXT");
 }
+// A dry run writes nothing, so it prepares none of the writing statements below (they name
+// detail_level, which an older corpus lacks until ensureDetailLevel adds it).
+// Each item the sync saves is fetched on its own, so it is the full record: detail_level 'full'
+// (#73). Older rows get their level from their shape, once (scripts/lib/detail-level.js).
+if (!DRY_RUN) ensureDetailLevel(db);
 
-const upsertBill = db.prepare(`
-  INSERT INTO bills (session_year, print_no, base_print_no, title, summary, sponsor_name, status_desc, committee, published_date, last_updated, active_version, raw_json)
-  VALUES (@session_year, @print_no, @base_print_no, @title, @summary, @sponsor_name, @status_desc, @committee, @published_date, @last_updated, @active_version, @raw_json)
+const upsertBill = DRY_RUN ? null : db.prepare(`
+  INSERT INTO bills (session_year, print_no, base_print_no, title, summary, sponsor_name, status_desc, committee, published_date, last_updated, active_version, raw_json, detail_level)
+  VALUES (@session_year, @print_no, @base_print_no, @title, @summary, @sponsor_name, @status_desc, @committee, @published_date, @last_updated, @active_version, @raw_json, 'full')
   ON CONFLICT(session_year, print_no) DO UPDATE SET
     title=excluded.title, summary=excluded.summary, sponsor_name=excluded.sponsor_name,
     status_desc=excluded.status_desc, committee=excluded.committee,
     last_updated=excluded.last_updated, active_version=excluded.active_version,
-    raw_json=excluded.raw_json
+    raw_json=excluded.raw_json, detail_level='full'
 `);
 
 const upsertMember = db.prepare(`
@@ -128,16 +134,16 @@ const upsertMember = db.prepare(`
     short_name=excluded.short_name, raw_json=excluded.raw_json
 `);
 
-const upsertAgenda = db.prepare(`
-  INSERT INTO agendas (year, agenda_no, week_of, raw_json)
-  VALUES (@year, @agenda_no, @week_of, @raw_json)
-  ON CONFLICT(year, agenda_no) DO UPDATE SET week_of=excluded.week_of, raw_json=excluded.raw_json
+const upsertAgenda = DRY_RUN ? null : db.prepare(`
+  INSERT INTO agendas (year, agenda_no, week_of, raw_json, detail_level)
+  VALUES (@year, @agenda_no, @week_of, @raw_json, 'full')
+  ON CONFLICT(year, agenda_no) DO UPDATE SET week_of=excluded.week_of, raw_json=excluded.raw_json, detail_level='full'
 `);
 
-const upsertCalendar = db.prepare(`
-  INSERT INTO calendars (year, calendar_no, cal_date, raw_json)
-  VALUES (@year, @calendar_no, @cal_date, @raw_json)
-  ON CONFLICT(year, calendar_no) DO UPDATE SET cal_date=excluded.cal_date, raw_json=excluded.raw_json
+const upsertCalendar = DRY_RUN ? null : db.prepare(`
+  INSERT INTO calendars (year, calendar_no, cal_date, raw_json, detail_level)
+  VALUES (@year, @calendar_no, @cal_date, @raw_json, 'full')
+  ON CONFLICT(year, calendar_no) DO UPDATE SET cal_date=excluded.cal_date, raw_json=excluded.raw_json, detail_level='full'
 `);
 
 const setSyncState = db.prepare(`

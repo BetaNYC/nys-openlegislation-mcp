@@ -126,8 +126,19 @@ NYS_LEGISLATION_API_KEY=your-key node scripts/fetch-data.js
 | `--include-transcript-text` | off | Fetch full text of floor and hearing transcripts (very large) |
 | `--delay-ms=N` | `150` | Extra pause after each API call, in ms, on top of the pacing below |
 | `--dry-run` | off | Print what would be fetched without writing |
+| `--detail --session=YYYY` | off | Instead of the list downloads, fetch each of that session's summary rows whole (see below) |
 
 The corpus lands in `data/corpus.db` (override the location with the `NYS_CORPUS_DB` environment variable — both the server and the scripts honor it). `fetch-data.js` saves when it downloaded each type, but only when every item of that type came through: if any law, transcript list, year of agendas or calendars, or other item fails, that type keeps its earlier date (or none), and the run ends with a non-zero exit code and a line saying how many items failed and the command to run again. A full fetch without law or transcript text takes **2–6 hours** depending on your start year and network speed. The `--types` flag lets you fetch only what you need.
+
+**Summaries and whole records.** The list endpoints for bills, agendas and calendars give summaries: a bill without its versions, votes or text, an agenda with counts only, a calendar without its bills. `fetch-data.js` saves those, marked `detail_level = 'summary'`; the nightly sync saves each changed item whole (`'full'`). When the server has an API key, it asks the API for any record the copy holds only as a summary; without a key it answers the summary and says what it leaves out. To make one session's rows whole, run:
+
+```bash
+NYS_LEGISLATION_API_KEY=your-key node scripts/fetch-data.js --detail --session=2025 --types=bills,agendas,calendars
+```
+
+That is one call per row (about 25,000 for a session's bills, so a few hours at the default pacing). It saves each row as it arrives and skips rows already whole, so a stopped run carries on where it left off; it exits non-zero if any row failed, and stops after 10 failures in a row.
+
+**Committees** are the Senate's only (the API has no Assembly committees). `fetch-data.js --types=committees` saves each one whole, with its members and their titles, and every earlier version of it from the API's history in the `committee_versions` table. It takes about 42 calls a session, so refreshing the current session weekly is cheap: `node scripts/fetch-data.js --types=committees --start-year=2025`.
 
 ### 2. Run incremental sync (nightly)
 
@@ -175,7 +186,8 @@ Law section text and transcript full text fall back to the API unless `--include
 ### Known limitations
 
 - **Calendars were never saved before 3.0.1.** The scripts read the calendar number under the wrong name (#63). A copy built earlier has no calendars: run `fetch-data.js --types=calendars` once.
-- **Committees go stale between full fetches.** The incremental sync consumes the aggregate updates feed, which only carries `AGENDA` / `BILL` / `CALENDAR` / `LAW` content types — committee changes never appear in it. Re-run `fetch-data.js --types=committees` periodically (it is a quick fetch) to refresh committee data.
+- **Committees go stale between full fetches.** The incremental sync consumes the aggregate updates feed, which only carries `AGENDA` / `BILL` / `CALENDAR` / `LAW` content types — committee changes never appear in it. Re-run `fetch-data.js --types=committees --start-year=<current session>` weekly (about 42 calls) to refresh committee data. A copy built before 3.0.2 holds committee summaries, with no members: run it once.
+- **Bills, agendas and calendars from `fetch-data.js` are summaries** until the sync updates them or `fetch-data.js --detail --session=YYYY` fetches them whole. With a key the server asks the API for those records; without one the answer says it is a summary.
 - **Laws, members and transcripts** are not incrementally synced either; re-run `fetch-data.js --types=laws` (or `members`, `transcripts`) periodically. Since this release `fetch-data.js` records when it downloaded each type, and answers give that date.
 - **Member full names** come from bill sponsor records already in the corpus, filled in by `npm run sync` and `fetch-data.js` (no extra API calls). A corpus built before this change gains the `members.full_name` column on its next sync. A member who has never prime-sponsored a bill in the corpus has no full name locally.
 - **Local results carry no `total`.** Paginated results served from the local corpus return `items` and `size` only; the `total`, `offsetStart`, `offsetEnd` and `limit` fields come from the live API.
@@ -242,7 +254,7 @@ new doc type in a browser before adding it.
 | Tool | Description |
 |---|---|
 | `list_committees` | List Senate committees (the API has no Assembly committees; an Assembly request says so) |
-| `get_committee` | Get committee details — chair, schedule, location |
+| `get_committee` | Get a Senate committee: members with their titles (chair, vice chair, member), meeting day, time and place |
 | `get_committee_meetings` | Get a Senate committee's meetings in a session (bills and votes: `get_agenda`). An Assembly committee has none, in any year; the answer says so and does not suggest another year |
 
 ### Calendars & Agendas

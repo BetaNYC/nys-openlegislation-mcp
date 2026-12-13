@@ -133,6 +133,7 @@
           "The copy starts at the session year chosen when it was built (2009 unless the person who built it chose otherwise). Its bills, agendas and calendars are only as current as its last sync.",
           "Laws, members, committees and transcripts are not picked up by the sync; they are as current as the last download of that type, and answers about them say when that was, or that it was not recorded.",
           "Law text and transcript text are in the copy only if it was built with them, and are not picked up by the sync. Without them, those tools ask the live API, or, with no API key, say the item is not in the copy.",
+          "Bills, agendas and calendars downloaded in bulk are the Senate's list summaries (a bill without its versions, votes or text; an agenda or calendar without its bills) until the sync or a detail download saves them whole. With an API key, a summary is asked from the live API; without one, the answer says it is a summary and what it leaves out (betanyc.summary_note). A copy built before 3.0.2 holds committees without their members, handled the same way.",
           "A member who has never been the prime sponsor of a bill in the copy has no full name in it.",
           "Lists answered from the copy have no total count; only the live API gives one.",
           "Lists answered from the copy are in BetaNYC's order, not the Senate's, so page 1 from the copy can differ from the live page 1.",

@@ -50,6 +50,7 @@ import {
   notInLocalCorpus,
 } from "./localResult.js";
 import { search, SearchFilterError } from "./search.js";
+import { isSummaryRecord, withSummaryNote, type DetailKind } from "./detailLevel.js";
 import {
   localGetBill,
   localSearchBills,
@@ -267,6 +268,16 @@ export async function callTool(
     return answer(annotated, date, page, order);
   }
 
+  /**
+   * A list summary from the local copy (#72, #73): with an API key it counts as missing, so the
+   * answer comes live; with none it is answered, and says it is a summary, what it leaves out and
+   * how to get the whole record. A full row, or none, is returned as it is.
+   */
+  function unlessSummary<T>(local: T | null, kind: DetailKind, session: number): T | null {
+    if (!local || !isSummaryRecord(local)) return local;
+    return apiKey ? null : (withSummaryNote(local as object, kind, session) as T);
+  }
+
   try {
     switch (name) {
       // ── Bills ───────────────────────────────────────────────────────────────
@@ -290,7 +301,7 @@ export async function callTool(
       case "get_bill": {
         const { print_no, session_year } = parseArgs(name, { print_no: PRINT_NO, session_year: YEAR.optional() }, args);
         const year = session_year ?? currentSessionYear();
-        const local = await localGetBill(year, print_no);
+        const local = unlessSummary(await localGetBill(year, print_no), "bill", sessionOf(year));
         // An Assembly bill's memo and votes are not in the API: the answer says so (#80, #84).
         const localResp = await localResponse(local && withAssemblyNotes(local, print_no, year), "bills");
         if (localResp) return localResp;
@@ -458,7 +469,7 @@ export async function callTool(
           session_year: YEAR.optional(),
         }, args);
         const year = session_year ?? currentSessionYear();
-        const local = await localGetCommittee(year, chamber, committee_name);
+        const local = unlessSummary(await localGetCommittee(year, chamber, committee_name), "committee", sessionOf(year));
         const localResp = await localResponse(local, "committees");
         if (localResp) return localResp;
         try {
@@ -516,7 +527,7 @@ export async function callTool(
 
       case "get_calendar": {
         const { year, calendar_no } = parseArgs(name, { year: YEAR, calendar_no: WHOLE }, args);
-        const local = await localGetCalendar(year, calendar_no);
+        const local = unlessSummary(await localGetCalendar(year, calendar_no), "calendar", sessionOf(year));
         const localResp = await localResponse(local, "calendars");
         if (localResp) return localResp;
         const result = await getCalendar(apiKey, year, calendar_no);
@@ -542,7 +553,7 @@ export async function callTool(
 
       case "get_agenda": {
         const { year, agenda_no } = parseArgs(name, { year: YEAR, agenda_no: WHOLE }, args);
-        const local = await localGetAgenda(year, agenda_no);
+        const local = unlessSummary(await localGetAgenda(year, agenda_no), "agenda", sessionOf(year));
         const localResp = await localResponse(local, "agendas");
         if (localResp) return localResp;
         const result = await getAgenda(apiKey, year, agenda_no);

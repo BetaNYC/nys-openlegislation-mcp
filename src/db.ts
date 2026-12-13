@@ -9,6 +9,14 @@ import { existsSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { toFts5 } from "./searchTerms.js";
+import {
+  DETAIL,
+  detailLevelOf,
+  committeeListRow,
+  agendaListRow,
+  calendarListRow,
+  type DetailKind,
+} from "./detailLevel.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 // NYS_CORPUS_DB overrides the corpus location; default is data/corpus.db in the package.
@@ -80,9 +88,39 @@ function one(sql: string, ...params: unknown[]): Promise<Record<string, unknown>
 
 /** Every row's parsed raw_json, as `{ items, size }`. */
 function many(sql: string, ...params: unknown[]): Promise<Rows | null> {
+  return manyAs((r) => r, sql, ...params);
+}
+
+/** Every row's parsed raw_json, each given in the shape `row` makes, as `{ items, size }`. */
+function manyAs(row: (rec: Record<string, unknown>) => Record<string, unknown>, sql: string, ...params: unknown[]): Promise<Rows | null> {
   return query((db) => {
-    const items = (db.prepare(sql).all(...params) as Row[]).map((r) => JSON.parse(r.raw_json));
+    const items = (db.prepare(sql).all(...params) as Row[]).map((r) => row(JSON.parse(r.raw_json)));
     return { items, size: items.length };
+  });
+}
+
+/** True when `table` has `column`: older corpora lack detail_level. Read each time (a cheap
+ * PRAGMA), since the scripts can add the column while the server has the file open. */
+function hasColumn(db: any, table: string, column: string): boolean {
+  return (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).some((c) => c.name === column);
+}
+
+/**
+ * The first row's parsed raw_json marked with its detail level (#72, #73): the row's
+ * detail_level when the table has one and it is set, else what the record's shape shows
+ * (detailLevel.ts). The mark is a symbol, so it never reaches an answer.
+ */
+function oneDetailed(kind: DetailKind, table: string, where: string, ...params: unknown[]): Promise<Record<string, unknown> | null> {
+  return query((db) => {
+    const col = hasColumn(db, table, "detail_level");
+    const row = db.prepare(`SELECT raw_json${col ? ", detail_level" : ""} FROM ${table} WHERE ${where} LIMIT 1`).get(...params) as Row | undefined;
+    if (!row) return null;
+    const rec = JSON.parse(row.raw_json);
+    // Not enumerable, so a copy ({ ...rec }) or a deep-equal check does not carry it.
+    if (rec && typeof rec === "object") {
+      Object.defineProperty(rec, DETAIL, { value: detailLevelOf(kind, row.detail_level, rec), enumerable: false });
+    }
+    return rec;
   });
 }
 
@@ -120,7 +158,7 @@ export function localPrintNo(printNo: string): string {
 }
 
 export function localGetBill(sessionYear: number, printNo: string) {
-  return one("SELECT raw_json FROM bills WHERE session_year=? AND print_no=? LIMIT 1", sessionOf(sessionYear), localPrintNo(printNo));
+  return oneDetailed("bill", "bills", "session_year=? AND print_no=?", sessionOf(sessionYear), localPrintNo(printNo));
 }
 
 /** Why a local search_bills answer reads a term the way it does (#77), for a term with syntax in it. */
@@ -281,33 +319,37 @@ export function localSearchMembers(
 
 // ─── Committees ───────────────────────────────────────────────────────────────
 
+/** Committees as the list endpoint gives them (name, session, reference date): rows saved since #72
+ * are full records, with every member, far bigger than a list item. */
 export function localListCommittees(sessionYear: number, chamber: string, limit = 100, offset = 0) {
-  return many("SELECT raw_json FROM committees WHERE session_year=? AND chamber=? ORDER BY name LIMIT ? OFFSET ?", sessionOf(sessionYear), chamber.toUpperCase(), limit, offset);
+  return manyAs(committeeListRow, "SELECT raw_json FROM committees WHERE session_year=? AND chamber=? ORDER BY name LIMIT ? OFFSET ?", sessionOf(sessionYear), chamber.toUpperCase(), limit, offset);
 }
 
 export function localGetCommittee(sessionYear: number, chamber: string, name: string) {
   // The API matches a committee name without case (recorded: /committees/2025/senate/finance).
-  return one("SELECT raw_json FROM committees WHERE session_year=? AND chamber=? AND name=? COLLATE NOCASE LIMIT 1", sessionOf(sessionYear), chamber.toUpperCase(), name);
+  return oneDetailed("committee", "committees", "session_year=? AND chamber=? AND name=? COLLATE NOCASE", sessionOf(sessionYear), chamber.toUpperCase(), name);
 }
 
 // ─── Agendas ──────────────────────────────────────────────────────────────────
 
+/** Agendas as /agendas/{year} gives them: a full row (sync, --detail) loses its committee agendas here. */
 export function localListAgendas(year: number, limit = 50, offset = 0) {
-  return many("SELECT raw_json FROM agendas WHERE year=? ORDER BY agenda_no DESC LIMIT ? OFFSET ?", year, limit, offset);
+  return manyAs(agendaListRow, "SELECT raw_json FROM agendas WHERE year=? ORDER BY agenda_no DESC LIMIT ? OFFSET ?", year, limit, offset);
 }
 
 export function localGetAgenda(year: number, agendaNo: number) {
-  return one("SELECT raw_json FROM agendas WHERE year=? AND agenda_no=? LIMIT 1", year, agendaNo);
+  return oneDetailed("agenda", "agendas", "year=? AND agenda_no=?", year, agendaNo);
 }
 
 // ─── Calendars ────────────────────────────────────────────────────────────────
 
+/** Calendars as /calendars/{year} gives them: a full row (sync, --detail) loses its entries here. */
 export function localListCalendars(year: number, limit = 50, offset = 0) {
-  return many("SELECT raw_json FROM calendars WHERE year=? ORDER BY calendar_no DESC LIMIT ? OFFSET ?", year, limit, offset);
+  return manyAs(calendarListRow, "SELECT raw_json FROM calendars WHERE year=? ORDER BY calendar_no DESC LIMIT ? OFFSET ?", year, limit, offset);
 }
 
 export function localGetCalendar(year: number, calendarNo: number) {
-  return one("SELECT raw_json FROM calendars WHERE year=? AND calendar_no=? LIMIT 1", year, calendarNo);
+  return oneDetailed("calendar", "calendars", "year=? AND calendar_no=?", year, calendarNo);
 }
 
 // ─── Transcripts ──────────────────────────────────────────────────────────────

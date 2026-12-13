@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`get_committee` gave a Senate committee's name and date only: no chair, members, or meeting
+  day, time and place (#72).** `fetch-data.js` saved the committee list's summaries, and
+  `get_committee` answered any row it found. `fetch-data.js` now asks the list with `full=true`
+  (documented in committees.html, checked live 2026-12-13: 41 Senate committees for 2025), so each
+  row is the whole committee: `committeeMembers` with each member's `title` (`CHAIR_PERSON`,
+  `VICE_CHAIR`, `MEMBER`), `meetDay`, `meetTime`, `location`, `referenceDate`, `reformed`. It also
+  saves every version from `/committees/{session}/senate/{name}/history?full=true` in a new
+  `committee_versions` table (key `session_year, chamber, name, reference_date`; columns
+  `reformed`, `raw_json`), and drops a committee that is no longer in the session's current list.
+  Senate only: the API has no Assembly committees (#60), so it no longer asks for them. About 42
+  calls a session; `node scripts/fetch-data.js --types=committees --start-year=<session>` refreshes
+  one session and writes `fetched_at_committees` on a clean run. `list_committees` from the copy
+  still gives the four list fields, not the members. The `Committee` type in
+  `src/committees.ts` now matches the API (no `chair` field: the chair is the member titled so).
+- **`get_bill`, `get_agenda` and `get_calendar` answered list summaries from the local copy as if
+  they were whole records (#73).** `bills`, `agendas` and `calendars` gain a `detail_level`
+  column, `summary` or `full`: `fetch-data.js`'s list downloads write `summary`; `sync.js` and the
+  new `fetch-data.js --detail` write `full`. Rows from before the column are given a level once,
+  from their shape (a bill with `amendments`, an agenda with `committeeAgendas`, a calendar with
+  its entries; `scripts/lib/detail-level.js`, recorded in `sync_state.detail_level_inferred`); the
+  server reads a missing level the same way (`src/detailLevel.ts`). With an API key, a summary row
+  counts as missing and the answer comes live. With none, the summary is answered with
+  `betanyc.detail_level: "summary"` and `betanyc.summary_note` saying what it leaves out and how to
+  get the whole record. The same goes for a committee row without members. Local `list_agendas`
+  and `list_calendars` give each row in the list item's shape, so full rows do not swell a list.
 - **`get_bill_votes` let an empty list read as "no votes" for the Assembly (#80).** Every vote
   record in the Open Legislation API is a Senate vote (bills.html documents `votes` with a Senate
   example only; checked against the data: no Assembly vote records on 2025 bills, though 1,015
@@ -38,6 +63,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`fetch-data.js --detail --session=YYYY [--types=bills,agendas,calendars]` (#73).** Fetches
+  each of a session's summary rows from its own endpoint (`/bills/{session}/{printNo}`,
+  `/agendas/{year}/{no}`, `/calendars/{year}/{no}`, as `sync.js` does) and saves it whole. Agendas
+  and calendars cover both calendar years of the session; an even year means its session. It saves
+  each row as it arrives and skips rows already full, so a stopped run resumes; it exits non-zero
+  on any failed item, stops after 10 failures in a row, and on a clean pass writes
+  `sync_state.detail_at_<type>_<session>`. Only the client's pacing applies (`--delay-ms` only when
+  given). Bills are about 25,000 calls a session.
+- `fetch-data.js` run with `--types` no longer overwrites `start_year`, and writes
+  `include_law_text` or `include_transcript_text` only when it fetched laws or transcripts, so a
+  weekly committees refresh does not change how the copy describes its laws.
 - **Tool descriptions match what the API and the local copy give (#78).** `get_member` no longer
   promises contact information and party (live: names, district, chamber, sessions served, and an
   email under `person`; no party or phone); `list_laws` no longer lists the NYC Administrative

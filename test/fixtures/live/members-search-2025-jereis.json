@@ -1,0 +1,21 @@
+{
+  "request": "GET /members/2025/search?term=Jereis&full=true&limit=25&offset=1",
+  "recorded": "2026-12-13T05:43:09.545Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "empty list",
+    "total": 0,
+    "offsetStart": 1,
+    "offsetEnd": 0,
+    "limit": 25,
+    "result": {
+      "items": [],
+      "size": 0
+    }
+  }
+}

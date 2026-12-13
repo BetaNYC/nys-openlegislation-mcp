@@ -9,7 +9,8 @@
  *   NYS_LEGISLATION_API_KEY=your-key node scripts/fetch-data.js [options]
  *
  * Options:
- *   --start-year=YYYY          First session year to fetch (default: 2009)
+ *   --start-year=YYYY          First session year to fetch (default: 2009); "current" means the
+ *                              session current today (for the weekly members refresh)
  *   --include-law-text         Fetch and store full law section text (~+1.2 GB)
  *   --include-transcript-text  Fetch and store full transcript text (~+600 MB)
  *   --delay-ms=N               Extra pause after each API page in ms (default: 150). Requests
@@ -44,7 +45,7 @@
 import { mkdirSync, existsSync } from "fs";
 import { START_OFFSET, nextOffset, isLastPage, basePrintNo } from "./lib/api-helpers.js";
 import { flattenLawTree } from "./lib/law-tree.js";
-import { backfillMemberFullNames, ensureMemberFullNameColumn } from "./lib/members.js";
+import { backfillMemberFullNames, ensureMemberSchema, sessionAt, writeMemberRecords } from "./lib/members.js";
 import { initialWatermark, nyStamp, rangeEnd } from "./lib/ny-time.js";
 import { createApiClient } from "./lib/api-client.js";
 import { ensureDetailLevel } from "./lib/detail-level.js";
@@ -72,7 +73,14 @@ const DB_PATH = process.env.NYS_CORPUS_DB ?? join(DATA_DIR, "corpus.db");
 const args = process.argv.slice(2);
 const getArg = (prefix) => args.find((a) => a.startsWith(prefix))?.split("=")[1];
 
-const START_YEAR = parseInt(getArg("--start-year=") ?? "2009");
+// --start-year=current: the session current when the script runs, so a scheduled weekly refresh
+// (`--types=members --start-year=current`) moves to the new session on January 1 by itself (#93).
+const START_ARG = getArg("--start-year=") ?? "2009";
+const START_YEAR = START_ARG === "current" ? sessionAt(new Date()) : parseInt(START_ARG);
+if (!Number.isInteger(START_YEAR)) {
+  console.error(`Error: --start-year must be a year, such as 2025, or "current" (got "${START_ARG}").`);
+  process.exit(1);
+}
 const INCLUDE_LAW_TEXT = args.includes("--include-law-text");
 const INCLUDE_TRANSCRIPT_TEXT = args.includes("--include-transcript-text");
 const DELAY_MS = parseInt(getArg("--delay-ms=") ?? "150");
@@ -356,15 +364,9 @@ const upsertLawSection = db.prepare(`
     title=excluded.title, has_text=excluded.has_text, raw_json=excluded.raw_json
 `);
 
-// Older corpora predate members.full_name (issue #17); add it before use.
-ensureMemberFullNameColumn(db);
-
-const upsertMember = db.prepare(`
-  INSERT INTO members (member_id, session_year, chamber, short_name, district, raw_json)
-  VALUES (@member_id, @session_year, @chamber, @short_name, @district, @raw_json)
-  ON CONFLICT(member_id, session_year, chamber) DO UPDATE SET
-    short_name=excluded.short_name, raw_json=excluded.raw_json
-`);
+// Older corpora predate members.full_name (issue #17), detail_level and member_sessions (#81).
+// Members are written by writeMemberRecords (scripts/lib/members.js).
+ensureMemberSchema(db);
 
 const upsertCommittee = db.prepare(`
   INSERT INTO committees (session_year, chamber, name, raw_json)
@@ -532,26 +534,66 @@ async function fetchLaws() {
   console.log();
 }
 
+// Members (#81): full records, so each member gets one row per session in its sessionShortNameMap,
+// with that session's district, never the list year's guess (scripts/lib/members.js). The list of
+// a session still decides WHO is fetched; a member's rows for other sessions come from their map.
+// In an even year the next session is fetched too: the API files some members there before it
+// starts (recorded 2026-12-13: /members/2027/assembly holds Frank Jereis, memberId 1579, only).
+function memberSessionYears(now = new Date()) {
+  const years = sessionYears();
+  const next = sessionAt(now) + 2;
+  if (now.getFullYear() % 2 === 0 && !years.includes(next)) years.push(next);
+  return years;
+}
+
+async function fetchMemberRecords(year, chamber) {
+  const label = `members/${year}/${chamber}`;
+  try {
+    return await fetchAllPages(`/members/${year}/${chamber}`, { full: "true" }, label);
+  } catch (e) {
+    // members.html documents `full` on this list, and migration.html does not list it among the
+    // removed options. If it is ever refused (400), fetch the summary list, then each member's
+    // record (/members/{sessionYear}/{memberId}, which is a full record).
+    if (e?.status !== 400) throw e;
+    console.warn(`\n  · ${label}: full=true was refused (HTTP 400); fetching each member instead`);
+    const summaries = await fetchAllPages(`/members/${year}/${chamber}`, {}, `${label} (summary)`);
+    const full = [];
+    for (const s of summaries) {
+      try {
+        const { result } = await apiFetch(`/members/${year}/${s.memberId}`);
+        full.push(result);
+      } catch (err) {
+        failedItems++;
+        console.warn(`\n  ⚠ ${label} member ${s.memberId}: ${err.message}`);
+      }
+      await sleep(DELAY_MS);
+    }
+    return full;
+  }
+}
+
 async function fetchMembers() {
   console.log("\n👤 Fetching members…");
-  for (const year of sessionYears()) {
+  const now = new Date();
+  const currentSession = sessionAt(now);
+  const fetchedAt = nyStamp(now);
+  for (const year of memberSessionYears(now)) {
     for (const chamber of ["senate", "assembly"]) {
-      const items = await fetchAllPages(
-        `/members/${year}/${chamber}`, {}, `members/${year}/${chamber}`
-      );
-      const insertMany = db.transaction((members) => {
-        for (const m of members) {
-          upsertMember.run({
-            member_id: m.memberId,
-            session_year: year,
-            chamber: chamber.toUpperCase(),
-            short_name: m.shortName,
-            district: m.districtCode ?? null,
-            raw_json: JSON.stringify(m),
-          });
-        }
-      });
-      insertMany(items);
+      let items;
+      try {
+        items = await fetchMemberRecords(year, chamber);
+      } catch (e) {
+        // A session not started has nothing yet; a 404 for it is not a failure (as yearFailed).
+        if (year > currentSession && e?.status === 404) continue;
+        yearFailed(`members ${year} ${chamber}`, e);
+        continue;
+      }
+      const { members, sessions, skipped } = writeMemberRecords(db, items, { chamber, fetchedAt, currentSession });
+      if (skipped) {
+        failedItems += skipped;
+        console.warn(`\n  ⚠ members ${year} ${chamber}: ${skipped} record(s) had no sessionShortNameMap and were not saved`);
+      }
+      console.log(`  members ${year} ${chamber}: ${members} session rows, ${sessions} seat rows`);
       await sleep(DELAY_MS);
     }
   }
@@ -909,13 +951,17 @@ if (TYPES.has("bills") || TYPES.has("members")) {
 // load"); a later, often partial, load keeps an existing watermark (scripts/lib/ny-time.js).
 const existingWatermark = db.prepare("SELECT value FROM sync_state WHERE key = 'last_synced_at'").get()?.value;
 setSyncState.run("last_synced_at", initialWatermark(existingWatermark, LOAD_START));
-// A run limited by --types (such as the weekly committees refresh) leaves the settings of the
-// types it did not fetch alone. start_year describes the full load, so a partial run never writes
-// it: --types=committees --start-year=2025 must not make a copy that holds bills since 2009 claim
-// it starts in 2025. include_law_text and include_transcript_text
-// are written only for a type this run downloaded: a later run of other types (--types=members)
-// must not turn a copy with law text into one the sync treats as without.
-if (!TYPES_GIVEN) setSyncState.run("start_year", String(START_YEAR));
+// A run limited by --types (the weekly `--types=members,committees --start-year=current`) leaves
+// the settings of the types it did not fetch alone (#81, #72). start_year describes the full load:
+// a partial run never writes it (--types=committees --start-year=2025 must not make a copy that
+// holds bills since 2009 claim it starts in 2025), and a full run never moves it later, since it
+// deletes nothing older. include_law_text and include_transcript_text are written only for a type
+// this run downloaded: a later run of other types must not turn a copy with law text into one the
+// sync treats as without.
+if (!TYPES_GIVEN) {
+  const existingStart = Number(db.prepare("SELECT value FROM sync_state WHERE key = 'start_year'").get()?.value);
+  setSyncState.run("start_year", String(existingStart > 0 ? Math.min(existingStart, START_YEAR) : START_YEAR));
+}
 if (TYPES.has("laws")) setSyncState.run("include_law_text", INCLUDE_LAW_TEXT ? "1" : "0");
 if (TYPES.has("transcripts")) setSyncState.run("include_transcript_text", INCLUDE_TRANSCRIPT_TEXT ? "1" : "0");
 setSyncState.run("schema_version", String(SCHEMA_VERSION)); // scripts/lib/corpus-schema.js

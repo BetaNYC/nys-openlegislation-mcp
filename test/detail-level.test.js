@@ -125,6 +125,14 @@ const body = (name) => JSON.parse(readFileSync(dir + "/" + name + ".json", "utf8
 const ok = (b) => ({ ok: true, status: 200, statusText: "OK", json: async () => b });
 const empty = { success: true, message: "", responseType: "empty list", total: 0, offsetStart: 0, offsetEnd: 0, limit: 0, result: { items: [], size: 0 } };
 const failPath = process.env.FAIL_PATH ? new RegExp(process.env.FAIL_PATH) : null;
+// FAKE_NOW fixes the clock, for --start-year=current.
+if (process.env.FAKE_NOW) {
+  const RealDate = Date, now = new RealDate(process.env.FAKE_NOW).getTime(), t0 = RealDate.now();
+  globalThis.Date = class extends RealDate {
+    constructor(...a) { if (a.length === 0) super(now + (RealDate.now() - t0)); else super(...a); }
+    static now() { return now + (RealDate.now() - t0); }
+  };
+}
 globalThis.fetch = async (url) => {
   const u = new URL(String(url));
   const p = decodeURIComponent(u.pathname.replace(/^\\/api\\/3/, ""));
@@ -211,6 +219,15 @@ test("fetch-data.js saves Senate committees whole, with every version, and dates
   assert.equal(again.status, 0);
   assert.equal(all(db, "SELECT COUNT(*) AS n FROM committee_versions")[0].n, 4);
   assert.equal(all(db, "SELECT COUNT(*) AS n FROM committees")[0].n, 3);
+});
+
+test("--types=committees --start-year=current asks only the session current that day (#93)", { skip }, () => {
+  const db = join(tmp, "committees-current.db");
+  const r = run("fetch-data.js", ["--types=committees", "--start-year=current", "--delay-ms=0"], db, { FAKE_NOW: "2026-12-13T12:00:00-05:00" });
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  assert.equal(r.asked[0], "/committees/2025/senate?full=true");
+  assert.ok(r.asked.every((p) => p.startsWith("/committees/2025/")));
+  assert.equal(state(db).start_year, undefined);
 });
 
 test("a committee history that fails: no committees date, a non-zero exit, the rest saved", { skip }, () => {

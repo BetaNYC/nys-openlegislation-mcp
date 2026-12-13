@@ -2,24 +2,46 @@ import { apiFetch, buildUrl, type ApiKey, type PaginatedResult } from "./api.js"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+/** One member of a committee version (committees.html, "committee version response"; recorded:
+ * test/fixtures/live/committee-2025-senate-Finance.json). */
+export type CommitteeMember = {
+  memberId: number;
+  chamber: string;
+  incumbent: boolean;
+  fullName: string;
+  shortName: string;
+  imgName: string | null;
+  sessionMemberId: number;
+  sessionYear: number;
+  districtCode: number;
+  alternate: boolean;
+  /** The member's place in the committee's list. */
+  sequenceNo: number;
+  /** "CHAIR_PERSON", "VICE_CHAIR" or "MEMBER" (committees.html). */
+  title: string;
+};
+
+/**
+ * A Senate committee version, as GET /committees/{session}/{chamber}/{name} and the list with
+ * full=true return it (committees.html; recorded 2026-12-13:
+ * test/fixtures/live/committees-2025-senate-full-two.json). The list without `full` gives only
+ * chamber, name, sessionYear and referenceDate. There is no separate chair field: the chair and
+ * vice chair are the members whose `title` says so.
+ */
 export type Committee = {
   chamber: string;
   name: string;
   sessionYear: number;
-  reformed: boolean;
-  chair: {
-    memberId: number;
-    shortName: string;
-    fullName: string;
-    districtCode: number;
-  } | null;
+  /** When this set of members was reported. */
+  referenceDate: string;
+  /** When this set of members was replaced; null for the current version. */
+  reformed: string | null;
+  location: string | null;
   meetDay: string | null;
   meetTime: string | null;
   meetAltWeek: boolean;
   meetAltWeekText: string | null;
-  location: string | null;
-  subcommittees: string[];
-  parentCommittee: { name: string; chamber: string } | null;
+  committeeMembers: { items: CommitteeMember[]; size: number };
 };
 
 /**

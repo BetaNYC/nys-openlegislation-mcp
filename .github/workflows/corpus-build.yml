@@ -209,7 +209,7 @@ jobs:
       # obeyed, If-None-Match). Exit 3 means the Assembly's site said stop (403, 429, CAPTCHA or
       # robots.txt): the Senate's data, the bulk of the corpus, is still published, the Assembly
       # files read before the stop are complete, and fetched_at_assembly_transcripts keeps its old
-      # value, so the freshness check and about_data show the Assembly data's real age. Any other
+      # value, so about_data shows the Assembly data's real age. Any other
       # failure (a parser contract, a bug) fails the build.
       - name: Assembly floor transcripts
         env:

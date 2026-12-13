@@ -1,0 +1,63 @@
+{
+  "request": "GET /members/2027/assembly?full=true&limit=1000",
+  "recorded": "2026-12-13T05:36:19.845Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "member-sessions list",
+    "total": 1,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 1000,
+    "result": {
+      "items": [
+        {
+          "memberId": 1579,
+          "chamber": "ASSEMBLY",
+          "incumbent": true,
+          "fullName": "Frank Jereis",
+          "shortName": "JEREIS",
+          "imgName": "no_image.jpg",
+          "sessionMemberId": 2541,
+          "sessionYear": 2027,
+          "districtCode": 90,
+          "alternate": false,
+          "service": {
+            "sessionYearsServed": [
+              2027
+            ]
+          },
+          "sessionShortNameMap": {
+            "2027": [
+              {
+                "sessionMemberId": 2541,
+                "shortName": "JEREIS",
+                "sessionYear": 2027,
+                "districtCode": 90,
+                "alternate": false,
+                "memberId": 1579
+              }
+            ]
+          },
+          "person": {
+            "personId": 1391,
+            "fullName": "Frank Jereis",
+            "firstName": "Frank",
+            "middleName": "",
+            "lastName": "Jereis",
+            "email": null,
+            "prefix": "Assembly Member",
+            "suffix": "",
+            "verified": true,
+            "imgName": "no_image.jpg"
+          }
+        }
+      ],
+      "size": 1
+    }
+  }
+}

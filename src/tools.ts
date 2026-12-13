@@ -287,8 +287,8 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "list_members",
     description:
-      "List all members of the NYS Senate or Assembly for a given session year. " +
-      "Rows are summaries (ID, short name, district); for full name and contact use get_member or search_members.",
+      "List Senate or Assembly members for a session, or who held a district, as summaries: " +
+      "ID, names, district, sessions served, incumbent (if current; false: left). Contact: get_member.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -302,6 +302,7 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "number",
           description: "Session year (odd year, e.g. 2025). Defaults to the current session.",
         },
+        district: { type: "number", description: "Who held this district, oldest first" },
         limit: { type: "number", description: "Max results (default 100, max 200)" },
         offset: { type: "number", description: "Results to skip (default 0)" },
       },
@@ -314,7 +315,7 @@ const DOMAIN_TOOLS: Tool[] = [
       "Get a specific NYS legislator by their member ID. " +
       "Live, returns the member's full and short name, district, chamber, sessions served and, under " +
       "person, name parts and an email address; the API has no party, phone or office address. " +
-      "From the local copy the record may have only the short name and district. " +
+      "Notes when the record is from another session. " +
       "Errors if the member sits in the other chamber from `chamber`.",
     inputSchema: {
       additionalProperties: false,
@@ -528,7 +529,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "list_floor_transcripts",
     description:
-      "List floor session transcripts for a year: the Senate's, or the Assembly's from a local copy.",
+      "List floor transcripts for a year: Senate, or Assembly from a local copy.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -546,7 +547,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_floor_transcript",
     description:
-      "Get one floor session transcript; date_time from list_floor_transcripts.",
+      "Get one floor transcript; date_time from list_floor_transcripts.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -622,8 +623,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_updates",
     description:
-      "Get updates across all NYS Open Legislation content types for a date range. " +
-      "Optionally restrict to one content type via content_type: bills, agendas, calendars, laws.",
+      "Get updates across NYS Open Legislation content types for a date range; content_type picks one: bills, agendas, calendars, laws.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -658,7 +658,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "search",
     description:
-      "Full-text search within one NYS Open Legislation content type using ElasticSearch syntax. " +
+      "Full-text search within one NYS Open Legislation content type. " +
       "The API searches one type per call (default bills). " +
       "Supported types: bills, laws, agendas, calendars, transcripts, hearings. " +
       "Resolutions are under type 'bills'. " +

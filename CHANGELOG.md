@@ -5,7 +5,84 @@ All notable changes to `@betanyc/nys-openlegislation-mcp` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.0.2] - Unreleased
+## [4.0.0] - Unreleased
+
+Everything merged on epic #79 since 3.0.1. Answers say what the Senate's Open Legislation API
+leaves out for the Assembly, and, from a local copy, fill some of it from nyassembly.gov. Every
+answer stays under about 25,000 bytes. Four new tools: `find_district`, `get_bill_lobbying`,
+`find_bill_discussion` and `get_legislature_schedule` (31 tools in all). The local copy
+(corpus schema 3) keeps members per session, whole committees, laws and transcripts in step
+with the API, and new tables for the Assembly, district shapes and lobbying registrations; it
+can be built in GitHub Actions and published as a `corpus-*` data release. This was prepared as
+3.0.2; it is 4.0.0 because the changes under "Breaking changes" can break a caller that worked
+with 3.0.1 (Semantic Versioning). Tracking: epic #79.
+
+`corpus-*` data releases are separate from npm releases: they carry only the database, never
+move the npm version, are never marked latest, and are off until the repository variable
+`CORPUS_AUTO_PUBLISH` is `true`.
+
+### Breaking changes
+
+Each item compares with 3.0.1 and says what a caller must do differently.
+
+- **`get_bill` no longer gives bill text by default (#76, #53).** It asks the API for
+  `view=no_fulltext` and, live or local, leaves out every version's `fullText`, `fullTextHtml`
+  and `fullTextTemplate`, the memo of every version but the active one, and the member lists in
+  `votes` (each vote code keeps its `size`). `betanyc.left_out` says what was left out. *What to
+  do:* pass `full_text: true` for the active version's text, and `text_offset` (from
+  `betanyc.text_page.next_text_offset`) for each next part; use `get_bill_votes` for who voted
+  how.
+- **`list_bills` and `search_bills` rows are bill summaries (#76).** Live or local, each row keeps
+  only `BILL_ROW_FIELDS` (`basePrintNo`, `session`, `basePrintNoStr`, `printNo`, `billType`,
+  `title`, `activeVersion`, `year`, `publishedDateTime`, `substitutedBy`, `sponsor`, `summary`,
+  `signed`, `adopted`, `vetoed`, `status`, `programInfo`, `url`); `actions`, `milestones`,
+  `publishStatusMap`, `reprintOf`, versions, text and votes are gone, and `betanyc.rows` says so.
+  *What to do:* call `get_bill` for a bill's actions, versions or votes.
+- **`get_bill_votes` member records are slimmed (#76).** Each member keeps `memberId`,
+  `shortName`, `fullName` and `districtCode` (`betanyc.members` says so). *What to do:* look up
+  other member fields with `get_member` by `memberId`.
+- **`get_bill_votes` can hold Assembly votes (#95).** When the local copy has read the bill's
+  nyassembly.gov page, the Assembly's committee and floor votes follow the Senate's, with
+  `chamber: "ASSEMBLY"` and the site's own vote codes (`Yes`, `No`, `ER`; `Aye`, `Nay`,
+  `Excused`...), not the API's. *What to do:* read each vote's `chamber` before counting votes or
+  mapping codes.
+- **An answer over 25,000 bytes is shortened (#76).** For every data tool (not `whats_changed`,
+  `about_betanyc` or `about_data`), an answer over the budget is sent as JSON without
+  indentation; a list keeps the results that fit and its paging line gives the next offset; an
+  answer still over is cut, and the JSON before the `---` line is then incomplete, followed by a
+  `[Cut: …]` note. *What to do:* page with `offset` (a page can be shorter than `limit`), and
+  treat a `[Cut: …]` note as "ask for less", not as parseable JSON.
+- **Transcripts and law sections come in parts; law trees are trimmed (#76).**
+  `get_floor_transcript`, `get_hearing_transcript` and `get_law_section` give `text` one part at a
+  time (up to 20,000 characters, `betanyc.text_page`). `get_law_tree` gives the deepest view that
+  fits, with slim nodes (`LAW_NODE_FIELDS`) at the edge and `betanyc.documents_not_shown`. *What
+  to do:* pass `text_offset` for the next part; pass `location_id` and `depth` to open a branch
+  of a law tree.
+- **Member records are read as of the session asked (#81, #82, #74).** The API gives a member's
+  latest record whatever session is asked. Live and local, `get_member`, `search_members` and
+  `list_members` now take `sessionYear`, `districtCode`, `shortName`, `sessionMemberId` and
+  `alternate` from that session's `sessionShortNameMap` entry, leave out `incumbent` for a past
+  session, and say in `betanyc.note` when the record is from another session. The local copy
+  holds one row per member and session, from full records. *What to do:* do not expect the
+  latest district for a past session, or `incumbent` on a past session's record.
+- **`list_members` rows, and local `search_members` rows, are new summaries (#82).** Each row is
+  `memberId`, `shortName`, `fullName`, `chamber`, `sessionYear`, `districtCode`, `incumbent`
+  (current session only) and `sessionYearsServed`; other fields of the API's summary are gone.
+  Local `search_members` gave full records in 3.0.1; live `search_members` still does. *What to
+  do:* call `get_member` for anything else.
+- **For people who keep a local copy:** the corpus is schema 3 (`sync_state.schema_version`).
+  `fetch-data.js` and `sync.js` add the new tables and columns to an older copy, and an older
+  copy still opens, but its members, committees, laws and transcripts are wrong or stale until
+  refetched: run `node scripts/fetch-data.js --types=members,committees,laws,transcripts` once
+  (with `--start-year=` as you built it). `sync.js` now exits non-zero when an item or an update
+  list fails, and `fetch-data.js` when a year of agendas or calendars fails. `fetch-data.js`
+  no longer asks for Assembly committees (the API has none). *What to do:* a scheduled job should
+  treat a non-zero exit as "run it again", and should not read a type's date from
+  `last_synced_at` alone: use `fresh_at_<type>` or `check-freshness.js`.
+
+Not breaking, but worth knowing: the source line's description of what BetaNYC changed now
+mentions the fields left out and the notes about the Assembly; its shape is the same as in
+3.0.0.
 
 ### Added
 
@@ -50,21 +127,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (nyassembly.gov) and keep their own read dates; `assembly-site`'s date reads only the site's
   parts. The corpus build reads bill pages, then the transcripts they link, then the site's parts
   for the mode (not in `bill-detail`), each a warning when the site refuses.
-- **Bill pages feed the transcript step (#95, #97).** `scripts/fetch-assembly-bills.js` asks each
-  bill page with its Chamber Video/Transcript section too (same request) and stores the links with
-  `storeAssemblyTranscriptLinks`, which is what `scripts/fetch-assembly-transcripts.js` reads.
-  `fetch-data.js` and `sync.js` create the transcript tables empty (schema 3), and the release
-  check does not judge their growth. In the corpus build the transcript step runs after the bill
-  step (daily, weekly, monthly). The `nyassembly` and `assembly-transcripts` about_data sources
-  stay separate (bill pages and transcript files) but name the same upstream site.
 - **Assembly floor transcripts in the local copy (#97).** New tables `assembly_transcripts` (one
   row per file: `session`, `file_name`, `date` from the file name, `header_date` as printed,
   `html_url`, `pdf_url`, `etag`, `last_modified`, `fetched_at`, `checked_at`, `byte_size`,
   `has_text`, `text`, `anchors_json`, `last_error`) and `assembly_transcript_bills` (one row per
   mention: `print_no`, `session`, `file_name`, `source` `bill-page` or `transcript-anchor`, `seq`,
   `anchor`, `text_offset`, `video_url`, `video_offset`). The bill-page step (#95) records each
-  bill page's Chamber Video/Transcript links with `storeAssemblyTranscriptLinks(db, printNo,
-  session, transcripts, readAt)` from `scripts/assembly/store-transcripts.js`; the new
+  bill page's Chamber Video/Transcript links (asked in the same request) with
+  `storeAssemblyTranscriptLinks(db, printNo, session, transcripts, readAt)` from
+  `scripts/assembly/store-transcripts.js`; the new
   `scripts/fetch-assembly-transcripts.js` reads each linked file not yet read, and re-checks the
   last 14 days' files with If-None-Match, through the shared Assembly fetcher. Text is kept when
   `sync_state.include_transcript_text` is `1` (flags override). It writes
@@ -73,7 +144,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   build warns and goes on. `list_floor_transcripts` and `get_floor_transcript` take
   `chamber: "assembly"` (default `senate`, unchanged), answered from the local copy with the line
   "from www2.assembly.state.ny.us, read {date}; collected by BetaNYC"; with no such copy they say
-  so. DATA-SOURCES.json: new source `assembly-transcripts`.
+  so. The release check does not judge the transcript tables' growth. DATA-SOURCES.json: new
+  source `assembly-transcripts`.
 - **Assembly committees, rosters, leadership, agendas, floor calendars, hearings and session days
   from nyassembly.gov (#98, #99, #100, part of #85).** `scripts/fetch-assembly-site.js
   --part=<part>|daily|weekly|monthly` reads them through `scripts/assembly/fetch.js` into new
@@ -156,7 +228,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   2027 on January 1.
 - README "New session (January 2027)": what runs on its own, what a person reviews, and the
   daily members and committees refresh from January 1 to February 15, 2027 (#93).
-
 - **`get_bill_lobbying` (#101).** Who registered to lobby on a bill, from COELIG's
   lobbyist registrations on data.ny.gov (`se5j-cmbb`), 2019 on: one item per filing with the
   lobbyist, clients, people lobbied, contract period, focus as filed and a link to the filing's

@@ -62,7 +62,7 @@ test("live search_members with no match this session points forward when a later
   assert.doesNotMatch(text(r), /such as 2023/);
 });
 
-test("a summary record from another session (a copy made before 3.0.2) says which session it is from", async () => {
+test("a summary record from another session (a copy made before 4.0.0) says which session it is from", async () => {
   const { forSession, memberSummary } = await import("../dist/members.js");
   const old = { memberId: 539, shortName: "PRETLOW", sessionYear: 2025, districtCode: 89 };
   const r = forSession(old, 2009, 2025);

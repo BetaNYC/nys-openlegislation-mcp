@@ -197,7 +197,7 @@ export type AssemblyBillData = {
 };
 
 /** The Assembly data for a bill, or null when there is no corpus or it has no Assembly tables
- * (a copy built before 3.0.2). */
+ * (a copy built before 4.0.0). */
 export function localAssemblyBill(sessionYear: number, printNo: string): Promise<AssemblyBillData | null> {
   const session = sessionOf(sessionYear);
   const p = localPrintNo(printNo);

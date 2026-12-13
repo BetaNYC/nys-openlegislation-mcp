@@ -17,7 +17,7 @@
 //   fetched_at_lobbying  scripts/fetch-lobbying.js: when the copy last matched COELIG's dataset.
 //   last_synced_at       sync.js's watermark. It advances only when every feed of a window
 //                        worked, so bills, agendas and calendars are at least that fresh (on
-//                        a copy synced before 3.0.2 it is their only date).
+//                        a copy synced before 4.0.0 it is their only date).
 //
 // A type's date is the latest of its keys: a full download is as fresh as a sync.
 

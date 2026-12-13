@@ -4,21 +4,27 @@
 #
 # When: every day at 08:41 UTC (03:41 EST, 04:41 EDT). The schedule picks the mode from the UTC
 # date: the 1st of the month is "monthly", a Sunday is "weekly", any other day is "daily".
+# While the 2027 Legislature is seated, January 1 to February 15, a second run at 11:17 UTC each
+# day is "weekly", so members and committees are fetched daily (#93). Remove those two cron lines
+# after February 15, 2027 (README, "New session").
 # workflow_dispatch runs any mode by hand; its `dry_run` input (default true) builds and checks
 # but publishes nothing.
 #
 # Modes (every mode also runs scripts/fetch-lobbying.js, COELIG's lobbyist registrations from
 # data.ny.gov, #101: no key, one metadata request, and a download only when the dataset changed):
 #   daily        start from the newest release, run scripts/sync.js
-#   weekly       daily, plus members and committees again (fetch-data.js --types=members,committees)
-#                and the State's district shapes (fetch-districts.js, #102; no API key)
+#   weekly       daily, plus members and committees again for the current session
+#                (fetch-data.js --types=members,committees --start-year=current) and the State's
+#                district shapes (fetch-districts.js, #102; no API key)
 #   monthly      weekly, plus every law again (fetch-data.js --types=laws), the backstop for the
 #                law changes the daily feed misses
 #   bootstrap    no release to start from (the first build, or every recent release is gone or
 #                bad): a full fetch-data.js, then sync.js, then the district shapes. Allow 3 to 5
 #                hours; jobs stop at 6.
-#   bill-detail  per-bill detail backfill for one `session`. It needs a fetch-data.js step that
-#                this version does not have (#73), so it stops with an error for now.
+#   bill-detail  by hand: daily, plus each of one `session`'s bills, agendas and calendars saved
+#                whole (fetch-data.js --detail, #73). Bill text is kept unless `no_text` is checked.
+#                It stops itself after 240 minutes and publishes what it saved; run it again to
+#                go on from there.
 #
 # Off until a maintainer turns it on: nothing is published unless the repository variable
 # CORPUS_AUTO_PUBLISH is "true" (Settings > Secrets and variables > Actions > Variables) and the
@@ -50,6 +56,10 @@ name: Corpus build
 on:
   schedule:
     - cron: "41 8 * * *"
+    # The 2027 seating window (#93): members and committees daily, January 1 to February 15.
+    # Remove these two lines after February 15, 2027.
+    - cron: "17 11 1-31 1 *"
+    - cron: "17 11 1-15 2 *"
   workflow_dispatch:
     inputs:
       mode:
@@ -61,6 +71,10 @@ on:
         description: "Session year, for bill-detail only (an odd year, e.g. 2025)"
         type: string
         default: ""
+      no_text:
+        description: "bill-detail only: save bills without their full text (smaller release)"
+        type: boolean
+        default: false
       dry_run:
         description: "Build and check only; publish nothing (uncheck to publish, if CORPUS_AUTO_PUBLISH is true)"
         type: boolean
@@ -82,7 +96,7 @@ jobs:
   plan:
     name: Pick the mode
     # This repository's main branch only: never a fork, never another branch. Scheduled runs
-    # also wait until CORPUS_AUTO_PUBLISH is "true" (Noel's decision, with the
+    # (all three cron lines) also wait until CORPUS_AUTO_PUBLISH is "true" (Noel's decision, with the
     # NYS_LEGISLATION_API_KEY secret in place), so the schedule does not fail every day before
     # then. A hand run (workflow_dispatch) always runs and publishes only as the publish job allows.
     if: >-
@@ -99,11 +113,14 @@ jobs:
         id: plan
         env:
           EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
           INPUT_MODE: ${{ inputs.mode }}
           INPUT_SESSION: ${{ inputs.session }}
         run: |
           set -euo pipefail
-          if [ "$EVENT" = "schedule" ]; then
+          if [ "$EVENT" = "schedule" ] && [ "$SCHEDULE" != "41 8 * * *" ]; then
+            MODE=weekly # the seating window's second daily run (#93)
+          elif [ "$EVENT" = "schedule" ]; then
             if [ "$(date -u +%d)" = "01" ]; then MODE=monthly
             elif [ "$(date -u +%u)" = "7" ]; then MODE=weekly
             else MODE=daily; fi
@@ -163,12 +180,6 @@ jobs:
             exit 1
           fi
 
-      - name: bill-detail is not available yet
-        if: env.MODE == 'bill-detail'
-        run: |
-          echo "::error::bill-detail needs per-bill detail fetching in scripts/fetch-data.js (#73), which this version does not have. Nothing was built."
-          exit 1
-
       # Every mode but bootstrap starts from the last good release. --allow-stale: it is
       # yesterday's corpus, and the sync below brings it up to date before the freshness check.
       - name: Start from the newest release
@@ -206,18 +217,43 @@ jobs:
           NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
         run: node scripts/sync.js
 
-      # fetch-data.js rewrites include_law_text and include_transcript_text in sync_state from
-      # its own flags, so every partial fetch passes the flags the corpus was built with.
+      # The current session only (--start-year=current, which moves to 2027 on January 1; in an
+      # even year it also asks for the next session's members): about 46 requests. A --types run
+      # leaves start_year and the law and transcript text settings alone.
       - name: Members and committees again (weekly and monthly)
         if: env.MODE == 'weekly' || env.MODE == 'monthly'
         env:
           NYS_LEGISLATION_API_KEY: ${{ secrets.NYS_LEGISLATION_API_KEY }}
           NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+        run: node scripts/fetch-data.js --types=members,committees --start-year=current
+
+      # Each summary row of one session fetched whole from its own endpoint, saved as it arrives
+      # and skipped when already full, so a stopped run goes on where it left off (#73). A
+      # session is tens of thousands of requests at the client's 500 ms pace, more than one job
+      # can hold: after 240 minutes it is stopped and the build publishes what it saved. A failed
+      # item fails the step, so nothing is published. Text is kept, as sync.js keeps it, unless
+      # no_text is checked (--no-text: bills asked with view=no_fulltext).
+      - name: Per-item detail for one session (bill-detail)
+        if: env.MODE == 'bill-detail'
+        env:
+          NYS_LEGISLATION_API_KEY: ${{ secrets.NYS_LEGISLATION_API_KEY }}
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+          INPUT_SESSION: ${{ inputs.session }}
+          NO_TEXT: ${{ inputs.no_text && '1' || '0' }}
         run: |
           set -euo pipefail
-          FLAGS=$(node scripts/lib/corpus-release.js text-flags "$NYS_CORPUS_DB")
-          # shellcheck disable=SC2086 # FLAGS is zero or more plain flags
-          node scripts/fetch-data.js --types=members,committees $FLAGS
+          ARGS=(--detail "--session=$INPUT_SESSION" "--types=bills,agendas,calendars")
+          if [ "$NO_TEXT" = "1" ]; then ARGS+=(--no-text); fi
+          set +e
+          timeout --signal=TERM 240m node scripts/fetch-data.js "${ARGS[@]}"
+          rc=$?
+          set -e
+          if [ "$rc" -eq 124 ]; then
+            echo "::warning::The detail fetch for session $INPUT_SESSION stopped after 240 minutes. What it saved is published; run bill-detail again to go on."
+            echo "Detail fetch for $INPUT_SESSION stopped after 240 minutes (partial)." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$rc" -ne 0 ]; then
+            exit "$rc"
+          fi
 
       - name: Every law again (monthly)
         if: env.MODE == 'monthly'

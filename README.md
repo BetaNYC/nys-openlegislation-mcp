@@ -304,16 +304,16 @@ A workflow, [`.github/workflows/corpus-build.yml`](.github/workflows/corpus-buil
 
 ### How a build works
 
-Every day at 08:41 UTC, and by hand from the Actions tab (Corpus build > Run workflow; `dry_run` is checked by default):
+Every day at 08:41 UTC, and by hand from the Actions tab (Corpus build > Run workflow; `dry_run` is checked by default). From January 1 to February 15, 2027, while the new Legislature is seated, a second run at 11:17 UTC each day is `weekly`, so members and committees are fetched daily (see "New session" below). Scheduled runs need `CORPUS_AUTO_PUBLISH`, as above.
 
 1. Install the newest `corpus-*` release with `scripts/pull-corpus.sh`, which checks its SHA-256.
-2. Run `scripts/sync.js`. On Sundays (`weekly`) also fetch members and committees again, and the State's district shapes (`scripts/fetch-districts.js`; a failure there warns and keeps the earlier shapes); on the 1st of the month (`monthly`) also every law. Partial fetches pass the law and transcript text flags the corpus was built with. Every mode runs `scripts/fetch-lobbying.js`, which downloads COELIG's lobbying registrations only when data.ny.gov's dataset has changed; a failure fails the build. Then load the reviewed roster dates from `data/snapshots/member-terms.json` (`scripts/load-snapshots.js`; see "Roster snapshots" below).
+2. Run `scripts/sync.js`. On Sundays (`weekly`) also fetch the current session's members and committees again (`fetch-data.js --types=members,committees --start-year=current`), and the State's district shapes (`scripts/fetch-districts.js`; a failure there warns and keeps the earlier shapes); on the 1st of the month (`monthly`) also every law, passing the law and transcript text flags the corpus was built with. Every mode runs `scripts/fetch-lobbying.js`, which downloads COELIG's lobbying registrations only when data.ny.gov's dataset has changed; a failure fails the build. Then load the reviewed roster dates from `data/snapshots/member-terms.json` (`scripts/load-snapshots.js`; see "Roster snapshots" below).
 3. Run `scripts/check-freshness.js` when this commit has it: a type older than its limit fails the run.
 4. `scripts/build-release.js`: `VACUUM INTO` a clean copy, set `journal_mode=DELETE`, write `build_id` and `build_created_at` into its `sync_state`, run `PRAGMA integrity_check`, compress with `zstd -19 --long=27`, and write `manifest.json`.
 5. `scripts/verify-release.js`: every checksum, `PRAGMA quick_check`, and row-count floors against the last release's manifest. No table may shrink, and no table of 100 rows or more may grow past four times its size, unless the run's `allow_size_change` input is checked. The lobbying tables can shrink when COELIG removes or corrects filings; check the dataset before allowing it.
 6. A separate publish job, the only one that can write to the repository and the only one without the API key, checks the checksum again, refuses a build no newer than the newest published one, creates a draft release, uploads `manifest.json` and the `.db.zst`, and then publishes it. A failure deletes the draft. It then deletes old corpus releases, keeping the newest 14 and the first of each month for a year.
 
-Other modes, by hand only: `bootstrap` builds from nothing with a full `fetch-data.js` (for the first release, or if every recent release is gone or bad; allow 3 to 5 hours, inside the 6-hour job limit), and `bill-detail` (with `session`) is reserved for the per-bill detail backfill and stops with an error until that fetch step exists.
+Other modes, by hand only: `bootstrap` builds from nothing with a full `fetch-data.js` (for the first release, or if every recent release is gone or bad; allow 3 to 5 hours, inside the 6-hour job limit), and `bill-detail` (with `session`) saves one session's bills, agendas and calendars whole: after the sync it runs `fetch-data.js --detail --session=<session> --types=bills,agendas,calendars` (see "Summaries and whole records"). Bill text is kept, as the sync keeps it; check `no_text` to save bills without their text (`--no-text`) for a smaller release. A session is tens of thousands of requests, more than one job holds, so the fetch stops itself after 240 minutes and the build publishes what it saved; rows already whole are skipped, so running `bill-detail` again goes on from there. A failed item fails the build, and nothing is published.
 
 The build needs the Actions secret `NYS_LEGISLATION_API_KEY`. Use a second key registered only for this, so builds do not share the live server's limit of four requests in flight.
 
@@ -523,12 +523,13 @@ On January 1, 2027 the current session becomes 2027 by itself: every tool asked 
 What runs on its own:
 
 - The nightly bill sync picks up 2027 bills as the Legislature introduces them.
-- The weekly members refresh, `fetch-data.js --types=members --start-year=current` (scheduled in the corpus workflow, `.github/workflows/corpus-build.yml`, once that workflow is in place), fetches 2027 from January 1: `current` is the session current on the day it runs.
+- The weekly members and committees refresh in the corpus workflow (`.github/workflows/corpus-build.yml`), `fetch-data.js --types=members,committees --start-year=current`, fetches 2027 from January 1: `current` is the session current on the day it runs.
+- From January 1 to February 15, 2027 the corpus workflow runs that refresh daily as well: two extra schedule lines, `cron: "17 11 1-31 1 *"` and `cron: "17 11 1-15 2 *"` (UTC), start a `weekly` build each day. Like the daily build, they run only when `CORPUS_AUTO_PUBLISH` is `true`. The freshness check holds members and committees to 2 days in the same window.
 
 What does not happen on its own:
 
 - **The 2027 roster arrives when the API publishes it, and the docs do not say when.** On 2026-12-12 the API had one 2027 Assembly member (Frank Jereis, AD-90) and a 2027 entry for Senator Kawas. Until the roster is in the copy, a member tool asked without a year finds no 2027 members and says to try 2025; with an API key it asks the API.
-- **Refresh members daily from January 1 to February 15, 2027.** Add a second schedule line to the corpus workflow (`.github/workflows/corpus-build.yml`) for those weeks, running only the members and committees refresh, for example `cron: "17 11 1-31 1 *"` and `cron: "17 11 1-15 2 *"` (UTC), and remove both lines after February 15. Without the workflow, run `node scripts/fetch-data.js --types=members,committees --start-year=current` by hand each morning in that window.
+- **Remove the two seating-window schedule lines after February 15, 2027** (#93): `cron: "17 11 1-31 1 *"` and `cron: "17 11 1-15 2 *"` in `.github/workflows/corpus-build.yml`, with the comment above them. Left in, they run again in January 2028, when no new Legislature is seated. Without the workflow, run `node scripts/fetch-data.js --types=members,committees --start-year=current` by hand each morning in that window.
 
 What a person reviews:
 

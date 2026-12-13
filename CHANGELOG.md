@@ -9,6 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`find_bill_discussion` (#103).** "What was said about this bill": passages from Senate floor
+  and public hearing transcripts that name the bill, from the local copy's transcript text when it
+  has some for the bill's two years, else from the API's `/transcripts/{year}/search` and
+  `/hearings/{year}/search` (four requests at most). Each passage is checked: one naming the other
+  chamber's bill with the same number (Assembly Bill 6953A for S6953) is dropped, and a match whose
+  excerpts never show the bill is listed under `not_confirmed`. For the Assembly: each floor day
+  from the local copy, with the transcript link at the bill's anchor, the Granicus video links and
+  time stamps (links only, never fetched) and a short passage when the copy keeps text; and the line
+  that Assembly hearing transcripts are not published online. Passages and links only, cut to fit
+  the answer budget. Tool list budget +700 for this tool's 647 characters.
+- **Assembly floor transcripts in the local copy (#97).** New tables `assembly_transcripts` (one
+  row per file: `session`, `file_name`, `date` from the file name, `header_date` as printed,
+  `html_url`, `pdf_url`, `etag`, `last_modified`, `fetched_at`, `checked_at`, `byte_size`,
+  `has_text`, `text`, `anchors_json`, `last_error`) and `assembly_transcript_bills` (one row per
+  mention: `print_no`, `session`, `file_name`, `source` `bill-page` or `transcript-anchor`, `seq`,
+  `anchor`, `text_offset`, `video_url`, `video_offset`). The bill-page step (#95) records each
+  bill page's Chamber Video/Transcript links with `storeAssemblyTranscriptLinks(db, printNo,
+  session, transcripts, readAt)` from `scripts/assembly/store-transcripts.js`; the new
+  `scripts/fetch-assembly-transcripts.js` reads each linked file not yet read, and re-checks the
+  last 14 days' files with If-None-Match, through the shared Assembly fetcher. Text is kept when
+  `sync_state.include_transcript_text` is `1` (flags override). It writes
+  `sync_state.fetched_at_assembly_transcripts`. File names come only from bill-page links.
+  `corpus-build.yml` runs it after the sync; when the Assembly's site says stop (exit 3) the
+  build warns and goes on. `list_floor_transcripts` and `get_floor_transcript` take
+  `chamber: "assembly"` (default `senate`, unchanged), answered from the local copy with the line
+  "from www2.assembly.state.ny.us, read {date}; collected by BetaNYC"; with no such copy they say
+  so. DATA-SOURCES.json: new source `assembly-transcripts`.
 - **Assembly site reader, shared pieces (#94, part of #85).** `scripts/assembly/fetch.js` reads
   nyassembly.gov and www2.assembly.state.ny.us at build time only: one request at a time, at least
   4 seconds apart across processes (a lock in `NYS_ASSEMBLY_LOCK_DIR`), an honest User-Agent,

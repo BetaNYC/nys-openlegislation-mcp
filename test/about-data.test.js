@@ -43,13 +43,19 @@ const one = (body, topic) => body.sources.find((s) => s.topic === topic);
 test("every tool says where its data comes from, so a new tool cannot ship unexplained", () => {
   assertEveryToolExplained(DS_TEXT, NAMES);
   assert.throws(() => assertEveryToolExplained(DS_TEXT, [...NAMES, "brand_new_tool"]), /brand_new_tool/);
-  assert.equal(NAMES.length, 27);
+  assert.equal(NAMES.length, 28);
 });
 
-test("two sources, both the Senate's official records, reshaped by BetaNYC (shared module 1.4.0)", async () => {
+test("three sources: the Senate's official records and the Assembly's floor transcripts, reshaped by BetaNYC (shared module 1.4.0)", async () => {
   const { body } = await ask({});
-  assert.deepEqual(body.topics, ["live", "corpus"]);
-  for (const s of body.sources) {
+  assert.deepEqual(body.topics, ["live", "corpus", "assembly-transcripts"]);
+  // #97: the Assembly's own transcripts, read from its site into the local copy.
+  const asm = one(body, "assembly-transcripts");
+  assert.equal(asm.publisher, "New York State Assembly");
+  assert.equal(asm.official, true);
+  assert.equal(asm.figures_official, false);
+  assert.deepEqual(asm.changed_by_betanyc.steps, ["reshaped", "fields-removed"]);
+  for (const s of body.sources.filter((x) => x.topic !== "assembly-transcripts")) {
     assert.equal(s.publisher, "New York State Senate", s.topic);
     assert.equal(s.source_url, "https://legislation.nysenate.gov/static/docs/html/index.html", s.topic);
     assert.equal(s.official, true, s.topic);
@@ -142,7 +148,7 @@ test("about_data over stdio, with no key: live is not available, the copy gives 
   await client.connect(new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"], env, stderr: "ignore" }));
   try {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 27);
+    assert.equal(tools.length, 28);
     const listed = tools.find((t) => t.name === "about_data");
     assert.match(listed.description, /Topics on this server: live, corpus/);
     assert.match(client.getInstructions() ?? "", /call about_data/);

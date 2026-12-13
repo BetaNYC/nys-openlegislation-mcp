@@ -43,13 +43,24 @@ export async function corpusSyncedAt(): Promise<string | null> {
   return syncedAtWithZone((await getSyncState())?.last_synced_at);
 }
 
+/** What about_data says for the Assembly floor transcripts when there is no local copy. */
+export const ASSEMBLY_TRANSCRIPTS_UNAVAILABLE_REASON =
+  "no local copy on this server (Assembly floor transcripts come only from a copy built with scripts/fetch-assembly-transcripts.js)";
+
+/** When the local copy last read the Assembly's floor transcripts (#97): sync_state
+ * fetched_at_assembly_transcripts, written by scripts/fetch-assembly-transcripts.js; null when
+ * the copy has none. */
+export async function assemblyTranscriptsReadAt(): Promise<string | null> {
+  return syncedAtWithZone((await getSyncState())?.fetched_at_assembly_transcripts);
+}
+
 /** The shared tools for a server with or without an API key and a local corpus. Sources this
  * server cannot reach are passed as unavailableSources (shared module 1.3.7), so about_data
  * never says live data is fetched when there is no key. `dataSourcesText` is for tests. */
 export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSourcesText?: string }) {
   const unavailable: Record<string, string> = {
     ...(ctx.hasKey ? {} : { live: LIVE_UNAVAILABLE_REASON }),
-    ...(ctx.hasCorpus ? {} : { corpus: CORPUS_UNAVAILABLE_REASON }),
+    ...(ctx.hasCorpus ? {} : { corpus: CORPUS_UNAVAILABLE_REASON, "assembly-transcripts": ASSEMBLY_TRANSCRIPTS_UNAVAILABLE_REASON }),
   };
   return createBetanycTools({
     serverName: "nys-openlegislation-mcp",
@@ -58,7 +69,7 @@ export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSou
     whatsChangedPath: new URL("../WHATS-CHANGED.md", import.meta.url),
     dataSourcesPath: new URL("../DATA-SOURCES.json", import.meta.url),
     ...(ctx.dataSourcesText !== undefined ? { dataSourcesText: ctx.dataSourcesText } : {}),
-    freshness: { corpus_synced: corpusSyncedAt },
+    freshness: { corpus_synced: corpusSyncedAt, assembly_transcripts_read: assemblyTranscriptsReadAt },
     ...(Object.keys(unavailable).length ? { unavailableSources: unavailable } : {}),
   });
 }
@@ -517,7 +528,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "list_floor_transcripts",
     description:
-      "List NYS Senate floor session transcripts for a year (no Assembly ones).",
+      "List floor session transcripts for a year: the Senate's, or the Assembly's from a local copy.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -526,6 +537,7 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "number",
           description: "Year of the transcripts (e.g. 2025). Defaults to current year.",
         },
+        chamber: { type: "string", enum: ["senate", "assembly"] },
         limit: { type: "number", description: "Max results (default 50, max 200)" },
         offset: { type: "number", description: "Results to skip (default 0)" },
       },
@@ -534,16 +546,16 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_floor_transcript",
     description:
-      "Get a specific NYS Senate floor session transcript by its datetime. " +
-      "Use list_floor_transcripts to find datetime values.",
+      "Get one floor session transcript; date_time from list_floor_transcripts.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
       properties: {
         date_time: {
           type: "string",
-          description: "Session datetime, ISO-8601 format: 'YYYY-MM-DDTHH:MM:SS'",
+          description: "Senate: 'YYYY-MM-DDTHH:MM:SS'. Assembly: 'YYYY-MM-DD'",
         },
+        chamber: { type: "string", enum: ["senate", "assembly"] },
         text_offset: {
           type: "number",
           description: "Where the text part starts (default 0)",
@@ -572,8 +584,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_hearing_transcript",
     description:
-      "Get a specific NYS Senate public hearing transcript by its filename. " +
-      "Use list_hearing_transcripts to find filenames.",
+      "Get one NYS Senate public hearing transcript; filename from list_hearing_transcripts.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -588,6 +599,22 @@ const DOMAIN_TOOLS: Tool[] = [
         },
       },
       required: ["filename"],
+    },
+  },
+
+  {
+    name: "find_bill_discussion",
+    description:
+      "What was said about a bill: passages from Senate floor and hearing transcripts that mention it, " +
+      "and links to the Assembly floor transcripts and video where it was taken up. Passages and links only.",
+    inputSchema: {
+      additionalProperties: false,
+      type: "object",
+      properties: {
+        print_no: { type: "string", description: "Senate or Assembly print number, e.g. S6953 or A11560" },
+        session_year: { type: "number", description: "Session year (odd year, e.g. 2025). Defaults to current session." },
+      },
+      required: ["print_no"],
     },
   },
 

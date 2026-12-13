@@ -114,7 +114,7 @@ test("tool descriptions match what the API returns for each chamber", () => {
   assert.match(d("list_agendas"), /Senate committee agendas/);
   assert.match(d("get_agenda"), /Senate committee agenda/);
   assert.match(d("list_hearing_transcripts"), /Most Assembly hearings are not in the API/);
-  assert.match(d("list_floor_transcripts"), /no Assembly/);
+  assert.match(d("list_floor_transcripts"), /the Senate's, or the Assembly's from a local copy/);
   // A recorded member list row is a summary: no fullName, no contact details.
   const row = fixture("members-2025-senate").body.result.items[0];
   assert.equal(row.fullName, undefined);

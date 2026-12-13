@@ -328,3 +328,142 @@ export function localListHearingTranscripts(year: number, limit = 50, offset = 0
 export function localGetHearingTranscript(filename: string) {
   return one("SELECT raw_json, has_text FROM hearing_transcripts WHERE filename=? LIMIT 1", filename);
 }
+
+// ─── Assembly floor transcripts (#97) ─────────────────────────────────────────
+// Built by scripts/fetch-assembly-transcripts.js from www2.assembly.state.ny.us; not in the API.
+// A copy built before #97 has no such tables: every lookup here then returns null.
+
+/** A file's row as the tools give it (no text). */
+export type AssemblyTranscriptRow = {
+  session: number;
+  date: string;
+  fileName: string;
+  headerDate: string | null;
+  htmlUrl: string;
+  pdfUrl: string | null;
+  readAt: string | null;
+  checkedAt: string | null;
+  byteSize: number | null;
+  hasText: boolean;
+  bills: number;
+};
+
+const ASM_COLS = `session, date, file_name, header_date, html_url, pdf_url, fetched_at, checked_at, byte_size, has_text, anchors_json`;
+
+function asmRow(r: Row): AssemblyTranscriptRow {
+  let bills = 0;
+  try {
+    bills = r.anchors_json ? (JSON.parse(r.anchors_json) as unknown[]).length : 0;
+  } catch {
+    bills = 0;
+  }
+  return {
+    session: r.session, date: r.date, fileName: r.file_name, headerDate: r.header_date ?? null,
+    htmlUrl: r.html_url, pdfUrl: r.pdf_url ?? null, readAt: r.fetched_at ?? null, checkedAt: r.checked_at ?? null,
+    byteSize: r.byte_size ?? null, hasText: Boolean(r.has_text), bills,
+  };
+}
+
+/** How many Assembly transcript files the copy has read, and the newest read time; null when the
+ * copy has no Assembly transcript table (no copy, or one built before #97). */
+export function localAssemblyTranscriptStatus(): Promise<{ files: number; lastRead: string | null } | null> {
+  return query((db) => {
+    const r = db.prepare("SELECT COUNT(*) AS n, MAX(fetched_at) AS last FROM assembly_transcripts WHERE fetched_at IS NOT NULL").get() as Row;
+    return { files: r.n as number, lastRead: (r.last as string) ?? null };
+  });
+}
+
+/** The files read for a calendar year, newest first. */
+export function localListAssemblyTranscripts(year: number, limit = 50, offset = 0): Promise<{ items: AssemblyTranscriptRow[]; size: number } | null> {
+  return query((db) => {
+    const rows = db.prepare(
+      `SELECT ${ASM_COLS} FROM assembly_transcripts WHERE fetched_at IS NOT NULL AND substr(date, 1, 4) = ?
+       ORDER BY date DESC, file_name DESC LIMIT ? OFFSET ?`
+    ).all(String(year), limit, offset) as Row[];
+    const items = rows.map(asmRow);
+    return { items, size: items.length };
+  });
+}
+
+/** One read file by its date (YYYY-MM-DD) or file name (M-D-YY), with its anchors and text. */
+export function localGetAssemblyTranscript(key: string): Promise<
+  (AssemblyTranscriptRow & { anchors: Array<{ anchor: string; printNo: string | null; textOffset: number | null }>; text: string | null }) | null
+> {
+  return query((db) => {
+    const r = db.prepare(
+      `SELECT ${ASM_COLS}, text FROM assembly_transcripts WHERE fetched_at IS NOT NULL AND (date = ? OR file_name = ?)
+       ORDER BY session DESC LIMIT 1`
+    ).get(key, key) as Row | undefined;
+    if (!r) return null;
+    let anchors: Array<{ anchor: string; printNo: string | null; textOffset: number | null }> = [];
+    try {
+      anchors = (JSON.parse(r.anchors_json ?? "[]") as Array<Record<string, unknown>>).map((a) => ({
+        anchor: String(a.anchor), printNo: (a.printNo as string) ?? null, textOffset: (a.textOffset as number) ?? null,
+      }));
+    } catch {
+      anchors = [];
+    }
+    return { ...asmRow(r), anchors, text: r.has_text ? (r.text as string) : null };
+  });
+}
+
+/** One mention of a bill in an Assembly floor transcript (links only for video). */
+export type AssemblyBillMention = {
+  date: string;
+  fileName: string;
+  session: number;
+  source: "bill-page" | "transcript-anchor";
+  anchor: string | null;
+  htmlUrl: string;
+  pdfUrl: string | null;
+  videoUrl: string | null;
+  videoOffset: string | null;
+  read: boolean;
+  passage: string | null;
+};
+
+/** Every mention of a bill (base print number, session) in the Assembly transcripts the copy
+ * knows of, from bill-page links and from anchors in files read, oldest first. `passageChars`:
+ * how much text after the anchor to give, when the copy keeps the file's text. */
+export function localAssemblyBillMentions(printNo: string, session: number, passageChars = 600): Promise<AssemblyBillMention[] | null> {
+  return query((db) => {
+    const rows = db.prepare(
+      `SELECT b.source, b.seq, b.anchor, b.text_offset, b.video_url, b.video_offset,
+              t.session, t.date, t.file_name, t.html_url, t.pdf_url, t.fetched_at,
+              CASE WHEN t.has_text = 1 AND b.text_offset IS NOT NULL THEN substr(t.text, b.text_offset + 1, ?) END AS passage
+       FROM assembly_transcript_bills b
+       JOIN assembly_transcripts t ON t.session = b.session AND t.file_name = b.file_name
+       WHERE b.print_no = ? AND b.session = ?
+       ORDER BY t.date, t.file_name, b.source, b.seq`
+    ).all(passageChars, localPrintNo(printNo).replace(/^([A-Z])0+(?=\d)/, "$1"), sessionOf(session)) as Row[];
+    return rows.map((r) => ({
+      date: r.date, fileName: r.file_name, session: r.session, source: r.source, anchor: r.anchor ?? null,
+      htmlUrl: r.html_url, pdfUrl: r.pdf_url ?? null, videoUrl: r.video_url ?? null, videoOffset: r.video_offset ?? null,
+      read: r.fetched_at != null, passage: r.passage ?? null,
+    }));
+  });
+}
+
+// ─── Senate transcripts that mention a bill (#103) ────────────────────────────
+
+/** Transcripts with text in the local copy for these calendar years, and those whose text holds
+ * `needle` (a plain substring, such as a print number's digits). Null when the copy cannot say. */
+export function localTranscriptsContaining(
+  kind: "floor" | "hearing",
+  years: number[],
+  needle: string,
+  limit = 200
+): Promise<{ withText: number; rows: Record<string, unknown>[] } | null> {
+  const table = kind === "floor" ? "floor_transcripts" : "hearing_transcripts";
+  const order = kind === "floor" ? "date_time" : "year, filename";
+  return query((db) => {
+    const marks = years.map(() => "?").join(", ");
+    const withText = (db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE has_text = 1 AND year IN (${marks})`).get(...years) as Row).n as number;
+    if (!withText) return { withText: 0, rows: [] };
+    const rows = (db.prepare(
+      `SELECT raw_json FROM ${table} WHERE has_text = 1 AND year IN (${marks}) AND instr(raw_json, ?) > 0
+       ORDER BY ${order} LIMIT ?`
+    ).all(...years, needle, limit) as Row[]).map((r) => JSON.parse(r.raw_json));
+    return { withText, rows };
+  });
+}

@@ -29,7 +29,10 @@ test("every tool is annotated: read-only, with openWorldHint and a title", () =>
 // missing Assembly hearings, list_members summaries), 1 character under the budget, so the next
 // description fix would have had to cut another. Raised by 1,000 (about 3.5%) on the operator's
 // decision (#57), to leave room for one or two such fixes; it is still a ceiling, not a target.
-const BUDGET_CHARS = 29_500;
+// 2026-12-13: +700 for find_bill_discussion (#103), epic #79: the new tool's own definition is 647
+// characters, rounded up to the next 100. The chamber parameter added to list_floor_transcripts and
+// get_floor_transcript (#97) was paid for by shorter wording: without the new tool the list is 29,496.
+const BUDGET_CHARS = 30_200;
 
 test("tool definitions plus server instructions stay within the size budget", () => {
   const size = toolListSize(TOOLS, SERVER_INSTRUCTIONS);

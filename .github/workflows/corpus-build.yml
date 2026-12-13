@@ -8,7 +8,8 @@
 # but publishes nothing.
 #
 # Modes:
-#   daily        start from the newest release, run scripts/sync.js
+#   daily        start from the newest release, run scripts/sync.js, then the Assembly floor
+#                transcripts (scripts/fetch-assembly-transcripts.js, #97)
 #   weekly       daily, plus members and committees again (fetch-data.js --types=members,committees)
 #   monthly      weekly, plus every law again (fetch-data.js --types=laws), the backstop for the
 #                law changes the daily feed misses
@@ -201,6 +202,28 @@ jobs:
           NYS_LEGISLATION_API_KEY: ${{ secrets.NYS_LEGISLATION_API_KEY }}
           NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
         run: node scripts/sync.js
+
+      # Assembly floor transcripts (#97): the files linked from the bill pages the Assembly bill
+      # step records (#95; until it runs, nothing is linked and this reads nothing). Every mode,
+      # after the bills, through scripts/assembly/fetch.js (one request at least 4 s apart, robots
+      # obeyed, If-None-Match). Exit 3 means the Assembly's site said stop (403, 429, CAPTCHA or
+      # robots.txt): the Senate's data, the bulk of the corpus, is still published, the Assembly
+      # files read before the stop are complete, and fetched_at_assembly_transcripts keeps its old
+      # value, so the freshness check and about_data show the Assembly data's real age. Any other
+      # failure (a parser contract, a bug) fails the build.
+      - name: Assembly floor transcripts
+        env:
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+          NYS_ASSEMBLY_LOCK_DIR: ${{ runner.temp }}/assembly-lock
+        run: |
+          set -uo pipefail
+          node scripts/fetch-assembly-transcripts.js
+          rc=$?
+          if [ "$rc" -eq 3 ]; then
+            echo "::warning::The Assembly's site asked us to stop; Assembly floor transcripts were not refreshed this run."
+            exit 0
+          fi
+          exit "$rc"
 
       # fetch-data.js rewrites include_law_text and include_transcript_text in sync_state from
       # its own flags, so every partial fetch passes the flags the corpus was built with.

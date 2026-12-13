@@ -1,0 +1,57 @@
+{
+  "request": "GET /hearings/2025/search?term=\"Print 8583\" OR \"Bill 8583\" OR \"Number 8583\" OR \"S 8583\" OR s8583 OR /8583[a-z]/&limit=10",
+  "recorded": "2026-12-13T06:34:59.543Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "search-results list",
+    "total": 1,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 10,
+    "result": {
+      "items": [
+        {
+          "result": {
+            "id": 330,
+            "filename": "11-18-2025 NYS Senate Hearing FINAL dmr-dcc.txt",
+            "title": "JOINT PUBLIC HEARING: TO ANALYZE ALL ASPECTS OF THE PROPERTY/CASUALTY AND LIABILITY INSURANCE MARKETS FOR RESIDENTIAL PROPERTIES IN NEW YORK, AND TO CONSIDER LEGISLATIVE AND POLICY CHANGES TO PROMOTE ACCESS AND AFFORDABILITY FOR ALL PROPERTY OWNERS AND THE LONG-TERM STABILITY OF INSURANCE MARKETS",
+            "address": "Location:  Hearing Room 250\n250 Broadway, 19th Floor\nNew York, New York 10007",
+            "startTime": "10:00",
+            "endTime": null,
+            "date": "2025-11-18",
+            "committees": [
+              {
+                "chamber": "SENATE",
+                "type": "COMMITTEE",
+                "name": "INSURANCE"
+              },
+              {
+                "chamber": "SENATE",
+                "type": "COMMITTEE",
+                "name": "INVESTIGATIONS AND GOVERNMENT OPERATIONS"
+              },
+              {
+                "chamber": "SENATE",
+                "type": "COMMITTEE",
+                "name": "HOUSING, CONSTRUCTION AND COMMUNITY DEVELOPMENT"
+              }
+            ]
+          },
+          "rank": 1.0,
+          "highlights": {
+            "text": [
+              ".\r\n\r\n 4             And lastly NYSOFA supports Senator Kavanagh's\r\n\r\n 5      newly introduced bill <em>8583A</em>",
+              "I would like to highlight several areas\r\n\r\n23      where legislation introduced this week, <em>s-8583</em>, is"
+            ]
+          }
+        }
+      ],
+      "size": 1
+    }
+  }
+}

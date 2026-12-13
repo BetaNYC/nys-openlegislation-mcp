@@ -1,0 +1,52 @@
+{
+  "request": "GET /transcripts/2025/search?term=\"Print 6953\" OR \"Bill 6953\" OR \"Number 6953\" OR \"S 6953\" OR s6953 OR /6953[a-z]/&limit=10",
+  "recorded": "2026-12-13T06:34:58.331Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "search-results list",
+    "total": 2,
+    "offsetStart": 1,
+    "offsetEnd": 2,
+    "limit": 10,
+    "result": {
+      "items": [
+        {
+          "result": {
+            "dateTime": "2025-06-12T13:38",
+            "sessionType": "Regular Session",
+            "location": "ALBANY, NEW YORK",
+            "dayType": "SESSION"
+          },
+          "rank": 1.0,
+          "highlights": {
+            "text": [
+              "accept an \r\n\r\n23    application for a real property tax exemption; \r\n\r\n24                 Senate Print <em>6953B</em>",
+              "is passed.\r\n\r\n 3                 THE SECRETARY:   Calendar Number \r\n\r\n 4    1889, Senate Print <em>6953B</em>"
+            ]
+          }
+        },
+        {
+          "result": {
+            "dateTime": "2025-06-04T15:26",
+            "sessionType": "Regular Session",
+            "location": "ALBANY, NEW YORK",
+            "dayType": "SESSION"
+          },
+          "rank": 1.0,
+          "highlights": {
+            "text": [
+              "Cooney moves to discharge, \r\n\r\n17    from the Committee on Cities, Assembly Bill \r\n\r\n18    Number <em>6953A</em>",
+              "8    is passed.\r\n\r\n 9                 THE SECRETARY:   Calendar Number \r\n\r\n10    999, Senate Print <em>6953A</em>"
+            ]
+          }
+        }
+      ],
+      "size": 2
+    }
+  }
+}

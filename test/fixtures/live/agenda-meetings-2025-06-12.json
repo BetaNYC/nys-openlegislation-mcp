@@ -1,0 +1,60 @@
+{
+  "request": "GET /agendas/meetings/2025-06-12T00:00:00/2025-06-12T23:59:59?limit=1000&offset=1",
+  "recorded": "2026-12-13T13:20:47.320Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "agenda-meeting-detail list",
+    "total": 2,
+    "offsetStart": 1,
+    "offsetEnd": 2,
+    "limit": 1000,
+    "result": {
+      "items": [
+        {
+          "agendaId": {
+            "number": 21,
+            "year": 2025
+          },
+          "committeeId": {
+            "chamber": "SENATE",
+            "name": "Rules"
+          },
+          "addendum": "H",
+          "weekOf": "2025-06-09",
+          "meeting": {
+            "chair": "Andrea Stewart-Cousins",
+            "location": "332 CAP",
+            "meetingDateTime": "2025-06-12T00:00:00",
+            "notes": "\nThis meeting will be called OFF THE FLOOR.\n"
+          }
+        },
+        {
+          "agendaId": {
+            "number": 21,
+            "year": 2025
+          },
+          "committeeId": {
+            "chamber": "SENATE",
+            "name": "Rules"
+          },
+          "addendum": "I",
+          "weekOf": "2025-06-09",
+          "meeting": {
+            "chair": "Andrea Stewart-Cousins",
+            "location": "332 CAP",
+            "meetingDateTime": "2025-06-12T00:00:00",
+            "notes": "\nThis meeting will be called OFF THE FLOOR.\n"
+          }
+        }
+      ],
+      "size": 2
+    },
+    "fromDateTime": "2025-06-12T00:00:00",
+    "toDateTime": "2025-06-12T23:59:58.999999"
+  }
+}

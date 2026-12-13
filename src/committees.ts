@@ -112,6 +112,30 @@ function sameName(a: string, b: string): boolean {
 }
 
 /**
+ * Every committee meeting from `from` to `to` (ISO date-times), earliest first, as the API orders
+ * them: GET /agendas/meetings/{from}/{to}, a page of up to 1000 at a time (agendas.html). Used for
+ * one committee's meetings (below), a bill's meetings and one day's meetings (videoFinder.ts, #123).
+ */
+export async function fetchMeetings(apiKey: ApiKey, from: string, to: string): Promise<CommitteeMeeting[]> {
+  const all: CommitteeMeeting[] = [];
+  // buildUrl adds 1 to offset: the API counts from 1.
+  let apiOffset = 0;
+  for (let i = 0; i < MEETINGS_MAX_PAGES; i++) {
+    const url = buildUrl(`/agendas/meetings/${from}/${to}`, apiKey, {
+      limit: MEETINGS_PAGE_SIZE,
+      offset: apiOffset,
+    });
+    const page = await apiFetch<PaginatedResult<CommitteeMeeting>>(url);
+    const items = page.items ?? [];
+    all.push(...items);
+    const end = page.offsetEnd ?? 0;
+    if (items.length === 0 || typeof page.total !== "number" || end >= page.total || end <= apiOffset) break;
+    apiOffset = end;
+  }
+  return all;
+}
+
+/**
  * One committee's meetings in a session (Senate Agenda API).
  *
  * There is no committee meetings endpoint. The old path,
@@ -133,21 +157,7 @@ export async function getCommitteeMeetings(
 ): Promise<CommitteeMeetingsResult> {
   const from = `${sessionYear}-01-01T00:00:00`;
   const to = `${sessionYear + 1}-12-31T23:59:59`;
-  const all: CommitteeMeeting[] = [];
-  // buildUrl adds 1 to offset: the API counts from 1.
-  let apiOffset = 0;
-  for (let i = 0; i < MEETINGS_MAX_PAGES; i++) {
-    const url = buildUrl(`/agendas/meetings/${from}/${to}`, apiKey, {
-      limit: MEETINGS_PAGE_SIZE,
-      offset: apiOffset,
-    });
-    const page = await apiFetch<PaginatedResult<CommitteeMeeting>>(url);
-    const items = page.items ?? [];
-    all.push(...items);
-    const end = page.offsetEnd ?? 0;
-    if (items.length === 0 || typeof page.total !== "number" || end >= page.total || end <= apiOffset) break;
-    apiOffset = end;
-  }
+  const all = await fetchMeetings(apiKey, from, to);
 
   const matches = all.filter(
     (m) => m.committeeId?.chamber?.toLowerCase() === chamber && sameName(m.committeeId.name, committeeName)

@@ -128,6 +128,8 @@ import {
   OTHER_BILL_NOTE,
   type Limits,
 } from "./billDiscussion.js";
+import { findBillVideo, findVideoByDate, VIDEO_RULES_NOTE, type VideoEvent } from "./videoFinder.js";
+import { YOUTUBE_SOURCE_LINE } from "./senateVideo.js";
 
 /** A list's page. `lowered`: the caller asked for more than the tool's maximum, so `limit` is
  * the maximum. `cut`: the page held this many results, more than fit one answer (#76), so only
@@ -167,6 +169,9 @@ const DAYS_RULE = "must be a whole number from 1 to 31";
 const CHAMBER = z.enum(["senate", "assembly"]);
 const FROM = ID("a start date and time, such as 2025-01-01T00:00:00");
 const TO = ID("an end date and time, such as 2025-01-02T00:00:00");
+/** A calendar date, YYYY-MM-DD, that exists. */
+const DATE = z.string().trim().refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) &&
+  new Date(`${v}T00:00:00Z`).toISOString().startsWith(v), "must be a date written YYYY-MM-DD, such as 2025-06-12");
 const LAT_RULE = "must be a latitude in degrees, -90 to 90 (New York is about 40.5 to 45)";
 const LON_RULE = "must be a longitude in degrees, -180 to 180 (New York is about -79.8 to -71.8)";
 const LAT = z.number({ invalid_type_error: LAT_RULE }).min(-90, LAT_RULE).max(90, LAT_RULE);
@@ -1065,6 +1070,26 @@ async function callToolUncapped(
         return findBillDiscussion(apiKey, print_no, session_year ?? currentSessionYear());
       }
 
+      // ── Video finder (#123) ─────────────────────────────────────────────────
+      case "find_bill_video": {
+        const { print_no, session_year } = parseArgs(name, { print_no: PRINT_NO, session_year: YEAR.optional() }, args);
+        if (!billNumber(print_no)) {
+          return toolError(`find_bill_video: '${print_no}' is not a Senate (S) or Assembly (A) bill print number. Give one such as S6953 or A11560.`);
+        }
+        const r = await findBillVideo(apiKey, print_no, session_year ?? currentSessionYear());
+        return videoAnswer({ printNo: r.printNo, session: r.session, events: r.events, notes: r.notes }, r.sources);
+      }
+
+      case "find_video_by_date": {
+        const { date, chamber, kind } = parseArgs(name, {
+          date: DATE,
+          chamber: CHAMBER.optional(),
+          kind: z.enum(["floor_session", "committee_meeting", "public_hearing"]).optional(),
+        }, args);
+        const r = await findVideoByDate(apiKey, date, chamber, kind);
+        return videoAnswer({ date: r.date, inSession: r.inSession, events: r.events, notes: r.notes }, r.sources);
+      }
+
       // ── Updates ─────────────────────────────────────────────────────────────
       case "get_updates": {
         const { from, to, type, content_type, limit, offset } = parseArgs(name, {
@@ -1224,6 +1249,33 @@ export async function findBillDiscussion(apiKey: ApiKey, printNo: string, sessio
     r = await render(lim);
   }
   return r;
+}
+
+/** A video finder answer (#123): the events, then one source line per source used, so every
+ * link in the answer has its source named. */
+async function videoAnswer(
+  payload: { events: VideoEvent[]; notes: string[] } & Record<string, unknown>,
+  src: { live: boolean; localCopy: boolean; assemblySite: string | null; assemblyTranscripts?: string | null; youtube: boolean }
+): Promise<CallToolResult> {
+  const lines: string[] = [];
+  if (src.live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: LIVE_CHANGES }).text);
+  if (src.localCopy) {
+    const d = await corpusDateFor("floor_transcripts");
+    lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: LOCAL_CHANGES }).text);
+  }
+  const usesSite = payload.events.some((e) => e.chamber === "assembly" && e.record.some((r) => r.url?.includes("nyassembly.gov"))) ||
+    payload.events.some((e) => e.video.some((v) => /granicus/.test(v.url)) && e.kind === "public_hearing");
+  if (usesSite) {
+    lines.push(provenance({ ...ASSEMBLY_SITE_SOURCE, kind: "snapshot", asOf: src.assemblySite ?? undefined, changedByBetanyc: ASSEMBLY_SITE_CHANGES }).text);
+  }
+  if (payload.events.some((e) => e.chamber === "assembly" && e.record.some((r) => r.url?.includes("www2.assembly")))) {
+    lines.push(...assemblySourceLines((await localAssemblyTranscriptStatus())?.lastRead ?? null).slice(0, 2));
+  }
+  if (src.youtube) lines.push(YOUTUBE_SOURCE_LINE);
+  if (lines.length === 0) lines.push("Sources: none of this server's sources had anything for this question.");
+  lines.push(CAVEAT);
+  const body = { ...payload, betanyc: { video: VIDEO_RULES_NOTE } };
+  return { content: [{ type: "text", text: `${JSON.stringify(body, null, 2)}${FOOTER_SEP}${lines.join("\n")}` }] };
 }
 
 const API = "The Open Legislation API";

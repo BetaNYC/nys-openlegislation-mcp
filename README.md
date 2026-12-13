@@ -443,7 +443,7 @@ It stays quiet, opening no issue, while the repository variable `CORPUS_AUTO_PUB
 
 ## Tools
 
-31 tools, listed below by kind.
+33 tools, listed below by kind.
 
 Every tool rejects parameters it does not declare, rather than ignoring them.
 Passing an undeclared key returns an error naming both the offending key and the
@@ -545,6 +545,35 @@ the local copy (below). Video is linked, never fetched: the Assembly's video hos
 disallows robots, and Senate Rule XV limits reuse of floor and committee footage. Assembly hearing
 transcripts are not published online; the answer says so.
 
+### Video
+
+| Tool | Description |
+|---|---|
+| `find_bill_video` | Where a bill came up, with video: every committee meeting, floor session and public hearing in the Senate and the Assembly, oldest first, each with date, place, what happened, the official record (transcript, agenda, calendar, vote) and the video link (time-stamped where the record has one), or where that chamber's video lives and what is missing |
+| `find_video_by_date` | One day's floor sessions, committee meetings and hearings in both chambers (`chamber` and `kind` narrow it), each with its record and video link, and whether the day was a session day |
+
+What each event can link:
+
+| Event | Record | Video |
+|---|---|---|
+| Assembly floor | www2 transcript (anchor, PDF), from the local copy | Granicus link with a time stamp, from the bill's nyassembly.gov page (for one day: the whole session's clip) |
+| Assembly committee meeting | agenda and committee vote, from the copy of nyassembly.gov | not linked: the Assembly's video page, nyassembly.gov/av/ |
+| Assembly public hearing | notice on nyassembly.gov | Granicus link from the committee's hearings page, when it has one |
+| Senate floor, committee meeting, hearing | transcript, agenda (with time and room), floor calendar, vote | not linked (below) |
+
+Senate video is not linked yet. The Open Legislation API has no video, and nysenate.gov answers a
+script with a bot challenge, so its pages are not read. An optional lookup of candidate videos from
+the YouTube Data API is built but **off by default**; it runs only when `NYS_SENATE_VIDEO=youtube`,
+`YOUTUBE_API_KEY` and `NYS_SENATE_YOUTUBE_CHANNEL_ID` are all set, and BetaNYC has not turned it on
+([#123](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/123)). It gives links only, never
+captions, one request per day asked.
+
+Events come from the bill record (committee agendas, votes, floor calendars and actions), the
+Senate's committee meeting list, the transcripts that name the bill (as `find_bill_discussion`
+finds them), and the local copy's Assembly tables. Without an API key, Senate events come from the
+local copy: the bill's actions (dates only), its floor transcript list and floor calendars.
+Committee meetings have no transcripts in either chamber; each answer says what is missing.
+
 ### Updates & Search
 
 | Tool | Description |
@@ -583,6 +612,8 @@ Once connected to Claude Desktop, you can ask:
 - *"What NYS legislation changed this week?"*
 - *"Search for bills sponsored by Krueger about climate"*
 - *"What was said on the floor about S6953 in the 2025 session?"*
+- *"Where is the video of the Assembly debate on A11560?"*
+- *"Which committees met in the Senate on June 12, 2025, and where is the video?"*
 
 ---
 

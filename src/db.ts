@@ -822,3 +822,55 @@ export function localTranscriptsContaining(
     return { withText, rows };
   });
 }
+
+// ─── Video finder (#123) ──────────────────────────────────────────────────────
+
+/** Senate floor transcripts the local copy lists for these days (YYYY-MM-DD), and how many it
+ * lists for each of `years` (0: the copy cannot say whether a day had one). Null with no copy. */
+export function localFloorTranscriptsOn(dates: string[], years: number[]): Promise<{ rows: Array<{ dateTime: string; sessionType: string | null }>; perYear: Record<number, number> } | null> {
+  return query((db) => {
+    const perYear: Record<number, number> = {};
+    for (const y of years) perYear[y] = (db.prepare("SELECT COUNT(*) AS n FROM floor_transcripts WHERE year = ?").get(y) as Row).n as number;
+    const rows: Array<{ dateTime: string; sessionType: string | null }> = [];
+    const st = db.prepare("SELECT raw_json FROM floor_transcripts WHERE substr(date_time, 1, 10) = ? ORDER BY date_time");
+    for (const d of [...new Set(dates)]) {
+      for (const r of st.all(d) as Row[]) {
+        const rec = JSON.parse(r.raw_json);
+        rows.push({ dateTime: String(rec.dateTime), sessionType: rec.sessionType ?? null });
+      }
+    }
+    return { rows, perYear };
+  });
+}
+
+/** The floor calendar dates the local copy has for these Senate calendars ({ year, calendarNumber }). */
+export function localCalendarDates(cals: Array<{ year: number; calendarNumber: number }>): Promise<Array<{ year: number; calendarNumber: number; date: string }> | null> {
+  return query((db) => {
+    const st = db.prepare("SELECT cal_date FROM calendars WHERE year = ? AND calendar_no = ?");
+    const out: Array<{ year: number; calendarNumber: number; date: string }> = [];
+    for (const c of cals) {
+      const r = st.get(c.year, c.calendarNumber) as Row | undefined;
+      if (r?.cal_date) out.push({ ...c, date: String(r.cal_date).slice(0, 10) });
+    }
+    return out;
+  });
+}
+
+/** Senate floor calendars the local copy has dated on one day. */
+export function localCalendarsOn(date: string): Promise<Array<{ year: number; calendarNumber: number }> | null> {
+  return query((db) => (db.prepare("SELECT year, calendar_no FROM calendars WHERE substr(cal_date, 1, 10) = ? ORDER BY calendar_no").all(date) as Row[])
+    .map((r) => ({ year: r.year as number, calendarNumber: r.calendar_no as number })));
+}
+
+/** The Assembly floor transcript files the copy knows for one day (read or only linked), with
+ * the Granicus links bill pages gave for that file (links only; never fetched). */
+export function localAssemblyFloorOn(date: string): Promise<Array<{ session: number; fileName: string; htmlUrl: string; pdfUrl: string | null; read: boolean; videoUrls: string[] }> | null> {
+  return query((db) => {
+    const files = db.prepare("SELECT session, file_name, html_url, pdf_url, fetched_at FROM assembly_transcripts WHERE date = ? ORDER BY session DESC, file_name").all(date) as Row[];
+    const vids = db.prepare("SELECT DISTINCT video_url FROM assembly_transcript_bills WHERE session = ? AND file_name = ? AND video_url IS NOT NULL ORDER BY video_url");
+    return files.map((f) => ({
+      session: f.session, fileName: f.file_name, htmlUrl: f.html_url, pdfUrl: f.pdf_url ?? null, read: f.fetched_at != null,
+      videoUrls: (vids.all(f.session, f.file_name) as Row[]).map((v) => String(v.video_url)),
+    }));
+  });
+}

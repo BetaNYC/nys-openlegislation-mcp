@@ -1,0 +1,546 @@
+/**
+ * The video finder (#123): find_bill_video and find_video_by_date.
+ *
+ * For a bill: every committee meeting, floor session and public hearing where it came up, in
+ * both chambers, each with the official record and the video. For a day: every floor session,
+ * committee meeting and hearing that day. Video is always a link, never fetched or downloaded.
+ *
+ * Where each part comes from (all checked against recorded answers, 2026-12-13):
+ * - Senate bill record (Open Legislation API, bills.html; the local copy's row when it is full):
+ *   `committeeAgendas` (agenda number + committee), `votes` (COMMITTEE and FLOOR, with dates),
+ *   `calendars` (floor calendar numbers) and `actions` (dated, both chambers). Summary rows in the
+ *   local copy carry `actions` only.
+ * - Senate committee meetings: GET /agendas/meetings/{from}/{to} (agendas.html): date, time,
+ *   room, chair, notes, agenda number and addendum.
+ * - Senate floor transcripts: the local copy's list, else GET /transcripts/{year}.
+ * - Senate hearings: the transcripts that name the bill (billDiscussion.ts's search), and for a
+ *   day, the hearing search `date:YYYY-MM-DD` on /hearings/{year}/search (search_api.html).
+ * - Assembly: BetaNYC's copy of nyassembly.gov (votes, agendas, hearings with Granicus links,
+ *   floor calendars, session days) and the floor transcript links with time-stamped Granicus video
+ *   links from bill pages (#97). Granicus disallows robots: links only, built from data we hold.
+ * - Senate video: none in the API. Off-by-default YouTube candidates (senateVideo.ts).
+ */
+import type { ApiKey } from "./api.js";
+import { getBillForVotes } from "./bills.js";
+import { fetchMeetings, type CommitteeMeeting } from "./committees.js";
+import { listFloorTranscripts } from "./transcripts.js";
+import { search } from "./search.js";
+import { isSummaryRecord } from "./detailLevel.js";
+import {
+  localGetBill,
+  localAssemblyBill,
+  localAssemblyBillMentions,
+  localFloorTranscriptsOn,
+  localCalendarDates,
+  localCalendarsOn,
+  localAssemblyFloorOn,
+  sessionOf,
+} from "./db.js";
+import { siteAgendas, siteHearings, siteFloorCalendars, sessionDays, sessionWindow, normCommittee, apiPrintNo, partDate, oldest } from "./assemblySite.js";
+import { billNumber, findSenate, passagesIn, confirmedHighlights } from "./billDiscussion.js";
+import { senateVideoCandidates, senateVideoEnabled } from "./senateVideo.js";
+
+export type Chamber = "senate" | "assembly";
+export type EventKind = "floor_session" | "committee_meeting" | "public_hearing";
+export type VideoStatus = "time-stamped link" | "event video" | "candidate videos" | "not linked";
+
+export type RecordLink = { what: string; url?: string; tool?: { name: string; arguments: Record<string, unknown> } };
+export type VideoLink = { url: string; starts_at?: string | null; title?: string; published_at?: string };
+
+export type VideoEvent = {
+  date: string | null;
+  chamber: Chamber;
+  kind: EventKind;
+  committee?: string;
+  time?: string | null;
+  place?: string | null;
+  title?: string;
+  what_happened: string[];
+  record: RecordLink[];
+  video_status: VideoStatus;
+  video: VideoLink[];
+  where_video_lives?: string;
+  missing: string[];
+};
+
+/** Where each chamber's video lives, said when no link to the event is known. */
+export const ASSEMBLY_VIDEO_PAGE = "https://nyassembly.gov/av/";
+export const SENATE_VIDEO_WHERE =
+  "The Senate posts video of floor sessions, committee meetings and hearings on nysenate.gov and its YouTube channel. " +
+  "This server does not link a specific Senate video yet: the Open Legislation API has none, and a video source " +
+  "needs BetaNYC's approval first (issue #123).";
+export const ASSEMBLY_COMMITTEE_VIDEO_WHERE =
+  `The Assembly posts committee meeting video on its video page (${ASSEMBLY_VIDEO_PAGE}, "Watch Live"). ` +
+  "This server keeps no link to a single committee meeting's video.";
+export const NO_COMMITTEE_TRANSCRIPT = "No transcript: neither chamber publishes transcripts of committee meetings.";
+export const ASSEMBLY_HEARINGS_NOTE =
+  "Assembly public hearings are matched to a bill only through a Senate transcript of a joint hearing: " +
+  "Assembly hearing transcripts are not published online. find_video_by_date lists a day's hearings with their video.";
+export const VIDEO_RULES_NOTE =
+  "Video is linked, never fetched or downloaded. Assembly video is hosted on Granicus, which disallows robots, so " +
+  "its links come only from nyassembly.gov pages BetaNYC read. Senate Rule XV limits reuse of Senate footage.";
+
+/** The bill's nyassembly.gov page with its Chamber Video/Transcript section (the URL form
+ * scripts/assembly/parse/bill.js builds and BetaNYC's reader reads). */
+export function assemblyBillVideoPage(printNo: string, session: number): string | null {
+  const m = /^([AS])0*(\d{1,5})/.exec(printNo.toUpperCase());
+  if (!m) return null;
+  return `https://nyassembly.gov/leg/?default_fld=&leg_video=&bn=${m[1]}${m[2].padStart(5, "0")}&term=${sessionOf(session)}&Chamber%26nbspVideo%2FTranscript=Y`;
+}
+
+/** A Granicus clip link without its point in time (meta_id): the whole session's video. Null for
+ * anything that is not a Granicus MediaPlayer link. */
+export function wholeClip(url: string): string | null {
+  try {
+    const u = new URL(url);
+    if (!/(^|\.)granicus\.com$/i.test(u.hostname) || !u.searchParams.get("clip_id")) return null;
+    u.searchParams.delete("meta_id");
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+// ─── Actions ─────────────────────────────────────────────────────────────────
+
+const FLOOR_ACTION = /^(PASSED (SENATE|ASSEMBLY)|LOST|AMENDED ON THIRD READING|ADVANCED TO THIRD READING|SUBSTITUTED (FOR|BY)|RECOMMITTED TO)\b/;
+const REFERRED = /^(?:REFERRED TO|AMEND(?:ED)? AND RECOMMIT(?:TED)? TO|COMMITTED TO|RECOMMITTED TO|COMMITTEE DISCHARGED AND COMMITTED TO|REPORTED (?:AND COMMITTED|REFERRED) TO)\s+(.+?)\s*$/;
+const REPORTED = /^(REPORTED\b|1ST REPORT CAL|RULES REPORT CAL)/;
+
+type ActionEvent = { date: string; chamber: Chamber; kind: EventKind; committee?: string; text: string };
+
+/** Floor and committee events in a bill's actions: floor actions on their day; "REPORTED" and
+ * "1ST REPORT" as a meeting of the committee the bill was last referred to in that chamber;
+ * "RULES REPORT" as a Rules meeting. Other actions (referrals, prints, delivery) are not events. */
+export function actionEvents(actions: Array<{ date?: string; chamber?: string; text?: string }>): ActionEvent[] {
+  const lastRef: Partial<Record<Chamber, string>> = {};
+  const out: ActionEvent[] = [];
+  for (const a of actions) {
+    const text = String(a.text ?? "").trim();
+    const chamber = String(a.chamber ?? "").toLowerCase() as Chamber;
+    if (!a.date || (chamber !== "senate" && chamber !== "assembly")) continue;
+    if (FLOOR_ACTION.test(text)) out.push({ date: a.date, chamber, kind: "floor_session", text });
+    else if (REPORTED.test(text)) {
+      const committee = /^RULES REPORT/.test(text) ? "Rules" : lastRef[chamber];
+      out.push({ date: a.date, chamber, kind: "committee_meeting", ...(committee ? { committee } : {}), text });
+    }
+    const ref = REFERRED.exec(text);
+    if (ref) lastRef[chamber] = ref[1];
+  }
+  return out;
+}
+
+const titleCase = (s: string) => s.toLowerCase().replace(/\b([a-z])/g, (c) => c.toUpperCase()).replace(/\b(And|Of|The|On)\b/g, (w) => w.toLowerCase());
+
+// ─── Merging ─────────────────────────────────────────────────────────────────
+
+class Events {
+  private map = new Map<string, VideoEvent>();
+  get(e: { date: string | null; chamber: Chamber; kind: EventKind; committee?: string; title?: string }): VideoEvent {
+    const c = e.kind === "committee_meeting" && e.committee ? normCommittee(e.committee) : e.kind === "public_hearing" ? (e.title ?? "") : "";
+    const key = `${e.chamber}|${e.kind}|${e.date ?? "?"}|${c}`;
+    let ev = this.map.get(key);
+    if (!ev) {
+      ev = {
+        date: e.date, chamber: e.chamber, kind: e.kind,
+        ...(e.committee ? { committee: e.committee } : {}),
+        ...(e.title ? { title: e.title } : {}),
+        what_happened: [], record: [], video_status: "not linked", video: [], missing: [],
+      };
+      this.map.set(key, ev);
+    }
+    return ev;
+  }
+  all(): VideoEvent[] {
+    const order: Record<EventKind, number> = { committee_meeting: 0, public_hearing: 1, floor_session: 2 };
+    return [...this.map.values()].sort((a, b) =>
+      (a.date ?? "9999").localeCompare(b.date ?? "9999") || a.chamber.localeCompare(b.chamber) || order[a.kind] - order[b.kind]);
+  }
+}
+
+function add<T>(list: T[], v: T, same: (a: T) => boolean = (a) => JSON.stringify(a) === JSON.stringify(v)) {
+  if (!list.some(same)) list.push(v);
+}
+
+/** Video for every event that has none yet, and the plain lines for what is missing. */
+async function finishVideo(events: VideoEvent[], printNo: string | null, session: number | null): Promise<boolean> {
+  let usedYoutube = false;
+  for (const ev of events) {
+    const hasTranscript = ev.record.some((r) => /transcript/i.test(r.what));
+    if (ev.chamber === "assembly") {
+      if (ev.video.length) {
+        ev.video_status = ev.video.some((v) => v.starts_at) ? "time-stamped link" : "event video";
+      } else if (ev.kind === "floor_session") {
+        const page = printNo && session ? assemblyBillVideoPage(printNo, session) : null;
+        ev.where_video_lives = page
+          ? `The bill's nyassembly.gov page lists its floor video under Chamber Video/Transcript: ${page}`
+          : `The Assembly's video page: ${ASSEMBLY_VIDEO_PAGE}`;
+        add(ev.missing, "No link to this floor video in BetaNYC's copy of the Assembly's bill pages.");
+      } else if (ev.kind === "committee_meeting") {
+        ev.where_video_lives = ASSEMBLY_COMMITTEE_VIDEO_WHERE;
+        add(ev.missing, "No link to this meeting's video.");
+      } else {
+        ev.where_video_lives = `The Assembly's video page: ${ASSEMBLY_VIDEO_PAGE}`;
+        add(ev.missing, "No link to this hearing's video.");
+      }
+    } else {
+      const found = ev.date && senateVideoEnabled() ? await senateVideoCandidates(ev.date) : null;
+      if (found && found.length) {
+        usedYoutube = true;
+        ev.video = found.map((c) => ({ url: c.url, title: c.title, published_at: c.published_at }));
+        ev.video_status = "candidate videos";
+        add(ev.missing, "These are videos the Senate's YouTube channel published that day, not a confirmed match: check the title.");
+      } else {
+        ev.where_video_lives = SENATE_VIDEO_WHERE;
+        add(ev.missing, "No link to this Senate video.");
+      }
+    }
+    if (ev.kind === "committee_meeting") add(ev.missing, NO_COMMITTEE_TRANSCRIPT);
+    else if (!hasTranscript) {
+      add(ev.missing, ev.chamber === "assembly" && ev.kind === "public_hearing"
+        ? "No transcript: Assembly hearing transcripts are not published online."
+        : "No transcript found for this day in the local copy or the Senate's list.");
+    }
+  }
+  return usedYoutube;
+}
+
+// ─── find_bill_video ─────────────────────────────────────────────────────────
+
+export type BillVideoAnswer = {
+  printNo: string;
+  session: number;
+  events: VideoEvent[];
+  notes: string[];
+  sources: { live: boolean; localCopy: boolean; assemblySite: string | null; assemblyTranscripts: string | null; youtube: boolean };
+};
+
+type Obj = Record<string, any>;
+
+/** The fullest bill record this server can get: the local copy's full row, else the live record
+ * (no full text), else the local summary row (actions only). */
+async function billRecord(apiKey: ApiKey, printNo: string, session: number): Promise<{ bill: Obj | null; how: "local full" | "live" | "local summary" | "none" }> {
+  const local = (await localGetBill(session, printNo)) as Obj | null;
+  if (local && !isSummaryRecord(local)) return { bill: local, how: "local full" };
+  if (apiKey) {
+    try {
+      return { bill: (await getBillForVotes(apiKey, sessionOf(session), printNo)) as unknown as Obj, how: "live" };
+    } catch {
+      // fall through to the summary row
+    }
+  }
+  return local ? { bill: local, how: "local summary" } : { bill: null, how: "none" };
+}
+
+/** The chamber of a vote's members (the API's votes carry no chamber of their own). */
+function voteChamber(v: Obj): Chamber | null {
+  for (const list of Object.values(v?.memberVotes?.items ?? {}) as Array<{ items?: Obj[] }>) {
+    const c = list?.items?.[0]?.chamber;
+    if (typeof c === "string") return c.toLowerCase() as Chamber;
+  }
+  return null;
+}
+
+const when = (dt: string | undefined | null) => (dt && !/T00:00(:00)?$/.test(dt) ? dt.slice(11, 16) : null);
+
+export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn: number): Promise<BillVideoAnswer> {
+  const printNo = printNoIn.replace(/\s+/g, "").toUpperCase();
+  const session = sessionOf(sessionIn);
+  const bill = billNumber(printNo)!;
+  const notes: string[] = [];
+  const ev = new Events();
+  let live = false;
+  let localCopy = false;
+
+  // 1. The bill record: votes, agendas, calendars and actions.
+  const rec = await billRecord(apiKey, bill.base, session);
+  if (rec.how === "live") live = true;
+  if (rec.how.startsWith("local")) localCopy = true;
+  const b = (rec.bill ?? {}) as Obj;
+  if (rec.how === "none") notes.push("No record of this bill in the local copy, and no API key to ask the Senate's API: only the transcripts and the Assembly copy were searched.");
+  if (rec.how === "local summary") {
+    notes.push("Senate committee meetings come from the bill's actions only: the local copy holds a summary of this bill " +
+      "(no votes or agendas) and there is no API key for the full record, so meeting times and rooms are not given.");
+  }
+
+  for (const a of actionEvents(b.actions?.items ?? [])) {
+    const e = ev.get({ date: a.date, chamber: a.chamber, kind: a.kind, committee: a.committee ? titleCase(a.committee) : undefined });
+    add(e.what_happened, `Action: ${a.text}`);
+  }
+
+  const committeeVotes = new Map<string, string[]>(); // normalized committee -> vote dates
+  for (const v of (b.votes?.items ?? []) as Obj[]) {
+    const date = String(v.voteDate ?? "").slice(0, 10);
+    if (!date) continue;
+    const tally = Object.entries(v.memberVotes?.items ?? {}).map(([k, x]) => `${k} ${(x as Obj)?.size ?? (x as Obj)?.items?.length ?? 0}`).join(", ");
+    if (v.voteType === "COMMITTEE" && v.committee?.name) {
+      const chamber = String(v.committee.chamber ?? "senate").toLowerCase() as Chamber;
+      const e = ev.get({ date, chamber, kind: "committee_meeting", committee: v.committee.name });
+      add(e.what_happened, `Committee vote${tally ? ` (${tally})` : ""}`);
+      add(e.record, { what: "committee vote", tool: { name: "get_bill_votes", arguments: { print_no: bill.base, session_year: session } } });
+      committeeVotes.set(normCommittee(v.committee.name), [...(committeeVotes.get(normCommittee(v.committee.name)) ?? []), date]);
+    } else if (v.voteType === "FLOOR") {
+      const chamber = voteChamber(v) ?? "senate";
+      const e = ev.get({ date, chamber, kind: "floor_session" });
+      add(e.what_happened, `Floor vote${tally ? ` (${tally})` : ""}`);
+      add(e.record, { what: "floor vote", tool: { name: "get_bill_votes", arguments: { print_no: bill.base, session_year: session } } });
+    }
+  }
+
+  // 2. Senate committee meetings from the agendas the bill was on (live: the API's meeting list).
+  const agendas = ((b.committeeAgendas?.items ?? []) as Obj[]).filter((a) => String(a?.committeeId?.chamber).toUpperCase() === "SENATE");
+  if (agendas.length) {
+    let meetings: CommitteeMeeting[] | null = null;
+    if (apiKey) {
+      meetings = await fetchMeetings(apiKey, `${session}-01-01T00:00:00`, `${session + 1}-12-31T23:59:59`);
+      live = true;
+    } else {
+      notes.push("The bill was on Senate committee agendas, but their meeting times and rooms come only from the Senate's live API (no key here).");
+    }
+    for (const a of agendas) {
+      const name = String(a.committeeId.name);
+      const year = Number(a.agendaId?.year);
+      const no = Number(a.agendaId?.number);
+      const agendaTool = { name: "get_agenda", arguments: { year, agenda_no: no } };
+      const mine = (meetings ?? []).filter((m) => m.agendaId?.year === year && m.agendaId?.number === no && normCommittee(m.committeeId?.name ?? "") === normCommittee(name));
+      const voted = committeeVotes.get(normCommittee(name)) ?? [];
+      const chosen = voted.length ? mine.filter((m) => voted.includes(m.meeting.meetingDateTime.slice(0, 10))) : mine;
+      if (meetings && chosen.length === 0) {
+        notes.push(`The bill was on Senate ${name} agenda ${no} of ${year}; the Senate's meeting list has no matching meeting.`);
+      }
+      for (const m of chosen) {
+        const e = ev.get({ date: m.meeting.meetingDateTime.slice(0, 10), chamber: "senate", kind: "committee_meeting", committee: name });
+        e.time ??= when(m.meeting.meetingDateTime);
+        e.place ??= m.meeting.location || null;
+        add(e.what_happened, `On the agenda (agenda ${no} of ${year}${m.addendum ? `, addendum ${m.addendum}` : ""})`);
+        add(e.record, { what: "committee agenda", tool: agendaTool }, (r) => r.tool?.name === "get_agenda");
+        const note = String(m.meeting.notes ?? "").trim();
+        if (note) add(e.what_happened, `Meeting note: ${note}`);
+      }
+      if (!voted.length && chosen.length > 1) {
+        notes.push(`Senate ${name} agenda ${no} of ${year} met ${chosen.length} times; the record does not say which meeting took up this bill, so all are listed.`);
+      }
+    }
+  }
+
+  // 3. Senate floor calendars (local dates only: no extra request).
+  const cals = ((b.calendars?.items ?? []) as Array<{ year: number; calendarNumber: number }>);
+  const calDates = cals.length ? (await localCalendarDates(cals)) ?? [] : [];
+  for (const c of calDates) {
+    const e = ev.get({ date: c.date, chamber: "senate", kind: "floor_session" });
+    add(e.what_happened, `On Senate floor calendar ${c.calendarNumber}`);
+    add(e.record, { what: "floor calendar", tool: { name: "get_calendar", arguments: { year: c.year, calendar_no: c.calendarNumber } } });
+  }
+
+  // 4. Senate transcripts that name the bill (floor and hearings).
+  const found = await findSenate(apiKey, printNo, session);
+  if (found.floor.from === "Open Legislation API search" || found.hearings.from === "Open Legislation API search") live = true;
+  if (found.floor.from === "local copy" || found.hearings.from === "local copy") localCopy = true;
+  // Only matches whose text or excerpt names this bill (not the other chamber's bill with the same number).
+  const names = (h: { text?: string; highlights?: unknown }) => h.text !== undefined
+    ? passagesIn(h.text, bill.chamber, bill.number, { max: 1 }).length > 0
+    : confirmedHighlights(h.highlights, bill.chamber, bill.number, 1).length > 0;
+  for (const h of found.floor.hits.filter(names)) {
+    const dt = String(h.record.dateTime ?? "");
+    if (!dt) continue;
+    const e = ev.get({ date: dt.slice(0, 10), chamber: "senate", kind: "floor_session" });
+    add(e.what_happened, "Named in the floor transcript");
+  }
+  for (const h of found.hearings.hits.filter(names)) {
+    const r = h.record as Obj;
+    const date = typeof r.date === "string" ? r.date.slice(0, 10) : null;
+    const e = ev.get({ date, chamber: "senate", kind: "public_hearing", title: typeof r.title === "string" ? r.title : String(r.filename ?? "") });
+    e.time ??= typeof r.startTime === "string" ? r.startTime : null;
+    e.place ??= typeof r.address === "string" ? r.address.replace(/^Location:\s*/i, "").replace(/\s+/g, " ").trim() : null;
+    add(e.what_happened, "Named in the hearing transcript");
+    add(e.record, { what: "hearing transcript", tool: { name: "get_hearing_transcript", arguments: { filename: String(r.filename ?? r.id) } } });
+    if (!date) add(e.missing, "The local record of this hearing has no date: get_hearing_transcript gives it.");
+  }
+  for (const k of ["floor", "hearings"] as const) if (found[k].from === "not available") notes.push(found[k].note);
+
+  // 5. Senate floor days: the transcript for each day, from the local list or the Senate's list.
+  const floorDays = ev.all().filter((e) => e.chamber === "senate" && e.kind === "floor_session" && e.date).map((e) => e.date!);
+  if (floorDays.length) {
+    const years = [...new Set(floorDays.map((d) => Number(d.slice(0, 4))))];
+    const local = await localFloorTranscriptsOn(floorDays, years);
+    const rows = [...(local?.rows ?? [])];
+    for (const y of years) {
+      if ((local?.perYear?.[y] ?? 0) > 0 || !apiKey) continue;
+      const list = await listFloorTranscripts(apiKey, y, 1000, 0);
+      live = true;
+      for (const t of (list.items ?? []) as Obj[]) if (floorDays.includes(String(t.dateTime).slice(0, 10))) rows.push({ dateTime: String(t.dateTime), sessionType: t.sessionType ?? null });
+    }
+    if (local && years.some((y) => (local.perYear[y] ?? 0) > 0)) localCopy = true;
+    for (const t of rows) {
+      const e = ev.get({ date: t.dateTime.slice(0, 10), chamber: "senate", kind: "floor_session" });
+      add(e.record, { what: `floor transcript (${t.sessionType ?? "session"}, ${t.dateTime})`, tool: { name: "get_floor_transcript", arguments: { date_time: t.dateTime } } });
+    }
+  }
+
+  // 6. The Assembly: votes from the copy of its bill pages, agendas, floor transcripts and video.
+  const asm = await localAssemblyBill(session, bill.base);
+  for (const v of asm?.votes ?? []) {
+    if (!v.vote_date) continue;
+    const e = v.kind === "committee"
+      ? ev.get({ date: v.vote_date, chamber: "assembly", kind: "committee_meeting", committee: titleCase(String(v.committee ?? "")) })
+      : ev.get({ date: v.vote_date, chamber: "assembly", kind: "floor_session" });
+    add(e.what_happened, `${v.kind === "committee" ? "Committee" : "Floor"} vote${v.yeas != null ? ` (${v.yeas} yes, ${v.nays ?? 0} no)` : ""}${v.action ? `: ${v.action}` : ""}`);
+    add(e.record, { what: `${v.kind} vote on nyassembly.gov`, url: v.source_url }, (r) => r.url === v.source_url && r.what === `${v.kind} vote on nyassembly.gov`);
+  }
+  const { from, to } = sessionWindow(session);
+  const ag = (await siteAgendas(from, to)) ?? [];
+  for (const a of ag) {
+    const items = (a.items as Array<{ text: string; printNo?: string }>) ?? [];
+    if (!items.some((i) => i.printNo && billNumber(apiPrintNo(i.printNo))?.base === bill.base)) continue;
+    const e = ev.get({ date: a.date, chamber: "assembly", kind: "committee_meeting", committee: String(a.committee) });
+    e.time ??= (a.time as string) ?? null;
+    e.place ??= (a.place as string) ?? null;
+    add(e.what_happened, "On the committee agenda");
+    if (a.sourceUrl) add(e.record, { what: "committee agenda on nyassembly.gov", url: String(a.sourceUrl) });
+  }
+  const mentions = (await localAssemblyBillMentions(bill.base, session, 0)) ?? [];
+  for (const m of mentions) {
+    const e = ev.get({ date: m.date, chamber: "assembly", kind: "floor_session" });
+    const html = m.anchor ? `${m.htmlUrl.replace(/#.*$/, "")}#${m.anchor}` : m.htmlUrl;
+    add(e.record, { what: "floor transcript", url: html }, (r) => r.what === "floor transcript" && r.url === html);
+    if (m.pdfUrl) add(e.record, { what: "floor transcript (PDF)", url: m.pdfUrl }, (r) => r.url === m.pdfUrl);
+    if (m.source === "bill-page" && m.videoUrl) add(e.video, { url: m.videoUrl, starts_at: m.videoOffset });
+    if (m.source === "bill-page") add(e.what_happened, "Taken up on the floor (the bill's Chamber Video/Transcript list)");
+  }
+  if (bill.chamber === "A" || asm?.read || mentions.length) notes.push(ASSEMBLY_HEARINGS_NOTE);
+
+  const events = ev.all();
+  const usedYoutube = await finishVideo(events, bill.base, session);
+  if (events.length === 0) notes.push("No committee meeting, floor session or hearing for this bill was found in any source this server has.");
+  const siteAsOf = oldest([await partDate("agendas"), asm?.read?.read_at ?? null]);
+  const asmTranscripts = mentions.length ? mentions.map((m) => m.date).sort().slice(-1)[0] : null;
+  return { printNo, session, events, notes, sources: { live, localCopy, assemblySite: siteAsOf, assemblyTranscripts: asmTranscripts, youtube: usedYoutube } };
+}
+
+// ─── find_video_by_date ──────────────────────────────────────────────────────
+
+export type DayAnswer = {
+  date: string;
+  inSession: boolean | null;
+  events: VideoEvent[];
+  notes: string[];
+  sources: { live: boolean; localCopy: boolean; assemblySite: string | null; youtube: boolean };
+};
+
+export async function findVideoByDate(apiKey: ApiKey, date: string, chamber?: Chamber, kind?: EventKind): Promise<DayAnswer> {
+  const want = (c: Chamber, k: EventKind) => (!chamber || chamber === c) && (!kind || kind === k);
+  const ev = new Events();
+  const notes: string[] = [];
+  let live = false;
+  let localCopy = false;
+  const year = Number(date.slice(0, 4));
+
+  // Senate floor: transcripts that day (local list, else the Senate's), and floor calendars.
+  if (want("senate", "floor_session")) {
+    const local = await localFloorTranscriptsOn([date], [year]);
+    let rows = local?.rows ?? [];
+    if ((local?.perYear?.[year] ?? 0) > 0) localCopy = true;
+    else if (apiKey) {
+      const list = await listFloorTranscripts(apiKey, year, 1000, 0);
+      live = true;
+      rows = ((list.items ?? []) as Obj[]).filter((t) => String(t.dateTime).startsWith(date)).map((t) => ({ dateTime: String(t.dateTime), sessionType: t.sessionType ?? null }));
+    } else notes.push("Senate floor: the local copy lists no floor transcripts for this year and there is no API key to ask the Senate's list.");
+    for (const t of rows) {
+      const e = ev.get({ date, chamber: "senate", kind: "floor_session" });
+      add(e.what_happened, `Senate floor session (${t.sessionType ?? "session"})`);
+      add(e.record, { what: `floor transcript (${t.dateTime})`, tool: { name: "get_floor_transcript", arguments: { date_time: t.dateTime } } });
+    }
+    for (const c of (await localCalendarsOn(date)) ?? []) {
+      const e = ev.get({ date, chamber: "senate", kind: "floor_session" });
+      add(e.what_happened, `Senate floor calendar ${c.calendarNumber}`);
+      add(e.record, { what: "floor calendar", tool: { name: "get_calendar", arguments: { year: c.year, calendar_no: c.calendarNumber } } });
+    }
+  }
+
+  // Senate committee meetings that day (live only).
+  if (want("senate", "committee_meeting")) {
+    if (apiKey) {
+      const meetings = await fetchMeetings(apiKey, `${date}T00:00:00`, `${date}T23:59:59`);
+      live = true;
+      for (const m of meetings) {
+        const e = ev.get({ date, chamber: "senate", kind: "committee_meeting", committee: m.committeeId.name });
+        e.time ??= when(m.meeting.meetingDateTime);
+        e.place ??= m.meeting.location || null;
+        add(e.what_happened, `Committee meeting (agenda ${m.agendaId.number} of ${m.agendaId.year}${m.addendum ? `, addendum ${m.addendum}` : ""})`);
+        add(e.record, { what: "committee agenda", tool: { name: "get_agenda", arguments: { year: m.agendaId.year, agenda_no: m.agendaId.number } } });
+      }
+    } else notes.push("Senate committee meetings come only from the Senate's live API, and there is no API key.");
+  }
+
+  // Senate hearings that day: the Senate's hearing search by date (live).
+  if (want("senate", "public_hearing")) {
+    if (apiKey) {
+      const res = await search(apiKey, `date:${date}`, "hearings", year, 100, 0);
+      live = true;
+      for (const it of (res.items ?? []) as Array<{ result?: Obj }>) {
+        const r = it.result ?? {};
+        const e = ev.get({ date, chamber: "senate", kind: "public_hearing", title: String(r.title ?? r.filename ?? "") });
+        e.time ??= r.startTime ?? null;
+        e.place ??= typeof r.address === "string" ? r.address.replace(/^Location:\s*/i, "").replace(/\s+/g, " ").trim() : null;
+        add(e.what_happened, "Senate public hearing (its transcript is out)");
+        add(e.record, { what: "hearing transcript", tool: { name: "get_hearing_transcript", arguments: { filename: String(r.filename ?? r.id) } } });
+      }
+    } else notes.push("Senate hearing transcripts by date come only from the Senate's live API, and there is no API key.");
+  }
+
+  // The joint hearing calendar and the Assembly committees' hearings pages (copy of nyassembly.gov).
+  for (const h of (await siteHearings(date, date)) ?? []) {
+    const chambers = (h.chambers as string[]) ?? [];
+    const c: Chamber = chambers.includes("assembly") ? "assembly" : "senate";
+    if (!want(c, "public_hearing")) continue;
+    const e = ev.get({ date, chamber: c, kind: "public_hearing", title: String(h.title ?? "") });
+    e.time ??= (h.time as string) ?? null;
+    e.place ??= (h.place as string) ?? null;
+    if (chambers.length > 1) add(e.what_happened, `Joint hearing (${chambers.join(" and ")})`);
+    add(e.what_happened, `Listed on the ${h.listedOn}`);
+    if (h.noticeUrl) add(e.record, { what: "hearing notice on nyassembly.gov", url: String(h.noticeUrl) });
+    if (h.videoUrl) add(e.video, { url: String(h.videoUrl) });
+  }
+
+  // Assembly floor: the transcript files for the day, their whole-session video, floor calendars.
+  if (want("assembly", "floor_session")) {
+    for (const f of (await localAssemblyFloorOn(date)) ?? []) {
+      const e = ev.get({ date, chamber: "assembly", kind: "floor_session" });
+      add(e.what_happened, "Assembly floor session");
+      add(e.record, { what: "floor transcript", url: f.htmlUrl });
+      if (f.pdfUrl) add(e.record, { what: "floor transcript (PDF)", url: f.pdfUrl });
+      for (const v of f.videoUrls) {
+        const clip = wholeClip(v);
+        if (clip) add(e.video, { url: clip });
+      }
+    }
+    for (const c of (await siteFloorCalendars(date, date)) ?? []) {
+      const e = ev.get({ date, chamber: "assembly", kind: "floor_session" });
+      add(e.what_happened, `Assembly floor calendar ${c.label ?? c.number ?? ""}`.trim());
+      if (c.sourceUrl) add(e.record, { what: "floor calendar on nyassembly.gov", url: String(c.sourceUrl) });
+    }
+  }
+
+  // Assembly committee meetings: agendas BetaNYC read.
+  if (want("assembly", "committee_meeting")) {
+    for (const a of (await siteAgendas(date, date)) ?? []) {
+      const e = ev.get({ date, chamber: "assembly", kind: "committee_meeting", committee: String(a.committee) });
+      e.time ??= (a.time as string) ?? null;
+      e.place ??= (a.place as string) ?? null;
+      add(e.what_happened, "Committee meeting (agenda posted)");
+      if (a.sourceUrl) add(e.record, { what: "committee agenda on nyassembly.gov", url: String(a.sourceUrl) });
+    }
+  }
+
+  const days = await sessionDays();
+  const inSession = days?.has(year) ? days.get(year)!.includes(date) : null;
+  const events = ev.all();
+  const usedYoutube = await finishVideo(events, null, null);
+  if (events.length === 0) {
+    notes.push(inSession === false
+      ? "Nothing found for this day, and the Legislature's session calendar does not list it as a session day."
+      : "Nothing found for this day in any source this server has.");
+  }
+  const siteAsOf = oldest([await partDate("agendas"), await partDate("hearings"), await partDate("calendars")]);
+  return { date, inSession, events, notes, sources: { live, localCopy, assemblySite: siteAsOf, youtube: usedYoutube } };
+}

@@ -710,7 +710,7 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "find_bill_discussion",
     description:
       "What was said about a bill: passages from Senate floor and hearing transcripts that mention it, " +
-      "and links to the Assembly floor transcripts and video where it was taken up. Passages and links only.",
+      "and links to the Assembly floor transcripts and video where it was taken up. Passages and links only. Every event's video: find_bill_video.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -719,6 +719,38 @@ const DOMAIN_TOOLS: Tool[] = [
         session_year: { type: "number", description: "Session year (odd year, e.g. 2025). Defaults to current session." },
       },
       required: ["print_no"],
+    },
+  },
+
+  // ── Video finder (#123) ───────────────────────────────────────────────────
+  {
+    name: "find_bill_video",
+    description:
+      "Where a bill came up, with video: each committee meeting, floor session and hearing in both chambers, oldest " +
+      "first, with date, place, the record and a video link (time-stamped where known) or where the video lives.",
+    inputSchema: {
+      additionalProperties: false,
+      type: "object",
+      properties: {
+        print_no: { type: "string", description: "Senate or Assembly print number, e.g. S6953 or A11560" },
+        session_year: { type: "number", description: "Session year (odd year, e.g. 2025). Defaults to current session." },
+      },
+      required: ["print_no"],
+    },
+  },
+  {
+    name: "find_video_by_date",
+    description:
+      "One day's floor sessions, committee meetings and hearings in both chambers, each with its record and video link, or where the video lives.",
+    inputSchema: {
+      additionalProperties: false,
+      type: "object",
+      properties: {
+        date: { type: "string", description: "The day, YYYY-MM-DD" },
+        chamber: { type: "string", enum: ["senate", "assembly"], description: "One chamber only (optional)" },
+        kind: { type: "string", enum: ["floor_session", "committee_meeting", "public_hearing"], description: "One kind only (optional)" },
+      },
+      required: ["date"],
     },
   },
 

@@ -27,6 +27,10 @@ Epic #134. Not yet in a version: the version and release are BetaNYC's call.
   (keyless), else the live search `sponsor.member.memberId:{id}`; co- and multi-sponsors live only
   (`\*.coSponsors.items.memberId`, `\*.multiSponsors.items.memberId`). Resolutions are left out
   unless asked (`billType.resolution:false`). The member is checked for chamber and session first.
+- **`get_member_profile` (#125).** One member for a session in one call: seats held (in order),
+  sessions served, committees (Senate committee records with titles; Assembly rosters from the
+  copy of nyassembly.gov), sponsored and co-sponsored bill counts (from `get_member_bills`) and
+  links. Each part names its source; a part with no data says why.
 - `fetchMeetings` in `src/committees.ts`, shared by `get_committee_meetings` and the video finder.
 
 ## [4.0.0] - Unreleased

@@ -46,7 +46,9 @@ test("every tool is annotated: read-only, with openWorldHint and a title", () =>
 // find_bill_discussion's description fit inside the rounding.
 // 2026-12-13: +1,000 for get_member_bills (#124, epic #134): its definition is 968 characters,
 // rounded up to the next 100.
-const BUDGET_CHARS = 35_100;
+// 2026-12-13: +700 for get_member_profile (#125, epic #134): its definition is 657 characters,
+// rounded up to the next 100.
+const BUDGET_CHARS = 35_800;
 
 test("tool definitions plus server instructions stay within the size budget", () => {
   const size = toolListSize(TOOLS, SERVER_INSTRUCTIONS);

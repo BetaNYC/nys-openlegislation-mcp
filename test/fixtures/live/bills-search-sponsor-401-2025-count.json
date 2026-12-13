@@ -1,0 +1,164 @@
+{
+  "request": "GET /bills/2025/search?term=sponsor.member.memberId%3A401+AND+billType.resolution%3Afalse&limit=1&offset=1",
+  "recorded": "2026-12-13T13:37:28.811Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "search-results list",
+    "total": 149,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 1,
+    "result": {
+      "items": [
+        {
+          "result": {
+            "basePrintNo": "S9196",
+            "session": 2025,
+            "basePrintNoStr": "S9196-2025",
+            "printNo": "S9196",
+            "billType": {
+              "chamber": "SENATE",
+              "desc": "Senate",
+              "resolution": false
+            },
+            "title": "Relates to prohibiting the establishment of new for-profit hospices",
+            "activeVersion": "",
+            "year": 2026,
+            "publishedDateTime": "2026-02-13T09:23:42.728494",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 401,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Liz Krueger",
+                "shortName": "KRUEGER",
+                "imgName": "401_liz_krueger.jpg",
+                "sessionMemberId": 2345,
+                "sessionYear": 2025,
+                "districtCode": 28,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "Prohibits the establishment of new for-profit hospices or increasing the capacity of existing for-profit hospices.",
+            "signed": false,
+            "adopted": false,
+            "vetoed": false,
+            "status": {
+              "statusType": "IN_SENATE_COMM",
+              "statusDesc": "In Senate Committee",
+              "actionDate": "2026-06-05",
+              "committeeName": "Rules",
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "IN_SENATE_COMM",
+                  "statusDesc": "In Senate Committee",
+                  "actionDate": "2026-06-05",
+                  "committeeName": "Rules",
+                  "billCalNo": null
+                }
+              ],
+              "size": 1
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "S9196",
+                    "session": 2025,
+                    "basePrintNoStr": "S9196-2025",
+                    "printNo": "S9196",
+                    "version": ""
+                  },
+                  "date": "2026-02-13",
+                  "chamber": "SENATE",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO HEALTH"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9196",
+                    "session": 2025,
+                    "basePrintNoStr": "S9196-2025",
+                    "printNo": "S9196",
+                    "version": ""
+                  },
+                  "date": "2026-03-17",
+                  "chamber": "SENATE",
+                  "sequenceNo": 2,
+                  "text": "1ST REPORT CAL.559"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9196",
+                    "session": 2025,
+                    "basePrintNoStr": "S9196-2025",
+                    "printNo": "S9196",
+                    "version": ""
+                  },
+                  "date": "2026-03-18",
+                  "chamber": "SENATE",
+                  "sequenceNo": 3,
+                  "text": "2ND REPORT CAL."
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9196",
+                    "session": 2025,
+                    "basePrintNoStr": "S9196-2025",
+                    "printNo": "S9196",
+                    "version": ""
+                  },
+                  "date": "2026-03-19",
+                  "chamber": "SENATE",
+                  "sequenceNo": 4,
+                  "text": "ADVANCED TO THIRD READING"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9196",
+                    "session": 2025,
+                    "basePrintNoStr": "S9196-2025",
+                    "printNo": "S9196",
+                    "version": ""
+                  },
+                  "date": "2026-06-05",
+                  "chamber": "SENATE",
+                  "sequenceNo": 5,
+                  "text": "COMMITTED TO RULES"
+                }
+              ],
+              "size": 5
+            },
+            "publishStatusMap": {
+              "items": {
+                "": {
+                  "version": "",
+                  "published": true,
+                  "effectDateTime": "2026-02-13T09:23:42.780957"
+                }
+              },
+              "size": 1
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        }
+      ],
+      "size": 1
+    }
+  }
+}

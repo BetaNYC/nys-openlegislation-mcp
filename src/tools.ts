@@ -421,6 +421,21 @@ const DOMAIN_TOOLS: Tool[] = [
     },
   },
   {
+    name: "get_member_profile",
+    description:
+      "One member in one call: names, seats and sessions served, committees, counts of bills sponsored and co-sponsored, and links. Each part names its source.",
+    inputSchema: {
+      additionalProperties: false,
+      type: "object",
+      properties: {
+        member_id: { type: "number", description: "Member ID (list_members, search_members)" },
+        chamber: { type: "string", enum: ["senate", "assembly"] },
+        session_year: { type: "number", description: "Session year (odd year, e.g. 2025). Defaults to the current session." },
+      },
+      required: ["member_id", "chamber"],
+    },
+  },
+  {
     name: "search_members",
     description:
       "Search for NYS legislators by name. Every result carries `chamber`, and `fullName` where known " +

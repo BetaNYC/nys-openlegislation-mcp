@@ -43,7 +43,7 @@ const one = (body, topic) => body.sources.find((s) => s.topic === topic);
 test("every tool says where its data comes from, so a new tool cannot ship unexplained", () => {
   assertEveryToolExplained(DS_TEXT, NAMES);
   assert.throws(() => assertEveryToolExplained(DS_TEXT, [...NAMES, "brand_new_tool"]), /brand_new_tool/);
-  assert.equal(NAMES.length, 34); // + get_member_bills (#124); + find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103), get_legislature_schedule (#99, #100), find_bill_video and find_video_by_date (#123)
+  assert.equal(NAMES.length, 35); // + get_member_bills (#124), get_member_profile (#125); + find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103), get_legislature_schedule (#99, #100), find_bill_video and find_video_by_date (#123)
 });
 
 test("seven sources: the Senate's official records twice (shared module 1.4.0), the State's district shapes (#102), COELIG's lobbying registrations (#101), nyassembly.gov bill pages (#95, #96), the Assembly's floor transcripts (#97) and BetaNYC's copy of nyassembly.gov's committee and schedule pages (#98)", async () => {
@@ -54,7 +54,7 @@ test("seven sources: the Senate's official records twice (shared module 1.4.0), 
   assert.equal(site.source_url, "https://nyassembly.gov/leg/"); // one upstream with nyassembly and assembly-transcripts
   assert.equal(site.official, true);
   assert.deepEqual(site.changed_by_betanyc.steps, ["reshaped", "fields-removed"]);
-  assert.deepEqual(site.tools, ["list_committees", "get_committee", "get_committee_meetings", "get_legislature_schedule", "find_bill_video", "find_video_by_date"]);
+  assert.deepEqual(site.tools, ["list_committees", "get_committee", "get_committee_meetings", "get_legislature_schedule", "find_bill_video", "find_video_by_date", "get_member_profile"]);
   const d = one(body, "districts");
   assert.equal(d.publisher, "New York State Office of Information Technology Services");
   assert.equal(d.official, true);
@@ -174,7 +174,7 @@ test("about_data over stdio, with no key: live is not available, the copy gives 
   await client.connect(new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"], env, stderr: "ignore" }));
   try {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 34); // + get_member_bills (#124); with find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103), get_legislature_schedule (#99, #100), find_bill_video and find_video_by_date (#123)
+    assert.equal(tools.length, 35); // + get_member_bills (#124), get_member_profile (#125); with find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103), get_legislature_schedule (#99, #100), find_bill_video and find_video_by_date (#123)
     const listed = tools.find((t) => t.name === "about_data");
     assert.match(listed.description, /Topics on this server: live, corpus, districts, lobbying, nyassembly, assembly-transcripts, assembly-site/);
     assert.match(client.getInstructions() ?? "", /call about_data/);

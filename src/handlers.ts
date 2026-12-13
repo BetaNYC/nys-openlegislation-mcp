@@ -132,6 +132,7 @@ import {
 } from "./billDiscussion.js";
 import { findBillVideo, findVideoByDate, VIDEO_RULES_NOTE, type VideoEvent } from "./videoFinder.js";
 import { YOUTUBE_SOURCE_LINE } from "./senateVideo.js";
+import { seatsIn, senateCommittees, billCounts, assemblyParts } from "./memberProfile.js";
 import { findMember, memberHead, liveMemberBills, memberBillRow, COSPONSOR_NEEDS_KEY, MULTISPONSOR_NOTE, type Role } from "./memberBills.js";
 
 /** A list's page. `lowered`: the caller asked for more than the tool's maximum, so `limit` is
@@ -835,6 +836,11 @@ async function callToolUncapped(
         return memberBills(apiKey, member_id, chamber, session_year, (role ?? "sponsor") as Role, include_resolutions ?? false, pageOf(limit, offset, 25, 100));
       }
 
+      case "get_member_profile": {
+        const { member_id, chamber, session_year } = parseArgs(name, { member_id: WHOLE, chamber: CHAMBER, session_year: YEAR.optional() }, args);
+        return memberProfile(apiKey, member_id, chamber, session_year);
+      }
+
       case "search_members": {
         const { term, chamber, session_year, limit, offset } = parseArgs(name, {
           term: z.string(),
@@ -1292,6 +1298,67 @@ async function memberBills(apiKey: ApiKey, memberId: number, chamber: "senate" |
   const live = await liveMemberBills(apiKey, year, memberId, role, resolutions, page.limit, page.offset);
   const payload = { member, session: year, role, items: live.items, size: live.items.length, ...(live.total !== undefined ? { total: live.total } : {}), ...(notes.length ? { betanyc: { note: notes.join(" ") } } : {}) };
   return answer(payload, "live", page, undefined, hint);
+}
+
+/** get_member_profile (#125): the member, seats, committees, bill counts and links, each part
+ * with its source; a part with no data says why. */
+async function memberProfile(apiKey: ApiKey, memberId: number, chamber: "senate" | "assembly", sessionYear: number | undefined): Promise<CallToolResult> {
+  const year = sessionOf(sessionYear ?? currentSessionYear());
+  const m = await findMember(apiKey, year, chamber, memberId, "get_member_profile");
+  if (!m.ok) return toolError(m.message);
+  const rec = m.record;
+  const seats = seatsIn(rec, year);
+  const head = memberHead(rec, year);
+  let live = m.from === "live";
+  let local = m.from === "local";
+  const member = {
+    ...head,
+    seats,
+    sessionsServed: rec.service?.sessionYearsServed ?? null,
+    from: m.from === "local" ? "local copy" : "Open Legislation API",
+  };
+  const notes: string[] = [];
+  if (seats.length > 1) notes.push(`This member held ${seats.length} seats in session ${year}; seats lists them in order.`);
+  if (head.incumbent === false) notes.push("This member is no longer serving.");
+  let committees: unknown;
+  let links: Record<string, unknown> = {
+    bills: { tool: "get_member_bills", arguments: { member_id: memberId, chamber, session_year: year } },
+    member_record: { tool: "get_member", arguments: { member_id: memberId, chamber, session_year: year } },
+  };
+  let siteAsOf: string | null = null;
+  if (chamber === "senate") {
+    const c = await senateCommittees(apiKey, year, memberId);
+    if (c.live) live = true;
+    if (c.from === "local copy") local = true;
+    committees = { value: c.value, from: c.from, ...(c.note ? { note: c.note } : {}) };
+  } else {
+    const a = await assemblyParts(seats.at(-1)?.district ?? null);
+    committees = a.committees;
+    siteAsOf = a.asOf;
+    if (a.page) links = { nyassembly_member_page: a.page, ...links };
+  }
+  const counts = await billCounts(apiKey, year, memberId);
+  if (counts.live) live = true;
+  if (counts.local) local = true;
+  const payload = {
+    member,
+    session: year,
+    committees,
+    bills: { sponsored: counts.sponsored, cosponsored: counts.cosponsored, note: "Resolutions are not counted." },
+    links,
+    ...(notes.length ? { betanyc: { note: notes.join(" ") } } : {}),
+  };
+  const lines: string[] = [];
+  if (live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: LIVE_CHANGES }).text);
+  if (local) {
+    const d = await corpusDateFor("members");
+    lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: LOCAL_CHANGES }).text);
+  }
+  if (chamber === "assembly" && (committees as { value: unknown }).value) {
+    lines.push(provenance({ ...ASSEMBLY_SITE_SOURCE, kind: "snapshot", asOf: siteAsOf ?? undefined, changedByBetanyc: ASSEMBLY_SITE_CHANGES }).text);
+  }
+  lines.push(CAVEAT);
+  return { content: [{ type: "text", text: `${JSON.stringify(payload, null, 2)}${FOOTER_SEP}${lines.join("\n")}` }] };
 }
 
 /** A video finder answer (#123): the events, then one source line per source used, so every

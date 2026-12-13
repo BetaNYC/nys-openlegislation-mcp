@@ -443,7 +443,7 @@ It stays quiet, opening no issue, while the repository variable `CORPUS_AUTO_PUB
 
 ## Tools
 
-34 tools, listed below by kind.
+35 tools, listed below by kind.
 
 Every tool rejects parameters it does not declare, rather than ignoring them.
 Passing an undeclared key returns an error naming both the offending key and the
@@ -498,6 +498,7 @@ new doc type in a browser before adding it.
 | `get_member` | Get a specific legislator by member ID; errors if the member sits in the other chamber from `chamber`. Full and short name, district, chamber, sessions served, and an email address under `person`; the API has no party, phone or office address. The record is read as of the session asked; when the API has only another session's record, `betanyc.note` says which (a corpus downloaded before 4.0.0 may have only the short name and district) |
 | `search_members` | Search legislators by name; every row carries `chamber`, and `fullName` where known (a locally served member who has never prime-sponsored a bill has none). Defaults to the current session. Served from the local corpus when present (works without a key), as summaries like `list_members` rows; live rows are full records read as of the session asked |
 | `get_member_bills` | Bills a member sponsored (`role: "sponsor"`, the default), co-sponsored (`"cosponsor"`) or multi-sponsored (`"multisponsor"`, Assembly bills only) in one session: print number, title, status and its date, committee, signed or vetoed, the member's role, and the nysenate.gov link; paged (`limit` default 25, max 100; `offset`). Resolutions are left out unless `include_resolutions: true`. Prime sponsors come from the local copy when it has the session (works without a key), otherwise from the live bill search (`sponsor.member.memberId:{id}`); co- and multi-sponsors only from the live search (`\*.coSponsors.items.memberId:{id}`), since the local copy keeps each bill's sponsor but not its co-sponsors. The member is checked first: the wrong chamber or an unknown ID is an error, and a member who left is noted |
+| `get_member_profile` | One member for a session in one call: names, the seat or seats held that session (in order), sessions served, incumbent; committees (Senate: from the committee records, with the member's title, the local copy when its rows carry members, else one live request; Assembly: the current rosters in BetaNYC's copy of nyassembly.gov); counts of bills sponsored and co-sponsored (resolutions not counted, via `get_member_bills`); and links (the nyassembly.gov member page from the copy; tool calls for the rest; no guessed URLs). Each part names its source, and a part with no data says why |
 
 ### Districts
 

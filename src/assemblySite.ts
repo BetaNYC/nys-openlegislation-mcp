@@ -333,3 +333,25 @@ export function oldest(dates: (string | null)[]): string | null {
   if (known.length === 0) return null;
   return known.reduce((a, b) => (Date.parse(a) <= Date.parse(b) ? a : b));
 }
+
+/** The Assembly committees whose current roster (as BetaNYC last read it) lists this district's
+ * member, with the role and the committee's link; null when no roster is stored. */
+export async function siteCommitteesForDistrict(district: number): Promise<Array<{ name: string; group: string; role: string; url: string; firstSeenAt: string }> | null> {
+  return queryCorpus((db) => {
+    if (!tableExists(db, "assembly_committee_members") || !tableExists(db, "assembly_committees")) return null;
+    const any = db.prepare("SELECT 1 FROM assembly_committee_members LIMIT 1").get();
+    if (!any) return null;
+    const rows = db.prepare(`SELECT m.role, m.observed_at, c.name, c.grp, c.committee_id FROM (${CURRENT("assembly_committee_members", "AND t.district = ?")}) m
+      JOIN (${CURRENT("assembly_committees")}) c ON c.key = m.committee_key ORDER BY m.role = 'member', c.name`).all(district) as Row[];
+    return rows.map((r) => ({ name: r.name, group: r.grp, role: r.role, url: `https://nyassembly.gov/comm/?id=${r.committee_id}`, firstSeenAt: r.observed_at }));
+  });
+}
+
+/** The member's page on nyassembly.gov for a district, from the copy of the member list; null when not stored. */
+export async function siteMemberPage(district: number): Promise<{ name: string; url: string } | null> {
+  return queryCorpus((db) => {
+    if (!tableExists(db, "assembly_members_site")) return null;
+    const r = db.prepare(CURRENT("assembly_members_site", "AND t.district = ?")).get(district) as Row | undefined;
+    return r?.url ? { name: r.name, url: r.url } : null;
+  }).then((v) => v ?? null);
+}

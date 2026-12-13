@@ -896,3 +896,15 @@ export function localMemberBills(sessionYear: number, memberId: number, resoluti
 export function localHasBills(sessionYear: number): Promise<boolean | null> {
   return query((db) => Boolean(db.prepare("SELECT 1 FROM bills WHERE session_year = ? LIMIT 1").get(sessionOf(sessionYear))));
 }
+
+// ─── Member profile (#125) ────────────────────────────────────────────────────
+
+/** The Senate committees of a session as the local copy keeps them (current versions), only
+ * when the rows carry their members (`committeeMembers`); null otherwise. */
+export function localCommitteesWithMembers(sessionYear: number, chamber: string): Promise<Record<string, unknown>[] | null> {
+  return query((db) => {
+    const rows = (db.prepare("SELECT raw_json FROM committees WHERE session_year = ? AND chamber = ? ORDER BY name").all(sessionOf(sessionYear), chamber.toUpperCase()) as Row[])
+      .map((r) => JSON.parse(r.raw_json));
+    return rows.length && rows.every((c) => c && typeof c === "object" && "committeeMembers" in c) ? rows : null;
+  });
+}

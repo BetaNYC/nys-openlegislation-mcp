@@ -1,0 +1,174 @@
+{
+  "request": "GET /bills/2025/search?term=%5C*.coSponsors.items.memberId%3A401+AND+billType.resolution%3Afalse&limit=1&offset=1",
+  "recorded": "2026-12-13T13:37:29.848Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "search-results list",
+    "total": 364,
+    "offsetStart": 1,
+    "offsetEnd": 1,
+    "limit": 1,
+    "result": {
+      "items": [
+        {
+          "result": {
+            "basePrintNo": "S9182",
+            "session": 2025,
+            "basePrintNoStr": "S9182-2025",
+            "printNo": "S9182B",
+            "billType": {
+              "chamber": "SENATE",
+              "desc": "Senate",
+              "resolution": false
+            },
+            "title": "Enacts the stop subsidizing data centers act",
+            "activeVersion": "B",
+            "year": 2026,
+            "publishedDateTime": "2026-02-11T12:15:16.60401",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 1237,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Rachel May",
+                "shortName": "MAY",
+                "imgName": "1057_Rachel_May.jpg",
+                "sessionMemberId": 2365,
+                "sessionYear": 2025,
+                "districtCode": 48,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "Prohibits allocation of economic development power to data centers; provides for certain caps on amounts and eligibility for industrial development agency financial assistance; provides for the return of industrial development agency-awarded financial assistance if certain job levels are not maintained within 5 years of project completion; designates the department of environmental conservation as the mandatory lead agency for environmental quality review of any action consuming over 20 megawatts; requires environmental quality review for any action within 10 miles of a federally recognized Indian nation's territory.",
+            "signed": false,
+            "adopted": false,
+            "vetoed": false,
+            "status": {
+              "statusType": "IN_SENATE_COMM",
+              "statusDesc": "In Senate Committee",
+              "actionDate": "2026-05-22",
+              "committeeName": "Energy And Telecommunications",
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "IN_SENATE_COMM",
+                  "statusDesc": "In Senate Committee",
+                  "actionDate": "2026-05-22",
+                  "committeeName": "Energy And Telecommunications",
+                  "billCalNo": null
+                }
+              ],
+              "size": 1
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "S9182",
+                    "session": 2025,
+                    "basePrintNoStr": "S9182-2025",
+                    "printNo": "S9182",
+                    "version": ""
+                  },
+                  "date": "2026-02-11",
+                  "chamber": "SENATE",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO ENERGY AND TELECOMMUNICATIONS"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9182",
+                    "session": 2025,
+                    "basePrintNoStr": "S9182-2025",
+                    "printNo": "S9182",
+                    "version": ""
+                  },
+                  "date": "2026-05-13",
+                  "chamber": "SENATE",
+                  "sequenceNo": 2,
+                  "text": "AMEND (T) AND RECOMMIT TO ENERGY AND TELECOMMUNICATIONS"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9182",
+                    "session": 2025,
+                    "basePrintNoStr": "S9182-2025",
+                    "printNo": "S9182A",
+                    "version": "A"
+                  },
+                  "date": "2026-05-13",
+                  "chamber": "SENATE",
+                  "sequenceNo": 3,
+                  "text": "PRINT NUMBER 9182A"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9182",
+                    "session": 2025,
+                    "basePrintNoStr": "S9182-2025",
+                    "printNo": "S9182A",
+                    "version": "A"
+                  },
+                  "date": "2026-05-22",
+                  "chamber": "SENATE",
+                  "sequenceNo": 4,
+                  "text": "AMEND AND RECOMMIT TO ENERGY AND TELECOMMUNICATIONS"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S9182",
+                    "session": 2025,
+                    "basePrintNoStr": "S9182-2025",
+                    "printNo": "S9182B",
+                    "version": "B"
+                  },
+                  "date": "2026-05-22",
+                  "chamber": "SENATE",
+                  "sequenceNo": 5,
+                  "text": "PRINT NUMBER 9182B"
+                }
+              ],
+              "size": 5
+            },
+            "publishStatusMap": {
+              "items": {
+                "": {
+                  "version": "",
+                  "published": true,
+                  "effectDateTime": "2026-02-11T12:15:16.658988"
+                },
+                "A": {
+                  "version": "A",
+                  "published": true,
+                  "effectDateTime": "2026-05-13T00:00"
+                },
+                "B": {
+                  "version": "B",
+                  "published": true,
+                  "effectDateTime": "2026-05-22T00:00"
+                }
+              },
+              "size": 3
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        }
+      ],
+      "size": 1
+    }
+  }
+}

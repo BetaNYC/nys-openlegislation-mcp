@@ -32,6 +32,7 @@ on:
       - "scripts/**"
       - "**/*.sh"
       - ".github/workflows/corpus-build.yml"
+      - "data/snapshots/**"
       - "eval/**"
       - "DATA-SOURCES.json"
       - "data.json"
@@ -48,9 +49,13 @@ on:
       - "scripts/**"
       - "**/*.sh"
       - ".github/workflows/corpus-build.yml"
+      - "data/snapshots/**"
       - "eval/**"
       - "DATA-SOURCES.json"
       - "data.json"
+  # The roster snapshot workflow (roster-snapshot.yml) starts CI on its data/rosters-* branch by
+  # hand: a pull request opened with GITHUB_TOKEN starts no workflows on its own.
+  workflow_dispatch:
 
 permissions:
   contents: read

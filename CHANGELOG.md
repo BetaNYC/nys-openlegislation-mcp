@@ -49,6 +49,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `fetch-data.js` rewrote `include_law_text` and `include_transcript_text` from its own flags on
   every run, so `--types=members` turned a copy with law text into one marked without. It now
   writes each only when that run downloaded laws or transcripts.
+- `list_hearing_transcripts` never answered from a local copy: `localListHearingTranscripts`
+  sorted by a `date` column that `hearing_transcripts` does not have, the query failed and
+  `query()` returned null, so the tool went live (or, with no key, said the copy had none). It
+  now sorts by the hearing's `date` in its JSON, then its `id`.
 
 ### Changed
 
@@ -136,6 +140,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a manifest, exit codes, and the server's type table matching the script's.
 - `test/corpus-dates.test.js`: a date for every type, and the release in `about_data`.
 - `test/answer-size.test.js`: oversized bills, transcripts, a law section and a law tree stay under the 25,000-byte budget, with notes; `full_text` and `text_offset` page through text; the backstop cuts and keeps the source lines (#76).
+- `test/local-copy.test.js`: the local copy lists its hearings, newest first, from the scripts' own schema.
 
 ## [3.0.1] - 2026-12-09
 

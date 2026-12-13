@@ -43,13 +43,19 @@ const one = (body, topic) => body.sources.find((s) => s.topic === topic);
 test("every tool says where its data comes from, so a new tool cannot ship unexplained", () => {
   assertEveryToolExplained(DS_TEXT, NAMES);
   assert.throws(() => assertEveryToolExplained(DS_TEXT, [...NAMES, "brand_new_tool"]), /brand_new_tool/);
-  assert.equal(NAMES.length, 27);
+  assert.equal(NAMES.length, 28);
 });
 
-test("two sources, both the Senate's official records, reshaped by BetaNYC (shared module 1.4.0)", async () => {
+test("three sources: the Senate's official records, and BetaNYC's copy of nyassembly.gov, all reshaped by BetaNYC (shared module 1.4.0)", async () => {
   const { body } = await ask({});
-  assert.deepEqual(body.topics, ["live", "corpus"]);
-  for (const s of body.sources) {
+  assert.deepEqual(body.topics, ["live", "corpus", "assembly-site"]);
+  const site = one(body, "assembly-site");
+  assert.equal(site.publisher, "New York State Assembly");
+  assert.equal(site.source_url, "https://nyassembly.gov/");
+  assert.equal(site.official, true);
+  assert.deepEqual(site.changed_by_betanyc.steps, ["reshaped", "fields-removed"]);
+  assert.deepEqual(site.tools, ["list_committees", "get_committee", "get_committee_meetings", "get_legislature_schedule"]);
+  for (const s of body.sources.filter((x) => x.topic !== "assembly-site")) {
     assert.equal(s.publisher, "New York State Senate", s.topic);
     assert.equal(s.source_url, "https://legislation.nysenate.gov/static/docs/html/index.html", s.topic);
     assert.equal(s.official, true, s.topic);
@@ -102,6 +108,9 @@ test("a corpus synced by 3.0.0 or later: the stored New York time, with its offs
 test("a tool name works as a topic: live-only tools have one source, corpus-backed tools two", async () => {
   assert.deepEqual((await ask({ topic: "get_bill_votes" })).body.sources.map((s) => s.topic), ["live"]);
   assert.deepEqual((await ask({ topic: "get_bill" })).body.sources.map((s) => s.topic), ["live", "corpus"]);
+  // #98 #99 #100: the Assembly committee tools also answer from the copy of nyassembly.gov.
+  assert.deepEqual((await ask({ topic: "get_committee" })).body.sources.map((s) => s.topic), ["live", "corpus", "assembly-site"]);
+  assert.deepEqual((await ask({ topic: "get_legislature_schedule" })).body.sources.map((s) => s.topic), ["assembly-site"]);
 });
 
 test("an unknown topic is an error that lists the topics", async () => {
@@ -142,9 +151,9 @@ test("about_data over stdio, with no key: live is not available, the copy gives 
   await client.connect(new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"], env, stderr: "ignore" }));
   try {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 27);
+    assert.equal(tools.length, 28);
     const listed = tools.find((t) => t.name === "about_data");
-    assert.match(listed.description, /Topics on this server: live, corpus/);
+    assert.match(listed.description, /Topics on this server: live, corpus, assembly-site/);
     assert.match(client.getInstructions() ?? "", /call about_data/);
 
     const r = await client.callTool({ name: "about_data", arguments: {} });

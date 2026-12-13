@@ -15,6 +15,7 @@ already scrubbed.
 | `mem.html` | `/mem/` (150 members) |
 | `comm.html` | `/comm/` (committee index) |
 | `comm159_mem.html` | `/comm/?id=159&sec=membership` (Science & Technology roster) |
+| `comm144_mem.html` | `/comm/?id=144&sec=membership` (a subcommittee with no members; read 2026-12-13 through the fetcher) |
 | `comm159_hear.html` | `/comm/?id=159&sec=hearings` |
 | `leadership.html` | `/mem/leadership/` |
 | `bill_A06453.html` | A06453-2025: summary, actions, committee votes, floor votes (none), memo |

@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Assembly committees, rosters, leadership, agendas, floor calendars, hearings and session days
+  from nyassembly.gov (#98, #99, #100, part of #85).** `scripts/fetch-assembly-site.js
+  --part=<part>|daily|weekly|monthly` reads them through `scripts/assembly/fetch.js` into new
+  corpus tables (`scripts/lib/assembly-store.js`) that keep history: a new version only when a
+  record's hash changes, a "removed" version for a committee, roster line, leadership post or
+  member gone from its page, nothing deleted; agendas, floor calendars and hearings are an
+  archive. Each part is all or nothing, dated by `sync_state.fetched_at_assembly_<part>`. Exit 1
+  when a part fails (nothing from it written), 3 when the site refuses (every part stops).
+  Emails, office addresses and hearing contacts are not kept. `corpus-build.yml` runs `daily`,
+  `weekly` or `monthly` with its mode, and treats exit 3 as a warning. Corpus schema version 3
+  (`fetch-data.js` and `sync.js` create the empty tables).
+- **`get_legislature_schedule` (#99, #100).** From a date (default today) for 1 to 31 days: the
+  scheduled session days (`inSession` for one day), public hearings of both chambers from the
+  joint hearing calendar and the Assembly committees' hearings pages, and Assembly committee
+  agendas and floor calendars (bills as API print numbers), from BetaNYC's copy of nyassembly.gov.
+  Tool-list budget raised by 800 characters for it.
 - **Assembly site reader, shared pieces (#94, part of #85).** `scripts/assembly/fetch.js` reads
   nyassembly.gov and www2.assembly.state.ny.us at build time only: one request at a time, at least
   4 seconds apart across processes (a lock in `NYS_ASSEMBLY_LOCK_DIR`), an honest User-Agent,
@@ -35,6 +51,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`list_committees`, `get_committee` and `get_committee_meetings` answer for the Assembly from
+  BetaNYC's copy of nyassembly.gov (#98, #99)** when the local copy has it, for the session it was
+  read in: the committees with chairs and member counts, a committee's chair and members with the
+  roster changes seen, and its archived agendas and public hearings. Each answer names
+  nyassembly.gov (New York State Assembly) as the source, says BetaNYC collected and reshaped it,
+  gives the date that part was read, and says the site has no party, vice chair or ranking
+  member. Otherwise the #60 note stands: the API has no Assembly committees. `about_data` has a
+  third source, `assembly-site`.
 - `scripts/fetch-data.js` and `scripts/sync.js` send every request through one shared client, `scripts/lib/api-client.js` (#87). It sends one request at a time, at least `NYS_API_MIN_INTERVAL_MS` apart (default 500 ms). On a 429 it waits `Retry-After` plus jitter and retries; on a 502, 503, 504 or network error it backs off exponentially with jitter. It gives up after four retries and never retries a 400 or other 4xx. Before, one 429 or 503 lost the item. The key is removed from every error message and log line.
 - `scripts/sync.js` now exits non-zero when an item fails or the updates list cannot be read. It already left the sync time unchanged; now a scheduled job also sees the failure.
 - **Tool descriptions match what the API and the local copy give (#78).** `get_member` no longer

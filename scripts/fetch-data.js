@@ -26,6 +26,7 @@ import { backfillMemberFullNames, ensureMemberFullNameColumn } from "./lib/membe
 import { initialWatermark, nyStamp, rangeEnd } from "./lib/ny-time.js";
 import { createApiClient } from "./lib/api-client.js";
 import { SCHEMA_VERSION } from "./lib/corpus-schema.js";
+import { ensureAssemblySchema } from "./lib/assembly-store.js";
 
 let Database;
 try {
@@ -184,6 +185,7 @@ function ensureColumn(table, column, ddl) {
 ensureColumn("bills", "active_version", "TEXT");
 ensureColumn("law_trees", "tree_json", "TEXT");
 ensureColumn("law_sections", "repealed_date", "TEXT"); // set by sync.js from /laws/repealed
+ensureAssemblySchema(db); // schema 3: the nyassembly.gov tables, filled by fetch-assembly-site.js
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

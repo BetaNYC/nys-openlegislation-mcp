@@ -109,8 +109,10 @@ test("get_committee for a missing Senate committee keeps the plain 404", async (
 
 test("tool descriptions match what the API returns for each chamber", () => {
   const d = (n) => TOOLS.find((t) => t.name === n).description;
-  assert.match(d("list_committees"), /no Assembly committees/);
-  assert.match(d("get_committee"), /Assembly ones are not in the API/);
+  // The API has no Assembly committees: they come from BetaNYC's copy of nyassembly.gov (#98).
+  assert.match(d("list_committees"), /Assembly: current ones, from BetaNYC's copy of nyassembly\.gov/);
+  assert.match(d("get_committee"), /Assembly: from BetaNYC's copy of nyassembly\.gov/);
+  assert.match(d("get_committee_meetings"), /Assembly: agendas and hearings BetaNYC kept from nyassembly\.gov/);
   assert.match(d("list_agendas"), /Senate committee agendas/);
   assert.match(d("get_agenda"), /Senate committee agenda/);
   assert.match(d("list_hearing_transcripts"), /Most Assembly hearings are not in the API/);

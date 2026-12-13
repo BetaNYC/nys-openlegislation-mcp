@@ -63,10 +63,13 @@ export function parseCommitteeIndex(html, options = {}) {
 
 /**
  * @param {string} html
+ * @param {{ subcommittee?: boolean }} [options]  a subcommittee page may list no chair, and no
+ *   members when it says so ("No Members at this time", read on /comm/?id=144&sec=membership,
+ *   2026-12-13); a standing committee's may not.
  * @returns {{ name: string, chairs: Member[], members: Member[] }}
  *   where Member = { name: string, district: number, slug: string|null }
  */
-export function parseCommitteeRoster(html) {
+export function parseCommitteeRoster(html, options = {}) {
   const PAGE = "committee roster";
   const main = mainContent(html, PAGE);
   const name = text(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1] ?? "");
@@ -85,6 +88,12 @@ export function parseCommitteeRoster(html) {
   const chairs = read("comm-chair-wrapper");
   const members = read("comm-memlist-wrapper");
   contract(name, PAGE, "no <h1> committee name");
+  if (options.subcommittee) {
+    contract(members, PAGE, "no Members section");
+    const saysNone = /No\s*(?:<em>)?\s*Members\s*(?:<\/em>)?\s*at this time/i.test(elements(main, "section", "comm-memlist-wrapper")[0].inner);
+    contract(members.length > 0 || saysNone, PAGE, 'the Members section lists nobody and does not say "No Members at this time"');
+    return { name, chairs: chairs ?? [], members };
+  }
   contract(chairs && chairs.length > 0, PAGE, "no Chair section, or it lists nobody");
   contract(members && members.length > 0, PAGE, "no Members section, or it lists nobody");
   return { name, chairs, members };

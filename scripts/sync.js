@@ -39,6 +39,7 @@ import { createApiClient } from "./lib/api-client.js";
 import { flattenLawTree } from "./lib/law-tree.js";
 import { SCHEMA_VERSION, ensureColumn } from "./lib/corpus-schema.js";
 import { SYNCED_TYPES, freshAtKey, typeDate } from "./lib/freshness.js";
+import { ensureAssemblySchema } from "./lib/assembly-store.js";
 
 let Database;
 try {
@@ -126,6 +127,7 @@ async function apiFetch(path, params = {}) {
 ensureColumn(db, "bills", "active_version", "TEXT");
 ensureColumn(db, "law_trees", "tree_json", "TEXT");
 ensureColumn(db, "law_sections", "repealed_date", "TEXT");
+ensureAssemblySchema(db); // schema 3: the nyassembly.gov tables, filled by fetch-assembly-site.js
 
 const upsertBill = db.prepare(`
   INSERT INTO bills (session_year, print_no, base_print_no, title, summary, sponsor_name, status_desc, committee, published_date, last_updated, active_version, raw_json)

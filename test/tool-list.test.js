@@ -29,7 +29,10 @@ test("every tool is annotated: read-only, with openWorldHint and a title", () =>
 // missing Assembly hearings, list_members summaries), 1 character under the budget, so the next
 // description fix would have had to cut another. Raised by 1,000 (about 3.5%) on the operator's
 // decision (#57), to leave room for one or two such fixes; it is still a ceiling, not a target.
-const BUDGET_CHARS = 29_500;
+// 2026-12-13: +800 for get_legislature_schedule (#99, #100), epic #79: its definition is 722
+// characters, rounded up to the next 100. The Assembly wording on list_committees, get_committee
+// and get_committee_meetings (#98, #99) fit the old budget.
+const BUDGET_CHARS = 30_300;
 
 test("tool definitions plus server instructions stay within the size budget", () => {
   const size = toolListSize(TOOLS, SERVER_INSTRUCTIONS);

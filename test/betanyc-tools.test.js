@@ -34,7 +34,7 @@ test("the three shared tools are advertised, read-only, strict, with an output s
     assert.equal(t.inputSchema.type, "object", name);
     assert.equal(t.inputSchema.additionalProperties, false, name);
   }
-  assert.equal(TOOLS.length, 27, "24 Open Legislation tools plus the three shared ones");
+  assert.equal(TOOLS.length, 28, "25 Open Legislation tools plus the three shared ones");
 });
 
 test("whats_changed answers from this repo's WHATS-CHANGED.md without an API key, every entry valid", async () => {
@@ -121,7 +121,7 @@ test("over stdio, the SDK client accepts the shared answers against their output
   await client.connect(transport);
   try {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 27);
+    assert.equal(tools.length, 28);
     const wc = await client.callTool({ name: "whats_changed", arguments: { limit: 3 } });
     assert.equal(wc.structuredContent.returned, 3);
     const about = await client.callTool({ name: "about_betanyc", arguments: {} });

@@ -3,7 +3,21 @@
  * scripts/sync.js
  *
  * Incremental sync for the nys-openlegislation-mcp local corpus.
- * Fetches only records that changed since the last sync.
+ * Fetches only records that changed since the last sync, from every update feed the API has
+ * (3.0.2, #75):
+ *   /updates                     bills, agendas, calendars (the aggregate feed)
+ *   /laws/updates?detail=true    changed law documents: each law's tree is fetched again, and,
+ *                                on a copy built with --include-law-text, each changed document
+ *   /laws/tree/updates           laws whose structure changed: that tree is fetched again
+ *   /laws/repealed               repeals: law_sections.repealed_date is set
+ *   /transcripts/updates         floor transcripts: each one is fetched again (its text kept only
+ *                                on a copy built with --include-transcript-text)
+ *   /hearings/updates            hearing transcripts: the same
+ * Members and committees have no feed; fetch-data.js downloads them again.
+ *
+ * For each type whose feed had no failed item, and whose window follows on from the type's
+ * previous date, it writes sync_state.fresh_at_<type> (scripts/lib/freshness.js). The watermark,
+ * last_synced_at, advances only when every feed worked, so a failed window is read again.
  * Run nightly via cron.
  *
  * Usage:
@@ -20,8 +34,11 @@
 import { existsSync } from "fs";
 import { START_OFFSET, nextOffset, isLastPage, basePrintNo } from "./lib/api-helpers.js";
 import { backfillMemberFullNames } from "./lib/members.js";
-import { nyStamp, nyWallTime, rangeEnd, resolveFrom } from "./lib/ny-time.js";
+import { nyStamp, nyWallTime, nyWallToInstant, parseStoredSyncTime, rangeEnd, resolveFrom } from "./lib/ny-time.js";
 import { createApiClient } from "./lib/api-client.js";
+import { flattenLawTree } from "./lib/law-tree.js";
+import { SCHEMA_VERSION, ensureColumn } from "./lib/corpus-schema.js";
+import { SYNCED_TYPES, freshAtKey, typeDate } from "./lib/freshness.js";
 
 let Database;
 try {
@@ -106,10 +123,9 @@ async function apiFetch(path, params = {}) {
 // ─── Upsert statements ────────────────────────────────────────────────────────
 
 // Ensure schema additions exist on older corpora (cheap, idempotent).
-const billCols = db.prepare("PRAGMA table_info(bills)").all().map((c) => c.name);
-if (!billCols.includes("active_version")) {
-  db.exec("ALTER TABLE bills ADD COLUMN active_version TEXT");
-}
+ensureColumn(db, "bills", "active_version", "TEXT");
+ensureColumn(db, "law_trees", "tree_json", "TEXT");
+ensureColumn(db, "law_sections", "repealed_date", "TEXT");
 
 const upsertBill = db.prepare(`
   INSERT INTO bills (session_year, print_no, base_print_no, title, summary, sponsor_name, status_desc, committee, published_date, last_updated, active_version, raw_json)
@@ -140,6 +156,47 @@ const upsertCalendar = db.prepare(`
   ON CONFLICT(year, calendar_no) DO UPDATE SET cal_date=excluded.cal_date, raw_json=excluded.raw_json
 `);
 
+// A law tree fetched again: new documents are added and every document's title and type are
+// refreshed. A row that holds a document's text (has_text = 1) keeps that text: the tree has
+// none, and the document itself is fetched again when the law updates feed names it.
+const upsertLawTree = db.prepare(`
+  INSERT INTO law_trees (law_id, name, law_type, raw_json, tree_json)
+  VALUES (@law_id, @name, @law_type, @raw_json, @tree_json)
+  ON CONFLICT(law_id) DO UPDATE SET tree_json=excluded.tree_json,
+    name=COALESCE(excluded.name, law_trees.name), law_type=COALESCE(excluded.law_type, law_trees.law_type)
+`);
+
+const upsertLawTreeSection = db.prepare(`
+  INSERT INTO law_sections (law_id, location_id, title, doc_type, has_text, raw_json)
+  VALUES (@law_id, @location_id, @title, @doc_type, 0, @raw_json)
+  ON CONFLICT(law_id, location_id) DO UPDATE SET
+    title=excluded.title, doc_type=excluded.doc_type,
+    raw_json=CASE WHEN law_sections.has_text = 1 THEN law_sections.raw_json ELSE excluded.raw_json END
+`);
+
+const upsertLawDocument = db.prepare(`
+  INSERT INTO law_sections (law_id, location_id, title, doc_type, has_text, raw_json)
+  VALUES (@law_id, @location_id, @title, @doc_type, @has_text, @raw_json)
+  ON CONFLICT(law_id, location_id) DO UPDATE SET
+    title=excluded.title, doc_type=excluded.doc_type, has_text=excluded.has_text, raw_json=excluded.raw_json
+`);
+
+const markRepealed = db.prepare(`
+  UPDATE law_sections SET repealed_date=@repealed_date WHERE law_id=@law_id AND location_id=@location_id
+`);
+
+const upsertFloorTranscript = db.prepare(`
+  INSERT INTO floor_transcripts (date_time, year, has_text, raw_json)
+  VALUES (@date_time, @year, @has_text, @raw_json)
+  ON CONFLICT(date_time) DO UPDATE SET has_text=excluded.has_text, raw_json=excluded.raw_json
+`);
+
+const upsertHearingTranscript = db.prepare(`
+  INSERT INTO hearing_transcripts (filename, year, has_text, raw_json)
+  VALUES (@filename, @year, @has_text, @raw_json)
+  ON CONFLICT(filename) DO UPDATE SET has_text=excluded.has_text, raw_json=excluded.raw_json
+`);
+
 const setSyncState = db.prepare(`
   INSERT INTO sync_state (key, value) VALUES (?, ?)
   ON CONFLICT(key) DO UPDATE SET value=excluded.value
@@ -147,19 +204,67 @@ const setSyncState = db.prepare(`
 
 // ─── Sync logic ───────────────────────────────────────────────────────────────
 
+/** Failed items per type in this window. A type with any failure gets no fresh_at. */
+const failures = Object.fromEntries(SYNCED_TYPES.map((t) => [t, 0]));
+let processedCount = 0;
+let failedItems = 0;
+let failedLists = 0;
+
+/** An update list that could not be read: none of its types is fresh, and the watermark stays. */
+function listFailed(what, types, e) {
+  console.error(`\n✖ ${what} could not be read: ${e.message}`);
+  failedLists++;
+  for (const t of types) failures[t]++;
+}
+
+const enc = encodeURIComponent;
+const RANGE = `${enc(fromDateTime)}/${enc(toDateTime)}`;
+
+/** Every item of a paged update list (offsets are 1-based; `total` is the whole count). */
+async function allPages(path, params = {}) {
+  const items = [];
+  let offset = START_OFFSET;
+  const limit = 1000;
+  while (true) {
+    const { result, total } = await apiFetch(path, { ...params, limit, offset });
+    const page = result?.items ?? [];
+    items.push(...page);
+    if (page.length === 0 || isLastPage(page.length, limit, items.length, total)) break;
+    offset = nextOffset(offset, page.length);
+    await sleep(DELAY_MS);
+  }
+  return items;
+}
+
+/** One item: count it as processed, or as a failure of its type, and keep going. */
+async function item(type, label, work) {
+  try {
+    await work();
+    processedCount++;
+  } catch (e) {
+    failures[type]++;
+    failedItems++;
+    console.warn(`  ⚠ Skipped ${label}: ${e.message}`);
+  }
+  await sleep(DELAY_MS);
+}
+
 async function syncUpdates() {
-  console.log(`\nFetching updates from ${fromDateTime} to ${toDateTime}…`);
+  console.log(`\nBills, agendas and calendars (/updates)…`);
   let offset = START_OFFSET; // API offsets are 1-based (offsetStart)
   const limit = 1000;
-  let totalProcessed = 0;
-  let totalFailed = 0;
   let fetchedCount = 0;
 
   while (true) {
-    const { result, total } = await apiFetch(
-      `/updates/${encodeURIComponent(fromDateTime)}/${encodeURIComponent(toDateTime)}`,
-      { limit, offset, order: "asc" }
-    );
+    let result, total;
+    try {
+      ({ result, total } = await apiFetch(`/updates/${RANGE}`, { limit, offset, order: "asc" }));
+    } catch (e) {
+      // The updates list could not be read (after the client's retries): nothing past this
+      // point is known, so none of its three types is fresh and the watermark stays.
+      listFailed("The updates list", ["bills", "agendas", "calendars"], e);
+      return;
+    }
     const items = result.items ?? [];
     if (items.length === 0) break;
     fetchedCount += items.length;
@@ -169,79 +274,225 @@ async function syncUpdates() {
     for (const update of items) {
       const type = update.contentType?.toLowerCase();
       const id = update.id ?? {};
+      const label = `${type} ${JSON.stringify(id)}`;
 
-      try {
-        if (type === "bill" && id.basePrintNo && id.session) {
+      if (type === "bill" && id.basePrintNo && id.session) {
+        await item("bills", label, async () => {
           const { result: bill } = await apiFetch(`/bills/${id.session}/${id.basePrintNo}`);
-          if (!DRY_RUN) {
-            // Key on the BASE print number. Amended bills report printNo with
-            // the active amendment letter (e.g. S1234A) while the corpus row
-            // is keyed S1234 — using printNo here froze base rows forever.
-            upsertBill.run({
-              session_year: bill.session,
-              print_no: basePrintNo(bill.basePrintNo ?? bill.printNo),
-              active_version: bill.activeVersion ?? null,
-              base_print_no: bill.basePrintNo,
-              title: bill.title ?? null,
-              summary: bill.summary ?? null,
-              sponsor_name: bill.sponsor?.member?.fullName ?? null,
-              status_desc: bill.status?.statusDesc ?? null,
-              committee: bill.status?.committeeName ?? null,
-              published_date: bill.publishedDateTime ?? null,
-              last_updated: new Date().toISOString(),
-              raw_json: JSON.stringify(bill),
-            });
-          }
-          totalProcessed++;
-          await sleep(DELAY_MS);
-
-        } else if (type === "agenda" && id.number && id.year) {
+          if (DRY_RUN) return;
+          // Key on the BASE print number. Amended bills report printNo with
+          // the active amendment letter (e.g. S1234A) while the corpus row
+          // is keyed S1234 — using printNo here froze base rows forever.
+          upsertBill.run({
+            session_year: bill.session,
+            print_no: basePrintNo(bill.basePrintNo ?? bill.printNo),
+            active_version: bill.activeVersion ?? null,
+            base_print_no: bill.basePrintNo,
+            title: bill.title ?? null,
+            summary: bill.summary ?? null,
+            sponsor_name: bill.sponsor?.member?.fullName ?? null,
+            status_desc: bill.status?.statusDesc ?? null,
+            committee: bill.status?.committeeName ?? null,
+            published_date: bill.publishedDateTime ?? null,
+            last_updated: new Date().toISOString(),
+            raw_json: JSON.stringify(bill),
+          });
+        });
+      } else if (type === "agenda" && id.number && id.year) {
+        await item("agendas", label, async () => {
           const { result: agenda } = await apiFetch(`/agendas/${id.year}/${id.number}`);
-          if (!DRY_RUN) {
-            upsertAgenda.run({
-              year: id.year,
-              agenda_no: id.number,
-              week_of: agenda.weekOf ?? null,
-              raw_json: JSON.stringify(agenda),
-            });
-          }
-          totalProcessed++;
-          await sleep(DELAY_MS);
-
-        } else if (type === "calendar" && id.calendarNumber && id.year) {
-          // A calendar update's id is { year, calendarNumber } (recorded 2026-12-09). Reading
-          // id.calNo matched nothing, so the sync never stored a calendar (#63).
+          if (DRY_RUN) return;
+          upsertAgenda.run({
+            year: id.year,
+            agenda_no: id.number,
+            week_of: agenda.weekOf ?? null,
+            raw_json: JSON.stringify(agenda),
+          });
+        });
+      } else if (type === "calendar" && id.calendarNumber && id.year) {
+        // A calendar update's id is { year, calendarNumber } (recorded 2026-12-09). Reading
+        // id.calNo matched nothing, so the sync never stored a calendar (#63).
+        await item("calendars", label, async () => {
           const { result: cal } = await apiFetch(`/calendars/${id.year}/${id.calendarNumber}`);
-          if (!DRY_RUN) {
-            upsertCalendar.run({
-              year: id.year,
-              calendar_no: id.calendarNumber,
-              cal_date: cal.calDate ?? null,
-              raw_json: JSON.stringify(cal),
-            });
-          }
-          totalProcessed++;
-          await sleep(DELAY_MS);
-
-        }
-        // The aggregate updates feed only carries AGENDA / BILL / CALENDAR / LAW
-        // content types — committees never appear here, so there is no committee
-        // branch. Committee data goes stale between full fetch-data.js runs; see
-        // the "Known limitations" note in the README.
-        // Law and transcript updates: too expensive to sync section-by-section.
-        // Users should re-run fetch-data.js for those periodically.
-      } catch (e) {
-        totalFailed++;
-        console.warn(`  ⚠ Skipped ${type} ${JSON.stringify(id)}: ${e.message}`);
+          if (DRY_RUN) return;
+          upsertCalendar.run({
+            year: id.year,
+            calendar_no: id.calendarNumber,
+            cal_date: cal.calDate ?? null,
+            raw_json: JSON.stringify(cal),
+          });
+        });
       }
+      // LAW items here are handled by the law feeds below, which name each changed document.
+      // Committees never appear in any feed; fetch-data.js downloads them again.
     }
 
     if (isLastPage(items.length, limit, fetchedCount, total)) break;
     offset = nextOffset(offset, items.length);
     await sleep(DELAY_MS);
   }
+}
 
-  return { totalProcessed, totalFailed };
+/** YYYY-MM-DD plus `days`, by the calendar. */
+function addDays(ymd, days) {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+// /laws/repealed filters on the date LBDC published a repeal, not the date OpenLeg processed it
+// (laws.html, "Get repealed laws"), and law updates arrive in a weekly batch. So the repeal range
+// reaches back this many days before the window: marking a repeal again is harmless.
+const REPEAL_LOOKBACK_DAYS = 31;
+
+async function syncLaws() {
+  console.log(`\nLaws (/laws/updates, /laws/tree/updates, /laws/repealed)…`);
+  // laws.html: "Law updates are received in a batch update on a weekly basis." Both lists filter
+  // on the date OpenLeg processed an update (type=processed, the default), like the window.
+  let docs = [];
+  let trees = [];
+  let repeals = [];
+  try {
+    docs = await allPages(`/laws/updates/${RANGE}`, { detail: true });
+    trees = await allPages(`/laws/tree/updates/${RANGE}`);
+    // Not paged: the answer lists every repeal in the range (recorded 2026-12-13: limit 0).
+    const fromDate = addDays(fromDateTime.slice(0, 10), -REPEAL_LOOKBACK_DAYS);
+    const toDate = addDays(toDateTime.slice(0, 10), 1); // toDate is excluded
+    const { result, total } = await apiFetch("/laws/repealed", { fromDate, toDate });
+    repeals = result?.items ?? [];
+    if (total != null && repeals.length < total) {
+      throw new Error(`/laws/repealed listed ${repeals.length} of ${total} repeals`);
+    }
+  } catch (e) {
+    listFailed("A law updates list", ["laws"], e);
+    return;
+  }
+
+  // Changed documents, once each; and every law whose tree changed or holds a changed document.
+  const changed = new Map();
+  for (const u of docs) {
+    if (u.id?.lawId && u.id?.locationId) changed.set(`${u.id.lawId}\u0000${u.id.locationId}`, u.id);
+  }
+  const lawIds = new Set([...trees.map((u) => u.id?.lawId), ...[...changed.values()].map((id) => id.lawId)].filter(Boolean));
+  console.log(`  ${changed.size} changed documents in ${lawIds.size} laws; ${repeals.length} repeals`);
+  if (DRY_RUN) return;
+
+  for (const lawId of lawIds) {
+    await item("laws", `law tree ${lawId}`, async () => {
+      const { result: tree } = await apiFetch(`/laws/${enc(lawId)}`);
+      const sections = flattenLawTree(tree.documents, lawId);
+      db.transaction(() => {
+        upsertLawTree.run({
+          law_id: lawId,
+          name: tree.info?.name ?? null,
+          law_type: tree.info?.lawType ?? null,
+          raw_json: JSON.stringify(tree.info ?? { lawId }),
+          tree_json: JSON.stringify(tree),
+        });
+        for (const sec of sections) {
+          upsertLawTreeSection.run({
+            law_id: lawId,
+            location_id: sec.locationId,
+            title: sec.title ?? null,
+            doc_type: sec.docType ?? null,
+            raw_json: JSON.stringify(sec),
+          });
+        }
+      })();
+    });
+  }
+
+  if (INCLUDE_LAW_TEXT) {
+    // A copy built with --include-law-text keeps each document's text: fetch each changed one.
+    for (const { lawId, locationId } of changed.values()) {
+      await item("laws", `law ${lawId} ${locationId}`, async () => {
+        const { result: doc } = await apiFetch(`/laws/${enc(lawId)}/${enc(locationId)}`);
+        upsertLawDocument.run({
+          law_id: lawId,
+          location_id: locationId,
+          title: doc.title ?? null,
+          doc_type: doc.docType ?? null,
+          has_text: typeof doc.text === "string" ? 1 : 0,
+          raw_json: JSON.stringify(doc),
+        });
+      });
+    }
+  }
+
+  let marked = 0;
+  for (const r of repeals) {
+    if (!r.lawId || !r.locationId) continue;
+    marked += markRepealed.run({ law_id: r.lawId, location_id: r.locationId, repealed_date: r.repealedDate ?? null }).changes;
+  }
+  if (repeals.length) console.log(`  Repeals marked: ${marked} of ${repeals.length} (the rest are not in this copy)`);
+}
+
+/** The single item, with its text kept only on a copy built with --include-transcript-text. */
+const stored = (t) => JSON.stringify(INCLUDE_TRANSCRIPT_TEXT ? t : { ...t, text: undefined });
+const hasText = (t) => (INCLUDE_TRANSCRIPT_TEXT && typeof t.text === "string" && t.text.length > 0 ? 1 : 0);
+
+async function syncFloorTranscripts() {
+  console.log(`\nFloor transcripts (/transcripts/updates)…`);
+  let updates;
+  try {
+    updates = await allPages(`/transcripts/updates/${RANGE}`);
+  } catch (e) {
+    listFailed("The floor transcript updates list", ["floor_transcripts"], e);
+    return;
+  }
+  // Each item's id is { dateTime, sessionType } (transcripts_floor.html; recorded 2026-12-13).
+  const ids = new Map();
+  for (const u of updates) {
+    const id = u.transcriptId;
+    if (id?.dateTime) ids.set(`${id.dateTime}\u0000${id.sessionType ?? ""}`, id);
+  }
+  console.log(`  ${ids.size} changed`);
+  if (DRY_RUN) return;
+  for (const id of ids.values()) {
+    await item("floor_transcripts", `floor transcript ${id.dateTime}`, async () => {
+      // There is no single-transcript call without the text, so it is downloaded and, on a copy
+      // built without --include-transcript-text, dropped before storing.
+      const path = id.sessionType
+        ? `/transcripts/${enc(id.dateTime)}/${enc(id.sessionType)}`
+        : `/transcripts/${enc(id.dateTime)}`;
+      const { result: t } = await apiFetch(path);
+      const dateTime = t.dateTime ?? id.dateTime;
+      upsertFloorTranscript.run({
+        date_time: dateTime,
+        year: Number(String(dateTime).slice(0, 4)),
+        has_text: hasText(t),
+        raw_json: stored(t),
+      });
+    });
+  }
+}
+
+async function syncHearingTranscripts() {
+  console.log(`\nHearing transcripts (/hearings/updates)…`);
+  let updates;
+  try {
+    updates = await allPages(`/hearings/updates/${RANGE}`);
+  } catch (e) {
+    listFailed("The hearing updates list", ["hearing_transcripts"], e);
+    return;
+  }
+  // Each item's id is { id, filename } (transcripts_ph.html; recorded 2026-12-13).
+  const ids = new Map();
+  for (const u of updates) {
+    const id = u.hearingId;
+    if (id?.id != null || id?.filename) ids.set(String(id.id ?? id.filename), id);
+  }
+  console.log(`  ${ids.size} changed`);
+  if (DRY_RUN) return;
+  for (const id of ids.values()) {
+    await item("hearing_transcripts", `hearing ${id.id ?? id.filename}`, async () => {
+      const { result: h } = await apiFetch(`/hearings/${enc(String(id.id ?? id.filename))}`);
+      const filename = h.filename ?? id.filename;
+      const year = /^\d{4}/.test(h.date ?? "") ? Number(h.date.slice(0, 4)) : null;
+      if (!filename) throw new Error("the hearing has no filename");
+      upsertHearingTranscript.run({ filename, year, has_text: hasText(h), raw_json: stored(h) });
+    });
+  }
 }
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
@@ -253,17 +504,18 @@ console.log(`  To:   ${toDateTime}`);
 console.log(`  DB:   ${DB_PATH}`);
 
 const startTime = Date.now();
-let count = 0;
-let failed = 0;
-try {
-  ({ totalProcessed: count, totalFailed: failed } = await syncUpdates());
-} catch (e) {
-  // The updates list itself could not be read (after the client's retries): nothing past this
-  // point is known, so the watermark stays where it was and the run fails.
-  console.error(`\n✖ The updates list could not be read: ${e.message}`);
-  db.close();
-  process.exit(1);
-}
+await syncUpdates();
+await syncLaws();
+await syncFloorTranscripts();
+await syncHearingTranscripts();
+
+const failed = failedItems + failedLists;
+const count = processedCount;
+
+// Where this window starts, as an instant, to tell whether it follows on from each type's
+// previous date. A gap (an older copy whose laws were never dated, or a --from later than a
+// type's date) means changes before the window may be missing, so that type gets no fresh_at.
+const fromInstant = FROM_OVERRIDE ? nyWallToInstant(fromDateTime) : parseStoredSyncTime(syncState.last_synced_at);
 
 if (!DRY_RUN) {
   // Fill members.full_name from bill sponsor blocks (issue #17). Adds the
@@ -272,15 +524,36 @@ if (!DRY_RUN) {
   if (filled || missing) {
     console.log(`  Member full names: ${filled} filled, ${missing} without a sponsored bill`);
   }
+  const stamp = nyStamp(rangeEndInstant); // the window's end, with its offset
+  const fresh = [];
+  for (const type of SYNCED_TYPES) {
+    if (failures[type] > 0) continue;
+    const prior = typeDate(type, syncState).at;
+    if (!prior || !fromInstant || prior.getTime() < fromInstant.getTime()) {
+      console.warn(
+        `  ⚠ ${type}: this window starts ${fromDateTime}, but the copy's ${type} are dated ` +
+          `${prior ? nyWallTime(prior) : "nowhere (not recorded)"}, so changes in between may be missing. ` +
+          `fresh_at_${type} was not written. Download them once (\`npm run fetch-data -- --types=${type.endsWith("transcripts") ? "transcripts" : type}\`); ` +
+          "the sync keeps them current after that."
+      );
+      continue;
+    }
+    setSyncState.run(freshAtKey(type), stamp);
+    fresh.push(type);
+  }
+  setSyncState.run("schema_version", String(SCHEMA_VERSION));
   if (failed === 0) {
-    setSyncState.run("last_synced_at", nyStamp(rangeEndInstant)); // the same instant, with its offset
+    setSyncState.run("last_synced_at", stamp);
   } else {
     // Leave the watermark where it was so the next run retries the window
     // that contained the failed items.
+    const which = Object.entries(failures).filter(([, n]) => n > 0).map(([t]) => t).join(", ");
     console.warn(
-      `\n⚠ ${failed} item(s) failed — last_synced_at NOT advanced; next run will retry from ${fromDateTime}`
+      `\n⚠ ${failedItems} item(s) and ${failedLists} update list(s) failed (${which}) — last_synced_at NOT advanced; ` +
+        `next run will retry from ${fromDateTime}`
     );
   }
+  console.log(`  Fresh as of ${stamp}: ${fresh.length ? fresh.join(", ") : "none"}`);
 }
 
 db.close();
@@ -289,7 +562,10 @@ const elapsed = Math.round((Date.now() - startTime) / 1000);
 if (failed) {
   // A failed item fails the run (#54), so a scheduled job sees it. The watermark was not
   // advanced, so the next run retries the same window.
-  console.error(`\n✖ Synced ${count} records in ${elapsed}s; ${failed} failed`);
+  console.error(
+    `\n✖ Synced ${count} records in ${elapsed}s; ${failedItems} failed` +
+      (failedLists ? `; ${failedLists} update list(s) could not be read` : "")
+  );
   process.exitCode = 1;
 } else {
   console.log(`\n✅ Synced ${count} records in ${elapsed}s`);

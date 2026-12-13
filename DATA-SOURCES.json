@@ -95,7 +95,7 @@
       "caveats": [
         "Bill text, status, votes and law text are official legislative data but may be corrected or amended later. Check anything important at legislation.nysenate.gov.",
         "Dates and times in the API's answers are New York local time, written without a time zone.",
-        "When this server also has a local copy (topic corpus), most tools answer from that copy first and ask the API only when the copy has nothing. An answer from the copy says so and gives the date of that kind of data: the last sync for bills, agendas and calendars, the last download for the rest."
+        "When this server also has a local copy (topic corpus), most tools answer from that copy first and ask the API only when the copy has nothing. An answer from the copy says so and gives the date of that kind of data: the last sync that brought it up to date for bills, agendas, calendars, laws and transcripts, the last download for members and committees."
       ],
       "corrections": []
     },
@@ -110,13 +110,13 @@
       },
       "source_url": "https://legislation.nysenate.gov/static/docs/html/index.html",
       "official": true,
-      "how_gathered": "Built on your own machine, not shipped in the package: this repository's scripts download the data from the Open Legislation API (scripts/fetch-data.js once, then scripts/sync.js to pick up changes, both with an API key) and save each item's JSON as the API returned it. Each sync asks for the changes since the last one ended, in New York time as the API expects, and records when it ended. The server then reads that copy with no network call.",
+      "how_gathered": "Built on your own machine, not shipped in the package: this repository's scripts download the data from the Open Legislation API (scripts/fetch-data.js once, then scripts/sync.js to pick up changes, both with an API key) and save each item's JSON as the API returned it. Each sync reads the API's update lists for bills, agendas, calendars, laws, floor transcripts and hearing transcripts, asks for the changes since the last one ended, in New York time as the API expects, and records, per kind of data, when it ended. The server then reads that copy with no network call.",
       "changes": {
         "changed": true,
         "steps": [
           "reshaped"
         ],
-        "detail": "Each item is the API's own JSON, saved and read back unchanged, with a note on each answer giving how current that kind of data is: the time of the last sync for bills, agendas and calendars, and for laws, members, committees and transcripts the time they were last downloaded, or that this was not recorded. BetaNYC indexes the copy and chooses its order: lists are sorted by BetaNYC (bills newest published first, members and committees by name, agendas and calendars highest number first, transcripts newest first), so a page can differ from the Senate's page with the same offset, and each list answer says so. search_bills answers from BetaNYC's own search over bill titles, summaries and sponsor names (not full text), reading the term in the Senate's search syntax, and says how it read a term with syntax in it; its order and its score (betanyc.search_score) are BetaNYC's, not the Senate's search or rank. search_members keeps every field of the Senate's member record; only when the record lacks a chamber or full name does BetaNYC fill it (the full name from the member's most recent sponsored bill, used for every session) and name the field in betanyc.filled. Each answer says BetaNYC modified the data and links to the official record."
+        "detail": "Each item is the API's own JSON, saved and read back unchanged, with a note on each answer giving how current that kind of data is: for bills, agendas, calendars, laws and transcripts the end of the last sync that brought them up to date (or, if later, their last download), for members and committees the time they were last downloaded, or that this was not recorded. BetaNYC indexes the copy and chooses its order: lists are sorted by BetaNYC (bills newest published first, members and committees by name, agendas and calendars highest number first, transcripts newest first), so a page can differ from the Senate's page with the same offset, and each list answer says so. search_bills answers from BetaNYC's own search over bill titles, summaries and sponsor names (not full text), reading the term in the Senate's search syntax, and says how it read a term with syntax in it; its order and its score (betanyc.search_score) are BetaNYC's, not the Senate's search or rank. search_members keeps every field of the Senate's member record; only when the record lacks a chamber or full name does BetaNYC fill it (the full name from the member's most recent sponsored bill, used for every session) and name the field in betanyc.filled. Each answer says BetaNYC modified the data and links to the official record."
       },
       "verify_at": "https://legislation.nysenate.gov/",
       "freshness": {
@@ -130,9 +130,9 @@
         "geography": "New York State Legislature (Senate and Assembly)",
         "known_gaps": [
           "Committees, committee meetings, floor calendars, agendas and floor transcripts are the Senate's only. The Senate does not say how far back each kind of data goes.",
-          "The copy starts at the session year chosen when it was built (2009 unless the person who built it chose otherwise). Its bills, agendas and calendars are only as current as its last sync.",
-          "Laws, members, committees and transcripts are not picked up by the sync; they are as current as the last download of that type, and answers about them say when that was, or that it was not recorded.",
-          "Law text and transcript text are in the copy only if it was built with them, and are not picked up by the sync. Without them, those tools ask the live API, or, with no API key, say the item is not in the copy.",
+          "The copy starts at the session year chosen when it was built (2009 unless the person who built it chose otherwise). Its bills, agendas and calendars are only as current as its last sync, and so are its laws and transcripts.",
+          "Members and committees have no update list in the API, so the sync does not pick them up; they are as current as the last download of that type, and answers about them say when that was, or that it was not recorded. The Senate sends law changes once a week, so laws can be up to a week behind the official text even right after a sync.",
+          "Law text and transcript text are in the copy only if it was built with them; the sync then fetches the text of each changed law section and transcript. Without them, those tools ask the live API, or, with no API key, say the item is not in the copy.",
           "A member who has never been the prime sponsor of a bill in the copy has no full name in it.",
           "Lists answered from the copy have no total count; only the live API gives one.",
           "Lists answered from the copy are in BetaNYC's order, not the Senate's, so page 1 from the copy can differ from the live page 1.",

@@ -560,7 +560,7 @@ export async function callTool(
         const ftYear = year ?? new Date().getFullYear();
         const hint = tryAnotherYear(ftYear, year !== undefined, "year");
         const local = await localListFloorTranscripts(ftYear, page.limit, page.offset);
-        const localResp = await localResponse(local, "transcripts", page, localOrderLine("newest first"), hint);
+        const localResp = await localResponse(local, "floor_transcripts", page, localOrderLine("newest first"), hint);
         if (localResp) return localResp;
         const results = await listFloorTranscripts(apiKey, ftYear, page.limit, page.offset);
         return answer(results, "live", page, undefined, hint);
@@ -570,7 +570,7 @@ export async function callTool(
         const { date_time } = parseArgs(name, { date_time: ID("a date and time from list_floor_transcripts, such as 2025-06-12T13:38") }, args);
         // Returns null from local if text wasn't fetched (--include-transcript-text not used)
         const local = await localGetFloorTranscript(date_time);
-        const localResp = await localResponse(local, "transcripts");
+        const localResp = await localResponse(local, "floor_transcripts");
         if (localResp) return localResp;
         const result = await getFloorTranscript(apiKey, date_time);
         return answer(result, "live");
@@ -586,7 +586,7 @@ export async function callTool(
         const htYear = year ?? new Date().getFullYear();
         const hint = tryAnotherYear(htYear, year !== undefined, "year");
         const local = await localListHearingTranscripts(htYear, page.limit, page.offset);
-        const localResp = await localResponse(local, "transcripts", page, localOrderLine("newest first"), hint);
+        const localResp = await localResponse(local, "hearing_transcripts", page, localOrderLine("newest first"), hint);
         if (localResp) return localResp;
         const results = await listHearingTranscripts(apiKey, htYear, page.limit, page.offset);
         return answer(results, "live", page, undefined, hint);
@@ -596,7 +596,7 @@ export async function callTool(
         const { filename } = parseArgs(name, { filename: ID("a filename or id from list_hearing_transcripts") }, args);
         // Returns null from local if text wasn't fetched (--include-transcript-text not used)
         const local = await localGetHearingTranscript(filename);
-        const localResp = await localResponse(local, "transcripts");
+        const localResp = await localResponse(local, "hearing_transcripts");
         if (localResp) return localResp;
         const result = await getHearingTranscript(apiKey, filename);
         return answer(result, "live");

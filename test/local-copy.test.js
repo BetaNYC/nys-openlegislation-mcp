@@ -43,6 +43,8 @@ globalThis.fetch = async (url) => {
   if (p === "/calendars/2025") return ok({ ...body("calendars-2025"), total: 2 });
   if (p === "/calendars/2026") return ok(empty);
   if (p.startsWith("/updates/")) return ok({ ...body("updates-agg-calendar-type"), total: 2 });
+  // The law, floor transcript and hearing feeds (#75): nothing changed in the window.
+  if (/^\\/(laws\\/updates|laws\\/tree\\/updates|transcripts\\/updates|hearings\\/updates)\\//.test(p) || p === "/laws/repealed") return ok(empty);
   if (p === "/calendars/2025/7") return ok(body("calendar-2025-7"));
   if (p === "/calendars/2025/6") return ok(body("calendar-2025-6"));
   throw new Error("unexpected request " + p);

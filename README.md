@@ -145,10 +145,45 @@ NYS_LEGISLATION_API_KEY=your-key node scripts/sync.js
 
 The Senate's API reads every time as New York local time. Each sync asks for the changes from where the last one ended up to two minutes ago, and saves that end time with its New York offset (for example `2026-11-13T16:58:00-05:00`). A copy last synced by a version before 3.0.0 saved UTC times with no zone, which made each sync skip the changes made in the four or five hours after the previous one; the next sync reads such a value as UTC and starts from the right time. To pick up changes an older version missed, run the sync once with `--from` set to the day you first built the copy. `fetch-data.js` never moves an existing sync time forward, so a partial load such as `--types=committees` does not make the next sync skip anything.
 
+**What the sync reads.** Every update list the API has ([laws](https://legislation.nysenate.gov/static/docs/html/laws.html), [floor transcripts](https://legislation.nysenate.gov/static/docs/html/transcripts_floor.html), [hearings](https://legislation.nysenate.gov/static/docs/html/transcripts_ph.html), and the [aggregate updates](https://legislation.nysenate.gov/static/docs/html/agg_updates.html)):
+
+| Feed | Types | What the sync does |
+|---|---|---|
+| `/updates` | bills, agendas, calendars | fetches each changed item |
+| `/laws/updates?detail=true` | laws | fetches each changed law's tree again; on a copy built with `--include-law-text`, also each changed document with its text |
+| `/laws/tree/updates` | laws | fetches that law's tree again (a row that holds a section's text keeps it) |
+| `/laws/repealed` | laws | sets `law_sections.repealed_date`. This list filters on the date a repeal was published, so the sync asks for the 31 days before its window too |
+| `/transcripts/updates` | floor transcripts | fetches each changed transcript; its text is kept only on a copy built with `--include-transcript-text` |
+| `/hearings/updates` | hearing transcripts | the same |
+
+Members and committees have no update list: re-run `fetch-data.js --types=members,committees`. The Senate receives law changes in one batch a week, so laws can trail the official text by up to a week even after a sync.
+
+**Per-type dates in `sync_state`.** Each value is New York time with its offset.
+
+| Key | Written by | Meaning |
+|---|---|---|
+| `fresh_at_<type>` | `sync.js` | The end of the last window in which that type's feed had no failed item, and that started no later than the type's previous date (so no change can fall in a gap). Types: `bills`, `agendas`, `calendars`, `laws`, `floor_transcripts`, `hearing_transcripts` |
+| `fetched_at_<type>` | `fetch-data.js` | When its last complete download of a type began, by its `--types` name (`transcripts` covers both kinds) |
+| `last_synced_at` | `sync.js` | The next window's start. It moves only when every feed of a window worked |
+| `include_law_text`, `include_transcript_text` | `fetch-data.js` | Whether the copy's laws and transcripts hold their text, which tells the sync whether to fetch it. Written only by a run that downloaded that type |
+| `schema_version` | both | `2` since 3.0.2 (`scripts/lib/corpus-schema.js`) |
+| `build_id`, `build_created_at` | corpus release build | Which release a copy came from |
+
+A type's date is the latest of its keys (`scripts/lib/freshness.js`). On a copy built before 3.0.2, laws and transcripts have no date the sync can follow on from, so the sync writes no `fresh_at` for them and says so: run `fetch-data.js --types=laws,transcripts` once, and the sync keeps them current after that.
+
 **Cron example** (nightly at 2am):
 ```
 0 2 * * * NYS_LEGISLATION_API_KEY=your-key node /path/to/scripts/sync.js >> /var/log/nys-sync.log 2>&1
 ```
+
+### 3. Check freshness
+
+```bash
+node scripts/check-freshness.js --db=data/corpus.db
+node scripts/check-freshness.js --manifest=manifest.json   # a corpus release's manifest
+```
+
+It prints each type's date, its age in days, its limit and whether it is within it. Limits: bills, agendas and calendars 2 days; laws, floor transcripts and hearing transcripts 3; members and committees 9, but 2 from January 1 to February 15 of an odd year, while a new Legislature is seated. A type with no date fails. Exit code 0 means every type is fresh, 1 that one is stale or undated, 2 a usage error or a database or manifest that cannot be read. `--json` prints the same as JSON; `--now=<ISO 8601 with zone>` judges at another time. It needs no API key.
 
 ### How the scripts talk to the API
 
@@ -158,7 +193,7 @@ Both scripts send every request through one client, `scripts/lib/api-client.js`,
 - On HTTP 429 the client waits as long as `Retry-After` says, plus a little jitter, and tries again. On 502, 503, 504 or a network error it backs off (1 s, 2 s, 4 s, 8 s, plus jitter). It gives up after four retries. It never retries a 400 or any other 4xx, or a request that timed out.
 - The key travels in the URL, so the client removes it from every error message and log line.
 
-A failure that is left after the retries counts as a failed item. `fetch-data.js` then saves no download date for that type and exits non-zero. A year with no agendas or calendars is not a failure. `sync.js` leaves the sync time where it was and exits non-zero, so the next run retries the same window and a scheduled job can see that something failed.
+A failure that is left after the retries counts as a failed item. `fetch-data.js` then saves no download date for that type and exits non-zero. A year with no agendas or calendars is not a failure. `sync.js` writes no `fresh_at` for that type, leaves the sync time where it was and exits non-zero, so the next run retries the same window and a scheduled job can see that something failed. The other types' `fresh_at` still move.
 
 | Environment variable | Default | Used by |
 |---|---|---|
@@ -168,7 +203,7 @@ A failure that is left after the retries counts as a failed item. `fetch-data.js
 
 ### How local-first works
 
-When `data/corpus.db` exists and `better-sqlite3` is available, every tool handler queries the local DB first. If the record is found locally, it returns immediately without an API call, annotated with a `source` note so staleness is visible: `"local corpus (synced <date>)"` for bills, agendas and calendars, which the sync refreshes, and the date that type was downloaded for laws, members, committees and transcripts, which it does not (see "Data disclaimer"). If the record is not found — or the local result is **empty** (0 items) — it falls through to the live API transparently; an empty local slice never shadows live data.
+When `data/corpus.db` exists and `better-sqlite3` is available, every tool handler queries the local DB first. If the record is found locally, it returns immediately without an API call, annotated with a `source` note so staleness is visible: `"local corpus (synced <date>)"` for the types the sync refreshes, and the date that type was downloaded for members and committees, which it does not (see "Data disclaimer"). If the record is not found — or the local result is **empty** (0 items) — it falls through to the live API transparently; an empty local slice never shadows live data.
 
 Law section text and transcript full text fall back to the API unless `--include-law-text` / `--include-transcript-text` were used during the initial fetch.
 
@@ -176,7 +211,7 @@ Law section text and transcript full text fall back to the API unless `--include
 
 - **Calendars were never saved before 3.0.1.** The scripts read the calendar number under the wrong name (#63). A copy built earlier has no calendars: run `fetch-data.js --types=calendars` once.
 - **Committees go stale between full fetches.** The incremental sync consumes the aggregate updates feed, which only carries `AGENDA` / `BILL` / `CALENDAR` / `LAW` content types — committee changes never appear in it. Re-run `fetch-data.js --types=committees` periodically (it is a quick fetch) to refresh committee data.
-- **Laws, members and transcripts** are not incrementally synced either; re-run `fetch-data.js --types=laws` (or `members`, `transcripts`) periodically. Since this release `fetch-data.js` records when it downloaded each type, and answers give that date.
+- **Members** are not incrementally synced either; re-run `fetch-data.js --types=members` periodically. Laws and transcripts are synced since 3.0.2; a copy built earlier needs `fetch-data.js --types=laws,transcripts` once first (see "Per-type dates").
 - **Member full names** come from bill sponsor records already in the corpus, filled in by `npm run sync` and `fetch-data.js` (no extra API calls). A corpus built before this change gains the `members.full_name` column on its next sync. A member who has never prime-sponsored a bill in the corpus has no full name locally.
 - **Local results carry no `total`.** Paginated results served from the local corpus return `items` and `size` only; the `total`, `offsetStart`, `offsetEnd` and `limit` fields come from the live API.
 
@@ -311,8 +346,9 @@ Every data answer ends with the same few lines: for a list, which results it sho
 
 **How current is it?** A live answer gives the time it was fetched, in New York time. An answer from the local copy gives the date of that kind of data:
 
-- **Bills, agendas and calendars:** the nightly sync (`scripts/sync.js`) keeps these current from the API's updates feed, so the answer gives the time of the last sync.
-- **Laws, members, committees and transcripts:** the nightly sync does not touch these. They change in the copy only when `scripts/fetch-data.js` downloads them again, so the answer gives the time that download started (stored per type as `fetched_at_<type>`), and says the sync does not update them. A copy downloaded before this was recorded has no such date: the answer then says the date is not recorded and that the data comes from the last full download. It never shows the sync time for these, and never guesses a date: not in a data answer, and not in `about_data`, whose "How current on this server" for the local copy gives the sync time for bills, agendas and calendars only and each other type's own download date, or "not recorded". Re-running `fetch-data.js --types=<type>` records it.
+- **Bills, agendas, calendars, laws, floor transcripts and hearing transcripts:** the nightly sync (`scripts/sync.js`) keeps these current from the API's update lists, so the answer gives the end of the last sync that brought that type up to date (`fresh_at_<type>`), or its last download if that is later. On a copy synced before 3.0.2, bills, agendas and calendars give the last sync time.
+- **Members and committees:** the API has no update list for these. They change in the copy only when `scripts/fetch-data.js` downloads them again, so the answer gives the time that download started (`fetched_at_<type>`), and says the sync does not update them.
+- A copy downloaded before a type's date was recorded has none: the answer then says the date is not recorded and that the data comes from the last full download. It never shows another type's date and never guesses one: not in a data answer, and not in `about_data`, whose "How current on this server" for the local copy names the corpus release it came from (when it came from one), the last sync, and each type's own date, or "not recorded".
 
 ---
 

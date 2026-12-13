@@ -48,6 +48,7 @@ import { backfillMemberFullNames, ensureMemberFullNameColumn } from "./lib/membe
 import { initialWatermark, nyStamp, rangeEnd } from "./lib/ny-time.js";
 import { createApiClient } from "./lib/api-client.js";
 import { ensureDetailLevel } from "./lib/detail-level.js";
+import { SCHEMA_VERSION } from "./lib/corpus-schema.js";
 
 let Database;
 try {
@@ -162,6 +163,7 @@ db.exec(`
     doc_type    TEXT,
     has_text    INTEGER DEFAULT 0,
     raw_json    TEXT,
+    repealed_date TEXT,
     PRIMARY KEY (law_id, location_id)
   );
 
@@ -247,6 +249,7 @@ function ensureColumn(table, column, ddl) {
 }
 ensureColumn("bills", "active_version", "TEXT");
 ensureColumn("law_trees", "tree_json", "TEXT");
+ensureColumn("law_sections", "repealed_date", "TEXT"); // set by sync.js from /laws/repealed
 // detail_level on bills, agendas and calendars (#73), filled once for older rows from their shape.
 {
   const { inferred, skipped } = ensureDetailLevel(db);
@@ -866,9 +869,9 @@ const startTime = Date.now();
 const LOAD_START = rangeEnd(new Date(startTime));
 
 // When each type was downloaded: the time noted before its download, saved with its New York
-// offset as sync_state.fetched_at_<type> only when the whole download worked. The nightly sync
-// refreshes only bills, agendas and calendars, so answers about laws, members, committees and
-// transcripts give this date, not the sync time (src/corpusDates.ts). A type with a failed item,
+// offset as sync_state.fetched_at_<type> only when the whole download worked. Members and
+// committees have no update feed, so this is their only date; for the other types, the later of
+// this and the sync's fresh_at_<type> counts (scripts/lib/freshness.js). A type with a failed item,
 // or whose download stopped with an error, keeps its earlier date (or none), and the run ends
 // with a non-zero exit code saying how many items failed.
 const failedTypes = [];
@@ -907,11 +910,15 @@ if (TYPES.has("bills") || TYPES.has("members")) {
 const existingWatermark = db.prepare("SELECT value FROM sync_state WHERE key = 'last_synced_at'").get()?.value;
 setSyncState.run("last_synced_at", initialWatermark(existingWatermark, LOAD_START));
 // A run limited by --types (such as the weekly committees refresh) leaves the settings of the
-// types it did not fetch alone: overwriting include_law_text with 0 would misdescribe a corpus
-// whose laws carry text.
+// types it did not fetch alone. start_year describes the full load, so a partial run never writes
+// it: --types=committees --start-year=2025 must not make a copy that holds bills since 2009 claim
+// it starts in 2025. include_law_text and include_transcript_text
+// are written only for a type this run downloaded: a later run of other types (--types=members)
+// must not turn a copy with law text into one the sync treats as without.
 if (!TYPES_GIVEN) setSyncState.run("start_year", String(START_YEAR));
 if (TYPES.has("laws")) setSyncState.run("include_law_text", INCLUDE_LAW_TEXT ? "1" : "0");
 if (TYPES.has("transcripts")) setSyncState.run("include_transcript_text", INCLUDE_TRANSCRIPT_TEXT ? "1" : "0");
+setSyncState.run("schema_version", String(SCHEMA_VERSION)); // scripts/lib/corpus-schema.js
 
 db.close();
 

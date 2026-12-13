@@ -142,6 +142,8 @@ globalThis.fetch = async (url) => {
   if (p === "/calendars/2025/6") return ok(body("calendar-2025-6"));
   if (p === "/calendars/2025/7") return ok(body("calendar-2025-7"));
   if (p.startsWith("/updates/")) return ok({ ...body("updates-agg-calendar-type"), total: 2 });
+  // The sync's law, transcript and hearing feeds (#75) have nothing to say here.
+  if (/^\\/(laws\\/(tree\\/)?updates|laws\\/repealed|transcripts\\/updates|hearings\\/updates)(\\/|$)/.test(p)) return ok(empty);
   throw new Error("unexpected request " + p);
 };
 `);
@@ -331,6 +333,10 @@ test("a dry-run sync on an older corpus without detail_level writes nothing", { 
       PRIMARY KEY (member_id, session_year, chamber));
     CREATE TABLE agendas (year INTEGER, agenda_no INTEGER, week_of TEXT, raw_json TEXT, PRIMARY KEY (year, agenda_no));
     CREATE TABLE calendars (year INTEGER, calendar_no INTEGER, cal_date TEXT, raw_json TEXT, PRIMARY KEY (year, calendar_no));
+    CREATE TABLE law_trees (law_id TEXT PRIMARY KEY, name TEXT, law_type TEXT, raw_json TEXT);
+    CREATE TABLE law_sections (law_id TEXT, location_id TEXT, title TEXT, doc_type TEXT, has_text INTEGER, raw_json TEXT, PRIMARY KEY (law_id, location_id));
+    CREATE TABLE floor_transcripts (date_time TEXT PRIMARY KEY, year INTEGER, has_text INTEGER, raw_json TEXT);
+    CREATE TABLE hearing_transcripts (filename TEXT PRIMARY KEY, year INTEGER, has_text INTEGER, raw_json TEXT);
     CREATE TABLE sync_state (key TEXT PRIMARY KEY, value TEXT);
   `);
   c.close();

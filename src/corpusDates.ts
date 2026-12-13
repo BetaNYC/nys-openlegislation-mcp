@@ -19,7 +19,7 @@ import { syncedAtWithZone } from "./syncTime.js";
 /** The kinds of data in the local copy. */
 export type CorpusType =
   | "bills" | "agendas" | "calendars" | "laws" | "members" | "committees" | "floor_transcripts" | "hearing_transcripts"
-  | "districts";
+  | "districts" | "lobbying";
 
 interface TypeDef {
   /** How an answer names the type. */
@@ -46,6 +46,11 @@ const TYPES: Record<CorpusType, TypeDef> = {
   districts: {
     label: "district shapes", keys: ["fetched_at_districts"], fetchType: "districts",
     command: "node scripts/fetch-districts.js", ownSource: true,
+  },
+  // COELIG's lobbying registrations, from data.ny.gov through scripts/fetch-lobbying.js (#101).
+  lobbying: {
+    label: "lobbying registrations", keys: ["fetched_at_lobbying"], fetchType: "lobbying",
+    command: "npm run fetch-lobbying", ownSource: true,
   },
 };
 
@@ -144,9 +149,9 @@ export async function corpusDateFor(type: CorpusType): Promise<CorpusDate> {
 /** The local copy's "How current" for about_data: the corpus release it came from (when it came
  * from one), the last sync (as the shared module reported it), and every data type's own date:
  * the sync's for the types it refreshes, the download's for members and committees, or that it
- * is not recorded (only an old copy). District shapes are dated in their own source. */
+ * is not recorded (only an old copy). District shapes and lobbying are dated in their own sources. */
 export function typeDatesSentence(syncAsOf: string, state: Record<string, string> | null): string {
-  // A type with its own about_data source (district shapes) gives its date there, not twice.
+  // A type with its own about_data source (district shapes, lobbying) gives its date there, not twice.
   const types = CORPUS_TYPES.filter((t) => !TYPES[t].ownSource).map((t) => {
     const d = corpusDate(t, state);
     const when = d.asOf ? `${d.how} ${d.asOf}` : d.how === null && TYPES[t].keys.includes("last_synced_at")

@@ -31,7 +31,7 @@ const fresh = (over = {}) => ({
   fresh_at_bills: DAY, fresh_at_agendas: DAY, fresh_at_calendars: DAY, fresh_at_laws: DAY,
   fresh_at_floor_transcripts: DAY, fresh_at_hearing_transcripts: DAY,
   fetched_at_members: "2026-12-10T03:00:00-05:00", fetched_at_committees: "2026-12-10T03:00:00-05:00",
-  fetched_at_districts: "2026-12-10T03:00:00-05:00",
+  fetched_at_districts: "2026-12-10T03:00:00-05:00", fetched_at_lobbying: DAY,
   ...over,
 });
 
@@ -80,7 +80,7 @@ test("CLI --manifest: fresh → exit 0 and a row per type", () => {
   const r = run([`--manifest=${manifest(fresh())}`, `--now=${NOW}`]);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /corpus-2026-12-13-abc1234/);
-  for (const label of ["bills", "agendas", "calendars", "laws", "floor transcripts", "hearing transcripts", "members", "committees", "district shapes"]) {
+  for (const label of ["bills", "agendas", "calendars", "laws", "floor transcripts", "hearing transcripts", "members", "committees", "district shapes", "lobbying registrations"]) {
     assert.match(r.stdout, new RegExp(`^${label}\\s+2026-12-1\\d`, "m"), label);
   }
   assert.match(r.stdout, /Every type is fresh\./);
@@ -107,6 +107,12 @@ test("lib: district shapes have a 9-day limit, seating window or not (#102)", ()
   const r = checkFreshness(fresh({ fetched_at_districts: "2026-12-03T12:00:00-05:00" }), new Date(NOW));
   assert.deepEqual(r.rows.filter((x) => !x.ok).map((x) => x.type), ["districts"]);
   assert.equal(checkFreshness(fresh({ fetched_at_districts: undefined }), new Date(NOW)).ok, false, "never fetched: stale");
+});
+
+test("lib: lobbying registrations have a 9-day limit (#101)", () => {
+  assert.equal(limitDays("lobbying", new Date("2027-01-10T12:00:00-05:00")), 9);
+  const r = checkFreshness(fresh({ fetched_at_lobbying: "2026-12-03T12:00:00-05:00" }), new Date(NOW));
+  assert.deepEqual(r.rows.filter((x) => !x.ok).map((x) => x.type), ["lobbying"]);
 });
 
 test("CLI: an undated type is stale (exit 1)", () => {

@@ -43,18 +43,18 @@ const one = (body, topic) => body.sources.find((s) => s.topic === topic);
 test("every tool says where its data comes from, so a new tool cannot ship unexplained", () => {
   assertEveryToolExplained(DS_TEXT, NAMES);
   assert.throws(() => assertEveryToolExplained(DS_TEXT, [...NAMES, "brand_new_tool"]), /brand_new_tool/);
-  assert.equal(NAMES.length, 28);
+  assert.equal(NAMES.length, 29); // + find_district (#102) and get_bill_lobbying (#101)
 });
 
-test("three sources: the Senate's official records twice, reshaped by BetaNYC (shared module 1.4.0), and the State's district shapes (#102)", async () => {
+test("four sources: the Senate's official records twice, reshaped by BetaNYC (shared module 1.4.0), the State's district shapes (#102) and COELIG's lobbying registrations (#101)", async () => {
   const { body } = await ask({});
-  assert.deepEqual(body.topics, ["live", "corpus", "districts"]);
+  assert.deepEqual(body.topics, ["live", "corpus", "districts", "lobbying"]);
   const d = one(body, "districts");
   assert.equal(d.publisher, "New York State Office of Information Technology Services");
   assert.equal(d.official, true);
   assert.equal(d.figures_official, false);
   assert.deepEqual(d.changed_by_betanyc.steps, ["fields-removed", "merged"]);
-  for (const s of body.sources.filter((x) => x.topic !== "districts")) {
+  for (const s of body.sources.filter((x) => x.topic !== "districts" && x.topic !== "lobbying")) {
     assert.equal(s.publisher, "New York State Senate", s.topic);
     assert.equal(s.source_url, "https://legislation.nysenate.gov/static/docs/html/index.html", s.topic);
     assert.equal(s.official, true, s.topic);
@@ -147,9 +147,9 @@ test("about_data over stdio, with no key: live is not available, the copy gives 
   await client.connect(new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"], env, stderr: "ignore" }));
   try {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 28); // with find_district (#102)
+    assert.equal(tools.length, 29); // with find_district (#102) and get_bill_lobbying (#101)
     const listed = tools.find((t) => t.name === "about_data");
-    assert.match(listed.description, /Topics on this server: live, corpus/);
+    assert.match(listed.description, /Topics on this server: live, corpus, districts, lobbying/);
     assert.match(client.getInstructions() ?? "", /call about_data/);
 
     const r = await client.callTool({ name: "about_data", arguments: {} });

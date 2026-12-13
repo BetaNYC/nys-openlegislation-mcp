@@ -541,3 +541,74 @@ export function localSeatMembers(
       .all(sessionOf(sessionYear), chamber.toUpperCase(), district)
   );
 }
+
+// ─── Lobbying (COELIG registrations, #101) ────────────────────────────────────
+// Built by scripts/fetch-lobbying.js into lobbying_filings, lobbying_bill_refs and
+// lobbying_sessions. Read only here; a copy without those tables answers null.
+
+export interface LobbyingSession {
+  session_year: number;
+  dataset_id: string;
+  reporting_year: string;
+  rows_total: number;
+  rows_naming_bills: number;
+  downloaded_at: string;
+  source_updated_at: string | null;
+}
+
+export interface LobbyingRow {
+  form_submission_id: string;
+  dataset_id: string;
+  reporting_year: string | null;
+  filing_type: string | null;
+  principal_lobbyist: string | null;
+  contractual_client: string | null;
+  beneficial_client: string | null;
+  relationship_type: string | null;
+  contract_start: string | null;
+  contract_end: string | null;
+  focus_text: string | null;
+  government_body: string | null;
+  party_name: string | null;
+  print_no: string;
+}
+
+/** The sessions the copy holds lobbying registrations for; null when it has none (no table). */
+export function localLobbyingSessions(): Promise<LobbyingSession[] | null> {
+  return query((db) => db.prepare("SELECT * FROM lobbying_sessions ORDER BY session_year").all() as LobbyingSession[]);
+}
+
+/**
+ * The registrations that name a bill, any version, in one session: every row of the filings on
+ * this page (filings ordered by form submission ID, newest first), and how many filings there
+ * are in all. `base` is the base print number (S568, not S568B).
+ */
+export function localBillLobbying(
+  session: number,
+  base: string,
+  limit: number,
+  offset: number
+): Promise<{ total: number; rows: LobbyingRow[] } | null> {
+  return query((db) => {
+    const total = (db.prepare(
+      `SELECT COUNT(DISTINCT f.form_submission_id) AS n FROM lobbying_bill_refs r
+       JOIN lobbying_filings f ON f.id = r.filing_id
+       WHERE r.session_year = ? AND r.base_print_no = ?`
+    ).get(session, base) as { n: number }).n;
+    const rows = db.prepare(
+      `WITH page AS (
+         SELECT DISTINCT f.form_submission_id AS id FROM lobbying_bill_refs r
+         JOIN lobbying_filings f ON f.id = r.filing_id
+         WHERE r.session_year = ? AND r.base_print_no = ?
+         ORDER BY CAST(f.form_submission_id AS INTEGER) DESC LIMIT ? OFFSET ?
+       )
+       SELECT f.form_submission_id, f.dataset_id, f.reporting_year, f.filing_type, f.principal_lobbyist,
+              f.contractual_client, f.beneficial_client, f.relationship_type, f.contract_start, f.contract_end,
+              f.focus_text, f.government_body, f.party_name, r.print_no
+       FROM lobbying_bill_refs r JOIN lobbying_filings f ON f.id = r.filing_id
+       WHERE r.session_year = ? AND r.base_print_no = ? AND f.form_submission_id IN (SELECT id FROM page)
+       ORDER BY CAST(f.form_submission_id AS INTEGER) DESC, f.id`
+    ).all(session, base, limit, offset, session, base) as LobbyingRow[];
+    return { total, rows };
+  });
+}

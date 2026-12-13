@@ -7,7 +7,8 @@
 # workflow_dispatch runs any mode by hand; its `dry_run` input (default true) builds and checks
 # but publishes nothing.
 #
-# Modes:
+# Modes (every mode also runs scripts/fetch-lobbying.js, COELIG's lobbyist registrations from
+# data.ny.gov, #101: no key, one metadata request, and a download only when the dataset changed):
 #   daily        start from the newest release, run scripts/sync.js
 #   weekly       daily, plus members and committees again (fetch-data.js --types=members,committees)
 #                and the State's district shapes (fetch-districts.js, #102; no API key)
@@ -250,6 +251,21 @@ jobs:
         env:
           NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
         run: node scripts/load-snapshots.js --db "$NYS_CORPUS_DB"
+
+      # COELIG's lobbyist registrations that name a bill, from data.ny.gov, for get_bill_lobbying
+      # (#101). No key. It reads the dataset's metadata (one request) and downloads only when
+      # COELIG's dataset has changed or a period is missing: one grouped query per two-year period,
+      # one at a time, under 3 minutes in all (measured 2026-12-13). A failure fails the build,
+      # so no corpus is published with an out-of-date lobbying copy.
+      - name: Lobbying registrations from data.ny.gov (COELIG)
+        env:
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+        run: |
+          set -euo pipefail
+          if ! node scripts/fetch-lobbying.js; then
+            echo "::error::The COELIG lobbying download from data.ny.gov failed (the log above says which part). Nothing was published. Run again later, or check https://data.ny.gov/d/se5j-cmbb."
+            exit 1
+          fi
 
       - name: Build the release files
         run: node scripts/build-release.js "$RUNNER_TEMP/corpus/corpus.db" "$RUNNER_TEMP/release"

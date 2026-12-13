@@ -63,7 +63,7 @@ export async function liveMemberBills(apiKey: ApiKey, session: number, memberId:
 }
 
 import { getMember } from "./members.js";
-import { localGetMember, localMemberSessions } from "./db.js";
+import { localGetMember, localMemberFullName, localMemberSessions } from "./db.js";
 import { UpstreamError } from "./http.js";
 
 export type MemberFound =
@@ -77,7 +77,14 @@ export type MemberFound =
  */
 export async function findMember(apiKey: ApiKey, session: number, chamber: "senate" | "assembly", memberId: number, tool: string): Promise<MemberFound> {
   const local = (await localGetMember(session, chamber, memberId)) as Obj | null;
-  if (local) return { ok: true, record: local, from: "local" };
+  if (local) {
+    // An older summary row's raw record lacks fullName and chamber (QA, 2026-12-13): fill them
+    // from the row's own column and the chamber it was found under.
+    const record: Obj = { ...local };
+    if (record.fullName == null && record.person?.fullName == null) record.fullName = await localMemberFullName(session, chamber, memberId);
+    if (record.chamber == null) record.chamber = chamber.toUpperCase();
+    return { ok: true, record, from: "local" };
+  }
   const other = chamber === "senate" ? "assembly" : "senate";
   if (await localGetMember(session, other, memberId)) {
     return { ok: false, message: `${tool}: member ${memberId} is in the ${other.toUpperCase()} in session ${session}, not the ${chamber.toUpperCase()}. Call again with chamber "${other}".` };

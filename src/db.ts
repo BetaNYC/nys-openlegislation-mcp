@@ -408,6 +408,16 @@ export function localGetMember(sessionYear: number, chamber: string, memberId: n
   });
 }
 
+/** The member row's own full_name column (#125 QA): an older summary row's raw record has no
+ * fullName or chamber, but the row still carries the name. Null when the copy has none. */
+export function localMemberFullName(sessionYear: number, chamber: string, memberId: number): Promise<string | null> {
+  return query((db) => {
+    const row = db.prepare("SELECT full_name FROM members WHERE session_year=? AND chamber=? AND member_id=? LIMIT 1")
+      .get(sessionOf(sessionYear), chamber.toUpperCase(), memberId) as { full_name?: string | null } | undefined;
+    return row?.full_name ?? null;
+  });
+}
+
 /** The sessions the local copy has for a member, newest first (for a hint when the one asked is missing). */
 export function localMemberSessions(chamber: string, memberId: number): Promise<number[] | null> {
   return query((db) =>

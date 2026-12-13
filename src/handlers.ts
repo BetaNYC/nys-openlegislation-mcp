@@ -1326,13 +1326,25 @@ async function memberProfile(apiKey: ApiKey, memberId: number, chamber: "senate"
   const head = memberHead(rec, year);
   let live = m.from === "live";
   let local = m.from === "local";
+  // An older summary row has no service block (QA, 2026-12-13): list the sessions the local copy
+  // holds for the member instead, and say that is what they are.
+  let sessionsServed: number[] | null = rec.service?.sessionYearsServed ?? null;
+  let sessionsNote: string | null = null;
+  if (sessionsServed == null && m.from === "local") {
+    const has = await localMemberSessions(chamber, memberId);
+    if (has?.length) {
+      sessionsServed = [...has].sort((a, b) => a - b);
+      sessionsNote = "sessionsServed lists the sessions this server's local copy holds for the member; the member may have served earlier ones.";
+    }
+  }
   const member = {
     ...head,
     seats,
-    sessionsServed: rec.service?.sessionYearsServed ?? null,
+    sessionsServed,
     from: m.from === "local" ? "local copy" : "Open Legislation API",
   };
   const notes: string[] = [];
+  if (sessionsNote) notes.push(sessionsNote);
   if (seats.length > 1) notes.push(`This member held ${seats.length} seats in session ${year}; seats lists them in order.`);
   if (head.incumbent === false) notes.push("This member is no longer serving.");
   let committees: unknown;

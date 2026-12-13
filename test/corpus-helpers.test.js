@@ -161,6 +161,8 @@ test("non-empty local results are served", () => {
 
 test("annotateLocalResult appends a local-corpus source note", async () => {
   const annotated = await annotateLocalResult({ items: [1], size: 1 });
-  assert.match(annotated.source, /^local corpus \(synced .+\)$/);
+  // The words depend on the copy this machine has (none in CI; a developer's data/corpus.db
+  // may have a newer full download than its sync): "synced <date>" or "bills downloaded <date>".
+  assert.match(annotated.source, /^local corpus \((synced|bills downloaded) .+\)$/);
   assert.deepEqual(annotated.items, [1]);
 });

@@ -39,7 +39,7 @@
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, lstatSync, readFileSync, renameSync, symlinkSync, unlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { isMain } from "./is-main.js";
 
 export const MANIFEST_FORMAT = 1;
 export const MANIFEST_KEYS = [
@@ -351,7 +351,7 @@ async function main(argv) {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMain(import.meta.url)) {
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (err) => {

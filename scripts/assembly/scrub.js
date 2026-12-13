@@ -13,7 +13,7 @@
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { isMain } from "../lib/is-main.js";
 
 export const REDACTED_EMAIL = "redacted@example.invalid";
 
@@ -24,7 +24,7 @@ export function scrubFixture(html) {
     .replace(/(<div class="cont1-txt[^"]*">)[^<]*(<\/div>)/g, "$1Committee staff (000) 000-0000$2");
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const [input, output] = process.argv.slice(2);
   if (!input || !output) {
     console.error("usage: node scripts/assembly/scrub.js <in.html> <out.html>");

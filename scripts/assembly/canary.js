@@ -19,6 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAssemblyFetcher } from "./fetch.js";
 import { billPageUrl, parseBillPage, parseCommitteeIndex, parseMemberList } from "./parse/index.js";
+import { isMain } from "../lib/is-main.js";
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "test", "fixtures", "nyassembly");
 
@@ -98,7 +99,7 @@ export async function runCanary({ fetcher = createAssemblyFetcher(), pages = CAN
   return { code, report };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const { code, report } = await runCanary();
   for (const l of report) console.log(l);
   process.exit(code);

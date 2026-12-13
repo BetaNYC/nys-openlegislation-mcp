@@ -49,6 +49,7 @@ import {
   transcriptsToRead,
 } from "./assembly/store-transcripts.js";
 import { nyStamp } from "./lib/ny-time.js";
+import { isMain } from "./lib/is-main.js";
 
 /** sync_state key: when this step last finished without being stopped. */
 export const FETCHED_AT_KEY = "fetched_at_assembly_transcripts";
@@ -201,7 +202,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMain(import.meta.url)) {
   main().catch((e) => {
     console.error(e?.stack ?? String(e));
     process.exit(1);

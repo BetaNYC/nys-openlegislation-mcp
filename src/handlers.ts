@@ -115,6 +115,8 @@ import {
   localListAssemblyTranscripts,
   localGetAssemblyTranscript,
   localAssemblyTranscriptStatus,
+  localMemberBills,
+  localHasBills,
   sessionOf,
 } from "./db.js";
 import { assemblySourceLines, assemblyTranscriptKey, NO_ASSEMBLY_COPY } from "./assemblyTranscripts.js";
@@ -130,6 +132,7 @@ import {
 } from "./billDiscussion.js";
 import { findBillVideo, findVideoByDate, VIDEO_RULES_NOTE, type VideoEvent } from "./videoFinder.js";
 import { YOUTUBE_SOURCE_LINE } from "./senateVideo.js";
+import { findMember, memberHead, liveMemberBills, memberBillRow, COSPONSOR_NEEDS_KEY, MULTISPONSOR_NOTE, type Role } from "./memberBills.js";
 
 /** A list's page. `lowered`: the caller asked for more than the tool's maximum, so `limit` is
  * the maximum. `cut`: the page held this many results, more than fit one answer (#76), so only
@@ -819,6 +822,19 @@ async function callToolUncapped(
         return answer(forSession(result, sessionOf(year), currentSessionYear()), "live");
       }
 
+      case "get_member_bills": {
+        const { member_id, chamber, session_year, role, include_resolutions, limit, offset } = parseArgs(name, {
+          member_id: WHOLE,
+          chamber: CHAMBER,
+          session_year: YEAR.optional(),
+          role: z.enum(["sponsor", "cosponsor", "multisponsor"]).optional(),
+          include_resolutions: z.boolean().optional(),
+          limit: LIMIT,
+          offset: OFFSET,
+        }, args);
+        return memberBills(apiKey, member_id, chamber, session_year, (role ?? "sponsor") as Role, include_resolutions ?? false, pageOf(limit, offset, 25, 100));
+      }
+
       case "search_members": {
         const { term, chamber, session_year, limit, offset } = parseArgs(name, {
           term: z.string(),
@@ -1249,6 +1265,33 @@ export async function findBillDiscussion(apiKey: ApiKey, printNo: string, sessio
     r = await render(lim);
   }
   return r;
+}
+
+/** get_member_bills (#124): the member checked, then one page of their bills, local copy first
+ * for prime sponsors, live for co- and multi-sponsors. */
+async function memberBills(apiKey: ApiKey, memberId: number, chamber: "senate" | "assembly", sessionYear: number | undefined, role: Role, resolutions: boolean, page: Page): Promise<CallToolResult> {
+  const year = sessionOf(sessionYear ?? currentSessionYear());
+  const m = await findMember(apiKey, year, chamber, memberId, "get_member_bills");
+  if (!m.ok) return toolError(m.message);
+  const member = memberHead(m.record, year);
+  const notes: string[] = [];
+  if (member.incumbent === false) notes.push("This member is no longer serving; their bills from this session are still listed.");
+  if (role === "multisponsor") notes.push(MULTISPONSOR_NOTE);
+  if (!resolutions) notes.push("Resolutions are left out; pass include_resolutions true to list them.");
+  const hint = sessionYear === undefined ? tryAnotherYear(year, false, "session") : null;
+  if (role === "sponsor") {
+    const local = await localMemberBills(year, memberId, resolutions, page.limit, page.offset);
+    if (local && (local.total > 0 || !apiKey) && (await localHasBills(year))) {
+      const items = local.items.map((b) => memberBillRow(b, role, year));
+      const payload = { member, session: year, role, items, size: items.length, total: local.total, ...(notes.length ? { betanyc: { note: notes.join(" ") } } : {}) };
+      return answer(payload, await corpusDateFor("bills"), page, localOrderLine("by print number"), hint);
+    }
+  } else if (!apiKey) {
+    return toolError(`get_member_bills: ${COSPONSOR_NEEDS_KEY}`);
+  }
+  const live = await liveMemberBills(apiKey, year, memberId, role, resolutions, page.limit, page.offset);
+  const payload = { member, session: year, role, items: live.items, size: live.items.length, ...(live.total !== undefined ? { total: live.total } : {}), ...(notes.length ? { betanyc: { note: notes.join(" ") } } : {}) };
+  return answer(payload, "live", page, undefined, hint);
 }
 
 /** A video finder answer (#123): the events, then one source line per source used, so every

@@ -1,0 +1,370 @@
+{
+  "request": "GET /bills/2025/search?term=sponsor.member.memberId%3A384&limit=3&offset=1",
+  "recorded": "2026-12-13T13:32:30.585Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "search-results list",
+    "total": 150,
+    "offsetStart": 1,
+    "offsetEnd": 3,
+    "limit": 3,
+    "result": {
+      "items": [
+        {
+          "result": {
+            "basePrintNo": "J1705",
+            "session": 2025,
+            "basePrintNoStr": "J1705-2025",
+            "printNo": "J1705",
+            "billType": {
+              "chamber": "SENATE",
+              "desc": "Regular and Joint",
+              "resolution": true
+            },
+            "title": "Memorializing the Governor Kathy Hochul to proclaim March 10, 2026, as International Day of Women Judges in the State of New York",
+            "activeVersion": "",
+            "year": 2026,
+            "publishedDateTime": "2026-03-05T10:04:06.484757",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 384,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Joseph P. Addabbo Jr.",
+                "shortName": "ADDABBO",
+                "imgName": "384_joseph_p._addabbo_jr.jpg",
+                "sessionMemberId": 2332,
+                "sessionYear": 2025,
+                "districtCode": 15,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "",
+            "signed": false,
+            "adopted": true,
+            "vetoed": false,
+            "status": {
+              "statusType": "ADOPTED",
+              "statusDesc": "Adopted",
+              "actionDate": "2026-03-10",
+              "committeeName": null,
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "ADOPTED",
+                  "statusDesc": "Adopted",
+                  "actionDate": "2026-03-10",
+                  "committeeName": null,
+                  "billCalNo": null
+                }
+              ],
+              "size": 1
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "J1705",
+                    "session": 2025,
+                    "basePrintNoStr": "J1705-2025",
+                    "printNo": "J1705",
+                    "version": ""
+                  },
+                  "date": "2026-03-05",
+                  "chamber": "SENATE",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO FINANCE"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "J1705",
+                    "session": 2025,
+                    "basePrintNoStr": "J1705-2025",
+                    "printNo": "J1705",
+                    "version": ""
+                  },
+                  "date": "2026-03-10",
+                  "chamber": "SENATE",
+                  "sequenceNo": 2,
+                  "text": "REPORTED TO CALENDAR FOR CONSIDERATION"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "J1705",
+                    "session": 2025,
+                    "basePrintNoStr": "J1705-2025",
+                    "printNo": "J1705",
+                    "version": ""
+                  },
+                  "date": "2026-03-10",
+                  "chamber": "SENATE",
+                  "sequenceNo": 3,
+                  "text": "ADOPTED"
+                }
+              ],
+              "size": 3
+            },
+            "publishStatusMap": {
+              "items": {
+                "": {
+                  "version": "",
+                  "published": true,
+                  "effectDateTime": "2026-03-05T10:04:06.539654"
+                }
+              },
+              "size": 1
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        },
+        {
+          "result": {
+            "basePrintNo": "J903",
+            "session": 2025,
+            "basePrintNoStr": "J903-2025",
+            "printNo": "J903",
+            "billType": {
+              "chamber": "SENATE",
+              "desc": "Regular and Joint",
+              "resolution": true
+            },
+            "title": "Memorializing Governor Kathy Hochul to proclaim May 2025, as Malayalee Heritage Month in the State of New York",
+            "activeVersion": "",
+            "year": 2025,
+            "publishedDateTime": "2025-04-29T13:42:28.630028",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 384,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Joseph P. Addabbo Jr.",
+                "shortName": "ADDABBO",
+                "imgName": "384_joseph_p._addabbo_jr.jpg",
+                "sessionMemberId": 2332,
+                "sessionYear": 2025,
+                "districtCode": 15,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "",
+            "signed": false,
+            "adopted": true,
+            "vetoed": false,
+            "status": {
+              "statusType": "ADOPTED",
+              "statusDesc": "Adopted",
+              "actionDate": "2025-05-06",
+              "committeeName": null,
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "ADOPTED",
+                  "statusDesc": "Adopted",
+                  "actionDate": "2025-05-06",
+                  "committeeName": null,
+                  "billCalNo": null
+                }
+              ],
+              "size": 1
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "J903",
+                    "session": 2025,
+                    "basePrintNoStr": "J903-2025",
+                    "printNo": "J903",
+                    "version": ""
+                  },
+                  "date": "2025-04-29",
+                  "chamber": "SENATE",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO FINANCE"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "J903",
+                    "session": 2025,
+                    "basePrintNoStr": "J903-2025",
+                    "printNo": "J903",
+                    "version": ""
+                  },
+                  "date": "2025-05-06",
+                  "chamber": "SENATE",
+                  "sequenceNo": 2,
+                  "text": "REPORTED TO CALENDAR FOR CONSIDERATION"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "J903",
+                    "session": 2025,
+                    "basePrintNoStr": "J903-2025",
+                    "printNo": "J903",
+                    "version": ""
+                  },
+                  "date": "2025-05-06",
+                  "chamber": "SENATE",
+                  "sequenceNo": 3,
+                  "text": "ADOPTED"
+                }
+              ],
+              "size": 3
+            },
+            "publishStatusMap": {
+              "items": {
+                "": {
+                  "version": "",
+                  "published": true,
+                  "effectDateTime": "2025-04-29T13:42:28.684870"
+                }
+              },
+              "size": 1
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        },
+        {
+          "result": {
+            "basePrintNo": "J904",
+            "session": 2025,
+            "basePrintNoStr": "J904-2025",
+            "printNo": "J904",
+            "billType": {
+              "chamber": "SENATE",
+              "desc": "Regular and Joint",
+              "resolution": true
+            },
+            "title": "Recognizing the atrocities of the Thomas Indian School and the impact it had on Indigenous communities",
+            "activeVersion": "",
+            "year": 2025,
+            "publishedDateTime": "2025-04-29T13:42:47.233524",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 384,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Joseph P. Addabbo Jr.",
+                "shortName": "ADDABBO",
+                "imgName": "384_joseph_p._addabbo_jr.jpg",
+                "sessionMemberId": 2332,
+                "sessionYear": 2025,
+                "districtCode": 15,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "",
+            "signed": false,
+            "adopted": true,
+            "vetoed": false,
+            "status": {
+              "statusType": "ADOPTED",
+              "statusDesc": "Adopted",
+              "actionDate": "2025-05-12",
+              "committeeName": null,
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "ADOPTED",
+                  "statusDesc": "Adopted",
+                  "actionDate": "2025-05-12",
+                  "committeeName": null,
+                  "billCalNo": null
+                }
+              ],
+              "size": 1
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "J904",
+                    "session": 2025,
+                    "basePrintNoStr": "J904-2025",
+                    "printNo": "J904",
+                    "version": ""
+                  },
+                  "date": "2025-04-29",
+                  "chamber": "SENATE",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO FINANCE"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "J904",
+                    "session": 2025,
+                    "basePrintNoStr": "J904-2025",
+                    "printNo": "J904",
+                    "version": ""
+                  },
+                  "date": "2025-05-06",
+                  "chamber": "SENATE",
+                  "sequenceNo": 2,
+                  "text": "REPORTED TO CALENDAR FOR CONSIDERATION"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "J904",
+                    "session": 2025,
+                    "basePrintNoStr": "J904-2025",
+                    "printNo": "J904",
+                    "version": ""
+                  },
+                  "date": "2025-05-12",
+                  "chamber": "SENATE",
+                  "sequenceNo": 3,
+                  "text": "ADOPTED"
+                }
+              ],
+              "size": 3
+            },
+            "publishStatusMap": {
+              "items": {
+                "": {
+                  "version": "",
+                  "published": true,
+                  "effectDateTime": "2025-05-12T09:10:51.563720"
+                }
+              },
+              "size": 1
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        }
+      ],
+      "size": 3
+    }
+  }
+}

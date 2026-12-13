@@ -1,0 +1,358 @@
+{
+  "request": "GET /bills/2025/search?term=%5C*.multiSponsors.items.memberId%3A625+AND+billType.resolution%3Afalse&limit=3&offset=1",
+  "recorded": "2026-12-13T13:32:34.756Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "search-results list",
+    "total": 3,
+    "offsetStart": 1,
+    "offsetEnd": 3,
+    "limit": 3,
+    "result": {
+      "items": [
+        {
+          "result": {
+            "basePrintNo": "A1235",
+            "session": 2025,
+            "basePrintNoStr": "A1235-2025",
+            "printNo": "A1235",
+            "billType": {
+              "chamber": "ASSEMBLY",
+              "desc": "Assembly",
+              "resolution": false
+            },
+            "title": "Establishes an Alzheimer's disease outreach and education program",
+            "activeVersion": "",
+            "year": 2026,
+            "publishedDateTime": "2025-01-09T10:45:31.086597",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 907,
+                "chamber": "ASSEMBLY",
+                "incumbent": true,
+                "fullName": "Jo Anne Simon",
+                "shortName": "SIMON",
+                "imgName": "907_jo_anne_simon.jpg",
+                "sessionMemberId": 2432,
+                "sessionYear": 2025,
+                "districtCode": 52,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "Establishes an Alzheimer's disease outreach and education program for medical and non-medical professionals to promote earlier identification of Alzheimer's and to provide information and other assistance in finding community support for caregivers.",
+            "signed": false,
+            "adopted": false,
+            "vetoed": false,
+            "status": {
+              "statusType": "IN_ASSEMBLY_COMM",
+              "statusDesc": "In Assembly Committee",
+              "actionDate": "2026-01-07",
+              "committeeName": "Aging",
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "IN_ASSEMBLY_COMM",
+                  "statusDesc": "In Assembly Committee",
+                  "actionDate": "2026-01-07",
+                  "committeeName": "Aging",
+                  "billCalNo": null
+                }
+              ],
+              "size": 1
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "A1235",
+                    "session": 2025,
+                    "basePrintNoStr": "A1235-2025",
+                    "printNo": "A1235",
+                    "version": ""
+                  },
+                  "date": "2025-01-09",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO AGING"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A1235",
+                    "session": 2025,
+                    "basePrintNoStr": "A1235-2025",
+                    "printNo": "A1235",
+                    "version": ""
+                  },
+                  "date": "2026-01-07",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 2,
+                  "text": "REFERRED TO AGING"
+                }
+              ],
+              "size": 2
+            },
+            "publishStatusMap": {
+              "items": {},
+              "size": 0
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        },
+        {
+          "result": {
+            "basePrintNo": "A6597",
+            "session": 2025,
+            "basePrintNoStr": "A6597-2025",
+            "printNo": "A6597A",
+            "billType": {
+              "chamber": "ASSEMBLY",
+              "desc": "Assembly",
+              "resolution": false
+            },
+            "title": "Relates to bail for certain offenses involving threats of mass harm against a school district, school, school staff or a student",
+            "activeVersion": "A",
+            "year": 2026,
+            "publishedDateTime": "2025-03-06T14:59:48.267935",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 1564,
+                "chamber": "ASSEMBLY",
+                "incumbent": true,
+                "fullName": "Paula Kay",
+                "shortName": "KAY",
+                "imgName": "no_image.jpg",
+                "sessionMemberId": 2480,
+                "sessionYear": 2025,
+                "districtCode": 100,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "Authorizes the imposition of bail for certain offenses involving threats of mass harm against a school district, school, school staff or a student.",
+            "signed": false,
+            "adopted": false,
+            "vetoed": false,
+            "status": {
+              "statusType": "IN_ASSEMBLY_COMM",
+              "statusDesc": "In Assembly Committee",
+              "actionDate": "2026-01-07",
+              "committeeName": "Codes",
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "IN_ASSEMBLY_COMM",
+                  "statusDesc": "In Assembly Committee",
+                  "actionDate": "2026-01-07",
+                  "committeeName": "Codes",
+                  "billCalNo": null
+                }
+              ],
+              "size": 1
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "A6597",
+                    "session": 2025,
+                    "basePrintNoStr": "A6597-2025",
+                    "printNo": "A6597",
+                    "version": ""
+                  },
+                  "date": "2025-03-06",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO CODES"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A6597",
+                    "session": 2025,
+                    "basePrintNoStr": "A6597-2025",
+                    "printNo": "A6597",
+                    "version": ""
+                  },
+                  "date": "2025-03-20",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 2,
+                  "text": "AMEND (T) AND RECOMMIT TO CODES"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A6597",
+                    "session": 2025,
+                    "basePrintNoStr": "A6597-2025",
+                    "printNo": "A6597A",
+                    "version": "A"
+                  },
+                  "date": "2025-03-20",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 3,
+                  "text": "PRINT NUMBER 6597A"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A6597",
+                    "session": 2025,
+                    "basePrintNoStr": "A6597-2025",
+                    "printNo": "A6597A",
+                    "version": "A"
+                  },
+                  "date": "2026-01-07",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 4,
+                  "text": "REFERRED TO CODES"
+                }
+              ],
+              "size": 4
+            },
+            "publishStatusMap": {
+              "items": {},
+              "size": 0
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        },
+        {
+          "result": {
+            "basePrintNo": "A514",
+            "session": 2025,
+            "basePrintNoStr": "A514-2025",
+            "printNo": "A514",
+            "billType": {
+              "chamber": "ASSEMBLY",
+              "desc": "Assembly",
+              "resolution": false
+            },
+            "title": "Relates to parole eligibility for certain incarcerated persons age fifty-five or older",
+            "activeVersion": "",
+            "year": 2026,
+            "publishedDateTime": "2025-01-06T12:14:00.645948",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 655,
+                "chamber": "ASSEMBLY",
+                "incumbent": true,
+                "fullName": "Maritza Davila",
+                "shortName": "DAVILA",
+                "imgName": "655_maritza_davila.jpg",
+                "sessionMemberId": 2433,
+                "sessionYear": 2025,
+                "districtCode": 53,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "Relates to parole eligibility for certain incarcerated persons age fifty-five or older if they have served at least fifteen years of their sentence or sentences.",
+            "signed": false,
+            "adopted": false,
+            "vetoed": false,
+            "status": {
+              "statusType": "IN_ASSEMBLY_COMM",
+              "statusDesc": "In Assembly Committee",
+              "actionDate": "2026-01-07",
+              "committeeName": "Codes",
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "IN_ASSEMBLY_COMM",
+                  "statusDesc": "In Assembly Committee",
+                  "actionDate": "2026-01-07",
+                  "committeeName": "Codes",
+                  "billCalNo": null
+                }
+              ],
+              "size": 1
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "A514",
+                    "session": 2025,
+                    "basePrintNoStr": "A514-2025",
+                    "printNo": "A514",
+                    "version": ""
+                  },
+                  "date": "2025-01-08",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO CORRECTION"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A514",
+                    "session": 2025,
+                    "basePrintNoStr": "A514-2025",
+                    "printNo": "A514",
+                    "version": ""
+                  },
+                  "date": "2025-04-02",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 2,
+                  "text": "REPORTED REFERRED TO CODES"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "A514",
+                    "session": 2025,
+                    "basePrintNoStr": "A514-2025",
+                    "printNo": "A514",
+                    "version": ""
+                  },
+                  "date": "2026-01-07",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 3,
+                  "text": "REFERRED TO CODES"
+                }
+              ],
+              "size": 3
+            },
+            "publishStatusMap": {
+              "items": {
+                "": {
+                  "version": "",
+                  "published": true,
+                  "effectDateTime": "2025-01-06T13:10:53.941360"
+                }
+              },
+              "size": 1
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        }
+      ],
+      "size": 3
+    }
+  }
+}

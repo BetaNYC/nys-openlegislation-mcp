@@ -1,0 +1,528 @@
+{
+  "request": "GET /bills/2025/search?term=sponsor.member.memberId%3A384+AND+billType.resolution%3Afalse&limit=3&offset=4",
+  "recorded": "2026-12-13T13:32:32.683Z",
+  "status": 200,
+  "retryAfter": null,
+  "contentType": "application/json;charset=UTF-8",
+  "trimmed": [],
+  "body": {
+    "success": true,
+    "message": "",
+    "responseType": "search-results list",
+    "total": 139,
+    "offsetStart": 4,
+    "offsetEnd": 6,
+    "limit": 3,
+    "result": {
+      "items": [
+        {
+          "result": {
+            "basePrintNo": "S1190",
+            "session": 2025,
+            "basePrintNoStr": "S1190-2025",
+            "printNo": "S1190",
+            "billType": {
+              "chamber": "SENATE",
+              "desc": "Senate",
+              "resolution": false
+            },
+            "title": "Relates to on duty auxiliary police officers",
+            "activeVersion": "",
+            "year": 2026,
+            "publishedDateTime": "2025-01-08T13:22:41.796532",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 384,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Joseph P. Addabbo Jr.",
+                "shortName": "ADDABBO",
+                "imgName": "384_joseph_p._addabbo_jr.jpg",
+                "sessionMemberId": 2332,
+                "sessionYear": 2025,
+                "districtCode": 15,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "Relates to an increase in punishment for certain actions against on-duty auxiliary police officers such as criminally negligent homicide, assault or menacing of such officer.",
+            "signed": false,
+            "adopted": false,
+            "vetoed": false,
+            "status": {
+              "statusType": "IN_SENATE_COMM",
+              "statusDesc": "In Senate Committee",
+              "actionDate": "2026-01-07",
+              "committeeName": "Codes",
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "IN_SENATE_COMM",
+                  "statusDesc": "In Senate Committee",
+                  "actionDate": "2026-01-07",
+                  "committeeName": "Codes",
+                  "billCalNo": null
+                }
+              ],
+              "size": 1
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "S1190",
+                    "session": 2025,
+                    "basePrintNoStr": "S1190-2025",
+                    "printNo": "S1190",
+                    "version": ""
+                  },
+                  "date": "2025-01-08",
+                  "chamber": "SENATE",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO CODES"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S1190",
+                    "session": 2025,
+                    "basePrintNoStr": "S1190-2025",
+                    "printNo": "S1190",
+                    "version": ""
+                  },
+                  "date": "2026-01-07",
+                  "chamber": "SENATE",
+                  "sequenceNo": 2,
+                  "text": "REFERRED TO CODES"
+                }
+              ],
+              "size": 2
+            },
+            "publishStatusMap": {
+              "items": {
+                "": {
+                  "version": "",
+                  "published": true,
+                  "effectDateTime": "2025-01-08T13:22:41.796532"
+                }
+              },
+              "size": 1
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        },
+        {
+          "result": {
+            "basePrintNo": "S1191",
+            "session": 2025,
+            "basePrintNoStr": "S1191-2025",
+            "printNo": "S1191",
+            "billType": {
+              "chamber": "SENATE",
+              "desc": "Senate",
+              "resolution": false
+            },
+            "title": "Provides for limited credit time allowances",
+            "activeVersion": "",
+            "year": 2026,
+            "publishedDateTime": "2025-01-08T13:23:46.891286",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 384,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Joseph P. Addabbo Jr.",
+                "shortName": "ADDABBO",
+                "imgName": "384_joseph_p._addabbo_jr.jpg",
+                "sessionMemberId": 2332,
+                "sessionYear": 2025,
+                "districtCode": 15,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "Provides for limited credit time allowances for working in the horse handling program for a period of no less than eighteen months and receipt of a certification from the Groom Elite program.",
+            "signed": false,
+            "adopted": false,
+            "vetoed": false,
+            "status": {
+              "statusType": "IN_ASSEMBLY_COMM",
+              "statusDesc": "In Assembly Committee",
+              "actionDate": "2026-03-23",
+              "committeeName": "Correction",
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "IN_SENATE_COMM",
+                  "statusDesc": "In Senate Committee",
+                  "actionDate": "2026-01-07",
+                  "committeeName": "Crime Victims, Crime And Correction",
+                  "billCalNo": null
+                },
+                {
+                  "statusType": "SENATE_FLOOR",
+                  "statusDesc": "Senate Floor Calendar",
+                  "actionDate": "2026-03-19",
+                  "committeeName": null,
+                  "billCalNo": 545
+                },
+                {
+                  "statusType": "PASSED_SENATE",
+                  "statusDesc": "Passed Senate",
+                  "actionDate": "2026-03-23",
+                  "committeeName": null,
+                  "billCalNo": null
+                },
+                {
+                  "statusType": "IN_ASSEMBLY_COMM",
+                  "statusDesc": "In Assembly Committee",
+                  "actionDate": "2026-03-23",
+                  "committeeName": "Correction",
+                  "billCalNo": null
+                }
+              ],
+              "size": 4
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "S1191",
+                    "session": 2025,
+                    "basePrintNoStr": "S1191-2025",
+                    "printNo": "S1191",
+                    "version": ""
+                  },
+                  "date": "2025-01-08",
+                  "chamber": "SENATE",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO CRIME VICTIMS, CRIME AND CORRECTION"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S1191",
+                    "session": 2025,
+                    "basePrintNoStr": "S1191-2025",
+                    "printNo": "S1191",
+                    "version": ""
+                  },
+                  "date": "2025-02-04",
+                  "chamber": "SENATE",
+                  "sequenceNo": 2,
+                  "text": "1ST REPORT CAL.259"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S1191",
+                    "session": 2025,
+                    "basePrintNoStr": "S1191-2025",
+                    "printNo": "S1191",
+                    "version": ""
+                  },
+                  "date": "2025-02-05",
+                  "chamber": "SENATE",
+                  "sequenceNo": 3,
+                  "text": "2ND REPORT CAL."
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S1191",
+                    "session": 2025,
+                    "basePrintNoStr": "S1191-2025",
+                    "printNo": "S1191",
+                    "version": ""
+                  },
+                  "date": "2025-02-10",
+                  "chamber": "SENATE",
+                  "sequenceNo": 4,
+                  "text": "ADVANCED TO THIRD READING"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S1191",
+                    "session": 2025,
+                    "basePrintNoStr": "S1191-2025",
+                    "printNo": "S1191",
+                    "version": ""
+                  },
+                  "date": "2025-05-21",
+                  "chamber": "SENATE",
+                  "sequenceNo": 5,
+                  "text": "PASSED SENATE"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S1191",
+                    "session": 2025,
+                    "basePrintNoStr": "S1191-2025",
+                    "printNo": "S1191",
+                    "version": ""
+                  },
+                  "date": "2025-05-21",
+                  "chamber": "SENATE",
+                  "sequenceNo": 6,
+                  "text": "DELIVERED TO ASSEMBLY"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S1191",
+                    "session": 2025,
+                    "basePrintNoStr": "S1191-2025",
+                    "printNo": "S1191",
+                    "version": ""
+                  },
+                  "date": "2025-05-22",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 7,
+                  "text": "REFERRED TO CORRECTION"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S1191",
+                    "session": 2025,
+                    "basePrintNoStr": "S1191-2025",
+                    "printNo": "S1191",
+                    "version": ""
+                  },
+                  "date": "2026-01-07",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 8,
+                  "text": "DIED IN ASSEMBLY"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S1191",
+                    "session": 2025,
+                    "basePrintNoStr": "S1191-2025",
+                    "printNo": "S1191",
+                    "version": ""
+                  },
+                  "date": "2026-01-07",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 9,
+                  "text": "RETURNED TO SENATE"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S1191",
+                    "session": 2025,
+                    "basePrintNoStr": "S1191-2025",
+                    "printNo": "S1191",
+                    "version": ""
+                  },
+                  "date": "2026-01-07",
+                  "chamber": "SENATE",
+                  "sequenceNo": 10,
+                  "text": "REFERRED TO CRIME VICTIMS, CRIME AND CORRECTION"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S1191",
+                    "session": 2025,
+                    "basePrintNoStr": "S1191-2025",
+                    "printNo": "S1191",
+                    "version": ""
+                  },
+                  "date": "2026-03-17",
+                  "chamber": "SENATE",
+                  "sequenceNo": 11,
+                  "text": "1ST REPORT CAL.545"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S1191",
+                    "session": 2025,
+                    "basePrintNoStr": "S1191-2025",
+                    "printNo": "S1191",
+                    "version": ""
+                  },
+                  "date": "2026-03-18",
+                  "chamber": "SENATE",
+                  "sequenceNo": 12,
+                  "text": "2ND REPORT CAL."
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S1191",
+                    "session": 2025,
+                    "basePrintNoStr": "S1191-2025",
+                    "printNo": "S1191",
+                    "version": ""
+                  },
+                  "date": "2026-03-19",
+                  "chamber": "SENATE",
+                  "sequenceNo": 13,
+                  "text": "ADVANCED TO THIRD READING"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S1191",
+                    "session": 2025,
+                    "basePrintNoStr": "S1191-2025",
+                    "printNo": "S1191",
+                    "version": ""
+                  },
+                  "date": "2026-03-23",
+                  "chamber": "SENATE",
+                  "sequenceNo": 14,
+                  "text": "PASSED SENATE"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S1191",
+                    "session": 2025,
+                    "basePrintNoStr": "S1191-2025",
+                    "printNo": "S1191",
+                    "version": ""
+                  },
+                  "date": "2026-03-23",
+                  "chamber": "SENATE",
+                  "sequenceNo": 15,
+                  "text": "DELIVERED TO ASSEMBLY"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S1191",
+                    "session": 2025,
+                    "basePrintNoStr": "S1191-2025",
+                    "printNo": "S1191",
+                    "version": ""
+                  },
+                  "date": "2026-03-23",
+                  "chamber": "ASSEMBLY",
+                  "sequenceNo": 16,
+                  "text": "REFERRED TO CORRECTION"
+                }
+              ],
+              "size": 16
+            },
+            "publishStatusMap": {
+              "items": {},
+              "size": 0
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        },
+        {
+          "result": {
+            "basePrintNo": "S1195",
+            "session": 2025,
+            "basePrintNoStr": "S1195-2025",
+            "printNo": "S1195",
+            "billType": {
+              "chamber": "SENATE",
+              "desc": "Senate",
+              "resolution": false
+            },
+            "title": "Relates to the rejection by voting machines of ballots that contain a vote for a candidate who previously withdrew from an election",
+            "activeVersion": "",
+            "year": 2026,
+            "publishedDateTime": "2025-01-08T13:25:38.193283",
+            "substitutedBy": null,
+            "sponsor": {
+              "member": {
+                "memberId": 384,
+                "chamber": "SENATE",
+                "incumbent": true,
+                "fullName": "Joseph P. Addabbo Jr.",
+                "shortName": "ADDABBO",
+                "imgName": "384_joseph_p._addabbo_jr.jpg",
+                "sessionMemberId": 2332,
+                "sessionYear": 2025,
+                "districtCode": 15,
+                "alternate": false
+              },
+              "budget": false,
+              "rules": false,
+              "redistricting": false
+            },
+            "reprintOf": null,
+            "summary": "Relates to the rejection by voting machines of ballots that contain a vote for a candidate who previously withdrew from an election.",
+            "signed": false,
+            "adopted": false,
+            "vetoed": false,
+            "status": {
+              "statusType": "IN_SENATE_COMM",
+              "statusDesc": "In Senate Committee",
+              "actionDate": "2026-01-07",
+              "committeeName": "Elections",
+              "billCalNo": null
+            },
+            "milestones": {
+              "items": [
+                {
+                  "statusType": "IN_SENATE_COMM",
+                  "statusDesc": "In Senate Committee",
+                  "actionDate": "2026-01-07",
+                  "committeeName": "Elections",
+                  "billCalNo": null
+                }
+              ],
+              "size": 1
+            },
+            "actions": {
+              "items": [
+                {
+                  "billId": {
+                    "basePrintNo": "S1195",
+                    "session": 2025,
+                    "basePrintNoStr": "S1195-2025",
+                    "printNo": "S1195",
+                    "version": ""
+                  },
+                  "date": "2025-01-08",
+                  "chamber": "SENATE",
+                  "sequenceNo": 1,
+                  "text": "REFERRED TO ELECTIONS"
+                },
+                {
+                  "billId": {
+                    "basePrintNo": "S1195",
+                    "session": 2025,
+                    "basePrintNoStr": "S1195-2025",
+                    "printNo": "S1195",
+                    "version": ""
+                  },
+                  "date": "2026-01-07",
+                  "chamber": "SENATE",
+                  "sequenceNo": 2,
+                  "text": "REFERRED TO ELECTIONS"
+                }
+              ],
+              "size": 2
+            },
+            "publishStatusMap": {
+              "items": {
+                "": {
+                  "version": "",
+                  "published": true,
+                  "effectDateTime": "2025-01-08T13:25:38.193283"
+                }
+              },
+              "size": 1
+            },
+            "programInfo": null
+          },
+          "rank": 1,
+          "highlights": {}
+        }
+      ],
+      "size": 3
+    }
+  }
+}

@@ -401,6 +401,26 @@ const DOMAIN_TOOLS: Tool[] = [
     },
   },
   {
+    name: "get_member_bills",
+    description:
+      "Bills a member sponsored, co-sponsored or multi-sponsored (Assembly) in a session, with status and link. " +
+      "Co- and multi-sponsors need the live API.",
+    inputSchema: {
+      additionalProperties: false,
+      type: "object",
+      properties: {
+        member_id: { type: "number", description: "Member ID (list_members, search_members)" },
+        chamber: { type: "string", enum: ["senate", "assembly"] },
+        session_year: { type: "number", description: "Session year (odd year, e.g. 2025). Defaults to the current session." },
+        role: { type: "string", enum: ["sponsor", "cosponsor", "multisponsor"], description: "Default sponsor" },
+        include_resolutions: { type: "boolean", description: "Default false" },
+        limit: { type: "number", description: "Max results (default 25, max 100)" },
+        offset: { type: "number", description: "Results to skip (default 0)" },
+      },
+      required: ["member_id", "chamber"],
+    },
+  },
+  {
     name: "search_members",
     description:
       "Search for NYS legislators by name. Every result carries `chamber`, and `fullName` where known " +

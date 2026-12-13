@@ -96,7 +96,8 @@
         "find_bill_video",
         "find_video_by_date",
         "get_member_bills",
-        "get_member_profile"
+        "get_member_profile",
+        "search_remarks"
       ],
       "caveats": [
         "Bill text, status, votes and law text are official legislative data but may be corrected or amended later. Check anything important at legislation.nysenate.gov.",
@@ -180,7 +181,8 @@
         "find_bill_video",
         "find_video_by_date",
         "get_member_bills",
-        "get_member_profile"
+        "get_member_profile",
+        "search_remarks"
       ],
       "caveats": [
         "Not found in the local copy is not the same as does not exist: the copy may not have synced that item. With an API key, an empty answer from the copy is checked against the live API.",
@@ -411,7 +413,8 @@
         "get_floor_transcript",
         "find_bill_discussion",
         "find_bill_video",
-        "find_video_by_date"
+        "find_video_by_date",
+        "search_remarks"
       ],
       "caveats": [
         "Transcripts can be corrected after they are posted. Check anything important against the transcript's own link.",

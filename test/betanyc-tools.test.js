@@ -34,7 +34,7 @@ test("the three shared tools are advertised, read-only, strict, with an output s
     assert.equal(t.inputSchema.type, "object", name);
     assert.equal(t.inputSchema.additionalProperties, false, name);
   }
-  assert.equal(TOOLS.length, 35, "24 Open Legislation tools, get_member_bills (#124), get_member_profile (#125), find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103), get_legislature_schedule (#99, #100), find_bill_video and find_video_by_date (#123) and the three shared ones");
+  assert.equal(TOOLS.length, 36, "24 Open Legislation tools, get_member_bills (#124), get_member_profile (#125), search_remarks (#126), find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103), get_legislature_schedule (#99, #100), find_bill_video and find_video_by_date (#123) and the three shared ones");
 });
 
 test("whats_changed answers from this repo's WHATS-CHANGED.md without an API key, every entry valid", async () => {
@@ -121,7 +121,7 @@ test("over stdio, the SDK client accepts the shared answers against their output
   await client.connect(transport);
   try {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 35); // + get_member_bills (#124), get_member_profile (#125); 27 + find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103), get_legislature_schedule (#99, #100), find_bill_video and find_video_by_date (#123)
+    assert.equal(tools.length, 36); // + get_member_bills (#124), get_member_profile (#125), search_remarks (#126); 27 + find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103), get_legislature_schedule (#99, #100), find_bill_video and find_video_by_date (#123)
     const wc = await client.callTool({ name: "whats_changed", arguments: { limit: 3 } });
     assert.equal(wc.structuredContent.returned, 3);
     const about = await client.callTool({ name: "about_betanyc", arguments: {} });

@@ -132,6 +132,7 @@ import {
 } from "./billDiscussion.js";
 import { findBillVideo, findVideoByDate, VIDEO_RULES_NOTE, type VideoEvent } from "./videoFinder.js";
 import { YOUTUBE_SOURCE_LINE } from "./senateVideo.js";
+import { findRemarks } from "./remarks.js";
 import { seatsIn, senateCommittees, billCounts, assemblyParts } from "./memberProfile.js";
 import { findMember, memberHead, liveMemberBills, memberBillRow, COSPONSOR_NEEDS_KEY, MULTISPONSOR_NOTE, type Role } from "./memberBills.js";
 
@@ -841,6 +842,20 @@ async function callToolUncapped(
         return memberProfile(apiKey, member_id, chamber, session_year);
       }
 
+      case "search_remarks": {
+        const { member_id, chamber, session_year, topic, kind, until, limit, offset } = parseArgs(name, {
+          member_id: WHOLE,
+          chamber: CHAMBER,
+          session_year: YEAR.optional(),
+          topic: z.string().trim().max(200, "must be at most 200 characters").optional(),
+          kind: z.enum(["floor", "hearing"]).optional(),
+          until: DATE.optional(),
+          limit: LIMIT,
+          offset: OFFSET,
+        }, args);
+        return searchRemarks(apiKey, member_id, chamber, session_year, topic, kind, until, pageOf(limit, offset, 10, 25));
+      }
+
       case "search_members": {
         const { term, chamber, session_year, limit, offset } = parseArgs(name, {
           term: z.string(),
@@ -1359,6 +1374,43 @@ async function memberProfile(apiKey: ApiKey, memberId: number, chamber: "senate"
   }
   lines.push(CAVEAT);
   return { content: [{ type: "text", text: `${JSON.stringify(payload, null, 2)}${FOOTER_SEP}${lines.join("\n")}` }] };
+}
+
+/** search_remarks (#126): the member checked, then their own turns in the transcripts, as
+ * passages with the record to open. */
+async function searchRemarks(apiKey: ApiKey, memberId: number, chamber: "senate" | "assembly", sessionYear: number | undefined, topic: string | undefined,
+  kind: "floor" | "hearing" | undefined, until: string | undefined, page: Page): Promise<CallToolResult> {
+  const year = sessionOf(sessionYear ?? currentSessionYear());
+  const m = await findMember(apiKey, year, chamber, memberId, "search_remarks");
+  if (!m.ok) return toolError(m.message);
+  const head = memberHead(m.record, year);
+  if (!head.shortName) return toolError(`search_remarks: the record of member ${memberId} has no short name for session ${year}, so their speaker label is not known.`);
+  const found = await findRemarks(apiKey, { chamber, shortName: String(head.shortName), session: year, topic, kinds: kind ? [kind] : ["floor", "hearing"], until });
+  const items = found.remarks.slice(page.offset, page.offset + page.limit);
+  const payload = {
+    member: head,
+    session: year,
+    ...(topic ? { topic } : {}),
+    answered_from: found.answered_from,
+    items,
+    size: items.length,
+    ...(found.more || found.live ? {} : { total: found.remarks.length }),
+    betanyc: { note: [
+      "Each item is one of this member's turns as the transcript prints it (speaker_label), cut to a passage; record says how to open the whole transcript.",
+      ...found.notes,
+    ].join(" ") },
+  };
+  const lines: string[] = [];
+  if (found.live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: LIVE_CHANGES }).text);
+  if (found.local || m.from === "local") {
+    const d = await corpusDateFor("floor_transcripts");
+    lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: LOCAL_CHANGES }).text);
+  }
+  if (found.assemblyCopy) lines.push(...assemblySourceLines((await localAssemblyTranscriptStatus())?.lastRead ?? null).slice(0, 2));
+  lines.push("Transcripts can be corrected later; check a passage against the whole transcript before quoting it.");
+  lines.push(CAVEAT);
+  const paging = pagingLine(payload, page, !found.live);
+  return { content: [{ type: "text", text: `${JSON.stringify(payload, null, 2)}${FOOTER_SEP}${[paging, ...lines].filter(Boolean).join("\n")}` }] };
 }
 
 /** A video finder answer (#123): the events, then one source line per source used, so every

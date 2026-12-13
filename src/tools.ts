@@ -436,6 +436,27 @@ const DOMAIN_TOOLS: Tool[] = [
     },
   },
   {
+    name: "search_remarks",
+    description:
+      "What a member said: their own turns in Senate floor and hearing transcripts (Assembly floor: local copy), " +
+      "optionally on a topic, as passages with the transcript to open.",
+    inputSchema: {
+      additionalProperties: false,
+      type: "object",
+      properties: {
+        member_id: { type: "number", description: "Member ID (list_members, search_members)" },
+        chamber: { type: "string", enum: ["senate", "assembly"] },
+        session_year: { type: "number", description: "Session year (odd year, e.g. 2025). Defaults to the current session." },
+        topic: { type: "string", description: "Words every passage holds" },
+        kind: { type: "string", enum: ["floor", "hearing"], description: "Default both" },
+        until: { type: "string", description: "Last day, YYYY-MM-DD" },
+        limit: { type: "number", description: "Max results (default 10, max 25)" },
+        offset: { type: "number", description: "Results to skip (default 0)" },
+      },
+      required: ["member_id", "chamber"],
+    },
+  },
+  {
     name: "search_members",
     description:
       "Search for NYS legislators by name. Every result carries `chamber`, and `fullName` where known " +

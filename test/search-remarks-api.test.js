@@ -1,0 +1,85 @@
+// search_remarks (#126) with no transcript text in the copy: the Senate's search, then the
+// matching transcripts read whole (recorded 2026-12-13: transcripts-2025-search-krueger-workers and
+// -2026-, trimmed to the transcript saved for the tests; transcript-2025-06-12T13:38-speakers). And
+// the keyless answer. The members are constructed.
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { mkdtempSync, rmSync } from "node:fs";
+
+const tmp = mkdtempSync(join(tmpdir(), "nys-remarks-live-"));
+process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
+const CORPUS = join(tmp, "corpus.db");
+process.env.NYS_CORPUS_DB = CORPUS;
+
+import { test, beforeEach, afterEach, mock } from "node:test";
+import assert from "node:assert/strict";
+import { serveFixtures } from "./helpers/fixtures.js";
+import { timing } from "../dist/http.js";
+
+let Database = null;
+try {
+  ({ default: Database } = await import("better-sqlite3"));
+} catch {
+  Database = null;
+}
+const skip = Database ? false : "better-sqlite3 unavailable";
+if (Database) {
+  const db = new Database(CORPUS);
+  db.exec(`
+    CREATE TABLE sync_state (key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE members (member_id INTEGER, session_year INTEGER, chamber TEXT, short_name TEXT, district INTEGER, raw_json TEXT, full_name TEXT, PRIMARY KEY (member_id, session_year, chamber));
+    CREATE TABLE floor_transcripts (date_time TEXT PRIMARY KEY, year INTEGER, has_text INTEGER DEFAULT 0, raw_json TEXT);
+    CREATE TABLE hearing_transcripts (filename TEXT PRIMARY KEY, year INTEGER, has_text INTEGER DEFAULT 0, raw_json TEXT);
+    INSERT INTO floor_transcripts VALUES ('2025-06-12T13:38', 2025, 0, '{"dateTime":"2025-06-12T13:38"}');
+  `);
+  db.prepare("INSERT INTO members VALUES (401, 2025, 'SENATE', 'KRUEGER', 28, ?, 'Liz Krueger')").run(JSON.stringify({ memberId: 401, chamber: "SENATE", fullName: "Liz Krueger", shortName: "KRUEGER", districtCode: 28, incumbent: true }));
+  db.prepare("INSERT INTO members VALUES (625, 2025, 'ASSEMBLY', 'BARRETT', 106, ?, 'Didi Barrett')").run(JSON.stringify({ memberId: 625, chamber: "ASSEMBLY", fullName: "Didi Barrett", shortName: "BARRETT", districtCode: 106, incumbent: true }));
+  db.close();
+}
+
+const { callTool } = await import("../dist/handlers.js");
+const text = (r) => r.content[0].text;
+const payload = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+const footer = (r) => text(r).split("\n\n---\n")[1];
+const realSleep = timing.sleep;
+const realGap = timing.minGapMs;
+beforeEach(() => { mock.restoreAll(); timing.sleep = async () => {}; timing.minGapMs = 0; });
+afterEach(() => { mock.restoreAll(); timing.sleep = realSleep; timing.minGapMs = realGap; });
+
+const route = (u) => {
+  const p = decodeURIComponent(u.pathname.replace(/^\/api\/3/, ""));
+  if (p === "/transcripts/2025/search") return "transcripts-2025-search-krueger-workers";
+  if (p === "/transcripts/2026/search") return "transcripts-2026-search-krueger-workers";
+  if (p === "/transcripts/2025-06-12T13:38") return "transcript-2025-06-12T13:38-speakers";
+  return null;
+};
+
+test("live: the search finds the transcripts, the newest are read whole, and only the member's own turns come back", { skip }, async () => {
+  const urls = serveFixtures(route);
+  const r = await callTool("test-key", "search_remarks", { member_id: 401, chamber: "senate", session_year: 2025, topic: "workers", kind: "floor" });
+  assert.equal(r.isError, undefined, text(r));
+  assert.deepEqual(urls.map((u) => decodeURIComponent(u.pathname)), ["/api/3/transcripts/2026/search", "/api/3/transcripts/2025/search", "/api/3/transcripts/2025-06-12T13:38"]);
+  assert.equal(urls[0].searchParams.get("term"), '"SENATOR KRUEGER" AND workers');
+  const p = payload(r);
+  assert.equal(p.items.length, 1);
+  assert.equal(p.items[0].speaker_label, "SENATOR KRUEGER");
+  assert.match(p.items[0].passage, /laying off existing workers/);
+  assert.equal(p.total, undefined, "live: more transcripts matched than were read, so no total");
+  assert.match(p.answered_from.senate_floor, /Open Legislation API/);
+  assert.match(footer(r), /Fetched from the source/);
+});
+
+test("no key and no transcript text: says why, with no request", { skip }, async () => {
+  const urls = serveFixtures(route);
+  const p = payload(await callTool(null, "search_remarks", { member_id: 401, chamber: "senate", session_year: 2025 }));
+  assert.equal(urls.length, 0);
+  assert.deepEqual(p.items, []);
+  assert.equal(p.answered_from.senate_floor, "not available");
+  assert.match(p.betanyc.note, /no transcript text for 2025 and 2026, and there is no API key/);
+});
+
+test("an Assembly member with no Assembly transcripts in the copy: says so", { skip }, async () => {
+  const p = payload(await callTool("test-key", "search_remarks", { member_id: 625, chamber: "assembly", session_year: 2025, kind: "floor" }));
+  assert.equal(p.answered_from.assembly_floor, "not available");
+  assert.match(p.betanyc.note, /holds no Assembly transcript text/);
+});

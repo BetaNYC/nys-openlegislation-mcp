@@ -7,6 +7,14 @@ This page lists the changes to nys-openlegislation-mcp that a reader would notic
 
 To report a bug in this server or ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/nys-openlegislation-mcp/issues).
 
+## Unreleased: Answers that say what the Senate's service leaves out
+
+- **Tags:** MCP, Correction
+- **What changed:** The New York State Senate's service carries the Senate's votes only, never the Assembly's, but the votes tool said it gave every recorded vote. So for a bill that passed the Assembly 128 to 0, your AI assistant got an empty list and could say the Assembly never voted. For an Assembly bill, or a Senate bill that has been in the Assembly, the answer now says the Assembly's votes are not in the Senate's service and links the bill's votes on nyassembly.gov. Asking for an Assembly bill now also says that its sponsor's memo is published only by the Assembly, with a link to it there. A bill search for a word with a hyphen, such as e-commerce, found nothing about e-commerce: the Senate's search read the hyphen as "not", and returned 21,981 bills on other subjects. A word with a hyphen inside is now searched as one phrase, and a local copy of the data finds it too. Asking for an Assembly committee's meetings no longer suggests trying another year, since the Senate's service has none for any year. The tool descriptions now say what each tool can give: a member's record has a name, district and email address, but no party or phone number; the list of laws does not include New York City's Administrative Code; and a search of a local copy covers bill titles, summaries and sponsors, not their full text.
+- **If you used the old numbers:** If your AI assistant told you an Assembly bill had no votes, or showed only the Senate's vote, check the bill on nyassembly.gov: the Assembly may have voted. If you searched for a word with a hyphen, the results were bills without that word; search again.
+- **MCP version:** [nys-openlegislation-mcp 3.0.2](CHANGELOG.md)
+- **More detail:** [The Assembly votes issue](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/80) · [The sponsor memo issue](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/84) · [The search issue](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/77) · [The tool descriptions issue](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/78) · [The committee meetings hint issue](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/83)
+
 ## 2026-12-09: Clearer answers to unusual questions, before the 2027 session
 
 - **Tags:** MCP, Correction

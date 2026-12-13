@@ -89,8 +89,10 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "search_bills",
     description:
-      "Search NYS legislation by keyword using ElasticSearch syntax. " +
-      "Searches bill titles, summaries, and full text. Optionally filter by session year.",
+      "Search NYS bills and resolutions by keyword (ElasticSearch syntax), optionally in one session year. " +
+      "A phrase goes in double quotes; a hyphenated word such as e-commerce is one phrase; a leading - means NOT. " +
+      "A local copy, when present, answers first, searching titles, summaries and sponsor names only, and says " +
+      "how it read the term; otherwise the Senate's search covers whole bills, full text included.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -111,7 +113,8 @@ const DOMAIN_TOOLS: Tool[] = [
     description:
       "Get a specific NYS bill by print number and session year. " +
       "Print numbers are in the format S1234 (Senate) or A1234 (Assembly). " +
-      "Returns full bill details including status, sponsor, summary, actions, and votes.",
+      "Returns the bill record: status, sponsor, summary, actions, amendments, Senate votes. The API has no " +
+      "Assembly votes or Assembly sponsor memos; for a bill they apply to, betanyc.note says so and links nyassembly.gov.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -131,7 +134,8 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "list_bills",
     description:
-      "List bills introduced in a given NYS legislative session year, in order of introduction.",
+      "List the bills in a NYS legislative session year. Live, earliest published first (the API's order); " +
+      "from the local copy, newest published first. Each answer says whose order it is.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -148,9 +152,9 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_bill_votes",
     description:
-      "Get all recorded votes on a specific NYS bill, including committee and floor votes. " +
-      "Returns each member's vote grouped by vote code (AYE, NAY, EXC, ABS, etc.). " +
-      "These are the `votes` from the bill record; a bill with no recorded votes returns an empty list.",
+      "Get the Senate committee and floor votes on a NYS bill, each member's vote grouped by vote code " +
+      "(AYE, NAY, EXC, ABS, etc.), from the bill record. The API has no Assembly votes: for a bill that has " +
+      "been in the Assembly, betanyc.note says so and links them on nyassembly.gov; an empty list is not \"no votes\".",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -195,8 +199,9 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "list_laws",
     description:
-      "List all law bodies in New York State — the Consolidated Laws, the NYC Administrative Code, " +
-      "the state Constitution, and other codified bodies. Returns law IDs and names.",
+      "List the law bodies in the API: the State's Consolidated Laws, unconsolidated laws, court acts, " +
+      "the Senate and Assembly rules, and the State Constitution. Returns law IDs, names and types. " +
+      "New York City's Administrative Code is not among them.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -274,7 +279,9 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "get_member",
     description:
       "Get a specific NYS legislator by their member ID. " +
-      "Returns full profile including name, district, contact info, and party. " +
+      "Live, returns the member's full and short name, district, chamber, sessions served and, under " +
+      "person, name parts and an email address; the API has no party, phone or office address. " +
+      "From the local copy the record may have only the short name and district. " +
       "Errors if the member sits in the other chamber from `chamber`.",
     inputSchema: {
       additionalProperties: false,
@@ -468,7 +475,7 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "get_agenda",
     description:
       "Get a specific Senate committee agenda by year and agenda number. " +
-      "Returns committee meetings, bills considered, and vote records.",
+      "Returns committee meetings, bills considered, and the Senate committees' vote records.",
     inputSchema: {
       additionalProperties: false,
       type: "object",

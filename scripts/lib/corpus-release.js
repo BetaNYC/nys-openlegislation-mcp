@@ -131,7 +131,10 @@ export function validateManifest(m) {
  * is): the Assembly tables (#95, #96) fill a part each night while the backfill of a session's
  * passed bills works through about 1,850 bill pages.
  */
-export const GROWS_BY_DESIGN = new Set(["assembly_bill_reads", "assembly_votes", "assembly_vote_members", "assembly_memos"]);
+export const GROWS_BY_DESIGN = new Set([
+  "assembly_bill_reads", "assembly_votes", "assembly_vote_members", "assembly_memos",
+  "assembly_transcripts", "assembly_transcript_bills", // #97: filled as the bill pages link them
+]);
 
 /**
  * Row-count floors against the previous release (the charter repo's rule): no table may shrink

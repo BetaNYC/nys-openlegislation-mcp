@@ -51,6 +51,7 @@ import { createApiClient } from "./lib/api-client.js";
 import { ensureDetailLevel } from "./lib/detail-level.js";
 import { SCHEMA_VERSION } from "./lib/corpus-schema.js";
 import { ensureAssemblyTables } from "./lib/assembly-store.js";
+import { ensureAssemblyTranscriptTables } from "./assembly/store-transcripts.js";
 
 let Database;
 try {
@@ -267,6 +268,7 @@ ensureColumn("law_sections", "repealed_date", "TEXT"); // set by sync.js from /l
   }
 }
 ensureAssemblyTables(db); // schema 3: filled by scripts/fetch-assembly-bills.js
+ensureAssemblyTranscriptTables(db); // schema 3: filled by scripts/fetch-assembly-transcripts.js (#97)
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

@@ -14,7 +14,8 @@
 # data.ny.gov, #101: no key, one metadata request, and a download only when the dataset changed):
 #   daily        start from the newest release, run scripts/sync.js, then read Assembly votes and
 #                memos from nyassembly.gov (scripts/fetch-assembly-bills.js; a warning, never a
-#                failed build, when the site stops it)
+#                failed build, when the site stops it), then the Assembly floor transcripts those
+#                bill pages link (scripts/fetch-assembly-transcripts.js, #97; the same)
 #   weekly       daily, plus members and committees again for the current session
 #                (fetch-data.js --types=members,committees --start-year=current) and the State's
 #                district shapes (fetch-districts.js, #102; no API key)
@@ -258,6 +259,29 @@ jobs:
             step --backfill --session="$SESSION" --limit=200 --max-minutes=15 || true
           fi
           echo "Assembly step done (session $SESSION backfill part included if the first part worked)" >> "$GITHUB_STEP_SUMMARY"
+
+      # Assembly floor transcripts (#97): the files linked from the bill pages the Assembly bill
+      # step records (#95). Daily, weekly and monthly, after the bills, through
+      # scripts/assembly/fetch.js (one request at least 4 s apart, robots obeyed, If-None-Match). Exit 3 means the Assembly's site said stop (403, 429, CAPTCHA or
+      # robots.txt): the Senate's data, the bulk of the corpus, is still published, the Assembly
+      # files read before the stop are complete, and fetched_at_assembly_transcripts keeps its old
+      # value, so about_data shows the Assembly data's real age. Any other
+      # failure (a parser contract, a bug) fails the build.
+      - name: Assembly floor transcripts
+        if: env.MODE == 'daily' || env.MODE == 'weekly' || env.MODE == 'monthly'
+        env:
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+          NYS_ASSEMBLY_LOCK_DIR: ${{ runner.temp }}/assembly-lock
+        run: |
+          set -uo pipefail
+          # Actions runs bash with -e: catch the exit code rather than stop at it.
+          rc=0
+          node scripts/fetch-assembly-transcripts.js || rc=$?
+          if [ "$rc" -eq 3 ]; then
+            echo "::warning::The Assembly's site asked us to stop; Assembly floor transcripts were not refreshed this run."
+            exit 0
+          fi
+          exit "$rc"
 
       # The current session only (--start-year=current, which moves to 2027 on January 1; in an
       # even year it also asks for the next session's members): about 46 requests. A --types run

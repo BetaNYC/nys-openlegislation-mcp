@@ -43,18 +43,24 @@ const one = (body, topic) => body.sources.find((s) => s.topic === topic);
 test("every tool says where its data comes from, so a new tool cannot ship unexplained", () => {
   assertEveryToolExplained(DS_TEXT, NAMES);
   assert.throws(() => assertEveryToolExplained(DS_TEXT, [...NAMES, "brand_new_tool"]), /brand_new_tool/);
-  assert.equal(NAMES.length, 29); // + find_district (#102) and get_bill_lobbying (#101)
+  assert.equal(NAMES.length, 30); // + find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103)
 });
 
-test("five sources: the Senate's official records twice, reshaped by BetaNYC (shared module 1.4.0), the State's district shapes (#102) and COELIG's lobbying registrations (#101), and nyassembly.gov (#95, #96)", async () => {
+test("six sources: the Senate's official records twice (shared module 1.4.0), the State's district shapes (#102), COELIG's lobbying registrations (#101), nyassembly.gov (#95, #96) and the Assembly's floor transcripts (#97)", async () => {
   const { body } = await ask({});
-  assert.deepEqual(body.topics, ["live", "corpus", "districts", "lobbying", "nyassembly"]);
+  assert.deepEqual(body.topics, ["live", "corpus", "districts", "lobbying", "nyassembly", "assembly-transcripts"]);
   const d = one(body, "districts");
   assert.equal(d.publisher, "New York State Office of Information Technology Services");
   assert.equal(d.official, true);
   assert.equal(d.figures_official, false);
   assert.deepEqual(d.changed_by_betanyc.steps, ["fields-removed", "merged"]);
-  for (const s of body.sources.filter((x) => x.topic !== "districts" && x.topic !== "lobbying" && x.topic !== "nyassembly")) {
+  // #97: the Assembly's own transcripts, read from its site into the local copy.
+  const asm = one(body, "assembly-transcripts");
+  assert.equal(asm.publisher, "New York State Assembly");
+  assert.equal(asm.official, true);
+  assert.equal(asm.figures_official, false);
+  assert.deepEqual(asm.changed_by_betanyc.steps, ["reshaped", "fields-removed"]);
+  for (const s of body.sources.filter((x) => !["districts", "lobbying", "nyassembly", "assembly-transcripts"].includes(x.topic))) {
     assert.equal(s.publisher, "New York State Senate", s.topic);
     assert.equal(s.source_url, "https://legislation.nysenate.gov/static/docs/html/index.html", s.topic);
     assert.equal(s.official, true, s.topic);
@@ -159,9 +165,9 @@ test("about_data over stdio, with no key: live is not available, the copy gives 
   await client.connect(new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"], env, stderr: "ignore" }));
   try {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 29); // with find_district (#102) and get_bill_lobbying (#101)
+    assert.equal(tools.length, 30); // with find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103)
     const listed = tools.find((t) => t.name === "about_data");
-    assert.match(listed.description, /Topics on this server: live, corpus, districts, lobbying/);
+    assert.match(listed.description, /Topics on this server: live, corpus, districts, lobbying, nyassembly, assembly-transcripts/);
     assert.match(client.getInstructions() ?? "", /call about_data/);
 
     const r = await client.callTool({ name: "about_data", arguments: {} });

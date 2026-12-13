@@ -67,7 +67,7 @@ function makeCorpus() {
   db.exec(`
     DROP TABLE IF EXISTS bills; DROP TABLE IF EXISTS bills_fts; DROP TABLE IF EXISTS members; DROP TABLE IF EXISTS sync_state;
     DROP TABLE IF EXISTS assembly_bill_reads; DROP TABLE IF EXISTS assembly_votes; DROP TABLE IF EXISTS assembly_vote_members;
-    DROP TABLE IF EXISTS assembly_memos;
+    DROP TABLE IF EXISTS assembly_memos; DROP TABLE IF EXISTS assembly_transcript_bills; DROP TABLE IF EXISTS assembly_transcripts;
     CREATE TABLE bills (session_year INTEGER NOT NULL, print_no TEXT NOT NULL, base_print_no TEXT NOT NULL, title TEXT,
       summary TEXT, sponsor_name TEXT, status_desc TEXT, committee TEXT, published_date TEXT, last_updated TEXT,
       active_version TEXT, raw_json TEXT, PRIMARY KEY (session_year, print_no));
@@ -128,6 +128,25 @@ const realSleep = timing.sleep;
 beforeEach(() => { mock.restoreAll(); timing.sleep = async () => {}; });
 afterEach(() => { mock.restoreAll(); timing.sleep = realSleep; });
 
+// ─── transcript links (#97) ──────────────────────────────────────────────────
+
+test("a bill page read stores its Chamber Video/Transcript links for the transcript step (#97)", { skip }, async () => {
+  const db = makeCorpus();
+  const { fetcher, calls } = siteFetcher({ A11560: res(200, page("bill_A11560_vt.html"), { "content-type": "text/html; charset=UTF-8" }) });
+  const r = await readBillPages({ db, fetcher, bills: [{ printNo: "A11560", session: 2025, bill: A6453, apiHash: "x" }] });
+  assert.equal(r.written, 1);
+  assert.ok(r.transcriptLinks > 0);
+  // One request for the bill, with the transcript section asked for.
+  const billCalls = calls.filter((u) => u.includes("bn=A11560"));
+  assert.equal(billCalls.length, 1);
+  assert.match(billCalls[0], /Chamber%26nbspVideo%2FTranscript=Y/);
+  const links = rows(db, "SELECT file_name, source, anchor FROM assembly_transcript_bills WHERE print_no = 'A11560' AND session = 2025 ORDER BY file_name, seq");
+  assert.ok(links.some((l) => l.file_name === "6-3-26" && l.source === "bill-page" && l.anchor === "11560"), JSON.stringify(links));
+  const { transcriptsToRead } = await import("../scripts/assembly/store-transcripts.js");
+  assert.ok(transcriptsToRead(db).some((f) => f.file_name === "6-3-26" || f.fileName === "6-3-26"), "the transcript step now has the file to read");
+  db.close();
+});
+
 // ─── selection ───────────────────────────────────────────────────────────────
 
 test("selection: bills the sync stored that show Assembly action, never one that does not", { skip }, () => {
@@ -147,7 +166,7 @@ test("selection agrees with the server's Assembly test on the recorded bills", {
 test("the memo is asked for only on an Assembly bill's page", () => {
   assert.ok(sectionsFor(A6453, "A6453").includes("memo"));
   assert.ok(!sectionsFor(S6953, "S6953").includes("memo"));
-  assert.deepEqual(sectionsFor(S6953, "S6953"), ["summary", "actions", "committeeVotes", "floorVotes"]);
+  assert.deepEqual(sectionsFor(S6953, "S6953"), ["summary", "actions", "committeeVotes", "floorVotes", "transcripts"]);
 });
 
 // ─── parse -> store ──────────────────────────────────────────────────────────

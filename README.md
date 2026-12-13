@@ -19,7 +19,7 @@ Built by [BetaNYC](https://beta.nyc) as part of a suite of civic data MCP server
 | **Committees** | List Senate committees, get details and meeting history (the API has no Assembly committees) |
 | **Floor Calendars** | List and get Senate floor calendars |
 | **Agendas** | List and get Senate committee agendas with vote records |
-| **Transcripts** | Floor session and public hearing transcripts |
+| **Transcripts** | Senate floor session and public hearing transcripts; Assembly floor transcripts from a local copy; what was said about a bill |
 | **Updates** | Aggregate change feed across all content types |
 | **Search** | Full-text ElasticSearch within a content type (bills, laws, agendas, calendars, transcripts, hearings) |
 | **Lobbying** | Who registered to lobby on a bill, from COELIG's lobbyist registrations on data.ny.gov (local copy only) |
@@ -221,7 +221,7 @@ A failure that is left after the retries counts as a failed item. `fetch-data.js
 
 ### Assembly site reader (nyassembly.gov)
 
-The API has no Assembly floor or committee votes, Assembly sponsor memos, Assembly committees or Assembly floor transcripts. nyassembly.gov has them, as HTML pages with no API. `scripts/assembly/` reads them at build time, for the corpus build; the server never fetches nyassembly.gov while answering a question. This release adds the shared pieces (#94, part of #85) and the first step that stores data, Assembly votes and sponsor memos (#95, #96, below); committees, transcripts, agendas, calendars and hearings come later.
+The API has no Assembly floor or committee votes, Assembly sponsor memos, Assembly committees or Assembly floor transcripts. nyassembly.gov has them, as HTML pages with no API. `scripts/assembly/` reads them at build time, for the corpus build; the server never fetches nyassembly.gov while answering a question. This release adds the shared pieces (#94, part of #85) and the steps that store Assembly votes and sponsor memos (#95, #96) and floor transcripts (#97), below; committees, agendas, calendars and hearings come later.
 
 - `scripts/assembly/fetch.js` is the only way these scripts reach the Assembly's sites. Rules:
   - Only `nyassembly.gov` and `www2.assembly.state.ny.us` (transcripts and files). Every other host is refused, and so is `nystateassembly.granicus.com`, the Assembly's video host, whose robots.txt disallows bots: video is linked, never fetched. Redirects are checked the same way.
@@ -232,6 +232,7 @@ The API has no Assembly floor or committee votes, Assembly sponsor memos, Assemb
   - Files under `/write/upload/` send `ETag` and `Last-Modified`, so they are fetched with `If-None-Match`; an unchanged file costs a 304 with no body. The PHP pages send neither, so callers hash each parsed record (`recordHash`) and write only what changed.
 - `scripts/assembly/parse/` has one parser per page type: the bill page (summary, actions, committee votes, floor votes, memo, text, transcript links), `/mem/`, `/comm/`, a committee's roster and hearings, `/mem/leadership/`, agendas, floor calendars, the hearing calendar, the session calendar, and a floor transcript. Each checks a contract first (the sections asked for are there, vote rows add up to the caption's totals, 150 members, 39 standing committees, and so on) and throws when the page has changed. A failed contract writes nothing.
 - Site codes are kept as printed: a floor vote's `ER` is not defined on the page and is not mapped to an API code; `‡` marks a vote by video. A transcript's date comes from its file name, because the header inside can be wrong.
+- **Assembly floor transcripts (#97).** `scripts/fetch-assembly-transcripts.js` reads the transcript files linked from bill pages (the bill step records the links with `storeAssemblyTranscriptLinks` in `scripts/assembly/store-transcripts.js`; no file name is ever guessed and no directory listing is read). It reads each linked file not yet read, and re-checks files dated in the last 14 days with `If-None-Match` (`--revalidate-days=N`). Each file's date comes from its file name; the date printed inside is kept as `header_date`. The bills taken up are stored from the file's anchors, once per time a bill is taken up. The text is kept when the copy was built with `--include-transcript-text` (`--include-transcript-text` / `--no-transcript-text` override). Exit 3 means the Assembly's site said stop; the corpus build warns and goes on. `list_floor_transcripts` and `get_floor_transcript` with `chamber: "assembly"` answer from these tables, labeled "from www2.assembly.state.ny.us, read {date}; collected by BetaNYC".
 - Tests read pages saved on 2026-12-12 (`test/fixtures/nyassembly/`, with email addresses and phone numbers replaced). Before a release, a person runs `node scripts/assembly/canary.js`: it reads three live pages through the fetcher and compares them with the saved ones (exit 0 same, 2 data differs, 1 a page no longer parses).
 
 #### Assembly votes and sponsor memos
@@ -492,10 +493,19 @@ new doc type in a browser before adding it.
 
 | Tool | Description |
 |---|---|
-| `list_floor_transcripts` | List Senate floor session transcripts |
-| `get_floor_transcript` | Get a specific floor session transcript, in parts (`text_offset`) |
+| `list_floor_transcripts` | List floor session transcripts for a year; `chamber: "assembly"` lists the Assembly's from the local copy |
+| `get_floor_transcript` | Get one floor session transcript, in parts (`text_offset`); for the Assembly, by date, with the bills taken up |
 | `list_hearing_transcripts` | List public hearing transcripts |
 | `get_hearing_transcript` | Get a specific hearing transcript, in parts (`text_offset`) |
+| `find_bill_discussion` | What was said about a bill: passages from Senate floor and hearing transcripts that name it, and the Assembly floor days where it came up, with transcript and video links |
+
+`find_bill_discussion` returns passages and links, never whole transcripts. The Senate side comes
+from the local copy's transcript text when it has some for the bill's two years, otherwise from the
+API's year-scoped transcript and hearing searches (four requests at most). Each passage is checked
+to name this bill, not the other chamber's bill with the same number. The Assembly side comes from
+the local copy (below). Video is linked, never fetched: the Assembly's video host (Granicus)
+disallows robots, and Senate Rule XV limits reuse of floor and committee footage. Assembly hearing
+transcripts are not published online; the answer says so.
 
 ### Updates & Search
 
@@ -534,6 +544,7 @@ Once connected to Claude Desktop, you can ask:
 - *"Show me the text of Section 701 of the Education Law"*
 - *"What NYS legislation changed this week?"*
 - *"Search for bills sponsored by Krueger about climate"*
+- *"What was said on the floor about S6953 in the 2025 session?"*
 
 ---
 

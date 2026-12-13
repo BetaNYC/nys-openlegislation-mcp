@@ -121,8 +121,8 @@
     {
       "@id": "https://nyassembly.gov/leg/",
       "@type": "Dataset",
-      "title": "nyassembly.gov bill pages",
-      "description": "nyassembly.gov bill pages, published by New York State Assembly.",
+      "title": "New York State Assembly website (nyassembly.gov)",
+      "description": "New York State Assembly website (nyassembly.gov), published by New York State Assembly.",
       "identifier": "https://nyassembly.gov/leg/",
       "contactPoint": {
         "@type": "Kind",
@@ -136,7 +136,7 @@
       },
       "landingPage": {
         "@type": "Document",
-        "title": "nyassembly.gov bill pages",
+        "title": "New York State Assembly website (nyassembly.gov)",
         "accessURL": "https://nyassembly.gov/leg/"
       },
       "page": [
@@ -555,8 +555,8 @@
         {
           "@id": "https://nyassembly.gov/leg/",
           "@type": "Dataset",
-          "title": "nyassembly.gov bill pages",
-          "description": "nyassembly.gov bill pages, published by New York State Assembly.",
+          "title": "New York State Assembly website (nyassembly.gov)",
+          "description": "New York State Assembly website (nyassembly.gov), published by New York State Assembly.",
           "identifier": "https://nyassembly.gov/leg/",
           "contactPoint": {
             "@type": "Kind",
@@ -570,7 +570,7 @@
           },
           "landingPage": {
             "@type": "Document",
-            "title": "nyassembly.gov bill pages",
+            "title": "New York State Assembly website (nyassembly.gov)",
             "accessURL": "https://nyassembly.gov/leg/"
           },
           "page": [
@@ -587,7 +587,7 @@
         }
       ],
       "provenance": [
-        "BetaNYC modified this data: reshaped it and left some records out. This copy should not be considered the official record. Official record: nyassembly.gov bill pages (New York State Assembly), https://nyassembly.gov/leg/",
+        "BetaNYC modified this data: reshaped it and left some records out. This copy should not be considered the official record. Official record: New York State Assembly website (nyassembly.gov), https://nyassembly.gov/leg/",
         "At build time only, never when you ask: scripts/fetch-assembly-bills.js reads one page per bill on nyassembly.gov (the Summary, Actions, Committee Votes, Floor Votes and, for an Assembly bill, Memo sections) for bills the nightly sync saw change with action in the Assembly, plus, a part each night, the session's bills that passed the Assembly. Requests go one at a time, at least 4 seconds apart, with an honest User-Agent, obeying robots.txt, and stop at once on a block, a rate limit or a robot check. A page that does not look as expected is not stored. The server reads the copy with no network call.",
         "Modified by BetaNYC: BetaNYC collected this from the Assembly's web pages and modified it: each vote is reshaped from the page into a record in the shape of the API's votes (chamber ASSEMBLY, the caption's totals, members grouped by vote code), and each memo is its text taken out of the page with its line breaks and headings, words unchanged. Values are kept as the site prints them: names are short names cut at 15 characters, floor vote codes are Yes, No and ER (ER is not defined on the site and is not mapped to any API code), committee codes are Aye, Nay, Excused and others, and the site's mark for voting by videoconference is given as remote: true. BetaNYC adds memberId where exactly one Assembly member of the session in the Senate's API has that short name. Only bills the build has read are here (filtered). get_bill gives a memo's first part (at most 8,000 characters) and links the page for the rest. Each item says it is from nyassembly.gov, the date it was read, and that BetaNYC collected it."
       ],
@@ -618,6 +618,96 @@
         "Credit: Source: New York State Assembly, nyassembly.gov."
       ],
       "scopeNote": "Known gap: Only bills whose page the build has read: bills that changed with action in the Assembly since the reader started, and the passed bills of a session as the backfill works through them. A bill whose page was not read keeps the note linking nyassembly.gov. Known gap: Each bill is as current as its read date, not today: a vote posted after the page was read is not here until the bill changes again or is read again (at most a week later while it keeps changing). Known gap: Vote names are short names cut at 15 characters; a name that matches no Assembly member, or more than one, has no memberId. Known gap: Memos are kept for Assembly bills only; a Senate bill's memo is in the Senate's API. Caveat: The Assembly's site, not the Senate's API, is the source of these votes and memos; BetaNYC read and reshaped them, so the copy here is not the official record. Check anything important on the bill's page on nyassembly.gov. Caveat: The site does not define the floor vote code ER. It is shown as printed, never read as excused or absent."
+    },
+    {
+      "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#assembly-transcripts",
+      "@type": "Dataset",
+      "title": "Assembly floor transcripts, local copy (NYS Open Legislation MCP server)",
+      "description": "The New York State Assembly's floor session transcripts: one file per session day, the bills taken up in it, and its text when the local copy keeps transcript text. The Open Legislation API has none. Answers list_floor_transcripts and get_floor_transcript with chamber assembly, and the Assembly half of find_bill_discussion.",
+      "identifier": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#assembly-transcripts",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "BetaNYC (serves this dataset; report errors in the data to BetaNYC: https://github.com/BetaNYC/nys-openlegislation-mcp/issues; errors in the original records to New York State Assembly: https://nyassembly.gov/)",
+        "hasEmail": "mailto:lab@beta.nyc"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.beta.nyc/",
+        "name": "BetaNYC",
+        "subOrganizationOf": [
+          {
+            "@type": "Organization",
+            "name": "Fund for the City of New York"
+          }
+        ]
+      },
+      "source": [
+        {
+          "@id": "https://nyassembly.gov/leg/",
+          "@type": "Dataset",
+          "title": "New York State Assembly website (nyassembly.gov)",
+          "description": "New York State Assembly website (nyassembly.gov), published by New York State Assembly.",
+          "identifier": "https://nyassembly.gov/leg/",
+          "contactPoint": {
+            "@type": "Kind",
+            "fn": "New York State Assembly",
+            "hasEmail": "mailto:webmaster@nyassembly.gov"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "New York State Assembly",
+            "@id": "https://nyassembly.gov/"
+          },
+          "landingPage": {
+            "@type": "Document",
+            "title": "New York State Assembly website (nyassembly.gov)",
+            "accessURL": "https://nyassembly.gov/leg/"
+          },
+          "page": [
+            {
+              "@type": "Document",
+              "title": "Check a figure at the source",
+              "accessURL": "https://nyassembly.gov/leg/"
+            }
+          ],
+          "accrualPeriodicity": "daily",
+          "rights": [
+            "License: None stated by the publisher (the site has no terms, disclaimer or copyright page)"
+          ]
+        }
+      ],
+      "provenance": [
+        "BetaNYC modified this data: reshaped it and left some fields out. This copy should not be considered the official record. Official record: New York State Assembly website (nyassembly.gov), https://nyassembly.gov/leg/",
+        "Built on your own machine or in this repository's corpus build, never by the server: scripts/fetch-assembly-transcripts.js reads each transcript file linked from a bill's page on nyassembly.gov (its Chamber Video/Transcript section), from www2.assembly.state.ny.us, one request at a time at least 4 seconds apart, with an honest User-Agent, obeying robots.txt, and asking again with If-None-Match so an unchanged file is not sent twice. File names are taken only from those links, never guessed. The Assembly's video links (Granicus) are kept as links and never fetched.",
+        "Modified by BetaNYC: Each file is dated by its file name, not by the date printed inside it, which can be wrong (2025/6-4-26.html says MAY 4 for June 4, 2026); the printed date is kept as headerDate. The bills taken up are found from the file's anchors, one per time a bill is taken up, so a bill taken up twice in a day is listed twice. The text, when kept, has the page's margins and blank lines removed, and long text comes in parts. find_bill_discussion gives a short passage after each bill's anchor, never a whole transcript. Each answer says BetaNYC modified the data and links to the transcript itself."
+      ],
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://nyassembly.gov/leg/"
+        }
+      ],
+      "spatial": {
+        "@type": "Location",
+        "prefLabel": "New York State Assembly"
+      },
+      "wasGeneratedBy": [
+        {
+          "@type": "Activity",
+          "label": "reshaped"
+        },
+        {
+          "@type": "Activity",
+          "label": "fields-removed"
+        }
+      ],
+      "accrualPeriodicity": "daily",
+      "rights": [
+        "License: None stated by the publisher (the site has no terms, disclaimer or copyright page)",
+        "Credit: Source: New York State Assembly, nyassembly.gov."
+      ],
+      "scopeNote": "Known gap: Only the transcripts linked from the bill pages the local copy has read are in it; a day no read bill page links to is missing. Known gap: Assembly hearing and committee meeting transcripts are not published online, so they are not here. Known gap: A copy built without transcript text has each file's bills and links but not its text. Caveat: Transcripts can be corrected after they are posted. Check anything important against the transcript's own link. Caveat: Not in the local copy does not mean there was no session that day."
     }
   ]
 }

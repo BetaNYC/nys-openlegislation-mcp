@@ -88,6 +88,7 @@
         "get_agenda",
         "list_floor_transcripts",
         "get_floor_transcript",
+        "find_bill_discussion",
         "list_hearing_transcripts",
         "get_hearing_transcript",
         "get_updates",
@@ -170,7 +171,8 @@
         "get_floor_transcript",
         "list_hearing_transcripts",
         "get_hearing_transcript",
-        "find_district"
+        "find_district",
+        "find_bill_discussion"
       ],
       "caveats": [
         "Not found in the local copy is not the same as does not exist: the copy may not have synced that item. With an API key, an empty answer from the copy is checked against the live API.",
@@ -299,7 +301,7 @@
       "id": "nyassembly",
       "title": "Assembly votes and sponsor memos, from nyassembly.gov",
       "what": "The New York State Assembly's committee votes and floor votes on bills (each member's vote, as the site prints it) and the sponsor's memo of Assembly bills, which the Senate's Open Legislation API does not carry. Read from each bill's page on nyassembly.gov into the local copy; get_bill_votes adds the votes to the Senate's, and get_bill adds an Assembly bill's memo.",
-      "source_name": "nyassembly.gov bill pages",
+      "source_name": "New York State Assembly website (nyassembly.gov)",
       "publisher": {
         "name": "New York State Assembly",
         "url": "https://nyassembly.gov/"
@@ -347,6 +349,61 @@
       "caveats": [
         "The Assembly's site, not the Senate's API, is the source of these votes and memos; BetaNYC read and reshaped them, so the copy here is not the official record. Check anything important on the bill's page on nyassembly.gov.",
         "The site does not define the floor vote code ER. It is shown as printed, never read as excused or absent."
+      ],
+      "corrections": []
+    },
+    {
+      "id": "assembly-transcripts",
+      "title": "Assembly floor transcripts, local copy",
+      "what": "The New York State Assembly's floor session transcripts: one file per session day, the bills taken up in it, and its text when the local copy keeps transcript text. The Open Legislation API has none. Answers list_floor_transcripts and get_floor_transcript with chamber assembly, and the Assembly half of find_bill_discussion.",
+      "source_name": "New York State Assembly website (nyassembly.gov)",
+      "publisher": {
+        "name": "New York State Assembly",
+        "url": "https://nyassembly.gov/"
+      },
+      "source_url": "https://nyassembly.gov/leg/",
+      "official": true,
+      "how_gathered": "Built on your own machine or in this repository's corpus build, never by the server: scripts/fetch-assembly-transcripts.js reads each transcript file linked from a bill's page on nyassembly.gov (its Chamber Video/Transcript section), from www2.assembly.state.ny.us, one request at a time at least 4 seconds apart, with an honest User-Agent, obeying robots.txt, and asking again with If-None-Match so an unchanged file is not sent twice. File names are taken only from those links, never guessed. The Assembly's video links (Granicus) are kept as links and never fetched.",
+      "changes": {
+        "changed": true,
+        "steps": [
+          "reshaped",
+          "fields-removed"
+        ],
+        "detail": "Each file is dated by its file name, not by the date printed inside it, which can be wrong (2025/6-4-26.html says MAY 4 for June 4, 2026); the printed date is kept as headerDate. The bills taken up are found from the file's anchors, one per time a bill is taken up, so a bill taken up twice in a day is listed twice. The text, when kept, has the page's margins and blank lines removed, and long text comes in parts. find_bill_discussion gives a short passage after each bill's anchor, never a whole transcript. Each answer says BetaNYC modified the data and links to the transcript itself."
+      },
+      "verify_at": "https://nyassembly.gov/leg/",
+      "freshness": {
+        "kind": "hook",
+        "key": "assembly_transcripts_read"
+      },
+      "update_frequency": "daily",
+      "coverage": {
+        "start": null,
+        "end": null,
+        "geography": "New York State Assembly",
+        "known_gaps": [
+          "Only the transcripts linked from the bill pages the local copy has read are in it; a day no read bill page links to is missing.",
+          "Assembly hearing and committee meeting transcripts are not published online, so they are not here.",
+          "A copy built without transcript text has each file's bills and links but not its text."
+        ]
+      },
+      "terms": {
+        "license_name": "None stated by the publisher (the site has no terms, disclaimer or copyright page)",
+        "credit_line": "Source: New York State Assembly, nyassembly.gov."
+      },
+      "report_errors": {
+        "upstream_url": "https://nyassembly.gov/",
+        "upstream_email": "webmaster@nyassembly.gov"
+      },
+      "tools": [
+        "list_floor_transcripts",
+        "get_floor_transcript",
+        "find_bill_discussion"
+      ],
+      "caveats": [
+        "Transcripts can be corrected after they are posted. Check anything important against the transcript's own link.",
+        "Not in the local copy does not mean there was no session that day."
       ],
       "corrections": []
     }

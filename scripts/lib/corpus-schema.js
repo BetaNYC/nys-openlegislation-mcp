@@ -9,7 +9,9 @@
 //           bills, agendas and calendars, and the committee_versions table (#72, #73)
 //   3       the Assembly tables assembly_bill_reads, assembly_votes, assembly_vote_members and
 //           assembly_memos (scripts/lib/assembly-store.js; filled by scripts/fetch-assembly-bills.js,
-//           created empty by fetch-data.js and sync.js), and sync_state.fetched_at_assembly_bills
+//           created empty by fetch-data.js and sync.js), and sync_state.fetched_at_assembly_bills;
+//           assembly_transcripts and assembly_transcript_bills (scripts/assembly/store-transcripts.js,
+//           #97; also created by fetch-data.js and sync.js), sync_state.fetched_at_assembly_transcripts
 //
 // Bump it when a table or column the server or a script relies on is added, and say here what
 // the new number adds. Every change is additive: an older copy still opens.

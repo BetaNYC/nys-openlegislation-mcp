@@ -5,7 +5,8 @@
 //
 //   (none)  a copy made before 3.0.2
 //   2       law_sections.repealed_date (set from /laws/repealed by sync.js), and the sync's
-//           per-type fresh_at_<type> dates in sync_state
+//           per-type fresh_at_<type> dates in sync_state; detail_level ('summary' | 'full') on
+//           bills, agendas and calendars, and the committee_versions table (#72, #73)
 //
 // Bump it when a table or column the server or a script relies on is added, and say here what
 // the new number adds. Every change is additive: an older copy still opens.

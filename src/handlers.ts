@@ -50,6 +50,7 @@ import {
   notInLocalCorpus,
 } from "./localResult.js";
 import { search, SearchFilterError } from "./search.js";
+import { isSummaryRecord, withSummaryNote, billTextOmitted, BILL_TEXT_OMITTED_NOTE, type DetailKind } from "./detailLevel.js";
 import {
   ANSWER_BUDGET,
   BUDGET_WORDS,
@@ -338,6 +339,16 @@ async function callToolUncapped(
     return answer(annotated, date, page, order);
   }
 
+  /**
+   * A list summary from the local copy (#72, #73): with an API key it counts as missing, so the
+   * answer comes live; with none it is answered, and says it is a summary, what it leaves out and
+   * how to get the whole record. A full row, or none, is returned as it is.
+   */
+  function unlessSummary<T>(local: T | null, kind: DetailKind, session: number): T | null {
+    if (!local || !isSummaryRecord(local)) return local;
+    return apiKey ? null : (withSummaryNote(local as object, kind, session) as T);
+  }
+
   try {
     switch (name) {
       // ── Bills ───────────────────────────────────────────────────────────────
@@ -371,7 +382,13 @@ async function callToolUncapped(
         const year = session_year ?? currentSessionYear();
         // #53, #76: the record without text by default; with full_text, the text one part at a time.
         const view = (bill: unknown, size: number) => billRecord(bill, { fullText: full_text, textOffset: text_offset, size });
-        const local = await localGetBill(year, print_no);
+        // A list summary goes live with a key, or says it is a summary without one (#73).
+        let local = unlessSummary(await localGetBill(year, print_no), "bill", sessionOf(year));
+        // Asked for its text, a bill the copy saved without text (fetch-data.js --detail --no-text)
+        // goes live with a key; with none, the answer says the copy has no text.
+        if (full_text && local && billTextOmitted(local)) {
+          local = apiKey ? null : { ...local, betanyc: { ...((local as { betanyc?: object }).betanyc ?? {}), text_note: BILL_TEXT_OMITTED_NOTE } };
+        }
         // An Assembly bill's memo and votes are not in the API: the answer says so (#80, #84). The
         // notes are read from the whole record, before billRecord leaves fields out.
         const localResp = await fitText((size) => localResponse(local && view(withAssemblyNotes(local, print_no, year), size), "bills"));
@@ -567,7 +584,7 @@ async function callToolUncapped(
           session_year: YEAR.optional(),
         }, args);
         const year = session_year ?? currentSessionYear();
-        const local = await localGetCommittee(year, chamber, committee_name);
+        const local = unlessSummary(await localGetCommittee(year, chamber, committee_name), "committee", sessionOf(year));
         const localResp = await localResponse(local, "committees");
         if (localResp) return localResp;
         try {
@@ -625,7 +642,7 @@ async function callToolUncapped(
 
       case "get_calendar": {
         const { year, calendar_no } = parseArgs(name, { year: YEAR, calendar_no: WHOLE }, args);
-        const local = await localGetCalendar(year, calendar_no);
+        const local = unlessSummary(await localGetCalendar(year, calendar_no), "calendar", sessionOf(year));
         const localResp = await localResponse(local, "calendars");
         if (localResp) return localResp;
         const result = await getCalendar(apiKey, year, calendar_no);
@@ -651,7 +668,7 @@ async function callToolUncapped(
 
       case "get_agenda": {
         const { year, agenda_no } = parseArgs(name, { year: YEAR, agenda_no: WHOLE }, args);
-        const local = await localGetAgenda(year, agenda_no);
+        const local = unlessSummary(await localGetAgenda(year, agenda_no), "agenda", sessionOf(year));
         const localResp = await localResponse(local, "agendas");
         if (localResp) return localResp;
         const result = await getAgenda(apiKey, year, agenda_no);

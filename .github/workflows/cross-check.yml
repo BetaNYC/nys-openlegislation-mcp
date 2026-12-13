@@ -7,7 +7,10 @@
 # artifact and its step summary. When more bills than the threshold mismatch, one rollup issue
 # (label data-mismatch) is opened, or the open one gets a comment: never an issue per mismatch.
 #
-# When: Mondays at 10:23 UTC, after the daily corpus build (08:41 UTC). workflow_dispatch runs it
+# When: Mondays at 10:47 UTC, after the daily corpus build (08:41 UTC) and the roster snapshot
+# (10:23 UTC). Its own workflow rather than a step of roster-snapshot.yml: that job holds
+# contents: write and pull-requests: write and stops early when the rosters did not change, while
+# this one reads outside HTML and needs only contents: read (and issues: write for the rollup). workflow_dispatch runs it
 # by hand. It does nothing until there is a corpus to check: a published corpus-* release (or, for
 # a scheduled run, CORPUS_AUTO_PUBLISH set to "true", which is when releases start).
 #
@@ -21,7 +24,7 @@ name: Assembly cross-check
 
 on:
   schedule:
-    - cron: "23 10 * * 1"
+    - cron: "47 10 * * 1"
   workflow_dispatch:
     inputs:
       threshold:

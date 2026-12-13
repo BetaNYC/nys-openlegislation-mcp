@@ -51,6 +51,74 @@
       ]
     },
     {
+      "@id": "https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0",
+      "@type": "Dataset",
+      "title": "NYS Senate Districts and NYS Assembly Districts",
+      "description": "NYS Senate Districts and NYS Assembly Districts, published by New York State Office of Information Technology Services.",
+      "identifier": "https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "NYS ITS Geospatial Services",
+        "hasEmail": "mailto:nysgis@its.ny.gov"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "New York State Office of Information Technology Services",
+        "@id": "https://gis.ny.gov/"
+      },
+      "landingPage": {
+        "@type": "Document",
+        "title": "NYS Senate Districts and NYS Assembly Districts",
+        "accessURL": "https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0"
+      },
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://data.gis.ny.gov/"
+        }
+      ],
+      "accrualPeriodicity": "irregular",
+      "rights": [
+        "License: None stated; each layer's metadata carries a disclaimer only: the State makes no warranties, the data is provided as is, and users should be aware that changes may have occurred since it was created",
+        "Terms of use: https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0"
+      ]
+    },
+    {
+      "@id": "https://data.ny.gov/d/se5j-cmbb",
+      "@type": "Dataset",
+      "title": "Lobbyist Statement of Registration: Beginning 2019 (se5j-cmbb)",
+      "description": "Lobbyist Statement of Registration: Beginning 2019 (se5j-cmbb), published by New York State Commission on Ethics and Lobbying in Government.",
+      "identifier": "https://data.ny.gov/d/se5j-cmbb",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "New York State Commission on Ethics and Lobbying in Government",
+        "hasEmail": "mailto:ethics@ethics.ny.gov"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "New York State Commission on Ethics and Lobbying in Government",
+        "@id": "https://ethics.ny.gov/public-data"
+      },
+      "landingPage": {
+        "@type": "Document",
+        "title": "Lobbyist Statement of Registration: Beginning 2019 (se5j-cmbb)",
+        "accessURL": "https://data.ny.gov/d/se5j-cmbb"
+      },
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://data.ny.gov/d/se5j-cmbb"
+        }
+      ],
+      "accrualPeriodicity": "biannually",
+      "rights": [
+        "License: None stated by the publisher; the OPEN-NY Terms of Use apply",
+        "Terms of use: https://data.ny.gov/dataset/OPEN-NY-Terms-Of-Use/77gx-ii52"
+      ]
+    },
+    {
       "@id": "https://nyassembly.gov/leg/",
       "@type": "Dataset",
       "title": "nyassembly.gov bill pages",
@@ -266,6 +334,200 @@
         "Terms of use: https://www.nysenate.gov/policies-and-waivers"
       ],
       "scopeNote": "Known gap: Committees, committee meetings, floor calendars, agendas and floor transcripts are the Senate's only. The Senate does not say how far back each kind of data goes. Known gap: The copy starts at the session year chosen when it was built (2009 unless the person who built it chose otherwise). Its bills, agendas and calendars are only as current as its last sync, and so are its laws and transcripts. Known gap: Members and committees have no update list in the API, so the sync does not pick them up; they are as current as the last download of that type, and answers about them say when that was, or that it was not recorded. The Senate sends law changes once a week, so laws can be up to a week behind the official text even right after a sync. Known gap: Law text and transcript text are in the copy only if it was built with them; the sync then fetches the text of each changed law section and transcript. Without them, those tools ask the live API, or, with no API key, say the item is not in the copy. Known gap: Bills, agendas and calendars downloaded in bulk are the Senate's list summaries (a bill without its versions, votes or text; an agenda or calendar without its bills) until the sync or a detail download saves them whole. With an API key, a summary is asked from the live API; without one, the answer says it is a summary and what it leaves out (betanyc.summary_note). A copy built before 3.0.2 holds committees without their members, handled the same way. Known gap: A member who has never been the prime sponsor of a bill in the copy has no full name in it. Known gap: Lists answered from the copy have no total count; only the live API gives one. Known gap: Lists answered from the copy are in BetaNYC's order, not the Senate's, so page 1 from the copy can differ from the live page 1. Known gap: A copy last synced by a version before 3.0.0 can be missing changes made in the hours after each of its syncs, and during its first download. Running the sync once from the date the copy was built picks them up (see What's changed). Caveat: Not found in the local copy is not the same as does not exist: the copy may not have synced that item. With an API key, an empty answer from the copy is checked against the live API. Caveat: Without an API key, this copy is the only data the server has, and it may be out of date."
+    },
+    {
+      "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#districts",
+      "@type": "Dataset",
+      "title": "NYS Senate and Assembly district shapes, local copy (NYS Open Legislation MCP server)",
+      "description": "One shape per New York State Senate district (63) and Assembly district (150), each with the member's name, party, phone, email and office address as the State's layer gives them, saved on this machine. find_district uses the shapes to say which districts hold a point, and member answers from the local copy add a party from them when the district and name both match.",
+      "identifier": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#districts",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "BetaNYC (serves this dataset; report errors in the data to BetaNYC: https://github.com/BetaNYC/nys-openlegislation-mcp/issues; errors in the original records to NYS ITS Geospatial Services: https://gis.ny.gov/)",
+        "hasEmail": "mailto:lab@beta.nyc"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.beta.nyc/",
+        "name": "BetaNYC",
+        "subOrganizationOf": [
+          {
+            "@type": "Organization",
+            "name": "Fund for the City of New York"
+          }
+        ]
+      },
+      "source": [
+        {
+          "@id": "https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0",
+          "@type": "Dataset",
+          "title": "NYS Senate Districts and NYS Assembly Districts",
+          "description": "NYS Senate Districts and NYS Assembly Districts, published by New York State Office of Information Technology Services.",
+          "identifier": "https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0",
+          "contactPoint": {
+            "@type": "Kind",
+            "fn": "NYS ITS Geospatial Services",
+            "hasEmail": "mailto:nysgis@its.ny.gov"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "New York State Office of Information Technology Services",
+            "@id": "https://gis.ny.gov/"
+          },
+          "landingPage": {
+            "@type": "Document",
+            "title": "NYS Senate Districts and NYS Assembly Districts",
+            "accessURL": "https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0"
+          },
+          "page": [
+            {
+              "@type": "Document",
+              "title": "Check a figure at the source",
+              "accessURL": "https://data.gis.ny.gov/"
+            }
+          ],
+          "accrualPeriodicity": "irregular",
+          "rights": [
+            "License: None stated; each layer's metadata carries a disclaimer only: the State makes no warranties, the data is provided as is, and users should be aware that changes may have occurred since it was created",
+            "Terms of use: https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0"
+          ]
+        }
+      ],
+      "provenance": [
+        "BetaNYC modified this data: left some fields out and joined it with other data. This copy should not be considered the official record. Official record: NYS Senate Districts and NYS Assembly Districts (New York State Office of Information Technology Services), https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0",
+        "Downloaded into the local copy by this repository's scripts/fetch-districts.js (no API key), from the State's two public ArcGIS feature services (NYS Senate Districts, https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0, and NYS Assembly Districts, https://data.gis.ny.gov/datasets/bce964dbd79049e6880c6070d54aab80_0) as GeoJSON in longitude and latitude, about six requests. Each layer's own last edit date is saved with it, and the download time as fetched_at_districts. A layer that does not come back whole (every district once) is not saved. The State builds the shapes from the Legislative Task Force on Demographic Research and Reapportionment's plans.",
+        "Modified by BetaNYC: The shapes are saved as the layers give them, not simplified or rounded, and used only to find which districts hold a point; answers do not include them. The layers' area and length fields are not kept. find_district adds, for each seat, the members BetaNYC's copy of the Senate's Open Legislation data has for it in the current session, and says when the layer's name does not match them and which of the two is older. A member answer from the local copy gets party only when the layer's chamber, district and name all match that member; the party is the layer's, with the layer's edit date. Each answer says BetaNYC modified the data and links to the State's layer."
+      ],
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://data.gis.ny.gov/"
+        }
+      ],
+      "spatial": {
+        "@type": "Location",
+        "prefLabel": "New York State, cut at the shoreline"
+      },
+      "wasGeneratedBy": [
+        {
+          "@type": "Activity",
+          "label": "fields-removed"
+        },
+        {
+          "@type": "Activity",
+          "label": "merged"
+        }
+      ],
+      "accrualPeriodicity": "irregular",
+      "rights": [
+        "License: None stated; each layer's metadata carries a disclaimer only: the State makes no warranties, the data is provided as is, and users should be aware that changes may have occurred since it was created",
+        "Credit: Source: New York State Office of Information Technology Services, GIS Program Office, NYS GIS Clearinghouse.",
+        "Terms of use: https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0"
+      ],
+      "scopeNote": "Known gap: The current district plan only: the Senate layer says it follows the 2022 redistricting, the Assembly layer 2024. There are no past years' maps on these portals, so a point cannot be placed in an older district. Known gap: The layers' member name, party and contact fields are edited by hand and run behind: on 2026-12-12 Assembly District 90 still named Nader Sayegh (nyassembly.gov named Frank Jereis) and Senate District 12 said VACANT (nysenate.gov named Kawas). Answers give the layer's edit date and our members beside it. Known gap: No address lookup: find_district takes a latitude and longitude. Known gap: A point in water, or exactly on a boundary, may fall in no district or in either. Caveat: Who represents a district is the Senate's and Assembly's to say: check nysenate.gov or nyassembly.gov before relying on a name or party. Caveat: Built only when someone runs scripts/fetch-districts.js; a local copy without it cannot answer find_district."
+    },
+    {
+      "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#lobbying",
+      "@type": "Dataset",
+      "title": "Lobbyist registrations naming a bill (COELIG), local copy (NYS Open Legislation MCP server)",
+      "description": "Lobbyist registrations filed with the New York State Commission on Ethics and Lobbying in Government (COELIG) from the 2019 - 2020 period on, kept where the filing's lobbying focus is a State Bill and names a bill number: the lobbyist, the contractual and beneficial clients, each person or body the filing names to be lobbied, the contract period and the bill number as filed. A registration is forward-looking: it says what lobbying the filer expects to do, not what was done. get_bill_lobbying answers from it.",
+      "identifier": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#lobbying",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "BetaNYC (serves this dataset; report errors in the data to BetaNYC: https://github.com/BetaNYC/nys-openlegislation-mcp/issues; errors in the original records to New York State Commission on Ethics and Lobbying in Government: https://ethics.ny.gov/public-data)",
+        "hasEmail": "mailto:lab@beta.nyc"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.beta.nyc/",
+        "name": "BetaNYC",
+        "subOrganizationOf": [
+          {
+            "@type": "Organization",
+            "name": "Fund for the City of New York"
+          }
+        ]
+      },
+      "source": [
+        {
+          "@id": "https://data.ny.gov/d/se5j-cmbb",
+          "@type": "Dataset",
+          "title": "Lobbyist Statement of Registration: Beginning 2019 (se5j-cmbb)",
+          "description": "Lobbyist Statement of Registration: Beginning 2019 (se5j-cmbb), published by New York State Commission on Ethics and Lobbying in Government.",
+          "identifier": "https://data.ny.gov/d/se5j-cmbb",
+          "contactPoint": {
+            "@type": "Kind",
+            "fn": "New York State Commission on Ethics and Lobbying in Government",
+            "hasEmail": "mailto:ethics@ethics.ny.gov"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "New York State Commission on Ethics and Lobbying in Government",
+            "@id": "https://ethics.ny.gov/public-data"
+          },
+          "landingPage": {
+            "@type": "Document",
+            "title": "Lobbyist Statement of Registration: Beginning 2019 (se5j-cmbb)",
+            "accessURL": "https://data.ny.gov/d/se5j-cmbb"
+          },
+          "page": [
+            {
+              "@type": "Document",
+              "title": "Check a figure at the source",
+              "accessURL": "https://data.ny.gov/d/se5j-cmbb"
+            }
+          ],
+          "accrualPeriodicity": "biannually",
+          "rights": [
+            "License: None stated by the publisher; the OPEN-NY Terms of Use apply",
+            "Terms of use: https://data.ny.gov/dataset/OPEN-NY-Terms-Of-Use/77gx-ii52"
+          ]
+        }
+      ],
+      "provenance": [
+        "BetaNYC modified this data: left some records out, reshaped it, and left some fields out. This copy should not be considered the official record. Official record: Lobbyist Statement of Registration: Beginning 2019 (se5j-cmbb) (New York State Commission on Ethics and Lobbying in Government), https://data.ny.gov/d/se5j-cmbb",
+        "Built on your own machine, not shipped in the package: scripts/fetch-lobbying.js reads the dataset's metadata from data.ny.gov, and when the dataset has changed since the last download, asks data.ny.gov's SODA API, once per two-year period, for the rows whose Type of Lobbying Focus is State Bill, grouped so each distinct filing, focus and party lobbied comes back once. No API key is needed. The corpus build in GitHub Actions runs it every day. The server then reads that copy with no network call; there is no live lookup.",
+        "Modified by BetaNYC: Kept only the registration rows whose Type of Lobbying Focus is State Bill and whose Focus Identifying Number/Description names a bill number BetaNYC could read; the dataset has one row per combination of a filing's subjects, lobbyists, focuses and parties, and BetaNYC keeps each distinct filing, focus and party once, with the filing's lobbyist, clients, relationship and contract dates, and leaves out the other columns (individual lobbyists, subjects, compensation, communication type). BetaNYC reads bill numbers out of COELIG's free-text focus field and normalizes them: an S or A, the number without leading zeros, and an amendment letter, so S568-B is read as S568B, a version of S568, and a field naming several bills (S5989/A8210) counts for each. COELIG's two-year period is matched to a session (2025 - 2026 is session 2025). get_bill_lobbying folds each filing's rows into one item, lists the people lobbied once each, shows contract dates without their time, and gives the focus text and every other value as COELIG published it. Each answer says BetaNYC modified the data and links to the dataset and to the filing's rows on data.ny.gov."
+      ],
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://data.ny.gov/d/se5j-cmbb"
+        }
+      ],
+      "temporal": [
+        {
+          "@type": "PeriodOfTime",
+          "startDate": "2019-01-01"
+        }
+      ],
+      "spatial": {
+        "@type": "Location",
+        "prefLabel": "New York State (lobbying of the State Legislature, the Governor and state agencies)"
+      },
+      "wasGeneratedBy": [
+        {
+          "@type": "Activity",
+          "label": "filtered"
+        },
+        {
+          "@type": "Activity",
+          "label": "reshaped"
+        },
+        {
+          "@type": "Activity",
+          "label": "fields-removed"
+        }
+      ],
+      "accrualPeriodicity": "biannually",
+      "rights": [
+        "License: None stated by the publisher; the OPEN-NY Terms of Use apply",
+        "Credit: Source: New York State Commission on Ethics and Lobbying in Government, Lobbyist Statement of Registration, data.ny.gov.",
+        "Terms of use: https://data.ny.gov/dataset/OPEN-NY-Terms-Of-Use/77gx-ii52"
+      ],
+      "scopeNote": "Known gap: Only filings that give a bill number are found. Many filings describe their focus in words (such as Environment and Utility Matters); a filing about a bill that does not give its number is not found, so an empty answer means no filing named that bill number, not that no one lobbied on the bill. Known gap: Registrations only. COELIG's bi-monthly lobbyist reports (t9kf-dqbc, https://data.ny.gov/d/t9kf-dqbc), which say what lobbying was done and with whom, and client semi-annual reports (qym9-xzj6, https://data.ny.gov/d/qym9-xzj6) are not in the copy: they hold about 178 million and 76 million rows, and data.ny.gov timed out on a filtered query of one year of the bi-monthly reports (BetaNYC, 2026-12-13). Known gap: Lobbying reported only to the NYC Lobbying Bureau is not in COELIG's datasets. Known gap: Bill numbers are typed by the filer and are not checked against the Legislature's records (COELIG's note on the dataset). BetaNYC does not check them either: a mistyped number points at another bill. Caveat: A registration says what lobbying the filer expected to do during the two-year period, and whom it expected to lobby. It is not a record that the lobbying happened. Caveat: People lobbied are as the filer wrote them, sometimes a title, a committee, a whole chamber or Not Known at this Time. Caveat: The copy is only as current as its last download; each answer gives that date."
     },
     {
       "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#nyassembly",

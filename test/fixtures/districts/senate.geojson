@@ -1,0 +1,188 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": 1,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -74.0,
+       40.0
+      ],
+      [
+       -73.0,
+       40.0
+      ],
+      [
+       -73.0,
+       41.0
+      ],
+      [
+       -74.0,
+       41.0
+      ],
+      [
+       -74.0,
+       40.0
+      ]
+     ],
+     [
+      [
+       -73.6,
+       40.4
+      ],
+      [
+       -73.6,
+       40.6
+      ],
+      [
+       -73.4,
+       40.6
+      ],
+      [
+       -73.4,
+       40.4
+      ],
+      [
+       -73.6,
+       40.4
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "OBJECTID": 1,
+    "DISTRICT": 1,
+    "NAME": "Anthony H. Palumbo",
+    "Party": "Republican",
+    "Phone": "518-455-3121",
+    "email": "palumbo@nysenate.gov",
+    "dist_phone": "631-461-9100",
+    "Address": "400 W. Main Street",
+    "Address2": "Suite 201",
+    "City": "Riverhead",
+    "State": "NY",
+    "Zip": "11901"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": 2,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -73.6,
+       40.4
+      ],
+      [
+       -73.4,
+       40.4
+      ],
+      [
+       -73.4,
+       40.6
+      ],
+      [
+       -73.6,
+       40.6
+      ],
+      [
+       -73.6,
+       40.4
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "OBJECTID": 2,
+    "DISTRICT": 2,
+    "NAME": "Mario R. Mattera",
+    "Party": "Republican",
+    "Phone": "518-455-2071",
+    "email": "mattera@nysenate.gov",
+    "dist_phone": "631-361-2154",
+    "Address": "180 East Main Street",
+    "Address2": "Suite 210",
+    "City": "Smithtown",
+    "State": "NY",
+    "Zip": "11787"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": 12,
+   "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+     [
+      [
+       [
+        -72.0,
+        40.0
+       ],
+       [
+        -71.5,
+        40.0
+       ],
+       [
+        -71.5,
+        40.5
+       ],
+       [
+        -72.0,
+        40.5
+       ],
+       [
+        -72.0,
+        40.0
+       ]
+      ]
+     ],
+     [
+      [
+       [
+        -71.4,
+        40.0
+       ],
+       [
+        -71.0,
+        40.0
+       ],
+       [
+        -71.0,
+        40.5
+       ],
+       [
+        -71.4,
+        40.5
+       ],
+       [
+        -71.4,
+        40.0
+       ]
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "OBJECTID": 12,
+    "DISTRICT": 12,
+    "NAME": "VACANT",
+    "Party": null,
+    "Phone": "518-455-3486",
+    "email": null,
+    "dist_phone": "718-728-0960",
+    "Address": null,
+    "Address2": null,
+    "City": null,
+    "State": "NY",
+    "Zip": null
+   }
+  }
+ ]
+}

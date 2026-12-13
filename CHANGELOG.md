@@ -41,6 +41,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   calendar and floor transcripts); a failed contract writes nothing. Fixtures saved on 2026-12-12
   in `test/fixtures/nyassembly/` (contact details scrubbed), and `scripts/assembly/canary.js`, a
   manual check of three live pages before a release. No tool changes yet.
+- **`find_district` and party on member rows, from the State's district layers (#102).**
+  `scripts/fetch-districts.js` (no API key) downloads the NYS GIS Clearinghouse's NYS Senate
+  Districts and NYS Assembly Districts layers (ITS GIS Program Office; ArcGIS items
+  `789201a43191477dbbc2078864a05bf1` and `bce964dbd79049e6880c6070d54aab80`) as GeoJSON in
+  WGS 84, paging with `resultOffset`/`resultRecordCount` and checking the count query, into a new
+  `districts` table (chamber, district, name, party, phone, email, district phone, office address,
+  bounding box, `geometry_json`, `layer_edited_at` from the layer's `editingInfo.dataLastEditDate`,
+  `fetched_at`, `source_url`), plus `sync_state` keys `fetched_at_districts`,
+  `districts_senate_edited_at`, `districts_assembly_edited_at` and `districts_<chamber>_fetched_at`.
+  Shapes are saved unsimplified (about 21 MB). A layer that does not come back as every district
+  once is not saved. The corpus build runs it weekly (and in `bootstrap`); a failure warns and
+  keeps the earlier shapes. The new tool `find_district {lat, lon}` (local corpus only,
+  `openWorldHint: false`) finds the district shapes holding the point (ray casting, even-odd over
+  every ring, so holes and MultiPolygons work) and gives each seat's members from the corpus for
+  the current session beside the layer's name, party, office and edit date, with a note when they
+  disagree saying which is older. Member answers from the local corpus get `party` (and
+  `betanyc.party_from`) only when the layer's district and name match the member in the current
+  session; a summary row without a chamber tries both chambers and takes the party only when
+  exactly one matches. The layers' terms (`licenseInfo`) are a disclaimer with no limit on
+  download or reuse. New `about_data` source `districts`, which gives their date (the corpus
+  source's per-type line leaves them out, so the date is not said twice). `check-freshness.js`
+  holds them to 9 days (`scripts/lib/freshness.js` and `src/corpusDates.ts`, type `districts`).
+  The tool-list budget rises by 700 for the new tool (693 characters).
 - **Corpus data releases (#89, #90).** `.github/workflows/corpus-build.yml` builds the local
   corpus in GitHub Actions every day (weekly members and committees, monthly laws; `bootstrap` and
   `bill-detail` by hand), checks it, and publishes it as a `corpus-YYYY-MM-DD-<sha7>` release
@@ -71,6 +94,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - README "New session (January 2027)": what runs on its own, what a person reviews, and the
   daily members and committees refresh from January 1 to February 15, 2027 (#93).
 
+- **`get_bill_lobbying` (#101).** Who registered to lobby on a bill, from COELIG's
+  lobbyist registrations on data.ny.gov (`se5j-cmbb`), 2019 on: one item per filing with the
+  lobbyist, clients, people lobbied, contract period, focus as filed and a link to the filing's
+  rows. Local copy only (`openWorldHint: false`). New script `scripts/fetch-lobbying.js`
+  (`npm run fetch-lobbying`; `--sessions`, `--from-dir`, `--save-dir`, `--force`,
+  `--delay-ms`): no key; one metadata request, then, when the dataset changed, one SODA query
+  per two-year period for its State Bill rows grouped to distinct rows (386,284 rows for 2019 to
+  2026, under 3 minutes, measured 2026-12-13). New tables `lobbying_filings` (raw values),
+  `lobbying_bill_refs` (normalized print numbers: `S568-B` is `S568B`, base `S568`) and
+  `lobbying_sessions`; `sync_state.fetched_at_lobbying` and `lobbying_source_updated_at`.
+  `scripts/lib/lobbying.js` reads bill numbers out of COELIG's free-text focus field and holds a
+  streaming CSV reader. The corpus build runs it in every mode, and a failure fails the build.
+  New `lobbying` source in `DATA-SOURCES.json` and `data.json`, with an about_data freshness
+  hook; `check-freshness.js` holds `fetched_at_lobbying` to 9 days (type `lobbying` in
+  `scripts/lib/freshness.js` and `src/corpusDates.ts`, dated in its own about_data source only).
+  An empty answer says no filing named the bill number, never that no one lobbied.
+  Tool-list budget raised by 1,000 characters for the new tool. The bi-monthly reports
+  (`t9kf-dqbc`) and client reports (`qym9-xzj6`) are not downloaded: too large to query (a
+  filtered count timed out after 240 s).
+
 ### Changed
 
 - **`fetch-data.js --detail --session=YYYY [--types=bills,agendas,calendars]` (#73).** Fetches
@@ -87,6 +130,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without one (`betanyc.text_note`).
 - `start_year` describes the full load: a `fetch-data.js` run with `--types` never writes it, and
   a full run never moves it later, so the weekly members and committees refresh leaves it alone.
+- **Roster snapshots reviewed by a person (#91).** `.github/workflows/roster-snapshot.yml`
+  (Mondays 10:23 UTC, and by hand) installs the newest corpus release, runs
+  `scripts/export-snapshots.js`, and opens a pull request when the rosters changed, listing who
+  appeared, who the API now shows as not serving, who changed district or committee, and which
+  rows need dates; then it starts CI on the branch with `gh workflow run`. A week where only the
+  fetch date changed opens nothing, and before the first corpus release the job stops green.
+  Files: `data/snapshots/member-terms.json` (one row per member, chamber, session and district;
+  a person fills `served_from`, `served_until`, `source_url`) and
+  `data/snapshots/senate-committees.json` (chair, vice chair, members with titles, meeting day,
+  time and place), one row per line in a stable order. An export never drops a row or a field a
+  person filled, and marks new or changed rows `needs_review`. `scripts/load-snapshots.js` loads
+  the reviewed dates and sources into `member_sessions`; the corpus build runs it ("Load the
+  reviewed roster snapshots"), and writes `member_terms_loaded_at` and `member_terms_with_dates`
+  to `sync_state`. Needs the repository setting "Allow GitHub Actions to create and approve pull
+  requests". README: "Roster snapshots".
+- **Freshness watcher (#92).** `.github/workflows/freshness-watch.yml` (daily 13:53 UTC) reads the
+  newest corpus release's manifest, runs `scripts/check-freshness.js --manifest`, and keeps one
+  issue labeled `data-stale` open while a type is over its limit or no release appeared in 36
+  hours, commenting daily and closing it when fresh again. It opens nothing while
+  `CORPUS_AUTO_PUBLISH` is not `true` or before the first release. The decision is
+  `scripts/freshness-watch.js`. README: "Freshness watcher".
+- CI can be started by hand (`workflow_dispatch`), so the roster workflow can start it on its
+  branch, and runs on changes to `data/snapshots/`.
 - `scripts/fetch-data.js` and `scripts/sync.js` send every request through one shared client, `scripts/lib/api-client.js` (#87). It sends one request at a time, at least `NYS_API_MIN_INTERVAL_MS` apart (default 500 ms). On a 429 it waits `Retry-After` plus jitter and retries; on a 502, 503, 504 or network error it backs off exponentially with jitter. It gives up after four retries and never retries a 400 or other 4xx. Before, one 429 or 503 lost the item. The key is removed from every error message and log line.
 - `scripts/sync.js` now exits non-zero when an item fails or the updates list cannot be read. It already left the sync time unchanged; now a scheduled job also sees the failure.
 - **Tool descriptions match what the API and the local copy give (#78).** `get_member` no longer
@@ -161,6 +227,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`list_members` rows are summaries read as of the session asked (#82)**: ID, short and full
   name, chamber, district, `sessionYearsServed`, and `incumbent` for the current session. Live,
   the list asks for `full=true` and cuts each record back to that.
+
 ### Fixed
 
 - **`get_committee` gave a Senate committee's name and date only: no chair, members, or meeting

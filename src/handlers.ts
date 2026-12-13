@@ -28,6 +28,7 @@ import {
 } from "./bills.js";
 import { assemblyVotesNote, withAssemblyMemo, withAssemblyNotes, withAssemblyVotes } from "./assembly.js";
 import { quoteHyphenated } from "./searchTerms.js";
+import { findDistrict, withLayerParty } from "./districts.js";
 import { listLaws, getLawTree, getLawSection, withNysenateUrl } from "./laws.js";
 import { listMembers, getMember, searchMembers, forSession, memberSummary, sessionEntry, midSessionNote, FORMER_MEMBERS_NOTE } from "./members.js";
 import {
@@ -44,6 +45,7 @@ import {
   getHearingTranscript,
 } from "./transcripts.js";
 import { getUpdates } from "./updates.js";
+import { billLobbying } from "./lobbying.js";
 import {
   isEmptyLocalResult,
   annotateLocalResult,
@@ -128,6 +130,10 @@ const DEPTH_RULE = "must be a whole number, 1 or more (1 shows one level)";
 const DEPTH = z.number({ invalid_type_error: DEPTH_RULE }).int(DEPTH_RULE).min(1, DEPTH_RULE).optional();
 const FROM = ID("a start date and time, such as 2025-01-01T00:00:00");
 const TO = ID("an end date and time, such as 2025-01-02T00:00:00");
+const LAT_RULE = "must be a latitude in degrees, -90 to 90 (New York is about 40.5 to 45)";
+const LON_RULE = "must be a longitude in degrees, -180 to 180 (New York is about -79.8 to -71.8)";
+const LAT = z.number({ invalid_type_error: LAT_RULE }).min(-90, LAT_RULE).max(90, LAT_RULE);
+const LON = z.number({ invalid_type_error: LON_RULE }).min(-180, LON_RULE).max(180, LON_RULE);
 
 export function pageOf(limit: number | undefined, offset: number | undefined, dflt: number, max: number): Page {
   const asked = limit ?? dflt;
@@ -368,6 +374,8 @@ async function callToolUncapped(
       return answer(emptyHint ? { ...nf, message: `${nf.message} ${emptyHint}` } : nf, date);
     }
     const date = await corpusDateFor(type);
+    // #102: party from the State's district layer, only where its district and name match.
+    if (type === "members") local = await withLayerParty(local);
     const annotated = await annotateLocalResult(local as object, !apiKey, date);
     return answer(annotated, date, page, order);
   }
@@ -483,6 +491,18 @@ async function callToolUncapped(
         // with content_type "bills" (issue #19 merged the duplicate).
         const results = await getUpdates(apiKey, from, to, undefined, "bills", page.limit, page.offset);
         return answer(results, "live", page);
+      }
+
+      // ── Lobbying (local copy of COELIG open data only; #101) ───────────────
+      case "get_bill_lobbying": {
+        const { print_no, session_year, limit, offset } = parseArgs(name, {
+          print_no: PRINT_NO,
+          session_year: YEAR.optional(),
+          limit: LIMIT,
+          offset: OFFSET,
+        }, args);
+        const page = pageOf(limit, offset, 20, 50);
+        return billLobbying(print_no, sessionOf(session_year ?? currentSessionYear()), page.limit, page.offset, page.lowered === true);
       }
 
       // ── Laws ────────────────────────────────────────────────────────────────
@@ -847,6 +867,12 @@ async function callToolUncapped(
           page.offset
         );
         return answer(results, "live", page);
+      }
+
+      // ── Districts (#102) ────────────────────────────────────────────────────
+      case "find_district": {
+        const { lat, lon } = parseArgs(name, { lat: LAT, lon: LON }, args);
+        return await findDistrict(lat, lon);
       }
 
       default:

@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TOOLS, SERVER_INSTRUCTIONS } from "../dist/tools.js";
+import { TOOLS, SERVER_INSTRUCTIONS, LOCAL_ONLY_TOOLS } from "../dist/tools.js";
 import { assertEveryToolAnnotated, toolListSize } from "../dist/betanyc-tools.js";
 
 const SHARED = new Set(["whats_changed", "about_betanyc", "about_data"]);
@@ -12,8 +12,9 @@ test("every tool is annotated: read-only, with openWorldHint and a title", () =>
   for (const t of TOOLS) {
     assert.equal(t.annotations.readOnlyHint, true, t.name);
     assert.ok(t.annotations.title, `${t.name} has no title`);
-    // The Open Legislation tools may call the live API; the shared tools read this repo's files.
-    assert.equal(t.annotations.openWorldHint, !SHARED.has(t.name), t.name);
+    // The Open Legislation tools may call the live API; the shared tools read this repo's files,
+    // and find_district and get_bill_lobbying read only the local copy (#102, #101).
+    assert.equal(t.annotations.openWorldHint, !SHARED.has(t.name) && !LOCAL_ONLY_TOOLS.has(t.name), t.name);
   }
 });
 
@@ -29,10 +30,14 @@ test("every tool is annotated: read-only, with openWorldHint and a title", () =>
 // missing Assembly hearings, list_members summaries), 1 character under the budget, so the next
 // description fix would have had to cut another. Raised by 1,000 (about 3.5%) on the operator's
 // decision (#57), to leave room for one or two such fixes; it is still a ceiling, not a target.
+// 2026-12-13: +700 for find_district (#102), epic #79: the new tool's own definition measures 693
+// characters (29,442 without it, 30,135 with it), rounded up to the next 100.
+// 2026-12-13: +1,000 for get_bill_lobbying (#101), epic #79: its definition is 907 characters
+// (rounded up to the next 100). Merged: 29,500 + 700 + 1,000.
 // 2026-12-13: +800 for get_legislature_schedule (#99, #100), epic #79: its definition is 722
 // characters, rounded up to the next 100. The Assembly wording on list_committees, get_committee
-// and get_committee_meetings (#98, #99) fit the old budget.
-const BUDGET_CHARS = 30_300;
+// and get_committee_meetings (#98, #99) fit the old budget. Merged: 31,200 + 800.
+const BUDGET_CHARS = 32_000;
 
 test("tool definitions plus server instructions stay within the size budget", () => {
   const size = toolListSize(TOOLS, SERVER_INSTRUCTIONS);

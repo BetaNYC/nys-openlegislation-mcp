@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   archive. Each part is all or nothing, dated by `sync_state.fetched_at_assembly_<part>`. Exit 1
   when a part fails (nothing from it written), 3 when the site refuses (every part stops).
   Emails, office addresses and hearing contacts are not kept. `corpus-build.yml` runs `daily`,
-  `weekly` or `monthly` with its mode, and treats exit 3 as a warning. Corpus schema version 4
+  `weekly` or `monthly` with its mode, and treats exit 3 as a warning. Corpus schema version 3
   (`fetch-data.js` and `sync.js` create the empty tables).
 - **`get_legislature_schedule` (#99, #100).** From a date (default today) for 1 to 31 days: the
   scheduled session days (`inSession` for one day), public hearings of both chambers from the
@@ -39,6 +39,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   calendar and floor transcripts); a failed contract writes nothing. Fixtures saved on 2026-12-12
   in `test/fixtures/nyassembly/` (contact details scrubbed), and `scripts/assembly/canary.js`, a
   manual check of three live pages before a release. No tool changes yet.
+- **`find_district` and party on member rows, from the State's district layers (#102).**
+  `scripts/fetch-districts.js` (no API key) downloads the NYS GIS Clearinghouse's NYS Senate
+  Districts and NYS Assembly Districts layers (ITS GIS Program Office; ArcGIS items
+  `789201a43191477dbbc2078864a05bf1` and `bce964dbd79049e6880c6070d54aab80`) as GeoJSON in
+  WGS 84, paging with `resultOffset`/`resultRecordCount` and checking the count query, into a new
+  `districts` table (chamber, district, name, party, phone, email, district phone, office address,
+  bounding box, `geometry_json`, `layer_edited_at` from the layer's `editingInfo.dataLastEditDate`,
+  `fetched_at`, `source_url`), plus `sync_state` keys `fetched_at_districts`,
+  `districts_senate_edited_at`, `districts_assembly_edited_at` and `districts_<chamber>_fetched_at`.
+  Shapes are saved unsimplified (about 21 MB). A layer that does not come back as every district
+  once is not saved. The corpus build runs it weekly (and in `bootstrap`); a failure warns and
+  keeps the earlier shapes. The new tool `find_district {lat, lon}` (local corpus only,
+  `openWorldHint: false`) finds the district shapes holding the point (ray casting, even-odd over
+  every ring, so holes and MultiPolygons work) and gives each seat's members from the corpus for
+  the current session beside the layer's name, party, office and edit date, with a note when they
+  disagree saying which is older. Member answers from the local corpus get `party` (and
+  `betanyc.party_from`) only when the layer's district and name match the member in the current
+  session; a summary row without a chamber tries both chambers and takes the party only when
+  exactly one matches. The layers' terms (`licenseInfo`) are a disclaimer with no limit on
+  download or reuse. New `about_data` source `districts`, which gives their date (the corpus
+  source's per-type line leaves them out, so the date is not said twice). `check-freshness.js`
+  holds them to 9 days (`scripts/lib/freshness.js` and `src/corpusDates.ts`, type `districts`).
+  The tool-list budget rises by 700 for the new tool (693 characters).
 - **Corpus data releases (#89, #90).** `.github/workflows/corpus-build.yml` builds the local
   corpus in GitHub Actions every day (weekly members and committees, monthly laws; `bootstrap` and
   `bill-detail` by hand), checks it, and publishes it as a `corpus-YYYY-MM-DD-<sha7>` release
@@ -68,6 +91,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   2027 on January 1.
 - README "New session (January 2027)": what runs on its own, what a person reviews, and the
   daily members and committees refresh from January 1 to February 15, 2027 (#93).
+
+- **`get_bill_lobbying` (#101).** Who registered to lobby on a bill, from COELIG's
+  lobbyist registrations on data.ny.gov (`se5j-cmbb`), 2019 on: one item per filing with the
+  lobbyist, clients, people lobbied, contract period, focus as filed and a link to the filing's
+  rows. Local copy only (`openWorldHint: false`). New script `scripts/fetch-lobbying.js`
+  (`npm run fetch-lobbying`; `--sessions`, `--from-dir`, `--save-dir`, `--force`,
+  `--delay-ms`): no key; one metadata request, then, when the dataset changed, one SODA query
+  per two-year period for its State Bill rows grouped to distinct rows (386,284 rows for 2019 to
+  2026, under 3 minutes, measured 2026-12-13). New tables `lobbying_filings` (raw values),
+  `lobbying_bill_refs` (normalized print numbers: `S568-B` is `S568B`, base `S568`) and
+  `lobbying_sessions`; `sync_state.fetched_at_lobbying` and `lobbying_source_updated_at`.
+  `scripts/lib/lobbying.js` reads bill numbers out of COELIG's free-text focus field and holds a
+  streaming CSV reader. The corpus build runs it in every mode, and a failure fails the build.
+  New `lobbying` source in `DATA-SOURCES.json` and `data.json`, with an about_data freshness
+  hook; `check-freshness.js` holds `fetched_at_lobbying` to 9 days (type `lobbying` in
+  `scripts/lib/freshness.js` and `src/corpusDates.ts`, dated in its own about_data source only).
+  An empty answer says no filing named the bill number, never that no one lobbied.
+  Tool-list budget raised by 1,000 characters for the new tool. The bi-monthly reports
+  (`t9kf-dqbc`) and client reports (`qym9-xzj6`) are not downloaded: too large to query (a
+  filtered count timed out after 240 s).
 
 ### Changed
 

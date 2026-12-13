@@ -13,6 +13,8 @@
 //   fetched_at_<type>    fetch-data.js: when its last complete download of a type began.
 //                        Types as fetch-data.js's --types names them: bills, laws, members,
 //                        committees, agendas, calendars, transcripts (floor and hearing).
+//   fetched_at_districts scripts/fetch-districts.js: when both district layers were last saved.
+//   fetched_at_lobbying  scripts/fetch-lobbying.js: when the copy last matched COELIG's dataset.
 //   last_synced_at       sync.js's watermark. It advances only when every feed of a window
 //                        worked, so bills, agendas and calendars are at least that fresh (on
 //                        a copy synced before 3.0.2 it is their only date).
@@ -33,6 +35,12 @@ export const FRESHNESS_TYPES = [
   { type: "hearing_transcripts", label: "hearing transcripts", keys: ["fresh_at_hearing_transcripts", "fetched_at_transcripts"], limit: "weekly-feed" },
   { type: "members", label: "members", keys: ["fetched_at_members"], limit: "roster" },
   { type: "committees", label: "committees", keys: ["fetched_at_committees"], limit: "roster" },
+  // scripts/fetch-districts.js (#102), weekly in the corpus build. Not tightened while a new
+  // Legislature is seated: the shapes do not change then, and the names on them lag anyway.
+  { type: "districts", label: "district shapes", keys: ["fetched_at_districts"], limit: "weekly-fetch" },
+  // scripts/fetch-lobbying.js (#101), every corpus build: it writes the date when it downloads or
+  // finds COELIG's dataset unchanged, so the date moves daily even though COELIG posts rarely.
+  { type: "lobbying", label: "lobbying registrations", keys: ["fetched_at_lobbying"], limit: "weekly-fetch" },
 ];
 
 /** The types sync.js refreshes from an update feed, and so writes fresh_at_<type> for. */
@@ -68,6 +76,7 @@ export function limitDays(type, now) {
   if (!def) throw new Error(`unknown corpus type ${type}`);
   if (def.limit === "daily") return 2; // bills, agendas, calendars: the feed is read daily
   if (def.limit === "weekly-feed") return 3; // laws and transcripts: checked daily, even when empty
+  if (def.limit === "weekly-fetch") return 9; // district shapes (weekly) and lobbying (daily check)
   return inSeatingWindow(now) ? 2 : 9; // members, committees: weekly re-fetch, daily while seating
 }
 

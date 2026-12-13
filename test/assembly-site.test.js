@@ -104,7 +104,7 @@ test("every part parses, stores and dates itself; a second run with nothing chan
   assert.equal(db.prepare("SELECT MIN(date) AS d FROM legislature_session_days").get().d, "2027-01-06");
   const s = state(db);
   for (const p of site.resolveParts("weekly")) assert.equal(s[store.fetchedAtKey(p)], "2026-12-13T03:00:00-05:00", p);
-  assert.equal(s.schema_version, "4");
+  assert.equal(s.schema_version, "3");
   // No email is kept anywhere.
   for (const t of ["assembly_leadership", "assembly_members_site"]) {
     assert.doesNotMatch(JSON.stringify(db.prepare(`SELECT * FROM ${t}`).all()), /@|email/i, t);

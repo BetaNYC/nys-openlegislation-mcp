@@ -15,6 +15,7 @@ Built by [BetaNYC](https://beta.nyc) as part of a suite of civic data MCP server
 | **Bills** | Search, get by print number, list by session, get votes, track updates |
 | **Laws** | List all law bodies, browse law trees, retrieve section text |
 | **Members** | List and search Senate and Assembly members |
+| **Districts** | Which Senate and Assembly districts hold a point, from the State's district shapes in the local corpus |
 | **Committees** | List Senate committees, get details and meeting history; Assembly committees, rosters, agendas and hearings from BetaNYC's copy of nyassembly.gov (the API has none) |
 | **Schedule** | Session days, upcoming public hearings for both chambers, Assembly agendas and floor calendars, from BetaNYC's copy of nyassembly.gov |
 | **Floor Calendars** | List and get Senate floor calendars |
@@ -22,6 +23,7 @@ Built by [BetaNYC](https://beta.nyc) as part of a suite of civic data MCP server
 | **Transcripts** | Floor session and public hearing transcripts |
 | **Updates** | Aggregate change feed across all content types |
 | **Search** | Full-text ElasticSearch within a content type (bills, laws, agendas, calendars, transcripts, hearings) |
+| **Lobbying** | Who registered to lobby on a bill, from COELIG's lobbyist registrations on data.ny.gov (local copy only) |
 | **About this server** | What changed in it, who built it, and where its data comes from |
 
 ---
@@ -179,6 +181,8 @@ Members and committees have no update list: re-run `fetch-data.js --types=member
 |---|---|---|
 | `fresh_at_<type>` | `sync.js` | The end of the last window in which that type's feed had no failed item, and that started no later than the type's previous date (so no change can fall in a gap). Types: `bills`, `agendas`, `calendars`, `laws`, `floor_transcripts`, `hearing_transcripts` |
 | `fetched_at_<type>` | `fetch-data.js` | When its last complete download of a type began, by its `--types` name (`transcripts` covers both kinds) |
+| `fetched_at_districts` | `fetch-districts.js` | When both district layers were last saved (see "District shapes") |
+| `fetched_at_lobbying` | `fetch-lobbying.js` | When the lobbying copy last matched COELIG's dataset, downloaded or found unchanged (see "Lobbying registrations") |
 | `last_synced_at` | `sync.js` | The next window's start. It moves only when every feed of a window worked |
 | `include_law_text`, `include_transcript_text` | `fetch-data.js` | Whether the copy's laws and transcripts hold their text, which tells the sync whether to fetch it. Written only by a run that downloaded that type |
 | `schema_version` | both | `2` since 3.0.2 (`scripts/lib/corpus-schema.js`) |
@@ -198,7 +202,7 @@ node scripts/check-freshness.js --db=data/corpus.db
 node scripts/check-freshness.js --manifest=manifest.json   # a corpus release's manifest
 ```
 
-It prints each type's date, its age in days, its limit and whether it is within it. Limits: bills, agendas and calendars 2 days; laws, floor transcripts and hearing transcripts 3; members and committees 9, but 2 from January 1 to February 15 of an odd year, while a new Legislature is seated. A type with no date fails. Exit code 0 means every type is fresh, 1 that one is stale or undated, 2 a usage error or a database or manifest that cannot be read. `--json` prints the same as JSON; `--now=<ISO 8601 with zone>` judges at another time. It needs no API key.
+It prints each type's date, its age in days, its limit and whether it is within it. Limits: bills, agendas and calendars 2 days; laws, floor transcripts and hearing transcripts 3; members and committees 9, but 2 from January 1 to February 15 of an odd year, while a new Legislature is seated; district shapes and lobbying registrations 9. A type with no date fails. Exit code 0 means every type is fresh, 1 that one is stale or undated, 2 a usage error or a database or manifest that cannot be read. `--json` prints the same as JSON; `--now=<ISO 8601 with zone>` judges at another time. It needs no API key.
 
 ### How the scripts talk to the API
 
@@ -277,7 +281,49 @@ Law section text and transcript full text fall back to the API unless `--include
 - **Members before 3.0.2 held the wrong session's record (#81).** The member list endpoint gives each member's latest record whatever session is asked, and older versions saved it under the session asked, so past sessions showed later districts (Pretlow under AD-89 in 2009; he held AD-87). Since 3.0.2 `fetch-data.js` asks for full records (`full=true`) and writes one row per entry in each member's `sessionShortNameMap`, marked `detail_level = 'full'`. To repair an older copy, run `node scripts/fetch-data.js --types=members` once (from 2009; about 20 list requests). Rows it has not rewritten have no `detail_level`, and an answer from one says which session its record is from.
 - **Member seats (`member_sessions`).** One row per member, chamber, session and district, with `first_seen_at` and `last_seen_at` (when BetaNYC's fetches saw it), `incumbent_as_of_fetch` (the API's "currently serving" flag, kept for the current session only) and `left_observed_at` (the first fetch that saw the flag false). `left_observed_at` is BetaNYC's observation, not an official end date: the member left on or before it. The API has no start or end dates; `served_from`, `served_until` and `source_url` are empty, kept for a person-reviewed roster (#91). Rows are only ever added or updated, never deleted.
 - **Member full names** come from the API's full records, and otherwise from bill sponsor records already in the corpus, filled in by `npm run sync` and `fetch-data.js` (no extra API calls). The API gives one current name per member, so a name change shows in every session. A member who has never prime-sponsored a bill and was downloaded before 3.0.2 has no full name locally.
+- **District shapes are a separate download.** `find_district` and the party on member rows need the State's district layers in the corpus; see "District shapes" below.
+- **Lobbying registrations are a separate download.** `get_bill_lobbying` reads only the copy `scripts/fetch-lobbying.js` builds; see [Lobbying registrations](#lobbying-registrations-coelig).
 - **Local results carry no `total`.** Paginated results served from the local corpus return `items` and `size` only; the `total`, `offsetStart`, `offsetEnd` and `limit` fields come from the live API.
+
+### District shapes (find_district)
+
+New York State's Office of Information Technology Services (ITS), GIS Program Office, publishes the Senate and Assembly district boundaries on the NYS GIS Clearinghouse, one shape per district, with the member's name, party, phone, email and office address: [NYS Senate Districts](https://data.gis.ny.gov/datasets/789201a43191477dbbc2078864a05bf1_0) and [NYS Assembly Districts](https://data.gis.ny.gov/datasets/bce964dbd79049e6880c6070d54aab80_0). Save both into the corpus with:
+
+```bash
+node scripts/fetch-districts.js
+```
+
+No API key; about six requests to the State's public ArcGIS services, one at a time. It writes the `districts` table (one row per chamber and district: name, party, phone, email, office address, bounding box, the shape as GeoJSON, the layer's own edit date) and the `sync_state` keys `fetched_at_districts`, `districts_senate_edited_at` and `districts_assembly_edited_at`. A layer that does not come back whole (every district once) is not saved, and the run exits 1; the copy already there stays. Re-running is safe. `--save-geojson=DIR` also writes each layer to `DIR`. The shapes are saved as the State gives them, not simplified (about 21 MB). The corpus build workflow runs it weekly.
+
+What it is used for:
+
+- **`find_district`** says which Senate and Assembly district shapes hold a latitude and longitude, using a ray-casting test that handles holes and multi-part districts. For each seat it gives the members the corpus has for the current session, and the layer's name, party and office with the layer's edit date.
+- **Party on member rows.** `get_member`, `list_members` and `search_members` answers from the local corpus get `party`, with `betanyc.party_from` naming the layer and its edit date, only when the layer's district and name both match that member in the current session. The Senate's API has no party.
+
+The layers' names and parties are edited by hand and run months behind. On 2026-12-12 Assembly District 90 still named Nader Sayegh (nyassembly.gov named Frank Jereis) and Senate District 12 said VACANT. So the shapes are used as they are, but the name and party only after a match, and `find_district` shows both when they disagree and says which is older. The shapes are the current plan only: the Senate layer says it follows the 2022 redistricting, the Assembly layer 2024. There are no past years' maps. There is no address lookup: give a latitude and longitude.
+
+Terms: each layer's metadata (`licenseInfo`, read 2026-12-13) carries a disclaimer only. The State "makes no representations or warranties", the user "accepts the Data provided 'as is'", and "temporal changes may have occurred since this Data was created". It sets no limit on downloading or reusing the data.
+
+### Lobbying registrations (COELIG)
+
+`get_bill_lobbying` answers from COELIG's lobbyist registrations, which the New York State Commission on Ethics and Lobbying in Government publishes on data.ny.gov as [Lobbyist Statement of Registration: Beginning 2019](https://data.ny.gov/d/se5j-cmbb) (`se5j-cmbb`). No API key is needed:
+
+```bash
+npm run fetch-lobbying                         # every two-year period from 2019 to now
+node scripts/fetch-lobbying.js --sessions=2025 # one period
+```
+
+| Flag | What it does |
+|---|---|
+| `--sessions=2023,2025` | Periods to download, by session year (default: every one from 2019) |
+| `--from-dir=DIR` | Load `DIR/se5j-cmbb-<session>.csv` instead of downloading |
+| `--save-dir=DIR` | Keep each downloaded CSV there |
+| `--force` | Download even when the dataset has not changed |
+| `--delay-ms=N` | Pause between requests (default 2000) |
+
+It reads the dataset's metadata first (one request) and downloads nothing when the dataset has not changed since the last download and every period asked for is in the copy. Otherwise it asks data.ny.gov's SODA API, one period at a time, for the rows whose Type of Lobbying Focus is State Bill, grouped so each filing, focus and party lobbied comes back once. The dataset has a row for every combination of a filing's subjects, lobbyists, focuses and parties, so grouping matters: measured on 2026-12-13, the 2023 - 2024 period's 5,491,560 State Bill rows grouped to 190,626 in 88 seconds, and all four periods to 386,284 rows in under 3 minutes. The script keeps the rows whose focus names a bill number (267,188 of them) in `lobbying_filings`, with every value as COELIG published it, the bill numbers it read in `lobbying_bill_refs` (normalized: `S568-B` is `S568B`, a version of `S568`; `A03351-B` is `A3351B`), and per period how many rows there were and how many name a bill in `lobbying_sessions`. That adds about 84 MB to the corpus. Each period is replaced whole in one transaction, so a re-run never duplicates rows. When every period worked it records `fetched_at_lobbying` in `sync_state` (the time the run started; the copy matched COELIG's dataset then) and `lobbying_source_updated_at` (the dataset's own last-updated time). A failure exits non-zero and leaves `fetched_at_lobbying` as it was. The corpus build runs it every day.
+
+Not downloaded: COELIG's bi-monthly lobbyist reports ([`t9kf-dqbc`](https://data.ny.gov/d/t9kf-dqbc), about 178 million rows) and client semi-annual reports ([`qym9-xzj6`](https://data.ny.gov/d/qym9-xzj6), about 76 million). On 2026-12-13 a count of one year's State Bill rows in the bi-monthly reports timed out after 240 seconds, and one 50,000-row page after 300 seconds, so neither can be downloaded this way.
 
 ---
 
@@ -292,10 +338,10 @@ A workflow, [`.github/workflows/corpus-build.yml`](.github/workflows/corpus-buil
 Every day at 08:41 UTC, and by hand from the Actions tab (Corpus build > Run workflow; `dry_run` is checked by default):
 
 1. Install the newest `corpus-*` release with `scripts/pull-corpus.sh`, which checks its SHA-256.
-2. Run `scripts/sync.js`. On Sundays (`weekly`) also fetch members and committees again; on the 1st of the month (`monthly`) also every law. Partial fetches pass the law and transcript text flags the corpus was built with. Then load the reviewed roster dates from `data/snapshots/member-terms.json` (`scripts/load-snapshots.js`; see "Roster snapshots" below).
+2. Run `scripts/sync.js`. On Sundays (`weekly`) also fetch members and committees again, and the State's district shapes (`scripts/fetch-districts.js`; a failure there warns and keeps the earlier shapes); on the 1st of the month (`monthly`) also every law. Partial fetches pass the law and transcript text flags the corpus was built with. Every mode runs `scripts/fetch-lobbying.js`, which downloads COELIG's lobbying registrations only when data.ny.gov's dataset has changed; a failure fails the build. Then load the reviewed roster dates from `data/snapshots/member-terms.json` (`scripts/load-snapshots.js`; see "Roster snapshots" below).
 3. Run `scripts/check-freshness.js` when this commit has it: a type older than its limit fails the run.
 4. `scripts/build-release.js`: `VACUUM INTO` a clean copy, set `journal_mode=DELETE`, write `build_id` and `build_created_at` into its `sync_state`, run `PRAGMA integrity_check`, compress with `zstd -19 --long=27`, and write `manifest.json`.
-5. `scripts/verify-release.js`: every checksum, `PRAGMA quick_check`, and row-count floors against the last release's manifest. No table may shrink, and no table of 100 rows or more may grow past four times its size, unless the run's `allow_size_change` input is checked.
+5. `scripts/verify-release.js`: every checksum, `PRAGMA quick_check`, and row-count floors against the last release's manifest. No table may shrink, and no table of 100 rows or more may grow past four times its size, unless the run's `allow_size_change` input is checked. The lobbying tables can shrink when COELIG removes or corrects filings; check the dataset before allowing it.
 6. A separate publish job, the only one that can write to the repository and the only one without the API key, checks the checksum again, refuses a build no newer than the newest published one, creates a draft release, uploads `manifest.json` and the `.db.zst`, and then publishes it. A failure deletes the draft. It then deletes old corpus releases, keeping the newest 14 and the first of each month for a year.
 
 Other modes, by hand only: `bootstrap` builds from nothing with a full `fetch-data.js` (for the first release, or if every recent release is gone or bad; allow 3 to 5 hours, inside the 6-hour job limit), and `bill-detail` (with `session`) is reserved for the per-bill detail backfill and stops with an error until that fetch step exists.
@@ -386,8 +432,8 @@ are whole four-digit numbers and IDs whole numbers; an even session year, such a
 
 Every tool is marked read-only (`readOnlyHint: true`); none changes anything. The
 Open Legislation tools are also marked `openWorldHint: true`, since they may call
-the live API; the three tools under "About this server" read only this package's
-own files.
+the live API; `find_district` and `get_bill_lobbying` read only the local copy, and the
+three tools under "About this server" read only this package's own files.
 
 ### Bills
 
@@ -424,6 +470,12 @@ new doc type in a browser before adding it.
 | `list_members` | List Senate or Assembly members for a session year, or with `district`, everyone who held that seat in the session, oldest first, with a note when it changed hands mid-session. Rows are summaries: ID, short and full name, chamber, district, `sessionYearsServed`, and `incumbent` for the current session (`false`: no longer serving) |
 | `get_member` | Get a specific legislator by member ID; errors if the member sits in the other chamber from `chamber`. Full and short name, district, chamber, sessions served, and an email address under `person`; the API has no party, phone or office address. The record is read as of the session asked; when the API has only another session's record, `betanyc.note` says which (a corpus downloaded before 3.0.2 may have only the short name and district) |
 | `search_members` | Search legislators by name; every row carries `chamber`, and `fullName` where known (a locally served member who has never prime-sponsored a bill has none). Defaults to the current session. Served from the local corpus when present (works without a key) |
+
+### Districts
+
+| Tool | Description |
+|---|---|
+| `find_district` | Which Senate and Assembly districts hold a point (`lat`, `lon`; no address lookup), from the State's district shapes in the local corpus (current plan only; see "District shapes"). For each seat: the members the corpus has for the current session, and the State layer's name, party, phone, email and office with the layer's edit date; `party` on a member only when the layer's name matches; a note when they disagree, saying which is older. Errors if the corpus has no district shapes |
 
 ### Committees
 
@@ -464,13 +516,19 @@ new doc type in a browser before adding it.
 | `get_updates` | Aggregate change feed for a date range. `type` selects the timestamp the range filters on (`processed` or `published`); `content_type` restricts to `bills`, `agendas`, `calendars`, or `laws` |
 | `search` | Full-text search within one content type — `bills` (default), `laws`, `agendas`, `calendars`, `transcripts`, `hearings`. One type per call; the upstream API has no unified search endpoint. Search resolutions via `type: "bills"`. `session_year` is the session year for bills and the calendar year for agendas, calendars, transcripts and hearings; laws take none. |
 
+### Lobbying
+
+| Tool | Description |
+|---|---|
+| `get_bill_lobbying` | Who registered to lobby on a bill (`print_no`, any version; `session_year`, default the current session; `limit` default 20, max 50; `offset`), from COELIG's lobbyist registrations on data.ny.gov (`se5j-cmbb`), 2019 on: one item per filing with the lobbyist, contractual and beneficial clients, each person or body the filing named to be lobbied, the contract period, the focus as filed, the bill numbers BetaNYC read from it, and a link to the filing's rows on data.ny.gov. Local copy only ([Lobbying registrations](#lobbying-registrations-coelig)); without one it says so. Every answer cites COELIG and the dataset and says BetaNYC normalized the bill numbers. A registration says what lobbying the filer expected to do. Filings that describe their focus in words are not found, so an empty answer says no filing named the bill number, not that no one lobbied on it |
+
 ### About this server
 
 | Tool | Description |
 |---|---|
 | `whats_changed` | What changed in this server, newest first, from [WHATS-CHANGED.md](WHATS-CHANGED.md), which ships with the package: new tools and corrections, with what to re-check if you used an old answer. Optional `since` (`YYYY-MM-DD`), `tag` (`Site`, `Data`, `MCP` or `Correction`) and `limit` (1 to 50) |
 | `about_betanyc` | Who built the server (BetaNYC, a project of the Fund for the City of New York), its version and repository, where to report a bug in this server or ask for a new feature, and BetaNYC's links. No parameters |
-| `about_data` | Where the data comes from, from [DATA-SOURCES.json](DATA-SOURCES.json), which ships with the package: the source and its publisher (the New York State Senate), whether it is an official record, how current it is on this server, the terms, where to check a record and where to report an error, and BetaNYC's address for questions, lab@beta.nyc. Optional `topic`: `live` (the API), `corpus` (the local copy), or a tool name |
+| `about_data` | Where the data comes from, from [DATA-SOURCES.json](DATA-SOURCES.json), which ships with the package: the source and its publisher (the New York State Senate), whether it is an official record, how current it is on this server, the terms, where to check a record and where to report an error, and BetaNYC's address for questions, lab@beta.nyc. Optional `topic`: `live` (the API), `corpus` (the local copy), `districts` (the State's district shapes), `lobbying` (COELIG's registrations), or a tool name |
 
 These three need no API key and never call the network. Without a key, `about_data` says the live API is not available on this server; without a local copy, it says the same for the copy, and with one it gives the copy's last sync time. BetaNYC is adding them to each of its MCP servers; `src/betanyc-tools.ts` is a copy of the canonical file in BetaNYC's workspace, so never edit the copy.
 

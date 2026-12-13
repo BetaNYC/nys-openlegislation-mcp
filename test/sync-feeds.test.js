@@ -122,7 +122,7 @@ test("sync: every feed works: each type gets fresh_at, the watermark moves, sche
     for (const t of SYNCED) assert.match(r.state[`fresh_at_${t}`] ?? "", ZONED, `fresh_at_${t}`);
     assert.equal(new Set(SYNCED.map((t) => r.state[`fresh_at_${t}`])).size, 1, "one window end for every type");
     assert.equal(r.state.last_synced_at, r.state.fresh_at_bills);
-    assert.equal(r.state.schema_version, "4");
+    assert.equal(r.state.schema_version, "3");
     // Law feeds: both trees fetched again, the changed document fetched with its text.
     assert.ok(r.requests.includes("/laws/ABC") && r.requests.includes("/laws/PEN"));
     assert.ok(r.requests.some((p) => /^\/laws\/updates\/.+/.test(p)));
@@ -177,7 +177,7 @@ for (const [fail, type, msg] of [
       assert.equal(r.state[`fresh_at_${type}`], undefined, `${type} gets no fresh_at`);
       assert.equal(r.state.last_synced_at, WATERMARK, "the watermark stays");
       for (const t of SYNCED.filter((x) => x !== type)) assert.match(r.state[`fresh_at_${t}`] ?? "", ZONED, `fresh_at_${t} still written`);
-      assert.equal(r.state.schema_version, "4");
+      assert.equal(r.state.schema_version, "3");
       assert.ok(!(r.stdout + r.stderr).includes(KEY));
     } finally { r.close(); }
   });
@@ -214,5 +214,5 @@ test("fetch-data.js leaves include_law_text alone when it does not download laws
   const s = readState(db);
   assert.equal(s.include_law_text, "1", "a run without laws does not flip a copy with law text");
   assert.equal(s.include_transcript_text, "1");
-  assert.equal(s.schema_version, "4");
+  assert.equal(s.schema_version, "3");
 });

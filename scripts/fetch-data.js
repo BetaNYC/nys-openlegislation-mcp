@@ -266,7 +266,7 @@ ensureColumn("law_sections", "repealed_date", "TEXT"); // set by sync.js from /l
     console.log(`  detail_level set from each record's shape: ${Object.entries(inferred).map(([t, n]) => `${t} ${n}`).join(", ")}`);
   }
 }
-ensureAssemblySchema(db); // schema 4: the nyassembly.gov tables, filled by fetch-assembly-site.js
+ensureAssemblySchema(db); // schema 3: the nyassembly.gov tables, filled by fetch-assembly-site.js
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

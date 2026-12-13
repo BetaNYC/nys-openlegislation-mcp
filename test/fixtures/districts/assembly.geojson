@@ -1,0 +1,95 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": 90,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -74.0,
+       40.0
+      ],
+      [
+       -73.0,
+       40.0
+      ],
+      [
+       -73.0,
+       41.0
+      ],
+      [
+       -74.0,
+       41.0
+      ],
+      [
+       -74.0,
+       40.0
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "OBJECTID": 90,
+    "District": 90,
+    "Name": "Nader J. Sayegh",
+    "Party": "Democratic",
+    "Phone": "518-455-3662",
+    "Email": "sayeghn@nyassembly.gov",
+    "Dist_Phone": "914-779-8805",
+    "Address": "35 East Grassy Sprain Rd.",
+    "Address2": "406B",
+    "City": "Yonkers",
+    "State": "NY",
+    "Zip": "10710"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": 34,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -72.0,
+       40.0
+      ],
+      [
+       -71.0,
+       40.0
+      ],
+      [
+       -71.0,
+       40.5
+      ],
+      [
+       -72.0,
+       40.5
+      ],
+      [
+       -72.0,
+       40.0
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "OBJECTID": 34,
+    "District": 34,
+    "Name": "Jessica González-Rojas",
+    "Party": "Democratic",
+    "Phone": "518-455-4545",
+    "Email": "gonzalezrojasj@nyassembly.gov",
+    "Dist_Phone": "718-457-0384",
+    "Address": "75-35 31st Ave.",
+    "Address2": "Suite 206B (2nd Floor)",
+    "City": "East Elmhurst",
+    "State": "NY",
+    "Zip": "11370"
+   }
+  }
+ ]
+}

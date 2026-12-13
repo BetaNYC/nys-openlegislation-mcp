@@ -133,7 +133,7 @@ ensureColumn(db, "law_sections", "repealed_date", "TEXT");
 // Each item the sync saves is fetched on its own, so it is the full record: detail_level 'full'
 // (#73). Older rows get their level from their shape, once (scripts/lib/detail-level.js).
 if (!DRY_RUN) ensureDetailLevel(db);
-if (!DRY_RUN) ensureAssemblySchema(db); // schema 4: the nyassembly.gov tables, filled by fetch-assembly-site.js
+if (!DRY_RUN) ensureAssemblySchema(db); // schema 3: the nyassembly.gov tables, filled by fetch-assembly-site.js
 
 const upsertBill = DRY_RUN ? null : db.prepare(`
   INSERT INTO bills (session_year, print_no, base_print_no, title, summary, sponsor_name, status_desc, committee, published_date, last_updated, active_version, raw_json, detail_level)

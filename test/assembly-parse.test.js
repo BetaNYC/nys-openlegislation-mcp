@@ -232,6 +232,42 @@ test("floor calendars: the index of versions and calendar No. 63 C", () => {
   assert.equal(cal.entries.find((e) => e.printNo === "A01755").amendment, "A");
   assert.deepEqual(cal.entries.find((e) => e.printNo === "A11571").marks, ["H", "Sat"]);
   broken(() => parseFloorCalendar(page("sked2").replace("caltext_div').innerHTML", "x').innerHTML")), /cover/);
+  assert.equal(cal.kind, "calendar", "a regular calendar is recorded as one");
+});
+
+test("floor calendars: the resolutions calendar (calnum 903) is its own kind (#145)", () => {
+  const idx = parseCalendarIndex(page("sked"));
+  assert.equal(idx.find((c) => c.calnum === 903).label, "Assembly Resolutions");
+  const res = parseFloorCalendar(page("sked2_903"));
+  assert.equal(res.kind, "resolutions");
+  assert.equal(res.number, null, "a resolutions calendar has no calendar number");
+  assert.equal(res.date, "2026-06-03", 'the cover reads "June 3 , 2026", a space before the comma');
+  assert.deepEqual(res.sections, ["RESOLUTIONS"]);
+  assert.equal(res.entries.length, 37);
+  assert.deepEqual(res.entries[0], {
+    section: "RESOLUTIONS", printNo: "K01588", amendment: null, marks: [], columns: {},
+    introducer: "O'Pharrow", sponsors: null,
+    title: "Mourning the untimely death of Edeedson Cine Jr., beloved son, brother, grandson, and member of his community",
+  });
+  assert.equal(res.entries.at(-1).printNo, "K01624");
+  assert.ok(res.entries.every((e) => e.printNo.startsWith("K") && e.introducer && e.title));
+  // Harmless whitespace around the comma, inside the date and in the cover does not matter.
+  for (const cover of ["June 3, 2026", "June 3 , 2026", "June  3 ,  2026"]) {
+    assert.equal(parseFloorCalendar(page("sked2_903").replace("June 3 , 2026", cover)).date, "2026-06-03");
+  }
+  assert.equal(parseFloorCalendar(page("sked2").replace("June 5 , 2026", "June 5, 2026")).date, "2026-06-05");
+});
+
+test("floor calendars: covers that are neither a calendar nor the resolutions calendar still fail (#145)", () => {
+  const res = page("sked2_903");
+  broken(() => parseFloorCalendar(res.replace("ASSEMBLY RESOLUTIONS", "ASSEMBLY MOTIONS")), /calendar cover not understood: "ASSEMBLY MOTIONS/);
+  broken(() => parseFloorCalendar(res.replace("ASSEMBLY RESOLUTIONS<br>", "ASSEMBLY RESOLUTIONS EXTRA<br>")), /cover not understood/);
+  broken(() => parseFloorCalendar(res.replace("Wednesday June 3 , 2026", "Wednesday")), /cover not understood/);
+  broken(() => parseFloorCalendar(res.replace("June 3 , 2026", "Smarch 3 , 2026")), /cover not understood/);
+  // A regular cover without its number is still refused, as before.
+  broken(() => parseFloorCalendar(page("sked2").replace("<br>NO. 63 C'", "'")), /cover not understood/);
+  // The resolutions body is still checked: a resolution with no title fails.
+  broken(() => parseFloorCalendar(res.replace(/Mourning the untimely death[^<]*/, "")), /no title/);
 });
 
 test("hearing calendar: three hearings, the leaked PHP copy not counted twice", () => {

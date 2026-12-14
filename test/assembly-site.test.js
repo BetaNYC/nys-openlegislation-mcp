@@ -55,6 +55,8 @@ function fakeFetcher(over = {}) {
       // Science & Technology's hearings page; every other committee's, the same page with no hearings.
       if (/[?&]sec=hearings/.test(url)) return { body: /[?&]id=159&/.test(url) ? page("comm159_hear.html") : NO_HEARINGS };
       if (/[?&]sh=agen2/.test(url)) return { body: page("agen2.html") };
+      // calnum 903 is the resolutions calendar, a different page (#145); the rest are No. 63 in four versions.
+      if (/[?&]sh=sked2&calnum=903&/.test(url)) return { body: page("sked2_903.html") };
       if (/[?&]sh=sked2/.test(url)) return { body: page("sked2.html") };
       throw new Error(`no fixture for ${url}`);
     },
@@ -99,6 +101,10 @@ test("every part parses, stores and dates itself; a second run with nothing chan
   assert.equal(rows(db, "assembly_members_site"), 150);
   assert.equal(rows(db, "assembly_agendas"), 1);
   assert.equal(rows(db, "assembly_floor_calendars"), 5);
+  // The resolutions calendar is stored as such, not as a regular calendar (#145).
+  const kinds = db.prepare("SELECT calnum, json_extract(raw_json, '$.kind') AS kind, json_extract(raw_json, '$.number') IS NULL AS no_number FROM assembly_floor_calendars ORDER BY calnum, calver").all();
+  assert.deepEqual(kinds.map((k) => [k.calnum, k.kind, k.no_number]),
+    [[63, "calendar", 0], [63, "calendar", 0], [63, "calendar", 0], [63, "calendar", 0], [903, "resolutions", 1]]);
   assert.equal(rows(db, "assembly_hearings"), 3 + 9);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM legislature_session_days WHERE year = 2027").get().n, 62);
   assert.equal(db.prepare("SELECT MIN(date) AS d FROM legislature_session_days").get().d, "2027-01-06");

@@ -39,7 +39,7 @@ Epic #134. Not yet in a version: the version and release are BetaNYC's call.
   The data map is `docs/speaker-data-map.md`.
 - `fetchMeetings` in `src/committees.ts`, shared by `get_committee_meetings` and the video finder.
 
-## [4.0.0] - Unreleased
+## [4.0.0] - 2026-12-13
 
 Everything merged on epic #79 since 3.0.1. Answers say what the Senate's Open Legislation API
 leaves out for the Assembly, and, from a local copy, fill some of it from nyassembly.gov. Every

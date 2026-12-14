@@ -54,8 +54,8 @@ export function makeCorpus(path, { bills = 150, members = 5, syncState = {}, wal
 export const COMMIT = "abcdef0123456789abcdef0123456789abcdef01";
 
 /** Run build-release.js; returns the spawn result. */
-export function buildRelease(src, outdir, { now = "2026-12-13T08:41:00Z", commit = COMMIT, level = 3 } = {}) {
-  return spawnSync(process.execPath, [join(ROOT, "scripts", "build-release.js"), src, outdir, `--commit=${commit}`, `--level=${level}`, `--now=${now}`], {
+export function buildRelease(src, outdir, { now = "2026-12-13T08:41:00Z", commit = COMMIT, level = 3, extra = [] } = {}) {
+  return spawnSync(process.execPath, [join(ROOT, "scripts", "build-release.js"), src, outdir, `--commit=${commit}`, `--level=${level}`, `--now=${now}`, ...extra], {
     encoding: "utf8",
   });
 }

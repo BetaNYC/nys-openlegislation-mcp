@@ -354,7 +354,7 @@ Not downloaded: COELIG's bi-monthly lobbyist reports ([`t9kf-dqbc`](https://data
 
 ## Data releases (corpus-*)
 
-A workflow, [`.github/workflows/corpus-build.yml`](.github/workflows/corpus-build.yml), builds the local corpus in GitHub Actions and publishes it as a GitHub release tagged `corpus-YYYY-MM-DD-<commit>` (the date is New York's). A host installs the newest one with `scripts/pull-corpus.sh` instead of running the sync itself, so every host has the same file with the same checksum, and needs no API key for data. The server still needs a key for live calls.
+A workflow, [`.github/workflows/corpus-build.yml`](.github/workflows/corpus-build.yml), builds the local corpus in GitHub Actions and publishes it as a GitHub release tagged `corpus-YYYY-MM-DD-<commit>` (the date is New York's; a second build on the same day and commit adds `-2`, `-3` and so on). A host installs the newest one with `scripts/pull-corpus.sh` instead of running the sync itself, so every host has the same file with the same checksum, and needs no API key for data. The server still needs a key for live calls.
 
 **Publishing is off.** Until a maintainer sets the repository variable `CORPUS_AUTO_PUBLISH` to `true` (Settings > Secrets and variables > Actions > Variables), the daily schedule does not run, and a hand run (Actions > Corpus build > Run workflow) builds and checks but publishes nothing. Corpus releases are data, not npm releases: they are never marked "latest", and they do not start `release.yml` or `publish-mcp.yml`, which run on `v*` tags only.
 

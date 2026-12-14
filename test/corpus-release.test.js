@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { lstatSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { compareBuilds, compareRowCounts, makeBuildId, pickLatestRelease, prunePlan, swapSymlink, textFlags, validateManifest } from "../scripts/lib/corpus-release.js";
+import { compareBuilds, compareRowCounts, compareTags, isCorpusTag, makeBuildId, pickLatestRelease, prunePlan, swapSymlink, tagNames, textFlags, validateManifest } from "../scripts/lib/corpus-release.js";
 
 const rel = (tag, published_at, { draft = false, prerelease = false, assets = true } = {}) => ({
   tag_name: tag,
@@ -127,4 +127,78 @@ test("textFlags: a partial re-fetch keeps the text the corpus was built with", (
   assert.deepEqual(textFlags({}), []);
   assert.deepEqual(textFlags({ include_law_text: "0", include_transcript_text: "0" }), []);
   assert.deepEqual(textFlags({ include_law_text: "1", include_transcript_text: "1" }), ["--include-law-text", "--include-transcript-text"]);
+});
+
+// #148: a second build on the same New York day and commit took the same tag, and its publish
+// failed. The build now adds the next free "-N"; every reader of tags must accept and order it.
+test("makeBuildId: the plain id first, then the next free -N when the tag is taken (#148)", () => {
+  const sha = "6eab5f8" + "0".repeat(33);
+  assert.equal(makeBuildId("2026-12-13", sha), "corpus-2026-12-13-6eab5f8");
+  assert.equal(makeBuildId("2026-12-13", sha, ["corpus-2026-12-12-6eab5f8", "corpus-2026-12-13-1234567"]), "corpus-2026-12-13-6eab5f8");
+  assert.equal(makeBuildId("2026-12-13", sha, ["corpus-2026-12-13-6eab5f8"]), "corpus-2026-12-13-6eab5f8-2");
+  assert.equal(makeBuildId("2026-12-13", sha, ["corpus-2026-12-13-6eab5f8", "corpus-2026-12-13-6eab5f8-2"]), "corpus-2026-12-13-6eab5f8-3");
+  // A gap is filled: -3 was pruned or never published.
+  assert.equal(makeBuildId("2026-12-13", sha, ["corpus-2026-12-13-6eab5f8", "corpus-2026-12-13-6eab5f8-2", "corpus-2026-12-13-6eab5f8-4"]), "corpus-2026-12-13-6eab5f8-3");
+  const nine = ["corpus-2026-12-13-6eab5f8", ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `corpus-2026-12-13-6eab5f8-${n}`)];
+  assert.equal(makeBuildId("2026-12-13", sha, nine), "corpus-2026-12-13-6eab5f8-10");
+});
+
+test("tag shape: -N from 2 is a corpus tag; -0, -1, -01 and other suffixes are not (#148)", () => {
+  for (const t of ["corpus-2026-12-13-6eab5f8", "corpus-2026-12-13-6eab5f8-2", "corpus-2026-12-13-6eab5f8-10"]) assert.ok(isCorpusTag(t), t);
+  for (const t of ["corpus-2026-12-13-6eab5f8-1", "corpus-2026-12-13-6eab5f8-0", "corpus-2026-12-13-6eab5f8-02", "corpus-2026-12-13-6eab5f8-x", "corpus-2026-12-13-6eab5f8-", "corpus-2026-12-13-6eab5f"]) assert.ok(!isCorpusTag(t), t);
+});
+
+test("tagNames reads release objects, tag refs and plain names", () => {
+  assert.deepEqual(tagNames([{ tag_name: "corpus-a" }, { ref: "refs/tags/corpus-b" }, "corpus-c", null, 3, {}]), ["corpus-a", "corpus-b", "corpus-c"]);
+  assert.deepEqual(tagNames({ message: "Not Found" }), []);
+});
+
+test("compareTags orders by date, commit, then -N as a number (-10 after -9)", () => {
+  const tags = ["corpus-2026-12-13-6eab5f8-10", "corpus-2026-12-14-0000000", "corpus-2026-12-13-6eab5f8-2", "corpus-2026-12-13-6eab5f8", "corpus-2026-12-13-6eab5f8-9", "corpus-2026-12-12-fffffff"];
+  assert.deepEqual([...tags].sort(compareTags), [
+    "corpus-2026-12-12-fffffff", "corpus-2026-12-13-6eab5f8", "corpus-2026-12-13-6eab5f8-2",
+    "corpus-2026-12-13-6eab5f8-9", "corpus-2026-12-13-6eab5f8-10", "corpus-2026-12-14-0000000",
+  ]);
+});
+
+test("pickLatestRelease: two releases on one date, the later-published -2 wins; on a tie, the higher -N (#148)", () => {
+  const list = [
+    rel("corpus-2026-12-13-6eab5f8", "2026-12-13T14:00:00Z"),
+    rel("corpus-2026-12-13-6eab5f8-2", "2026-12-13T18:30:00Z"),
+    rel("corpus-2026-12-12-6eab5f8", "2026-12-12T09:00:00Z"),
+  ];
+  assert.equal(pickLatestRelease(list).tag, "corpus-2026-12-13-6eab5f8-2");
+  assert.equal(pickLatestRelease(list).zst_name, "corpus-2026-12-13-6eab5f8-2.db.zst");
+  const tie = [rel("corpus-2026-12-13-6eab5f8-10", "2026-12-13T18:30:00Z"), rel("corpus-2026-12-13-6eab5f8-9", "2026-12-13T18:30:00Z")];
+  assert.equal(pickLatestRelease(tie).tag, "corpus-2026-12-13-6eab5f8-10");
+});
+
+test("prunePlan keeps the newest -N of a day and never deletes this run's suffixed tag (#148)", () => {
+  const now = new Date("2026-12-20T12:00:00Z");
+  const releases = [];
+  for (let d = 1; d <= 14; d++) releases.push(rel(`corpus-2026-12-${String(d).padStart(2, "0")}-abcdef0`, null));
+  releases.push(rel("corpus-2026-12-14-abcdef0-2", null));
+  const del = prunePlan(releases, "corpus-2026-12-14-abcdef0-3", { keepDaily: 3, now });
+  assert.ok(!del.includes("corpus-2026-12-14-abcdef0-3"));
+  assert.ok(!del.includes("corpus-2026-12-14-abcdef0-2"), "one of the newest 3");
+  assert.ok(!del.includes("corpus-2026-12-14-abcdef0"), "one of the newest 3");
+  assert.ok(del.includes("corpus-2026-12-13-abcdef0"));
+  assert.ok(!del.includes("corpus-2026-12-01-abcdef0"), "first of the month");
+});
+
+test("validateManifest takes a suffixed build id and still matches it to the commit (#148)", () => {
+  const id = "corpus-2026-12-13-abcdef0-2";
+  const m = {
+    format: 1, build_id: id, created_at: "2026-12-13T13:41:00-05:00", source_commit: "abcdef0123456789abcdef0123456789abcdef01",
+    schema_version: "3", sync_state: { build_id: id }, row_counts: { bills: 1 },
+    files: { compressed: { name: `${id}.db.zst`, sha256: "a".repeat(64), bytes: 10 }, raw: { name: `${id}.db`, sha256: "b".repeat(64), bytes: 20 } },
+  };
+  assert.deepEqual(validateManifest(m), []);
+  assert.deepEqual(validateManifest({ ...m, source_commit: "1234567123456789abcdef0123456789abcdef01" }), ["build_id does not end with the source commit"]);
+});
+
+test("compareBuilds: a -2 build later the same day is newer than the plain one (#148)", () => {
+  const m = { build_id: "corpus-2026-12-13-6eab5f8-2", created_at: "2026-12-13T13:00:00-05:00" };
+  assert.equal(compareBuilds(m, { build_id: "corpus-2026-12-13-6eab5f8", build_created_at: "2026-12-13T09:00:00-05:00" }), "newer");
+  assert.equal(compareBuilds(m, { build_id: "corpus-2026-12-13-6eab5f8-2", build_created_at: "2026-12-13T13:00:00-05:00" }), "same");
 });

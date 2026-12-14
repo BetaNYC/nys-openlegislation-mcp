@@ -11,7 +11,8 @@
  *
  *   {
  *     "format": 1,
- *     "build_id": "corpus-YYYY-MM-DD-<sha7>",      // date in New York, commit of the build
+ *     "build_id": "corpus-YYYY-MM-DD-<sha7>",      // date in New York, commit of the build;
+ *                                                   // "-2", "-3"... added when that tag is taken (#148)
  *     "created_at": "2026-12-13T03:41:00-05:00",    // ISO 8601 with offset
  *     "source_commit": "<40-hex sha>",
  *     "schema_version": "<sync_state.schema_version>" | null,
@@ -52,7 +53,10 @@ export const MANIFEST_KEYS = [
   "row_counts",
   "files",
 ];
-export const BUILD_ID = /^corpus-(\d{4}-\d{2}-\d{2})-([0-9a-f]{7})$/;
+// corpus-<New York date>-<sha7>, plus "-N" (N >= 2) on a second build of the same day and commit
+// (#148). The first build of a day keeps the plain shape, which older clones of pull-corpus.sh
+// still accept; they skip suffixed tags and install the day's first build instead.
+export const BUILD_ID = /^corpus-(\d{4}-\d{2}-\d{2})-([0-9a-f]{7})(?:-([2-9]|[1-9]\d+))?$/;
 const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 
@@ -73,11 +77,41 @@ export function sha256File(path) {
   });
 }
 
-/** The build id: New York date of the build, and the first 7 characters of its commit. */
-export function makeBuildId(nyDate, commit) {
+/**
+ * The build id: New York date of the build, and the first 7 characters of its commit. `taken`
+ * is the tags that already exist; when the plain id is among them the next free "-N" (from 2)
+ * is added, so a second build on the same day and commit gets its own release (#148).
+ */
+export function makeBuildId(nyDate, commit, taken = []) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(nyDate)) throw new Error(`bad date "${nyDate}"`);
   if (!/^[0-9a-f]{7,40}$/.test(commit ?? "")) throw new Error(`bad commit "${commit}"`);
-  return `corpus-${nyDate}-${commit.slice(0, 7)}`;
+  const base = `corpus-${nyDate}-${commit.slice(0, 7)}`;
+  const used = new Set(taken);
+  if (!used.has(base)) return base;
+  for (let n = 2; ; n++) if (!used.has(`${base}-${n}`)) return `${base}-${n}`;
+}
+
+/**
+ * Tag names from a GitHub "list releases" or "matching refs" answer, or a plain list of names.
+ * Anything else in the list is skipped.
+ */
+export function tagNames(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((x) => (typeof x === "string" ? x : x?.tag_name ?? (typeof x?.ref === "string" ? x.ref.replace(/^refs\/tags\//, "") : null)))
+    .filter((t) => typeof t === "string" && t.length > 0);
+}
+
+/**
+ * Order two corpus tags for Array.prototype.sort: by date, then commit, then the "-N" suffix as a
+ * number (a plain tag counts as 1), so corpus-D-abc-10 sorts after corpus-D-abc-9.
+ */
+export function compareTags(a, b) {
+  const x = BUILD_ID.exec(a);
+  const y = BUILD_ID.exec(b);
+  if (!x || !y) return a < b ? -1 : a > b ? 1 : 0;
+  if (x[1] !== y[1]) return x[1] < y[1] ? -1 : 1;
+  if (x[2] !== y[2]) return x[2] < y[2] ? -1 : 1;
+  return Number(x[3] ?? 1) - Number(y[3] ?? 1);
 }
 
 /** Every row of sync_state, as { key: value }. Empty when the table is missing. */
@@ -110,7 +144,7 @@ export function validateManifest(m) {
   if (typeof m.build_id !== "string" || !BUILD_ID.test(m.build_id)) errors.push(`build_id ${JSON.stringify(m.build_id)} is not corpus-YYYY-MM-DD-<sha7>`);
   if (typeof m.created_at !== "string" || !ISO_WITH_OFFSET.test(m.created_at)) errors.push(`created_at ${JSON.stringify(m.created_at)} is not ISO 8601 with an offset`);
   if (typeof m.source_commit !== "string" || !/^[0-9a-f]{40}$/.test(m.source_commit)) errors.push("source_commit is not a 40-character commit");
-  else if (typeof m.build_id === "string" && BUILD_ID.test(m.build_id) && !m.source_commit.startsWith(m.build_id.slice(-7))) errors.push("build_id does not end with the source commit");
+  else if (typeof m.build_id === "string" && BUILD_ID.test(m.build_id) && !m.source_commit.startsWith(BUILD_ID.exec(m.build_id)[2])) errors.push("build_id does not end with the source commit");
   if (m.schema_version !== null && m.schema_version !== undefined && typeof m.schema_version !== "string") errors.push("schema_version is neither a string nor null");
   if (!m.sync_state || typeof m.sync_state !== "object") errors.push("sync_state is not an object");
   else if (m.sync_state.build_id !== m.build_id) errors.push("sync_state.build_id does not match build_id");
@@ -180,7 +214,7 @@ export function compareBuilds(manifest, current) {
   return da >= db ? "newer" : "older";
 }
 
-/** Corpus release tags only: corpus-YYYY-MM-DD-<sha7>. */
+/** Corpus release tags only: corpus-YYYY-MM-DD-<sha7>, with or without a "-N" suffix. */
 export const isCorpusTag = (tag) => typeof tag === "string" && BUILD_ID.test(tag);
 
 /**
@@ -193,7 +227,7 @@ export function pickLatestRelease(releases) {
     .filter((r) => r && r.draft === false && r.prerelease === false && isCorpusTag(r.tag_name) && r.published_at)
     .map((r) => ({ r, manifest: r.assets?.find((a) => a.name === "manifest.json"), zst: r.assets?.find((a) => /\.db\.zst$/.test(a.name)) }))
     .filter((x) => x.manifest && x.zst)
-    .sort((x, y) => instant(y.r.published_at) - instant(x.r.published_at) || (y.r.tag_name > x.r.tag_name ? 1 : -1));
+    .sort((x, y) => instant(y.r.published_at) - instant(x.r.published_at) || compareTags(y.r.tag_name, x.r.tag_name));
   if (!usable.length) return null;
   const { r, manifest, zst } = usable[0];
   return {
@@ -215,7 +249,7 @@ export function pickLatestRelease(releases) {
 export function prunePlan(releases, newTag, { keepDaily = 14, monthsBack = 12, now = new Date() } = {}) {
   const tags = new Set((Array.isArray(releases) ? releases : []).filter((r) => r && r.draft === false && isCorpusTag(r.tag_name)).map((r) => r.tag_name));
   if (isCorpusTag(newTag)) tags.add(newTag);
-  const dated = [...tags].map((tag) => ({ tag, date: BUILD_ID.exec(tag)[1] })).sort((a, b) => (a.date === b.date ? (a.tag < b.tag ? -1 : 1) : a.date < b.date ? -1 : 1));
+  const dated = [...tags].map((tag) => ({ tag, date: BUILD_ID.exec(tag)[1] })).sort((a, b) => compareTags(a.tag, b.tag));
   const keep = new Set(dated.slice(-keepDaily).map((d) => d.tag));
   if (isCorpusTag(newTag)) keep.add(newTag);
   const cutoff = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsBack + 1, 1)).toISOString().slice(0, 7);

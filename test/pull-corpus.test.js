@@ -15,10 +15,10 @@ process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
 const sha = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
 
 /** A release folder for a build made at `now` (UTC) with `bills` rows. */
-function release(name, now, bills = 150) {
+function release(name, now, bills = 150, extra = []) {
   const src = makeCorpus(join(tmp, "src", `${name}.db`), { bills });
   const out = join(tmp, "rel", name);
-  const r = buildRelease(src, out, { now });
+  const r = buildRelease(src, out, { now, extra });
   assert.equal(r.status, 0, r.stderr);
   // A published release carries the manifest and the .zst only.
   const m = JSON.parse(readFileSync(join(out, "manifest.json"), "utf8"));
@@ -188,4 +188,17 @@ test("usage errors and a folder with no release", { skip: skipPull }, () => {
   const data = join(tmp, "empty-data");
   const r = pullCorpus(["--from-dir", join(empty, "nope"), "--data-dir", data]);
   assert.equal(r.status, 3, r.stderr);
+});
+
+test("a -2 build later the same day installs over the day's first build (#148)", { skip: skipPull }, () => {
+  const data = join(tmp, "suffix");
+  const first = release("suffix-1", "2026-12-13T14:00:00Z");
+  const takenFile = join(tmp, "suffix-taken.json");
+  writeFileSync(takenFile, JSON.stringify([first.manifest.build_id]));
+  const second = release("suffix-2", "2026-12-13T18:30:00Z", 160, [`--taken=${takenFile}`]);
+  assert.equal(second.manifest.build_id, `${first.manifest.build_id}-2`);
+  assert.equal(pullCorpus(["--from-dir", first.dir, "--data-dir", data]).status, 0);
+  const r = pullCorpus(["--from-dir", second.dir, "--data-dir", data]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(corpusIn(data), second.manifest.build_id);
 });

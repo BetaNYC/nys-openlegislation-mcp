@@ -29,3 +29,27 @@ test("weekly refreshes the current session's members and committees; bill-detail
   assert.match(WF, /no_text:\n\s+description: [^\n]+\n\s+type: boolean\n\s+default: false/);
   assert.doesNotMatch(WF, /not available yet/);
 });
+
+// #148: a second run on the same day collided on the tag and the publish step failed with
+// "already published; nothing to do".
+test("the build passes every taken corpus tag to build-release, and every tag check accepts -N", () => {
+  assert.match(WF, /matching-refs\/tags\/corpus-/);
+  assert.match(WF, /node scripts\/build-release\.js "\$RUNNER_TEMP\/corpus\/corpus\.db" "\$RUNNER_TEMP\/release" "--taken=\$RUNNER_TEMP\/taken\.json"/);
+  assert.doesNotMatch(WF, /\[0-9a-f\]\[0-9a-f\]\[0-9a-f\]\[0-9a-f\]\[0-9a-f\]\[0-9a-f\]\[0-9a-f\]\)/, "no tag check left in the old seven-hex-only glob");
+  const shapes = [...WF.matchAll(/\^corpus-[^$\s"']*\$/g)].map((m) => m[0]);
+  assert.ok(shapes.length >= 3, `tag regexes found: ${shapes.length}`);
+  for (const re of shapes) {
+    const r = new RegExp(re);
+    assert.ok(r.test("corpus-2026-12-13-6eab5f8"), re);
+    assert.ok(r.test("corpus-2026-12-13-6eab5f8-2"), re);
+    assert.ok(r.test("corpus-2026-12-13-6eab5f8-10"), re);
+    assert.ok(!r.test("corpus-2026-12-13-6eab5f8-1"), re);
+  }
+});
+
+test("an already-published tag passes only when its file is this build's file", () => {
+  assert.doesNotMatch(WF, /already published; nothing to do\."\n\s+fi\n\s+exit 1/);
+  assert.match(WF, /published-manifest\.json"\)" = "\$\(jq -r \.files\.compressed\.sha256 manifest\.json\)"/);
+  assert.match(WF, /::error::A different build is already published as \$TAG/);
+  assert.match(WF, /if \[ "\$NEWEST" = "\$TAG" \]/);
+});

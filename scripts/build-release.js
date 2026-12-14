@@ -11,8 +11,11 @@
  *   4. Write manifest.json (the contract is at the top of scripts/lib/corpus-release.js).
  *
  * Usage:
- *   node scripts/build-release.js <corpus.db> <outdir> [--commit=<sha>] [--level=19]
+ *   node scripts/build-release.js <corpus.db> <outdir> [--commit=<sha>] [--level=19] [--taken=<tags.json>]
  *
+ *   --taken=<file>   JSON list of tags that already exist (plain names, or GitHub release or
+ *                    tag-ref objects). When the plain build id is taken, "-2", "-3"... is added
+ *                    (#148). The corpus workflow passes every corpus-* release and git tag.
  *   --commit=<sha>   Commit the build came from (default: $GITHUB_SHA, else `git rev-parse HEAD`)
  *   --level=N        zstd level (default 19; tests use a low level to stay quick)
  *   --now=<ISO>      Build time (tests only; default: now)
@@ -23,9 +26,9 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { makeBuildId, readSyncState, rowCounts, sha256File, validateManifest, MANIFEST_FORMAT, ZSTD_LONG } from "./lib/corpus-release.js";
+import { makeBuildId, tagNames, readSyncState, rowCounts, sha256File, validateManifest, MANIFEST_FORMAT, ZSTD_LONG } from "./lib/corpus-release.js";
 import { nyStamp, nyWallTime } from "./lib/ny-time.js";
 
 const fail = (msg, code = 1) => {
@@ -63,7 +66,17 @@ try {
   fail("better-sqlite3 is not installed or failed to build: npm install better-sqlite3");
 }
 
-const buildId = makeBuildId(nyWallTime(now).slice(0, 10), commit);
+let taken = [];
+if (flag("taken")) {
+  try {
+    taken = tagNames(JSON.parse(readFileSync(flag("taken"), "utf8")));
+  } catch (err) {
+    fail(`--taken: cannot read ${flag("taken")} as a JSON list (${err.message})`, 2);
+  }
+}
+
+const buildId = makeBuildId(nyWallTime(now).slice(0, 10), commit, taken);
+if (taken.length) console.log(`build-release: build id ${buildId} (${taken.length} existing tags checked)`);
 const createdAt = nyStamp(now);
 const rawName = `${buildId}.db`;
 const zstName = `${rawName}.zst`;

@@ -149,3 +149,29 @@ test("build-release refuses a missing commit, a non-empty output folder, and a c
   assert.notEqual(r.status, 0);
   assert.ok(!existsSync(join(tmp, "d", "junk-out", "manifest.json")), "no manifest for a corpus that failed");
 });
+
+test("build-release --taken: a second build of the same day and commit gets -2, and the corpus carries it (#148)", { skip: skipReason }, () => {
+  const src = makeCorpus(join(tmp, "taken", "corpus.db"));
+  const takenFile = join(tmp, "taken", "taken.json");
+  writeFileSync(takenFile, JSON.stringify(["corpus-2026-12-13-abcdef0", "corpus-2026-12-12-abcdef0"]));
+  const out = join(tmp, "taken", "out");
+  const r = buildRelease(src, out, { extra: [`--taken=${takenFile}`] });
+  assert.equal(r.status, 0, r.stderr);
+  const m = JSON.parse(readFileSync(join(out, "manifest.json"), "utf8"));
+  assert.equal(m.build_id, "corpus-2026-12-13-abcdef0-2");
+  assert.equal(m.files.compressed.name, "corpus-2026-12-13-abcdef0-2.db.zst");
+  const db = new Database(join(out, m.files.raw.name), { readonly: true });
+  assert.equal(db.prepare("SELECT value FROM sync_state WHERE key = 'build_id'").get().value, m.build_id);
+  db.close();
+  assert.equal(verifyRelease(`--dir=${out}`, "--require-raw").status, 0);
+
+  // An empty list keeps the plain id; a file that is not JSON is a usage error.
+  writeFileSync(takenFile, "[]");
+  const plain = buildRelease(src, join(tmp, "taken", "out2"), { extra: [`--taken=${takenFile}`] });
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(JSON.parse(readFileSync(join(tmp, "taken", "out2", "manifest.json"), "utf8")).build_id, "corpus-2026-12-13-abcdef0");
+  writeFileSync(takenFile, "not json");
+  const bad = buildRelease(src, join(tmp, "taken", "out3"), { extra: [`--taken=${takenFile}`] });
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /--taken/);
+});

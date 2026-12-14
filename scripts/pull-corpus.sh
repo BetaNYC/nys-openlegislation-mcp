@@ -176,7 +176,9 @@ BUILD_ID="$(mget build_id 2> /dev/null)" || die 1 "manifest.json has no build_id
 ZST_NAME="$(mget files.compressed.name 2> /dev/null)" || die 1 "manifest.json has no files.compressed.name"
 ZST_SHA="$(mget files.compressed.sha256 2> /dev/null)" || die 1 "manifest.json has no files.compressed.sha256"
 RAW_SHA="$(mget files.raw.sha256 2> /dev/null)" || die 1 "manifest.json has no files.raw.sha256"
-case "$BUILD_ID" in corpus-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) die 1 "manifest build_id '$BUILD_ID' is not corpus-YYYY-MM-DD-<sha7>" ;; esac
+# A second build on the same day and commit adds "-2", "-3"... (#148; BUILD_ID in corpus-release.js).
+BUILD_ID_RE='^corpus-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]{7}(-([2-9]|[1-9][0-9]+))?$'
+[[ "$BUILD_ID" =~ $BUILD_ID_RE ]] || die 1 "manifest build_id '$BUILD_ID' is not corpus-YYYY-MM-DD-<sha7>[-N]"
 if [ -n "${TAG:-}" ] && [ "$TAG" != "$BUILD_ID" ]; then die 1 "release $TAG carries a manifest for $BUILD_ID"; fi
 case "$ZST_NAME" in */*|.*|'') die 1 "manifest compressed file name '$ZST_NAME' is not a plain name" ;; esac
 if [ -n "${ZST_DIGEST:-}" ] && [ "$ZST_DIGEST" != "$ZST_SHA" ]; then die 1 "GitHub's digest of $ZST_NAME is not the manifest's SHA-256"; fi

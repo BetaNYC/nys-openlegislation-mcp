@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   build. The parser now reads it as a resolutions calendar (`kind: "resolutions"`, section
   "RESOLUTIONS", no calendar number) and a regular calendar as `kind: "calendar"`. Any other
   cover it cannot read still fails the page, as before.
+- **Corpus build: a second build on the same day publishes instead of failing** (#148). The
+  release tag is `corpus-<New York date>-<sha7>`, so a second run on the same day and commit
+  took a tag that already existed, and the publish step failed with "already published;
+  nothing to do" while dropping the new data. `build-release.js --taken` now adds the next
+  free `-2`, `-3`..., and every tag check (the library, `pull-corpus.sh`, the workflow) accepts
+  it and orders `-10` after `-9`. The first build of a day keeps the plain tag, which older
+  clones of `pull-corpus.sh` still read. A re-run whose file is already published under its
+  tag now passes; a different file under the same tag, or a leftover draft, still fails.
 
 ## [4.0.0] - 2026-12-13
 

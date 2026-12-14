@@ -687,8 +687,6 @@ This split exists because the previous arrangement gated the live test on the AP
 
 ## Releases
 
-**Pending: 4.0.0 (unreleased).** Everything on epic #79 since 3.0.1: Assembly votes, memos, transcripts, committees and schedule from nyassembly.gov in a local copy, four new tools, and answers kept under 25,000 bytes. A major version because some answers changed shape; [CHANGELOG.md](CHANGELOG.md) lists each breaking change and what to do. `corpus-*` data releases (see "Data releases") are separate from npm releases.
-
 Releases are automated by [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
 1. Bump `version` in `package.json`, `package-lock.json` and `server.json` (both `version` fields) in a PR, with a `CHANGELOG.md` entry headed `## [X.Y.Z] - Unreleased`. For a release that changes what the server returns or which tools it has, add a [WHATS-CHANGED.md](WHATS-CHANGED.md) entry headed `## Unreleased: Title`, tagged MCP, whose MCP version line links to `CHANGELOG.md` with no anchor. CI's What's changed check fails a version bump without one; a metadata-only release instead carries a `No-whats-changed: <reason>` line in a commit message. Merge to main.

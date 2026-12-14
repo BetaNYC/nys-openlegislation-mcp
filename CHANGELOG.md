@@ -5,51 +5,19 @@ All notable changes to `@betanyc/nys-openlegislation-mcp` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-Epic #134. Not yet in a version: the version and release are BetaNYC's call.
-
-### Added
-
-- **`find_bill_video` and `find_video_by_date` (#123).** For a bill: every committee meeting,
-  floor session and public hearing where it came up, in both chambers, oldest first, each with
-  date, time and place where the record gives them, what happened, the official record and the
-  video. For a day: every floor session, committee meeting and hearing. Assembly floor video comes
-  with its Granicus time stamp (links only, from nyassembly.gov bill pages); Assembly hearings with
-  their committee page's video link; everything else says where that chamber's video lives and
-  what is missing. Senate events come from the bill record (`committeeAgendas`, `votes`,
-  `calendars`, `actions`), `GET /agendas/meetings/{from}/{to}`, the floor transcript list and the
-  hearing search by `date:`; keyless, from the local copy. Senate video is not linked: an optional
-  YouTube Data API lookup is built **off by default** (`NYS_SENATE_VIDEO=youtube`,
-  `YOUTUBE_API_KEY`, `NYS_SENATE_YOUTUBE_CHANNEL_ID`), waiting for BetaNYC's decision.
-- **`get_member_bills` (#124).** The bills a member sponsored, co-sponsored or multi-sponsored
-  (Assembly) in one session, with status and link, paged. Prime sponsors from the local copy first
-  (keyless), else the live search `sponsor.member.memberId:{id}`; co- and multi-sponsors live only
-  (`\*.coSponsors.items.memberId`, `\*.multiSponsors.items.memberId`). Resolutions are left out
-  unless asked (`billType.resolution:false`). The member is checked for chamber and session first.
-- **`get_member_profile` (#125).** One member for a session in one call: seats held (in order),
-  sessions served, committees (Senate committee records with titles; Assembly rosters from the
-  copy of nyassembly.gov), sponsored and co-sponsored bill counts (from `get_member_bills`) and
-  links. Each part names its source; a part with no data says why.
-- **`search_remarks` (#126).** What a member said, by speaker: their own turns in Senate floor and
-  hearing transcripts, and Assembly floor transcripts in a local copy, optionally on a topic, as
-  passages with the transcript to open. Local transcript text first; otherwise the Senate's search
-  plus the newest three matching transcripts read whole. Same-surname senators (`SENATOR C. RYAN`
-  for shortName `RYAN C`) and Assembly initials are matched exactly; presiding turns are left out.
-  The data map is `docs/speaker-data-map.md`.
-- `fetchMeetings` in `src/committees.ts`, shared by `get_committee_meetings` and the video finder.
-
 ## [4.0.0] - 2026-12-13
 
-Everything merged on epic #79 since 3.0.1. Answers say what the Senate's Open Legislation API
-leaves out for the Assembly, and, from a local copy, fill some of it from nyassembly.gov. Every
-answer stays under about 25,000 bytes. Four new tools: `find_district`, `get_bill_lobbying`,
-`find_bill_discussion` and `get_legislature_schedule` (31 tools in all). The local copy
-(corpus schema 3) keeps members per session, whole committees, laws and transcripts in step
-with the API, and new tables for the Assembly, district shapes and lobbying registrations; it
-can be built in GitHub Actions and published as a `corpus-*` data release. This was prepared as
-3.0.2; it is 4.0.0 because the changes under "Breaking changes" can break a caller that worked
-with 3.0.1 (Semantic Versioning). Tracking: epic #79.
+Everything merged on epics #79 and #134 since 3.0.1. Answers say what the Senate's Open
+Legislation API leaves out for the Assembly, and, from a local copy, fill some of it from
+nyassembly.gov. Every answer stays under about 25,000 bytes. Nine new tools (36 in all):
+`find_district`, `get_bill_lobbying`, `find_bill_discussion` and `get_legislature_schedule`, then,
+from epic #134, `find_bill_video`, `find_video_by_date`, `get_member_bills`, `get_member_profile`
+and `search_remarks`. The local copy (corpus schema 3) keeps members per session, whole
+committees, laws and transcripts in step with the API, and new tables for the Assembly, district
+shapes and lobbying registrations; it can be built in GitHub Actions and published as a `corpus-*`
+data release. This was prepared as 3.0.2; it is 4.0.0 because the changes under "Breaking
+changes" can break a caller that worked with 3.0.1 (Semantic Versioning). Tracking: epics #79 and
+#134.
 
 `corpus-*` data releases are separate from npm releases: they carry only the database, never
 move the npm version, are never marked latest, and are off until the repository variable
@@ -281,6 +249,33 @@ mentions the fields left out and the notes about the Assembly; its shape is the 
   Tool-list budget raised by 1,000 characters for the new tool. The bi-monthly reports
   (`t9kf-dqbc`) and client reports (`qym9-xzj6`) are not downloaded: too large to query (a
   filtered count timed out after 240 s).
+- **`find_bill_video` and `find_video_by_date` (#123).** For a bill: every committee meeting,
+  floor session and public hearing where it came up, in both chambers, oldest first, each with
+  date, time and place where the record gives them, what happened, the official record and the
+  video. For a day: every floor session, committee meeting and hearing. Assembly floor video comes
+  with its Granicus time stamp (links only, from nyassembly.gov bill pages); Assembly hearings with
+  their committee page's video link; everything else says where that chamber's video lives and
+  what is missing. Senate events come from the bill record (`committeeAgendas`, `votes`,
+  `calendars`, `actions`), `GET /agendas/meetings/{from}/{to}`, the floor transcript list and the
+  hearing search by `date:`; keyless, from the local copy. Senate video is not linked: an optional
+  YouTube Data API lookup is built **off by default** (`NYS_SENATE_VIDEO=youtube`,
+  `YOUTUBE_API_KEY`, `NYS_SENATE_YOUTUBE_CHANNEL_ID`), waiting for BetaNYC's decision.
+- **`get_member_bills` (#124).** The bills a member sponsored, co-sponsored or multi-sponsored
+  (Assembly) in one session, with status and link, paged. Prime sponsors from the local copy first
+  (keyless), else the live search `sponsor.member.memberId:{id}`; co- and multi-sponsors live only
+  (`\*.coSponsors.items.memberId`, `\*.multiSponsors.items.memberId`). Resolutions are left out
+  unless asked (`billType.resolution:false`). The member is checked for chamber and session first.
+- **`get_member_profile` (#125).** One member for a session in one call: seats held (in order),
+  sessions served, committees (Senate committee records with titles; Assembly rosters from the
+  copy of nyassembly.gov), sponsored and co-sponsored bill counts (from `get_member_bills`) and
+  links. Each part names its source; a part with no data says why.
+- **`search_remarks` (#126).** What a member said, by speaker: their own turns in Senate floor and
+  hearing transcripts, and Assembly floor transcripts in a local copy, optionally on a topic, as
+  passages with the transcript to open. Local transcript text first; otherwise the Senate's search
+  plus the newest three matching transcripts read whole. Same-surname senators (`SENATOR C. RYAN`
+  for shortName `RYAN C`) and Assembly initials are matched exactly; presiding turns are left out.
+  The data map is `docs/speaker-data-map.md`.
+- `fetchMeetings` in `src/committees.ts`, shared by `get_committee_meetings` and the video finder.
 
 ### Changed
 

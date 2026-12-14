@@ -24,6 +24,7 @@ already scrubbed.
 | `bill_A11560_vt.html` | A11560-2025: Chamber Video/Transcript links |
 | `agen.html`, `agen2.html` | `/leg/?sh=agen` and one agenda |
 | `sked.html`, `sked2.html` | `/leg/?sh=sked` and floor calendar No. 63 C |
+| `sked2_903.html` | floor calendar 903, the resolutions calendar for June 3, 2026 (read 2026-12-13 through the fetcher; #145) |
 | `hear.html` | `/leg/?sh=hear` (hearing calendar, with its leaked PHP) |
 | `calendar.html` | `/leg/calendar/` (2027 session days) |
 | `tr_6-4-26.html` | `www2.../transcripts/2025/6-4-26.html`, trimmed |

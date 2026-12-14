@@ -5,6 +5,17 @@ All notable changes to `@betanyc/nys-openlegislation-mcp` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Corpus build: the Assembly resolutions calendar no longer fails the nyassembly.gov step**
+  (#145). `fetch-assembly-site` rejected floor calendar 903 ("ASSEMBLY RESOLUTIONS Wednesday
+  June 3 , 2026") because its cover has no calendar number, and one rejected page fails the
+  build. The parser now reads it as a resolutions calendar (`kind: "resolutions"`, section
+  "RESOLUTIONS", no calendar number) and a regular calendar as `kind: "calendar"`. Any other
+  cover it cannot read still fails the page, as before.
+
 ## [4.0.0] - 2026-12-13
 
 Everything merged on epics #79 and #134 since 3.0.1. Answers say what the Senate's Open

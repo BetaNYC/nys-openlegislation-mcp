@@ -14,7 +14,14 @@
  *    "Bill No. | R.R. No. | Rec. No. | INTRODUCER & TITLE"), then one entry per bill link
  *    (`/leg/?bn=A01755&hascal=Y`), followed by a sponsor line "(Otis, Bores)" and the title.
  *
- * Contract: the cover has a calendar number and a date; every bill link in the body became exactly
+ * A resolutions calendar (calnum 903, posted most session days) is a different page: its cover is
+ * "ASSEMBLY RESOLUTIONS / Wednesday June 3 , 2026" with no calendar number, and its body has no
+ * section headings or column headings, just one resolution per bill link (`K01588`: the
+ * sponsor in the row, the title in the row below). It is parsed as `kind: "resolutions"`, one
+ * section "RESOLUTIONS", `number: null`, and never passed off as a regular calendar.
+ *
+ * Contract: the cover has a calendar number (a resolutions cover says ASSEMBLY RESOLUTIONS
+ * instead) and a date; every bill link in the body became exactly
  * one entry; every entry has a section, column headings and a title.
  */
 
@@ -56,7 +63,7 @@ export function parseCalendarIndex(html) {
 }
 
 /**
- * @returns {{ number: string, date: string|null, sections: string[], entries: {
+ * @returns {{ kind: "calendar"|"resolutions", number: string|null, date: string|null, sections: string[], entries: {
  *   section: string, printNo: string, amendment: string|null, marks: string[],
  *   columns: Record<string,string>, introducer: string, sponsors: string|null, title: string }[] }}
  */
@@ -66,16 +73,21 @@ export function parseFloorCalendar(html) {
   const cover = /caltext_div'\)\.innerHTML='([\s\S]*?)'<\/script>/i.exec(main);
   contract(cover, PAGE, "no calendar cover (caltext_div script)");
   const coverText = text(cover[1]);
-  const no = /NO\.\s*(\d+(?:\s+[A-Z])?)\s*$/.exec(coverText);
+  // The whole cover must read "ASSEMBLY RESOLUTIONS <weekday> <Month> <day> , <year>"; anything
+  // else without a "NO. 63 C" is still not understood.
+  const resolutions = /^ASSEMBLY\s+RESOLUTIONS\s+[A-Z][a-z]+\s+[A-Z][a-z]+\s+\d{1,2}\s*,\s*\d{4}$/.test(coverText);
+  const no = resolutions ? null : /NO\.\s*(\d+(?:\s+[A-Z])?)\s*$/.exec(coverText);
   const d = /([A-Z][a-z]+)\s+(\d{1,2})\s*,\s*(\d{4})/.exec(coverText.replace(/^.*BILLS\s*/i, ""));
-  contract(no && d && monthNumber(d[1]), PAGE, `calendar cover not understood: "${coverText.slice(0, 160)}"`);
+  contract((resolutions || no) && d && monthNumber(d[1]), PAGE, `calendar cover not understood: "${coverText.slice(0, 160)}"`);
 
   const body = main.slice(cover.index + cover[0].length);
   const sections = [];
   const entries = [];
-  let section = null;
+  // A resolutions calendar has one implicit section and no column headings.
+  let section = resolutions ? "RESOLUTIONS" : null;
+  if (resolutions) sections.push(section);
   let lastWasHeading = false;
-  let headers = null;
+  let headers = resolutions ? [] : null;
   let entry = null;
   for (const cells of tableRows(body)) {
     const vals = cells.map((c) => text(c.html));
@@ -127,7 +139,8 @@ export function parseFloorCalendar(html) {
   contract(entries.length === linkCount, PAGE, `${linkCount} bill links but ${entries.length} entries`);
   for (const e of entries) contract(e.title, PAGE, `entry ${e.printNo} has no title`);
   return {
-    number: no[1].replace(/\s+/, " "),
+    kind: resolutions ? "resolutions" : "calendar",
+    number: no ? no[1].replace(/\s+/, " ") : null,
     date: isoOrNull(Number(d[3]), monthNumber(d[1]), Number(d[2])),
     sections,
     entries,

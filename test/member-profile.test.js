@@ -48,6 +48,10 @@ if (Database) {
   m.run(500, "SENATE", "MOVER", 12, JSON.stringify({ memberId: 500, chamber: "SENATE", incumbent: false, fullName: "Pat Mover", shortName: "MOVER", districtCode: 12,
     service: { sessionYearsServed: [2023, 2025] },
     sessionShortNameMap: { 2025: [{ shortName: "MOVER", districtCode: 11, memberId: 500 }, { shortName: "MOVER", districtCode: 12, memberId: 500 }] } }), "Pat Mover");
+  // Constructed: an older summary row (no fullName, chamber or service in raw_json), as a corpus
+  // built before #81 holds; the name is only in the full_name column (QA, 2026-12-13).
+  for (const y of [2023, 2025]) db.prepare("INSERT INTO members (member_id, session_year, chamber, short_name, district, raw_json, full_name) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(438, y, "SENATE", "HOYLMAN-SIGAL", 47, JSON.stringify({ sessionMemberId: 2364, shortName: "HOYLMAN-SIGAL", sessionYear: 2025, districtCode: 47, alternate: false, memberId: 438 }), "Brad Hoylman-Sigal");
   const b = db.prepare("INSERT INTO bills VALUES (2025, ?, ?, ?, 'summary')");
   for (const p of ["S10", "S11", "J3"]) b.run(p, p, JSON.stringify({ basePrintNo: p, printNo: p, session: 2025, sponsor: { member: { memberId: 500 } } }));
   site.ensureAssemblySchema(db);
@@ -139,4 +143,14 @@ test("a senator who moved seats and left, keyless: both seats, the note, local b
 test("the wrong chamber and an unknown member are plain errors", { skip }, async () => {
   assert.match(text(await callTool(null, "get_member_profile", { member_id: 9073, chamber: "senate", session_year: 2025 })), /is in the ASSEMBLY/);
   assert.equal((await callTool(null, "get_member_profile", { member_id: 1, chamber: "senate", session_year: 2025 })).isError, true);
+});
+
+test("an older summary row still gives the member's name, chamber and the sessions the copy holds (QA 2026-12-13)", async () => {
+  const r = await callTool(null, "get_member_profile", { member_id: 438, chamber: "senate", session_year: 2025 });
+  const p = payload(r);
+  assert.equal(p.member.fullName, "Brad Hoylman-Sigal");
+  assert.equal(p.member.chamber, "senate");
+  assert.equal(p.member.district, 47);
+  assert.deepEqual(p.member.sessionsServed, [2023, 2025]);
+  assert.match(JSON.stringify(p), /sessions this server's local copy holds/);
 });

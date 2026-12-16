@@ -1,0 +1,10 @@
+{
+ "_readme": "The 18 Senate transcripts in the 2026-12-13 run, as ids for fetch.mjs get (floor|<dateTime>, hearing|<id>). chunk.mjs also adds the trimmed Assembly fixture in test/fixtures/nyassembly/tr_6-4-26.html.",
+ "ids": [
+  "floor|2023-03-01T11:32", "floor|2023-05-02T14:11", "floor|2023-06-06T15:11",
+  "floor|2024-01-30T15:41", "floor|2024-04-19T13:37", "floor|2024-06-06T15:13",
+  "floor|2025-02-04T16:13", "floor|2025-05-08T10:32", "floor|2025-06-09T14:34",
+  "floor|2026-01-07T12:36", "floor|2026-03-10T15:31", "floor|2026-05-13T15:39",
+  "hearing|256", "hearing|274", "hearing|297", "hearing|308", "hearing|314", "hearing|318"
+ ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "nys-openlegislation-embedding-eval",
+  "private": true,
+  "description": "Embedding regression test for nys-openlegislation-mcp (#163). Not published: the root package.json `files` list leaves eval/ out of the npm tarball.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "fetch": "node fetch.mjs",
+    "chunk": "node chunk.mjs",
+    "embed": "node embed.mjs",
+    "eval": "node eval.mjs",
+    "render": "node render.mjs",
+    "check": "node render.mjs --check"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^3.8.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

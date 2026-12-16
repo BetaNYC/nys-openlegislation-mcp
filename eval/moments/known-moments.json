@@ -1,0 +1,61 @@
+{
+  "about": "Known moments where a bill was read, debated or voted on, checked by a person against the Senate's own captions or a machine transcript. A tool that finds bill moments should find these. Times are seconds into the YouTube video; a tool's answer counts if it lands within tolerance_seconds.",
+  "checked": "2026-12-16",
+  "tolerance_seconds": 30,
+  "moments": [
+    {
+      "bill": "S8646A", "session": 2025, "date": "2026-01-12",
+      "event": "Senate Standing Committee on Elections", "youtube_id": "pkataJ6hOyg",
+      "start_seconds": 380, "kind": "committee",
+      "evidence": "machine transcript (Whisper): \"The final bill on today's agenda is Senate Bill 8646A\""
+    },
+    {
+      "bill": "S8646A", "session": 2025, "date": "2026-01-12",
+      "event": "New York State Senate Session", "youtube_id": "reAMCg8QWtw",
+      "start_seconds": 589, "kind": "floor-laid-aside",
+      "evidence": "Senate captions; transcript block where the bill is laid aside"
+    },
+    {
+      "bill": "S8646A", "session": 2025, "date": "2026-01-12",
+      "event": "New York State Senate Session", "youtube_id": "reAMCg8QWtw",
+      "start_seconds": 2738, "end_seconds": 4880, "kind": "floor-debate",
+      "transcript_pages": "88-126", "result": "passed 40-19",
+      "evidence": "Senate captions; ends at \"the bill is passed\""
+    },
+    {
+      "bill": "S10642", "debated_as": "A11560", "session": 2025, "date": "2026-06-04",
+      "event": "New York State Senate Session", "youtube_id": "GP0DtHp-Dx4",
+      "start_seconds": 13214, "kind": "floor-laid-aside",
+      "evidence": "Senate captions"
+    },
+    {
+      "bill": "S10642", "debated_as": "A11560", "session": 2025, "date": "2026-06-04",
+      "event": "New York State Senate Session", "youtube_id": "GP0DtHp-Dx4",
+      "start_seconds": 19705, "end_seconds": 23277, "kind": "floor-debate",
+      "transcript_pages": "7877-7977", "result": "passed 44-16",
+      "evidence": "Senate captions; ends at \"the bill is passed\""
+    },
+    {
+      "bill": "S6995", "session": 2025, "date": "2025-05-06",
+      "event": "Senate Standing Committee on Elections", "youtube_id": "CHxsd1hny8I",
+      "start_seconds": 3248, "kind": "committee",
+      "evidence": "machine transcript (Whisper)"
+    },
+    {
+      "bill": "S6995", "session": 2025, "date": "2026-05-20",
+      "event": "Senate Standing Committee on Elections", "youtube_id": "XVDORLJEhew",
+      "start_seconds": 1636, "kind": "committee",
+      "evidence": "machine transcript (Whisper)"
+    }
+  ],
+  "known_misses": [
+    {
+      "bill": "S8646A", "event": "Senate Standing Committee on Rules", "youtube_id": "QD2lD0f-3zE",
+      "note": "Rules calls bills by calendar number only; the bill number is not spoken."
+    },
+    {
+      "bill": "S10642", "event": "Senate Standing Committee on Rules", "youtube_id": "LvOr_d0Kf_8",
+      "note": "Same: bill number not spoken."
+    }
+  ]
+}

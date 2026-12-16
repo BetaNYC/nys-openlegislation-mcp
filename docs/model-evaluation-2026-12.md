@@ -24,8 +24,9 @@ Issues: semantic search #129 (epic #147); the civic media epic #153 (speech-to-t
   but put the right passage first less often (MRR 0.691 against 0.807).
 - **Known moments: a first gold set of 7 bill moments** in Senate video (3 bills, committee
   and floor), each checked by a person. A tool that finds bill moments should find them.
-- **Not yet done:** a second, blind labeler; numbers rendered from files with a check; a
-  bigger question set with Assembly questions; and the speech-to-text comparison below.
+- **Not yet done:** a second, blind labeler; a bigger question set with Assembly questions;
+  and the speech-to-text comparison below. The Part 1 results table is now rendered from
+  its results file, with a check.
 
 ## Part 1: finding the passage (embeddings)
 
@@ -63,8 +64,11 @@ documented data-clearance process," never "ethically trained."
 
 ### Results (passages of about 512 tokens)
 
-From [`eval/embeddings/results-2026-12-13.txt`](../eval/embeddings/results-2026-12-13.txt).
+From [`eval/embeddings/results-2026-12-13.txt`](../eval/embeddings/results-2026-12-13.txt),
+rendered by `node eval/embeddings/render.mjs`; `--check` fails when this table and the file
+differ. How to rerun the test: [`eval/embeddings/README.md`](../eval/embeddings/README.md).
 
+<!-- table:embeddings-480 -->
 | Setup | Recall@10 | MRR@10 | Questions with a hit | Index s per 1,000 passages | Question ms | Download |
 |---|---|---|---|---|---|---|
 | Keyword search (BM25) | 0.519 | 0.691 | 27 / 29 | n/a | n/a | none |
@@ -74,6 +78,7 @@ From [`eval/embeddings/results-2026-12-13.txt`](../eval/embeddings/results-2026-
 | Granite R2 149M, int8 | 0.484 | 0.754 | 25 / 29 | 173 | 8.1 | 161 MB |
 | Granite R2 149M, fp32 | 0.581 | 0.856 | 27 / 29 | 340 | 19.8 | 607 MB |
 | Yardstick: BGE small v1.5 (MS MARCO), fp32 | 0.527 | 0.794 | 25 / 29 | 79 | 6.7 | 134 MB |
+<!-- /table:embeddings-480 -->
 
 Granite small R2 fp32 minus BGE: +0.040 recall (95% range −0.045 to +0.119), +0.022 MRR
 (−0.069 to +0.126). Every range crosses zero. With 29 questions, a difference under about
@@ -134,10 +139,12 @@ checks each one before it is added. First example: Whisper heard a senator's nam
 
 1. **A second, blind labeler**, with agreement reported per question (the November run used
    quadratic-weighted kappa). Our labels are one person's.
-2. **Numbers rendered from files, with a check that fails on drift.** Today the tables above
-   are copied by hand from the results file.
+2. **Numbers rendered from files, with a check that fails on drift.** Done for the Part 1
+   results table (`eval/embeddings/render.mjs --check`, run by `npm test`). The other figures
+   in this document are still copied by hand.
 3. **Results files committed with their hashes** and the scripts at a recorded commit. The
-   test scripts are not in this repo yet; moving them here is its own issue.
+   test scripts are now in [`eval/embeddings/`](../eval/embeddings/) (#163); results files do
+   not carry hashes yet.
 4. **A bigger question set,** about 60, with Assembly questions, so smaller differences show.
 5. **More machines:** Windows, Linux and x64 timing, plus memory and load time.
 

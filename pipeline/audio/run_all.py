@@ -1,0 +1,79 @@
+"""Overnight batch: local words + voiceprints + names for every downloaded Senate video.
+Order: floor sessions (2026, then 2025), then committees, then hearings/other. Newest first.
+Skips videos already named. Loops until the downloads finish and nothing is left.
+Output per video: out/<id>.named.thr0.6.json. Log: run_all.log."""
+import glob, json, os, re, subprocess, time
+
+H = os.path.expanduser("~/senate-diarize")
+A = os.path.expanduser("~/senate-audio")
+PY = f"{H}/.venv/bin/python"
+
+
+def log(m):
+    print(time.strftime("%F %T"), m, flush=True)
+
+
+def done_ids(year):
+    try:
+        return {l.split()[-1] for l in open(f"{A}/{year}/done.txt") if l.strip()}
+    except FileNotFoundError:
+        return set()
+
+
+def queue():
+    items = []
+    for year in ("2026", "2025"):
+        ok = done_ids(year)
+        for f in glob.glob(f"{A}/{year}/*.info.json"):
+            vid = os.path.basename(f)[: -len(".info.json")]
+            if vid not in ok or not os.path.exists(f"{A}/{year}/{vid}.m4a"):
+                continue
+            if os.path.exists(f"{H}/out/{vid}.named.thr0.6.json") or os.path.exists(f"{H}/out/{vid}.failed"):
+                continue
+            t = json.load(open(f)).get("title", "")
+            m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", t)
+            date = f"{m[3]}-{int(m[1]):02d}-{int(m[2]):02d}" if m else "0000-00-00"
+            tl = t.lower()
+            kind = 0 if "session" in tl else 1 if ("committee" in tl or "meeting" in tl) else 2
+            items.append((kind, year, date, vid, t))
+    # floor first, 2026 before 2025, newest date first
+    items.sort(key=lambda x: (x[0], -int(x[1]), -int(x[2].replace("-", ""))))
+    return items
+
+
+def run(cmd, vid, step):
+    r = subprocess.run(["nice", "-n", "10"] + cmd, cwd=H, capture_output=True, text=True)
+    if r.returncode:
+        log(f"FAIL {vid} {step}: {(r.stderr or r.stdout)[-400:]}")
+    return r.returncode == 0
+
+
+def downloads_running():
+    return subprocess.run(["pgrep", "-f", "yt-dlp -a urls.txt|download_retry"], capture_output=True).returncode == 0
+
+
+while True:
+    q = queue()
+    if not q:
+        if not downloads_running():
+            log("all done")
+            break
+        time.sleep(300)
+        continue
+    kind, year, date, vid, title = q[0]
+    t0 = time.time()
+    log(f"start {vid} [{title}]")
+    steno = f"work/steno/steno_{date}.txt"
+    args = ["name.py", vid, "--emb", "titanetsent", "--thr", "0.6", "--use-lib", "out/lib_floor.npz", "--quiet"]
+    used_steno = kind == 0 and os.path.exists(f"{H}/{steno}")
+    if used_steno:
+        args += ["--steno", steno]
+    ok = (
+        (os.path.exists(f"{H}/out/{vid}.asr.json") or run([PY, "asr.py", vid, year], vid, "asr"))
+        and (os.path.exists(f"{H}/out/{vid}.titanetsent.emb.npy") or run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed"))
+        and run([PY] + args, vid, "name")
+    )
+    if not ok:
+        open(f"{H}/out/{vid}.failed", "w").write(time.strftime("%F %T"))
+    note = " (steno)" if used_steno else ""
+    log(f"{'ok' if ok else 'failed'} {vid} {round((time.time() - t0) / 60, 1)} min{note}")

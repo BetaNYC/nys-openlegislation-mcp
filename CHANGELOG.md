@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`pipeline/audio/`: Senate video audio scripts** (#172). The batch scripts that download
+  Senate YouTube audio, transcribe it locally (mlx-whisper), group voices (TitaNet via
+  sherpa-onnx) and name speakers from cues, the official floor transcript and a voiceprint
+  library. Runs outside the server; not in the npm package. Saved as they ran on 2026-12-18.
+
 ### Fixed
 
 - **Corpus build: the Assembly resolutions calendar no longer fails the nyassembly.gov step**

@@ -46,6 +46,13 @@ FILLERS = frozenset({"uh", "um", "umm", "uhm", "er", "erm", "ah", "eh", "hmm", "
 _TOKEN = re.compile(r"[a-z0-9]+")
 
 
+def raw_tokens(text: str) -> list[str]:
+    """The same tokens as tokens(), but with the transcript's capitals kept ("Gianaris")."""
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return [t for t in re.findall(r"[A-Za-z0-9]+", re.sub(r"['’]", "", text))
+            if t.lower() not in FILLERS]
+
+
 def tokens(text: str) -> list[str]:
     """Lowercase word tokens; apostrophes join ("senator's" -> "senators"); accents fold
     ("Sepúlveda" -> "sepulveda")."""
@@ -63,20 +70,21 @@ _STAGE = re.compile(r"\([^)]*\)?")                            # "(Applause.)", "
 @dataclasses.dataclass
 class Steno:
     toks: list[str]                 # tokens, in order
+    raw: list[str]                  # the same tokens as written (capitals kept)
     where: list[tuple[int, int]]    # (page, line) of each token
     speakers: list[str | None]      # speaker label in force at each token
     prose: str                      # the spoken words as written (case kept), for name hints
 
 
 def parse_steno(text: str) -> Steno:
-    toks, where, speakers, prose = [], [], [], []
+    toks, raw, where, speakers, prose = [], [], [], [], []
     page, cur = 0, None
-    for raw in text.splitlines():
-        m = _PAGE.match(raw)
+    for src in text.splitlines():
+        m = _PAGE.match(src)
         if m:
             page = int(m.group(1))
             continue
-        m = _LINE.match(raw)
+        m = _LINE.match(src)
         if not m:
             continue
         line, body = int(m.group(1)), m.group(2)
@@ -86,11 +94,12 @@ def parse_steno(text: str) -> Steno:
             body = body[s.end():]
         body = _STAGE.sub(" ", body)
         prose.append(body)
-        for t in tokens(body):
-            toks.append(t)
+        for t in raw_tokens(body):
+            raw.append(t)
+            toks.append(t.lower())
             where.append((page, line))
             speakers.append(cur)
-    return Steno(toks, where, speakers, " ".join(prose))
+    return Steno(toks, raw, where, speakers, " ".join(prose))
 
 
 # --------------------------------------------------------------------------- alignment
@@ -98,6 +107,7 @@ def parse_steno(text: str) -> Steno:
 class Sub:
     heard: tuple[str, ...]
     record: tuple[str, ...]
+    written: str                     # the record's words as the transcript writes them
     t: float                         # seconds into the video
     where: tuple[int, int]           # (page, line) in the transcript
     heard_context: str
@@ -118,7 +128,8 @@ def align(heard: list[tuple[float, str]], steno: Steno, *, max_len: int = 4,
         p, n = ops[k - 1], ops[k + 1]
         if p[0] != "equal" or n[0] != "equal" or p[2] - p[1] < anchor or n[2] - n[1] < anchor:
             continue
-        subs.append(Sub(tuple(a[i1:i2]), tuple(b[j1:j2]), heard[i1][0], steno.where[j1],
+        subs.append(Sub(tuple(a[i1:i2]), tuple(b[j1:j2]), " ".join(steno.raw[j1:j2]),
+                        heard[i1][0], steno.where[j1],
                         " ".join(a[max(i1 - 4, 0):i2 + 4]), " ".join(b[max(j1 - 4, 0):j2 + 4])))
     return subs
 
@@ -334,6 +345,14 @@ def name_tokens(steno: Steno) -> frozenset[str]:
 KIND_ORDER = {"name": 0, "bill-number": 1, "number": 2, "word": 3}
 
 
+def _written(items: list[Sub]) -> str:
+    """The record's spelling as the transcript most often writes it mid-sentence: "Gianaris",
+    "calendar" (a capital that only starts a sentence loses out to the lowercase form)."""
+    forms = collections.Counter(i.written for i in items)
+    lower = [f for f in forms if f == f.lower()]
+    return max(lower, key=forms.get) if lower and forms[max(lower, key=forms.get)] * 3 >= max(forms.values()) else forms.most_common(1)[0][0]
+
+
 def candidate_rows(subs: list[Sub], names: frozenset[str]) -> list[dict]:
     groups: dict[tuple, list[Sub]] = collections.defaultdict(list)
     kinds: dict[tuple, str] = {}
@@ -347,7 +366,7 @@ def candidate_rows(subs: list[Sub], names: frozenset[str]) -> list[dict]:
     for (heard, record), items in groups.items():
         first = items[0]
         rows.append({
-            "heard": " ".join(heard), "correct": " ".join(record), "kind": kinds[(heard, record)],
+            "heard": " ".join(heard), "correct": _written(items), "kind": kinds[(heard, record)],
             "count": len(items), "times": [round(i.t, 1) for i in items[:10]],
             "page": first.where[0], "line": first.where[1],
             "heard_context": first.heard_context, "record_context": first.record_context,

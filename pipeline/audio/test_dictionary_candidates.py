@@ -55,6 +55,7 @@ def test_steno_parse_keeps_page_line_and_drops_labels():
     assert "secretary" not in st.toks[:1] and st.toks[0] == "senate"
     assert "applause" not in st.toks
     assert st.where[st.toks.index("kavanagh")] == (3342, 21)
+    assert st.raw[st.toks.index("kavanagh")] == "Kavanagh"
     assert "sepulveda" in d.name_tokens(st)          # accent folded, from the speaker label
     assert "persaud" in d.name_tokens(st)
     assert "senate" not in d.name_tokens(st)
@@ -68,6 +69,7 @@ def test_align_needs_anchors():
     pairs = {(" ".join(s.heard), " ".join(s.record)) for s in subs}
     assert ("count of", "calendar") in pairs
     assert ("cavanaugh", "kavanagh") in pairs
+    assert next(s for s in subs if s.record == ("kavanagh",)).written == "Kavanagh"
     s = next(s for s in subs if s.record == ("calendar",))
     assert s.where == (3342, 21) and s.t == 5.0
 
@@ -115,6 +117,15 @@ def test_exported_pairs_never_return():
     new, _ = x.plan(x.aggregate(files), existing=x.existing_keys(dd), exported={"count of\tcalendar"},
                     legislators=set(), min_count=2)
     assert new == []
+
+
+def test_line_ending_matches_file():
+    tmp = tempfile.mkdtemp()
+    crlf, lf = os.path.join(tmp, "a.csv"), os.path.join(tmp, "b.csv")
+    open(crlf, "wb").write(b"heard,correct\r\nx,y\r\n")
+    open(lf, "wb").write(b"heard,correct\nx,y\n")
+    assert x.line_ending(crlf) == "\r\n" and x.line_ending(lf) == "\n"
+    assert x.line_ending(os.path.join(tmp, "none.csv")) == "\r\n"
 
 
 if __name__ == "__main__":

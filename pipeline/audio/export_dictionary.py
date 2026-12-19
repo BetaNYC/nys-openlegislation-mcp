@@ -43,6 +43,15 @@ SMALL = {"a", "an", "the", "and", "of", "to", "senator", "senators", "mr", "mada
          "acting", "leader", "on", "for", "in"}
 
 
+def line_ending(path: str) -> str:
+    """The file's own line ending (the dictionary's CSVs use CRLF), so appended rows match."""
+    try:
+        with open(path, "rb") as f:
+            return "\r\n" if b"\r\n" in f.readline() else "\n"
+    except FileNotFoundError:
+        return "\r\n"
+
+
 def key(heard: str, correct: str) -> str:
     return f"{heard.strip().lower()}\t{correct.strip().lower()}"
 
@@ -140,7 +149,7 @@ def main() -> None:
         return
     path = os.path.join(dict_dir, "misheard-unchecked.csv")
     buf = io.StringIO()
-    w = csv.DictWriter(buf, fieldnames=FIELDS, lineterminator="\n")
+    w = csv.DictWriter(buf, fieldnames=FIELDS, lineterminator=line_ending(path))
     if not os.path.exists(path) or os.path.getsize(path) == 0:
         w.writeheader()
     w.writerows(rows)

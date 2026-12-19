@@ -130,11 +130,17 @@ own process, so the models leave memory between videos, and the batch holds noth
    videos already done.
 3. On the main machine, put the years it keeps in `~/senate-diarize/years.txt` (for example `2026`)
    and restart `run_all.py`.
-4. Start the helper:
-   `YEARS=2025 SEND_TO=<main>:senate-diarize/out/ nohup .venv/bin/python run_all.py >> run_all.log 2>&1 &`
-   It copies each finished video's `out/<id>.*` files to the main machine, which runs the guest
-   and dictionary steps.
-5. Stop it when it isn't needed: `touch ~/senate-diarize/STOP` finishes the current video and exits.
+4. Install the on-demand job: copy `launchd/senate-transcribe.plist.example` to
+   `~/Library/LaunchAgents/nyc.betanyc.senate-transcribe.plist`, fill in `HOME_DIR`, `YEARS` and
+   `MAIN_HOST`, and load it once with `launchctl bootstrap gui/$(id -u) <that file>`. It never
+   starts by itself.
+5. Start it: `launchctl kickstart gui/$(id -u)/nyc.betanyc.senate-transcribe`. It copies each
+   finished video's `out/<id>.*` files to the main machine, which runs the guest and dictionary
+   steps, and exits when its years are done.
+6. Stop it early: `touch ~/senate-diarize/STOP` finishes the current video and exits.
+
+Start it through launchd, not with `nohup` from a terminal or agent shell: a batch started that
+way can end with the shell.
 
 ## Output
 

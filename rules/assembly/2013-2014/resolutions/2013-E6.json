@@ -1,0 +1,159 @@
+{
+  "success" : true,
+  "message" : "Data for bill E6-2013",
+  "responseType" : "bill",
+  "result" : {
+    "basePrintNo" : "E6",
+    "session" : 2013,
+    "basePrintNoStr" : "E6-2013",
+    "printNo" : "E6",
+    "billType" : {
+      "chamber" : "ASSEMBLY",
+      "desc" : "Rules and Extraordinary Session",
+      "resolution" : true
+    },
+    "title" : "Providing for the adoption of the Rules of the Assembly for 2013-2014",
+    "activeVersion" : "",
+    "year" : 0,
+    "publishedDateTime" : "2013-01-09T13:41:13",
+    "substitutedBy" : null,
+    "sponsor" : {
+      "member" : {
+        "memberId" : 582,
+        "chamber" : "ASSEMBLY",
+        "incumbent" : false,
+        "fullName" : "Joseph Morelle",
+        "shortName" : "MORELLE",
+        "imgName" : "582_joseph_morelle.jpg",
+        "sessionMemberId" : 589,
+        "sessionYear" : 2013,
+        "districtCode" : 132,
+        "alternate" : false
+      },
+      "budget" : false,
+      "rules" : false,
+      "redistricting" : false
+    },
+    "reprintOf" : null,
+    "summary" : "",
+    "signed" : false,
+    "adopted" : true,
+    "vetoed" : false,
+    "status" : {
+      "statusType" : "ADOPTED",
+      "statusDesc" : "Adopted",
+      "actionDate" : "2013-01-09",
+      "committeeName" : null,
+      "billCalNo" : null
+    },
+    "milestones" : {
+      "items" : [ {
+        "statusType" : "ADOPTED",
+        "statusDesc" : "Adopted",
+        "actionDate" : "2013-01-09",
+        "committeeName" : null,
+        "billCalNo" : null
+      } ],
+      "size" : 1
+    },
+    "actions" : {
+      "items" : [ {
+        "billId" : {
+          "basePrintNo" : "E6",
+          "session" : 2013,
+          "basePrintNoStr" : "E6-2013",
+          "printNo" : "E6",
+          "version" : ""
+        },
+        "date" : "2013-01-09",
+        "chamber" : "ASSEMBLY",
+        "sequenceNo" : 1,
+        "text" : "ADOPTED"
+      } ],
+      "size" : 1
+    },
+    "publishStatusMap" : {
+      "items" : {
+        "" : {
+          "version" : "",
+          "published" : true,
+          "effectDateTime" : "2013-01-09T13:41:13"
+        }
+      },
+      "size" : 1
+    },
+    "programInfo" : null,
+    "amendmentVersions" : {
+      "items" : [ "" ],
+      "size" : 1
+    },
+    "amendments" : {
+      "items" : {
+        "" : {
+          "basePrintNo" : "E6",
+          "session" : 2013,
+          "basePrintNoStr" : "E6-2013",
+          "printNo" : "E6",
+          "version" : "",
+          "publishDate" : "2013-01-09",
+          "sameAs" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "memo" : "",
+          "lawSection" : "Resolutions, Assembly",
+          "lawCode" : "",
+          "actClause" : "",
+          "fullTextFormats" : [ "PLAIN" ],
+          "fullText" : "\nASSEMBLY  RESOLUTION  providing  for  the  adoption  of the Rules of the\nAssembly for 2013-2014\n\nRESOLVED, That the Rules of the Assembly for  2011  and  2012,  as  last\namended, be adopted as the Rules of the Assembly for 2013 and 2014.\n",
+          "fullTextHtml" : "",
+          "fullTextTemplate" : "",
+          "coSponsors" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "multiSponsors" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "uniBill" : false,
+          "relatedLaws" : {
+            "items" : { },
+            "size" : 0
+          },
+          "stricken" : false
+        }
+      },
+      "size" : 1
+    },
+    "votes" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "vetoMessages" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "approvalMessage" : null,
+    "additionalSponsors" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "pastCommittees" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "previousVersions" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "committeeAgendas" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "calendars" : {
+      "items" : [ ],
+      "size" : 0
+    }
+  }
+}

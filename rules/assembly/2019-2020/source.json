@@ -1,0 +1,98 @@
+{
+  "chamber": "assembly",
+  "session": "2019-2020",
+  "adopted_by": [
+    {
+      "printNo": "E6",
+      "session": 2019,
+      "title": "Providing for the adoption of the Rules of the Assembly for 2019-2020",
+      "status": "Adopted",
+      "action_date": "2019-01-09",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2019/E6?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2019/E6"
+    }
+  ],
+  "amended_by": [
+    {
+      "printNo": "E644",
+      "session": 2019,
+      "title": "Amends Rules III, IV and VI of the Assembly Rules, in relation to the introduction of bills and resolutions, reference of bills to the Committee on Rules and ascertaining a quorum",
+      "status": "Adopted",
+      "action_date": "2020-01-13",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2019/E644?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2019/E644"
+    }
+  ],
+  "files": [
+    {
+      "file": "openleg-law/CMA-2019-01-11.json",
+      "description": "Open Legislation law tree CMA (Assembly Rules) as published 2019-01-11, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMA?full=true&date=2019-01-11",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "84283b27332e54379f048a39129053a7d5bc156065c84e338d353535b1bb9679",
+      "bytes": 348148,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMA"
+    },
+    {
+      "file": "openleg-law/CMA-2020-03-27.json",
+      "description": "Open Legislation law tree CMA (Assembly Rules) as published 2020-03-27, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMA?full=true&date=2020-03-27",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "bac2c01e3203d06f3df3326716a3c634b11652e1f7d8712912d668ea083cff9f",
+      "bytes": 348496,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMA"
+    },
+    {
+      "file": "resolutions/2019-E6.json",
+      "description": "Open Legislation API record for resolution E6 of 2019 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2019/E6?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "3ac39996224693da69bf20817178483f9f02fccfc7dfe90b557cb8279d3bb85e",
+      "bytes": 4362,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2019/E6"
+    },
+    {
+      "file": "resolutions/2019-E644.json",
+      "description": "Open Legislation API record for resolution E644 of 2019 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2019/E644?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "c49c1fd303daada116a354d5e615ebd5f1ae5496c1ba3621b2d1774842fb059a",
+      "bytes": 7914,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2019/E644"
+    },
+    {
+      "file": "resolutions/2019-E644.pdf",
+      "description": "Official PDF of resolution E644 of 2019, from the Open Legislation PDF endpoint",
+      "original_url": "https://legislation.nysenate.gov/pdf/bills/2019/E644",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "0b77cf9a7533fac7121ce8b2855c0f46d4fbd2a772d5c01e04ed4b5c7cce16b5",
+      "bytes": 3424,
+      "how_found": "Open Legislation PDF endpoint (no key needed)",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2019/E644"
+    },
+    {
+      "file": "rules_2020.pdf",
+      "description": "2019-2020, adopted by E6 of 2019, amended by E644 of 2020 (final). The as-adopted 2019 PDF was not found.",
+      "original_url": "https://assembly.state.ny.us/Rules/rules_2020.pdf",
+      "archive_url": "https://web.archive.org/web/20200925193942id_/https://assembly.state.ny.us/Rules/rules_2020.pdf",
+      "archive_capture": "20200925193942",
+      "retrieved": "2026-12-18",
+      "sha256": "a61fe927c1cf6f59108555d0b0832d4d1ffb911291f31d3843df1cfdb0741f64",
+      "bytes": 288588,
+      "how_found": "Internet Archive CDX API search (prefix nyassembly.gov/Rules/ and assembly.state.ny.us/Rules/)"
+    }
+  ],
+  "notes": [
+    "Gap: the as-adopted 2019 PDF was not found; the CMA 2019-01-11 law snapshot has that text."
+  ],
+  "resolutions_named_in_document": "Assembly Resolution 6 of 2019, amended by Assembly Resolution 644 of 2020"
+}

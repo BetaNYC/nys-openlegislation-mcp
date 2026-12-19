@@ -1,0 +1,54 @@
+{
+  "chamber": "senate",
+  "session": "2013-2014",
+  "adopted_by": [
+    {
+      "printNo": "R1",
+      "session": 2013,
+      "title": "Adopts the Rules of the Senate for the 2013 - 2014 Session",
+      "status": "Adopted",
+      "action_date": "2013-01-09",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2013/R1?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2013/R1"
+    }
+  ],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "openleg-law/CMS-2014-09-22.json",
+      "description": "Open Legislation law tree CMS (Senate Rules) as published 2014-09-22, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMS?full=true&date=2014-09-22",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "7390938fb1c7ae66578ca36e4c21cd039845251e9f4d531888922ef818dc26d7",
+      "bytes": 382854,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMS"
+    },
+    {
+      "file": "resolutions/2013-R1.json",
+      "description": "Open Legislation API record for resolution R1 of 2013 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2013/R1?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "d338af85284f75dc0de191f47aa64367c914559d2c9328a5ed29eaa3c0a72952",
+      "bytes": 92590,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2013/R1"
+    },
+    {
+      "file": "resolutions/2013-R1.pdf",
+      "description": "Official PDF of resolution R1 of 2013, from the Open Legislation PDF endpoint",
+      "original_url": "https://legislation.nysenate.gov/pdf/bills/2013/R1",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "1b85e83b575ca31627ff10cd7bc52022703db3e7ecc111cf36576817331ea861",
+      "bytes": 50016,
+      "how_found": "Open Legislation PDF endpoint (no key needed)",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2013/R1"
+    }
+  ],
+  "notes": [
+    "No published PDF capture found; R1 and the 2014-09-22 law snapshot carry the text."
+  ]
+}

@@ -648,6 +648,16 @@ What a person reviews:
 
 ---
 
+## Senate and Assembly rules archive
+
+[`rules/`](rules/README.md) keeps the governing rules of the Senate and the Assembly, current and
+past, as published, with provenance for every file (`source.json`). The 2025-26 rules of both
+houses are also in Markdown (`rules/senate/2025-2026/rules.md`,
+`rules/assembly/2025-2026/rules.md`) so they can be compared with the 2027-28 rules. The tools do
+not read this folder yet, and it is not in the npm package.
+
+---
+
 ## Data disclaimer
 
 Results are sourced from the NYS Open Legislation API, maintained by the New York State Senate. Bill text, status, vote records, and law content reflect official legislative data but may be subject to correction or amendment. Verify critical information at [legislation.nysenate.gov](https://legislation.nysenate.gov).

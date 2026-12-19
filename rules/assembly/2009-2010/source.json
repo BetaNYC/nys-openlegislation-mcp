@@ -1,0 +1,165 @@
+{
+  "chamber": "assembly",
+  "session": "2009-2010",
+  "adopted_by": [
+    {
+      "printNo": "E6",
+      "session": 2009,
+      "title": "Providing for the adoption of the Rules of the Assembly for 2009-2010",
+      "status": "Adopted",
+      "action_date": "2009-01-07",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2009/E6?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2009/E6"
+    }
+  ],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "joint-rules.html",
+      "description": "Assembly Rules HTML page",
+      "original_url": "http://assembly.state.ny.us/Rules/?sec=jr",
+      "archive_url": "https://web.archive.org/web/20101223142916id_/http://assembly.state.ny.us/Rules/?sec=jr",
+      "archive_capture": "20101223142916",
+      "retrieved": "2026-12-18",
+      "sha256": "7802abcbd176efb604ddb185992c03e3840bb36969ba1c96f88506a916d37fbb",
+      "bytes": 17123,
+      "how_found": "Internet Archive CDX API search"
+    },
+    {
+      "file": "resolutions/2009-E6.json",
+      "description": "Open Legislation API record for resolution E6 of 2009 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2009/E6?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "38710df3a04e97c3f4d0a8700a21d3fb9e79cbc0a2e094fb5f3aca51ef8f1444",
+      "bytes": 3944,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2009/E6"
+    },
+    {
+      "file": "rule-01.html",
+      "description": "Assembly Rules HTML page",
+      "original_url": "http://assembly.state.ny.us/Rules/?sec=r1",
+      "archive_url": "https://web.archive.org/web/20101223142858id_/http://assembly.state.ny.us/Rules/?sec=r1",
+      "archive_capture": "20101223142858",
+      "retrieved": "2026-12-18",
+      "sha256": "91e1f45669fe0de630d3f788ebb8370ac4ce0f5b03b5e42b70d8cb53cac5ee79",
+      "bytes": 16560,
+      "how_found": "Internet Archive CDX API search"
+    },
+    {
+      "file": "rule-02.html",
+      "description": "Assembly Rules HTML page",
+      "original_url": "http://assembly.state.ny.us/Rules/?sec=r2",
+      "archive_url": "https://web.archive.org/web/20101223142901id_/http://assembly.state.ny.us/Rules/?sec=r2",
+      "archive_capture": "20101223142901",
+      "retrieved": "2026-12-18",
+      "sha256": "ca38fd44cdd73abb6c6ff5aefa48ede94425f2b463d917fdc50e94528f878397",
+      "bytes": 14005,
+      "how_found": "Internet Archive CDX API search"
+    },
+    {
+      "file": "rule-03.html",
+      "description": "Assembly Rules HTML page",
+      "original_url": "http://assembly.state.ny.us/Rules/?sec=r3",
+      "archive_url": "https://web.archive.org/web/20101223142914id_/http://assembly.state.ny.us/Rules/?sec=r3",
+      "archive_capture": "20101223142914",
+      "retrieved": "2026-12-18",
+      "sha256": "b3ba45239638f8697eb83df2706dbf63c93b10340eac352818865159e51dfa14",
+      "bytes": 33142,
+      "how_found": "Internet Archive CDX API search"
+    },
+    {
+      "file": "rule-04.html",
+      "description": "Assembly Rules HTML page",
+      "original_url": "http://assembly.state.ny.us/Rules/?sec=r4",
+      "archive_url": "https://web.archive.org/web/20101223142915id_/http://assembly.state.ny.us/Rules/?sec=r4",
+      "archive_capture": "20101223142915",
+      "retrieved": "2026-12-18",
+      "sha256": "b7fb00dc24cf2d24a74803f5bf869d0fc5002ddae13690d7456462825b839779",
+      "bytes": 41501,
+      "how_found": "Internet Archive CDX API search"
+    },
+    {
+      "file": "rule-05.html",
+      "description": "Assembly Rules HTML page",
+      "original_url": "http://assembly.state.ny.us/Rules/?sec=r5",
+      "archive_url": "https://web.archive.org/web/20101223142900id_/http://assembly.state.ny.us/Rules/?sec=r5",
+      "archive_capture": "20101223142900",
+      "retrieved": "2026-12-18",
+      "sha256": "fb6704a06de85cadcf3cfb6402faa7f526b304857b79a6c4c8b218a1e4de20dd",
+      "bytes": 21331,
+      "how_found": "Internet Archive CDX API search"
+    },
+    {
+      "file": "rule-06.html",
+      "description": "Assembly Rules HTML page",
+      "original_url": "http://assembly.state.ny.us/Rules/?sec=r6",
+      "archive_url": "https://web.archive.org/web/20101223142913id_/http://assembly.state.ny.us/Rules/?sec=r6",
+      "archive_capture": "20101223142913",
+      "retrieved": "2026-12-18",
+      "sha256": "7fa146b728429f87a216761b1cbd2b26b103e79135cefed7e54fbe7fd290a6c7",
+      "bytes": 9532,
+      "how_found": "Internet Archive CDX API search"
+    },
+    {
+      "file": "rule-07.html",
+      "description": "Assembly Rules HTML page",
+      "original_url": "http://assembly.state.ny.us/Rules/?sec=r7",
+      "archive_url": "https://web.archive.org/web/20101223142858id_/http://assembly.state.ny.us/Rules/?sec=r7",
+      "archive_capture": "20101223142858",
+      "retrieved": "2026-12-18",
+      "sha256": "3382d463fa985d7a7ec8cda9108471c36b95e68e066e50444fdbcb6d18237a01",
+      "bytes": 8892,
+      "how_found": "Internet Archive CDX API search"
+    },
+    {
+      "file": "rule-08.html",
+      "description": "Assembly Rules HTML page",
+      "original_url": "http://assembly.state.ny.us/Rules/?sec=r8",
+      "archive_url": "https://web.archive.org/web/20101223142859id_/http://assembly.state.ny.us/Rules/?sec=r8",
+      "archive_capture": "20101223142859",
+      "retrieved": "2026-12-18",
+      "sha256": "6b9dfb7e744cd3bc2f534143b6b36351201629d9fcae5e8706b4db606348d522",
+      "bytes": 11667,
+      "how_found": "Internet Archive CDX API search"
+    },
+    {
+      "file": "rule-09.html",
+      "description": "Assembly Rules HTML page",
+      "original_url": "http://assembly.state.ny.us/Rules/?sec=r9",
+      "archive_url": "https://web.archive.org/web/20101223142856id_/http://assembly.state.ny.us/Rules/?sec=r9",
+      "archive_capture": "20101223142856",
+      "retrieved": "2026-12-18",
+      "sha256": "f1bbd6f696f90ca1cfbed0e17d6a0b86a97b7a4f52a6aa4bfce6f43c7c62a450",
+      "bytes": 8464,
+      "how_found": "Internet Archive CDX API search"
+    },
+    {
+      "file": "rule-10.html",
+      "description": "Assembly Rules HTML page",
+      "original_url": "http://assembly.state.ny.us/Rules/?sec=r10",
+      "archive_url": "https://web.archive.org/web/20101223142902id_/http://assembly.state.ny.us/Rules/?sec=r10",
+      "archive_capture": "20101223142902",
+      "retrieved": "2026-12-18",
+      "sha256": "0ed8ca4cb8ceb32e2bfed87022e325df2710451f307c6830ed98bf71949bf5ea",
+      "bytes": 8320,
+      "how_found": "Internet Archive CDX API search"
+    },
+    {
+      "file": "rules-index.html",
+      "description": "Assembly Rules HTML page (header names E6 of 2009, amended by chapter 56 of the laws of 2009)",
+      "original_url": "http://www.assembly.state.ny.us:80/Rules/",
+      "archive_url": "https://web.archive.org/web/20101121102833id_/http://www.assembly.state.ny.us:80/Rules/",
+      "archive_capture": "20101121102833",
+      "retrieved": "2026-12-18",
+      "sha256": "eb91a5d82fbfc56dad96c5180cc1618528608e8f7c5f39bc4a26d0c6ea2ff891",
+      "bytes": 7599,
+      "how_found": "Internet Archive CDX API search"
+    }
+  ],
+  "notes": [
+    "The site linked 2007rules.pdf during this session; the 2009-10 text is in the HTML rule pages (all captured 2010-12-23)."
+  ],
+  "resolutions_named_in_document": "Assembly Resolution 6 of 2009, amended by chapter 56 of the laws of 2009"
+}

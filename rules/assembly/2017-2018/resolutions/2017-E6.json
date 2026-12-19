@@ -1,0 +1,171 @@
+{
+  "success" : true,
+  "message" : "Data for bill E6-2017",
+  "responseType" : "bill",
+  "result" : {
+    "basePrintNo" : "E6",
+    "session" : 2017,
+    "basePrintNoStr" : "E6-2017",
+    "printNo" : "E6",
+    "billType" : {
+      "chamber" : "ASSEMBLY",
+      "desc" : "Rules and Extraordinary Session",
+      "resolution" : true
+    },
+    "title" : "Providing for the adoption of the Rules of the Assembly for 2017-2018",
+    "activeVersion" : "",
+    "year" : 2017,
+    "publishedDateTime" : "2017-01-04T11:35:49",
+    "substitutedBy" : null,
+    "sponsor" : {
+      "member" : {
+        "memberId" : 582,
+        "chamber" : "ASSEMBLY",
+        "incumbent" : false,
+        "fullName" : "Joseph Morelle",
+        "shortName" : "MORELLE",
+        "imgName" : "582_joseph_morelle.jpg",
+        "sessionMemberId" : 1005,
+        "sessionYear" : 2017,
+        "districtCode" : 136,
+        "alternate" : false
+      },
+      "budget" : false,
+      "rules" : false,
+      "redistricting" : false
+    },
+    "reprintOf" : null,
+    "summary" : "",
+    "signed" : false,
+    "adopted" : true,
+    "vetoed" : false,
+    "status" : {
+      "statusType" : "ADOPTED",
+      "statusDesc" : "Adopted",
+      "actionDate" : "2017-01-04",
+      "committeeName" : null,
+      "billCalNo" : null
+    },
+    "milestones" : {
+      "items" : [ {
+        "statusType" : "ADOPTED",
+        "statusDesc" : "Adopted",
+        "actionDate" : "2017-01-04",
+        "committeeName" : null,
+        "billCalNo" : null
+      } ],
+      "size" : 1
+    },
+    "actions" : {
+      "items" : [ {
+        "billId" : {
+          "basePrintNo" : "E6",
+          "session" : 2017,
+          "basePrintNoStr" : "E6-2017",
+          "printNo" : "E6",
+          "version" : ""
+        },
+        "date" : "2017-01-04",
+        "chamber" : "ASSEMBLY",
+        "sequenceNo" : 1,
+        "text" : "INTRODUCED"
+      }, {
+        "billId" : {
+          "basePrintNo" : "E6",
+          "session" : 2017,
+          "basePrintNoStr" : "E6-2017",
+          "printNo" : "E6",
+          "version" : ""
+        },
+        "date" : "2017-01-04",
+        "chamber" : "ASSEMBLY",
+        "sequenceNo" : 2,
+        "text" : "ADOPTED"
+      } ],
+      "size" : 2
+    },
+    "publishStatusMap" : {
+      "items" : {
+        "" : {
+          "version" : "",
+          "published" : true,
+          "effectDateTime" : "2017-01-04T11:35:49"
+        }
+      },
+      "size" : 1
+    },
+    "programInfo" : null,
+    "amendmentVersions" : {
+      "items" : [ "" ],
+      "size" : 1
+    },
+    "amendments" : {
+      "items" : {
+        "" : {
+          "basePrintNo" : "E6",
+          "session" : 2017,
+          "basePrintNoStr" : "E6-2017",
+          "printNo" : "E6",
+          "version" : "",
+          "publishDate" : "2017-01-04",
+          "sameAs" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "memo" : "",
+          "lawSection" : "Resolutions, Assembly",
+          "lawCode" : "",
+          "actClause" : "",
+          "fullTextFormats" : [ "PLAIN" ],
+          "fullText" : "\n \nAssembly Resolution No. 6\n \nBY: M. of A. Morelle\n \n        PROVIDING  for  the  adoption  of the Rules of the\n        Assembly for 2017-2018\n \n  RESOLVED, That the Rules of the Assembly for 2015 and 2016, as  last\namended, be adopted as the Rules of the Assembly for 2017 and 2018.\n\n",
+          "fullTextHtml" : "",
+          "fullTextTemplate" : "",
+          "coSponsors" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "multiSponsors" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "uniBill" : false,
+          "relatedLaws" : {
+            "items" : { },
+            "size" : 0
+          },
+          "stricken" : false
+        }
+      },
+      "size" : 1
+    },
+    "votes" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "vetoMessages" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "approvalMessage" : null,
+    "additionalSponsors" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "pastCommittees" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "previousVersions" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "committeeAgendas" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "calendars" : {
+      "items" : [ ],
+      "size" : 0
+    }
+  }
+}

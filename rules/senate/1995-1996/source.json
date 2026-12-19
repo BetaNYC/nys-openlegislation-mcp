@@ -1,0 +1,21 @@
+{
+  "chamber": "senate",
+  "session": "1995-1996",
+  "adopted_by": [],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "rules.html",
+      "description": "Rules of the Senate as posted on the old Senate site (raw HTML capture, Wayback id_ URL)",
+      "original_url": "http://gopher.senate.state.ny.us:80/Docs/text/rules.html",
+      "archive_url": "https://web.archive.org/web/19961120120355id_/http://gopher.senate.state.ny.us:80/Docs/text/rules.html",
+      "archive_capture": "19961120120355",
+      "retrieved": "2026-12-18",
+      "sha256": "d8aeedfd7c45a9a09ac29bce4cb61a7a3650382938a9ea60e8af5fc0ddebada6",
+      "bytes": 139538,
+      "how_found": "Internet Archive CDX API search (url senate.state.ny.us, matchType=domain, filter rules)"
+    }
+  ],
+  "notes": [],
+  "resolutions_named_in_document": "Senate Resolution 6 (1995), amended by Senate Resolutions 328 of 1995 and 2205 of 1996"
+}

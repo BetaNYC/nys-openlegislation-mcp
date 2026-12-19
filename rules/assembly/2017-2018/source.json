@@ -1,0 +1,118 @@
+{
+  "chamber": "assembly",
+  "session": "2017-2018",
+  "adopted_by": [
+    {
+      "printNo": "E6",
+      "session": 2017,
+      "title": "Providing for the adoption of the Rules of the Assembly for 2017-2018",
+      "status": "Adopted",
+      "action_date": "2017-01-04",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2017/E6?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2017/E6"
+    }
+  ],
+  "amended_by": [
+    {
+      "printNo": "E741",
+      "session": 2017,
+      "title": "Amends Assembly rules generally",
+      "status": "Adopted",
+      "action_date": "2018-01-16",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2017/E741?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2017/E741"
+    }
+  ],
+  "files": [
+    {
+      "file": "openleg-law/CMA-2017-01-06.json",
+      "description": "Open Legislation law tree CMA (Assembly Rules) as published 2017-01-06, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMA?full=true&date=2017-01-06",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "1c229f2fdf1f234d060e9740b066279021f407f820a5405e8e6bbbad8c758bd2",
+      "bytes": 345355,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMA"
+    },
+    {
+      "file": "openleg-law/CMA-2017-02-24.json",
+      "description": "Open Legislation law tree CMA (Assembly Rules) as published 2017-02-24, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMA?full=true&date=2017-02-24",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "ab7ef398ec40791888ca10cb0c6ebfc641480dc25398d522976377f2a6277806",
+      "bytes": 347723,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMA"
+    },
+    {
+      "file": "openleg-law/CMA-2018-02-16.json",
+      "description": "Open Legislation law tree CMA (Assembly Rules) as published 2018-02-16, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMA?full=true&date=2018-02-16",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "a236749d30bb5e656c2a65ec7319a5adfc11d593ad7039d2e17eafefa14d9a66",
+      "bytes": 348207,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMA"
+    },
+    {
+      "file": "resolutions/2017-E6.json",
+      "description": "Open Legislation API record for resolution E6 of 2017 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2017/E6?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "285a328416c16c51f3049e3830f4b564f74913088b28ba9a6bdcced32f640971",
+      "bytes": 4320,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2017/E6"
+    },
+    {
+      "file": "resolutions/2017-E741.json",
+      "description": "Open Legislation API record for resolution E741 of 2017 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2017/E741?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "507f798870efd6c2f2b843580df33b7cba9e56780a93d4d56c963042ecc9a993",
+      "bytes": 6605,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2017/E741"
+    },
+    {
+      "file": "resolutions/2017-E741.pdf",
+      "description": "Official PDF of resolution E741 of 2017, from the Open Legislation PDF endpoint",
+      "original_url": "https://legislation.nysenate.gov/pdf/bills/2017/E741",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "938da0b8a8037b6c0eb50efff7bdab489b2e89de517213537d0f66c101b89e48",
+      "bytes": 2449,
+      "how_found": "Open Legislation PDF endpoint (no key needed)",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2017/E741"
+    },
+    {
+      "file": "rules_2017.pdf",
+      "description": "2017-2018, as adopted by E6 of 2017",
+      "original_url": "http://nyassembly.gov:80/Rules/rules_2017.pdf",
+      "archive_url": "https://web.archive.org/web/20170421005447id_/http://nyassembly.gov:80/Rules/rules_2017.pdf",
+      "archive_capture": "20170421005447",
+      "retrieved": "2026-12-18",
+      "sha256": "6ff1429a5fe60e3b1089c9328e2343721484e9acc10136ca3cd212b09ad4e090",
+      "bytes": 679503,
+      "how_found": "Internet Archive CDX API search (prefix nyassembly.gov/Rules/ and assembly.state.ny.us/Rules/)"
+    },
+    {
+      "file": "rules_2018.pdf",
+      "description": "2017-2018, adopted by E6 of 2017, amended by E741 of 2018 (final)",
+      "original_url": "https://nyassembly.gov/Rules/rules_2018.pdf",
+      "archive_url": "https://web.archive.org/web/20181219220645id_/https://nyassembly.gov/Rules/rules_2018.pdf",
+      "archive_capture": "20181219220645",
+      "retrieved": "2026-12-18",
+      "sha256": "735da803080e32854e51bef151f1b9cfae5eeb2c83ec7855d9fd81ba51677f45",
+      "bytes": 294216,
+      "how_found": "Internet Archive CDX API search (prefix nyassembly.gov/Rules/ and assembly.state.ny.us/Rules/)"
+    }
+  ],
+  "notes": [],
+  "resolutions_named_in_document": "Assembly Resolution 6 of 2017, amended by Assembly Resolution 741 of 2018"
+}

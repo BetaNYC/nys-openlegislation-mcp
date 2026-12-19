@@ -117,6 +117,25 @@ If YouTube shows a bot check while listing videos, that night's downloads are sk
 guest-name check uses the floor and hearing transcripts already in `work/steno/` and
 `work/hearings/`; refreshing those each night is not automated yet.
 
+## A second machine, on demand
+
+A second Mac can take some years so the batch goes faster. Nothing stays loaded: each step is its
+own process, so the models leave memory between videos, and the batch holds nothing once it exits.
+
+1. On the helper, make `~/senate-diarize/` with `out/`, `work/` and `models/`, copy the models,
+   `work/steno/`, `work/members.json` and `out/lib_floor.npz` from the main machine, and build the
+   Python environment (`mlx-whisper sherpa-onnx soundfile scipy numpy scikit-learn`). The audio
+   must be at `~/senate-audio/<year>/`.
+2. Copy the main machine's `out/*.named.thr0.6.json` and `out/*.failed` to the helper, so it skips
+   videos already done.
+3. On the main machine, put the years it keeps in `~/senate-diarize/years.txt` (for example `2026`)
+   and restart `run_all.py`.
+4. Start the helper:
+   `YEARS=2025 SEND_TO=<main>:senate-diarize/out/ nohup .venv/bin/python run_all.py >> run_all.log 2>&1 &`
+   It copies each finished video's `out/<id>.*` files to the main machine, which runs the guest
+   and dictionary steps.
+5. Stop it when it isn't needed: `touch ~/senate-diarize/STOP` finishes the current video and exits.
+
 ## Output
 
 Per video: `out/<id>.asr.json` (words), `out/<id>.titanetsent.*` (voiceprints),

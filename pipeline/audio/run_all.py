@@ -4,12 +4,26 @@ Skips videos already named. Loops until the downloads finish and nothing is left
 Then checks guest names against official lists (verify_guests.py) and, for floor sessions with an
 official transcript, lists civic dictionary candidates (dictionary_candidates.py).
 Output per video: out/<id>.named.thr0.6.json, out/<id>.guests.json and, for floor sessions,
-out/<id>.dict.json. Log: run_all.log."""
+out/<id>.dict.json. Log: run_all.log.
+
+Two machines can share the work, split by year:
+  YEARS     comma list of years this machine takes (default: every year). Falls back to a one-line
+            years.txt next to this script, so a restart by nightly.sh keeps the split.
+  SEND_TO   rsync target (host:path to the other machine's out/). Set it on a helper machine: after
+            each video its out/<id>.* files are copied there, and the guest and dictionary steps are
+            left to that machine.
+  STOP      touch ~/senate-diarize/STOP to finish the current video and exit (the file is removed).
+Each step runs as its own process, so the models leave memory between videos and the batch holds
+nothing once it exits."""
 import glob, json, os, re, subprocess, time
 
 H = os.path.expanduser("~/senate-diarize")
 A = os.path.expanduser("~/senate-audio")
 PY = f"{H}/.venv/bin/python"
+_y = os.environ.get("YEARS") or (open(f"{H}/years.txt").read().strip() if os.path.exists(f"{H}/years.txt") else "")
+YEARS = {y.strip() for y in _y.split(",") if y.strip()}
+SEND_TO = os.environ.get("SEND_TO", "")
+STOP = f"{H}/STOP"
 
 
 def log(m):
@@ -37,6 +51,8 @@ def queue():
     items = []
     years = sorted((os.path.basename(d) for d in glob.glob(f"{A}/[12][0-9][0-9][0-9]")), reverse=True)
     for year in years:
+        if YEARS and year not in YEARS:
+            continue
         ok = done_ids(year)
         for f in glob.glob(f"{A}/{year}/*.info.json"):
             vid = os.path.basename(f)[: -len(".info.json")]
@@ -59,7 +75,7 @@ def run(cmd, vid, step):
 
 
 def downloads_running():
-    return subprocess.run(["pgrep", "-f", "yt-dlp -a urls.txt|download_retry"], capture_output=True).returncode == 0
+    return subprocess.run(["pgrep", "-f", "yt-dlp -a urls.txt|download_retry|get_20"], capture_output=True).returncode == 0
 
 
 def verify_missing():
@@ -83,9 +99,23 @@ def dictionary_missing():
             run([PY, "dictionary_candidates.py", "--steno", steno, "--date", date, "--", vid], vid, "dictionary")
 
 
+def send(vid):
+    """Helper machine: copy this video's results to the main machine."""
+    files = glob.glob(f"{H}/out/{glob.escape(vid)}.*")
+    r = subprocess.run(["rsync", "-a"] + files + [SEND_TO], capture_output=True, text=True)
+    if r.returncode:
+        log(f"FAIL {vid} send: {r.stderr[-300:]}")
+
+
+log(f"run_all start (years: {','.join(sorted(YEARS)) or 'all'}{', helper' if SEND_TO else ''})")
 while True:
-    verify_missing()
-    dictionary_missing()
+    if os.path.exists(STOP):
+        os.remove(STOP)
+        log("stopped (STOP file)")
+        break
+    if not SEND_TO:
+        verify_missing()
+        dictionary_missing()
     q = queue()
     if not q:
         if not downloads_running():
@@ -112,5 +142,7 @@ while True:
         ok = False
     if not ok:
         open(f"{H}/out/{vid}.failed", "w").write(time.strftime("%F %T"))
+    if SEND_TO:
+        send(vid)
     note = " (steno)" if used_steno else ""
     log(f"{'ok' if ok else 'failed'} {vid} {round((time.time() - t0) / 60, 1)} min{note}")

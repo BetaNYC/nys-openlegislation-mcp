@@ -27,6 +27,7 @@ meetings have no transcript at all. Local transcription gives both.
 | 3. Voiceprints | `embed_sentences.py` | one TitaNet voiceprint per spoken sentence (sherpa-onnx) |
 | 4. Names | `name.py` | groups voices, then names them from (a) cues like "Thank you, Senator X", (b) the official floor transcript, aligned word by word, (c) a voiceprint library |
 | 5. Guest names | `verify_guests.py` | checks each guest name (nominee, witness) against official lists; keeps the official spelling and its page and line, or marks the name unverified |
+| 6. Dictionary candidates | `dictionary_candidates.py`, `export_dictionary.py`, `dictionary_pr.sh` | floor sessions: where Whisper's words differ from the official transcript, lists "heard X, record says Y" pairs; new repeated pairs go to a pull request on [hearings-transcripts](https://github.com/BetaNYC/hearings-transcripts) |
 | Batch | `run_all.py` | runs 2-5 on every downloaded video: floor sessions first, newest first; uses the floor transcript when one exists for that date |
 | Nightly | `nightly.sh` + `launchd/senate-audio-nightly.plist.example` | 9:30 pm each night: adds this year's new channel videos to `<year>/urls.txt` (one page, no login), then starts the downloader and the batch if they are not already running. Log: `~/senate-diarize/nightly.log` |
 | Optional | `transcribe.sh` | sends audio to Deepgram Nova-3 (paid). Kept for rush jobs only; reads the key from a mode-600 header file, never the command line |
@@ -73,6 +74,32 @@ Committee meetings with no nominations and no transcript have no official list y
 their guests stay unverified. The MCP should show only verified guest names; the rest as
 "Witness" or "Nominee". Tests: `python3 pipeline/audio/test_verify_guests.py`.
 
+## Dictionary candidates: what Whisper mishears
+
+For each floor session with an official transcript, `dictionary_candidates.py` lines Whisper's
+words up with the transcript's and lists the places they differ, with times and the
+transcript's page and line (`out/<id>.dict.json`). It drops noise: spacing, number formatting,
+plurals and verb endings, contractions, "bill's" / "bill is", abbreviations ("NY"), small-word
+swaps, votes and titles ("the sponsor" / "the senator"), and pairs that do not sound alike
+(usually the transcript's formal wording, not a mishearing). The transcript decides spelling;
+YouTube captions are not used, because the first test (#161) found they are often the ones that
+are wrong.
+
+Each night `dictionary_pr.sh` runs `export_dictionary.py`, which adds the pairs up across all
+sessions and appends the new ones heard at least 3 times to
+`lexicon/civic-dictionary/misheard-unchecked.csv` in hearings-transcripts, then commits them to
+one open pull request there (it opens one when none is open). Rules:
+
+- Never `misheard.csv`: a row moves there only after a person listens to the recording.
+- Names: only State legislators (from the dictionary's `terms.csv`). Pairs whose right spelling
+  is any other person's name are left out; the dictionary holds no staff or witness names.
+- A pair is added once. Pairs already in either file are skipped, and every exported pair is
+  remembered in `out/dictionary-exported.json`, so a row a person deletes never comes back.
+
+First run, 2026-12-19, 46 floor sessions: 320 new pairs, such as "counter" / "calendar",
+"homeroom" / "home rule", "gennaris" / "Gianaris" and "Kansas City" / "Canzoneri".
+Tests: `python3 pipeline/audio/test_dictionary_candidates.py`.
+
 ## Running it every night
 
 1. Copy the scripts to `~/senate-diarize/` on the transcription machine.
@@ -83,6 +110,9 @@ their guests stay unverified. The MCP should show only verified guest names; the
 3. Test it now: `launchctl kickstart gui/$(id -u)/nyc.betanyc.senate-audio-nightly`, then
    read `~/senate-diarize/nightly.log`.
 
+The dictionary step needs `gh` signed in on that machine. It clones hearings-transcripts to
+`~/senate-diarize/hearings-transcripts` on its first run (`HEARINGS_REPO` changes the place).
+
 If YouTube shows a bot check while listing videos, that night's downloads are skipped. The
 guest-name check uses the floor and hearing transcripts already in `work/steno/` and
 `work/hearings/`; refreshing those each night is not automated yet.
@@ -92,7 +122,7 @@ guest-name check uses the floor and hearing transcripts already in `work/steno/`
 Per video: `out/<id>.asr.json` (words), `out/<id>.titanetsent.*` (voiceprints),
 `out/<id>.named.thr0.6.json` (named speaker turns; each turn has `name_source`: `cue` or
 `voiceprint`), `out/<id>.guests.json` (guest names: heard, official, source, page, line,
-verified). Planned table for the MCP:
+verified) and, for floor sessions, `out/<id>.dict.json` (dictionary candidates). Planned table for the MCP:
 `video_turns(video_id, start_s, end_s, name, name_source, confidence, text)`.
 
 ## Open decisions

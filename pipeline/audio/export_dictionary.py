@@ -1,0 +1,156 @@
+"""Add new Senate dictionary candidates to hearings-transcripts' misheard-unchecked.csv.
+
+Reads every out/<id>.dict.json (dictionary_candidates.py), adds the pairs up across sessions and
+appends the new, repeated ones to lexicon/civic-dictionary/misheard-unchecked.csv in a local
+clone of BetaNYC/hearings-transcripts. It never writes misheard.csv: a row moves there only after
+a person listens to the recording.
+
+Usage:
+  export_dictionary.py --dict ~/hearings-transcripts/lexicon/civic-dictionary [--min-count 3] [--dry-run]
+
+Rules:
+  * A pair is added once. Pairs already in misheard.csv or misheard-unchecked.csv are skipped, and
+    every pair ever exported is remembered in out/dictionary-exported.json, so a row a person
+    deletes as wrong never comes back.
+  * Only pairs heard at least --min-count times in all (default 3) are added: one-off slips are
+    not worth a person's time.
+  * Names: the dictionary holds the names of elected officials only, never staff or witnesses.
+    A pair whose right spelling is a name is added only when the name is a State legislator in
+    terms.csv (kinds state-senator, state-assembly-member). Other name pairs are left out and
+    counted in the summary.
+  * Columns are the file's own: heard, correct, note, added_by, added. `note` gives the count,
+    the sessions, a YouTube link a few seconds before the first example, and the page and line of
+    the Senate's official transcript.
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import csv
+import datetime as dt
+import glob
+import io
+import json
+import os
+
+H = os.path.expanduser("~/senate-diarize")
+STATE = f"{H}/out/dictionary-exported.json"
+FIELDS = ["heard", "correct", "note", "added_by", "added"]
+ADDED_BY = ("AI assistant (Senate audio pipeline); checked against the Senate's official "
+            "transcript, not against the recording")
+LEGISLATOR_KINDS = {"state-senator", "state-assembly-member"}
+SMALL = {"a", "an", "the", "and", "of", "to", "senator", "senators", "mr", "madam", "president",
+         "acting", "leader", "on", "for", "in"}
+
+
+def key(heard: str, correct: str) -> str:
+    return f"{heard.strip().lower()}\t{correct.strip().lower()}"
+
+
+def tokens(text: str) -> list[str]:
+    import re
+    import unicodedata
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.findall(r"[a-z0-9]+", re.sub(r"['’]", "", text.lower()))
+
+
+def legislator_tokens(dict_dir: str) -> set[str]:
+    out: set[str] = set()
+    with open(os.path.join(dict_dir, "terms.csv"), encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            if LEGISLATOR_KINDS & set((row.get("kind") or "").split(";")):
+                out.update(t for t in tokens(row["term"]) if len(t) > 2)
+    return out
+
+
+def existing_keys(dict_dir: str) -> set[str]:
+    keys = set()
+    for name in ("misheard.csv", "misheard-unchecked.csv"):
+        p = os.path.join(dict_dir, name)
+        if os.path.exists(p):
+            with open(p, encoding="utf-8", newline="") as f:
+                keys |= {key(r["heard"], r["correct"]) for r in csv.DictReader(f) if r.get("heard")}
+    return keys
+
+
+def name_ok(correct: str, legislators: set[str]) -> bool:
+    toks = tokens(correct)
+    return any(t in legislators for t in toks) and all(t in legislators or t in SMALL for t in toks)
+
+
+def aggregate(files: list[dict]) -> dict[str, dict]:
+    pairs: dict[str, dict] = {}
+    for d in files:
+        for r in d["rows"]:
+            k = key(r["heard"], r["correct"])
+            p = pairs.setdefault(k, {"heard": r["heard"], "correct": r["correct"], "kind": r["kind"],
+                                     "count": 0, "sessions": [], "first": None})
+            p["count"] += r["count"]
+            p["sessions"].append(d.get("date") or d["video_id"])
+            first = (d.get("date") or "", d["video_id"], r["times"][0], r["page"], r["line"])
+            if p["first"] is None or first < p["first"]:
+                p["first"] = first
+    return pairs
+
+
+def note(p: dict) -> str:
+    date, vid, t, page, line = p["first"]
+    sessions = sorted(set(p["sessions"]))
+    where = f"{len(sessions)} sessions ({sessions[0]} to {sessions[-1]})" if len(sessions) > 1 else f"1 session ({sessions[0]})"
+    return (f"NY Senate floor, Whisper vs. the official transcript ({p['kind']}): heard {p['count']} "
+            f"times in {where}. Listen: https://www.youtube.com/watch?v={vid}&t={max(int(t) - 3, 0)}s "
+            f"(transcript of {date}, page {page}, line {line})")
+
+
+def plan(pairs: dict[str, dict], *, existing: set[str], exported: set[str], legislators: set[str],
+         min_count: int) -> tuple[list[dict], collections.Counter]:
+    skipped: collections.Counter = collections.Counter()
+    new = []
+    for k, p in pairs.items():
+        if k in existing or k in exported:
+            skipped["already listed or exported"] += 1
+        elif p["count"] < min_count:
+            skipped[f"heard fewer than {min_count} times"] += 1
+        elif p["kind"] == "name" and not name_ok(p["correct"], legislators):
+            skipped["name not a State legislator"] += 1
+        else:
+            new.append(p)
+    new.sort(key=lambda p: (-p["count"], p["kind"] != "name", p["heard"]))
+    return new, skipped
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--dict", required=True, help="hearings-transcripts/lexicon/civic-dictionary")
+    ap.add_argument("--min-count", type=int, default=3)
+    ap.add_argument("--dry-run", action="store_true")
+    A = ap.parse_args()
+    dict_dir = os.path.expanduser(A.dict)
+    files = [json.load(open(f)) for f in sorted(glob.glob(f"{H}/out/*.dict.json"))]
+    exported = set(json.load(open(STATE))) if os.path.exists(STATE) else set()
+    new, skipped = plan(aggregate(files), existing=existing_keys(dict_dir), exported=exported,
+                        legislators=legislator_tokens(dict_dir), min_count=A.min_count)
+    today = dt.date.today().isoformat()
+    rows = [{"heard": p["heard"], "correct": p["correct"], "note": note(p), "added_by": ADDED_BY,
+             "added": today} for p in new]
+    print(f"sessions {len(files)}; new rows {len(rows)}; skipped {dict(skipped)}")
+    if A.dry_run or not rows:
+        for r in rows[:30]:
+            print(f"  {r['heard']} -> {r['correct']}")
+        return
+    path = os.path.join(dict_dir, "misheard-unchecked.csv")
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=FIELDS, lineterminator="\n")
+    if not os.path.exists(path) or os.path.getsize(path) == 0:
+        w.writeheader()
+    w.writerows(rows)
+    with open(path, "a", encoding="utf-8", newline="") as f:
+        f.write(buf.getvalue())
+    exported |= {key(r["heard"], r["correct"]) for r in rows}
+    tmp = STATE + ".tmp"
+    json.dump(sorted(exported), open(tmp, "w"), indent=0)
+    os.replace(tmp, STATE)
+
+
+if __name__ == "__main__":
+    main()

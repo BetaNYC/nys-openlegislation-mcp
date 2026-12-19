@@ -1,8 +1,10 @@
 """Overnight batch: local words + voiceprints + names for every downloaded Senate video.
 Order: floor sessions (newest year first), then committees, then hearings/other. Newest first.
 Skips videos already named. Loops until the downloads finish and nothing is left.
-Then checks guest names against official lists (verify_guests.py).
-Output per video: out/<id>.named.thr0.6.json and out/<id>.guests.json. Log: run_all.log."""
+Then checks guest names against official lists (verify_guests.py) and, for floor sessions with an
+official transcript, lists civic dictionary candidates (dictionary_candidates.py).
+Output per video: out/<id>.named.thr0.6.json, out/<id>.guests.json and, for floor sessions,
+out/<id>.dict.json. Log: run_all.log."""
 import glob, json, os, re, subprocess, time
 
 H = os.path.expanduser("~/senate-diarize")
@@ -21,6 +23,16 @@ def done_ids(year):
         return set()
 
 
+def video_meta(year, vid):
+    """(kind, date, title): kind 0 = floor session, 1 = committee or meeting, 2 = other."""
+    t = json.load(open(f"{A}/{year}/{vid}.info.json")).get("title", "")
+    m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", t)
+    date = f"{m[3]}-{int(m[1]):02d}-{int(m[2]):02d}" if m else "0000-00-00"
+    tl = t.lower()
+    kind = 0 if "session" in tl else 1 if ("committee" in tl or "meeting" in tl) else 2
+    return kind, date, t
+
+
 def queue():
     items = []
     years = sorted((os.path.basename(d) for d in glob.glob(f"{A}/[12][0-9][0-9][0-9]")), reverse=True)
@@ -32,11 +44,7 @@ def queue():
                 continue
             if os.path.exists(f"{H}/out/{vid}.named.thr0.6.json") or os.path.exists(f"{H}/out/{vid}.failed"):
                 continue
-            t = json.load(open(f)).get("title", "")
-            m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", t)
-            date = f"{m[3]}-{int(m[1]):02d}-{int(m[2]):02d}" if m else "0000-00-00"
-            tl = t.lower()
-            kind = 0 if "session" in tl else 1 if ("committee" in tl or "meeting" in tl) else 2
+            kind, date, t = video_meta(year, vid)
             items.append((kind, year, date, vid, t))
     # floor first, newest year first, newest date first
     items.sort(key=lambda x: (x[0], -int(x[1]), -int(x[2].replace("-", ""))))
@@ -62,8 +70,22 @@ def verify_missing():
             run([PY, "verify_guests.py", "--", vid], vid, "guests")   # "--": ids can start with "-"
 
 
+def dictionary_missing():
+    """Dictionary candidates for every named floor session that has an official transcript and no
+    out/<id>.dict.json yet. Cheap: seconds each."""
+    for info in sorted(glob.glob(f"{A}/[12][0-9][0-9][0-9]/*.info.json")):
+        year, vid = info.split("/")[-2], os.path.basename(info)[: -len(".info.json")]
+        if not os.path.exists(f"{H}/out/{vid}.named.thr0.6.json") or os.path.exists(f"{H}/out/{vid}.dict.json"):
+            continue
+        kind, date, _ = video_meta(year, vid)
+        steno = f"work/steno/steno_{date}.txt"
+        if kind == 0 and os.path.exists(f"{H}/{steno}"):
+            run([PY, "dictionary_candidates.py", "--steno", steno, "--date", date, "--", vid], vid, "dictionary")
+
+
 while True:
     verify_missing()
+    dictionary_missing()
     q = queue()
     if not q:
         if not downloads_running():

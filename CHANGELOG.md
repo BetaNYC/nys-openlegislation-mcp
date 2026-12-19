@@ -24,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   videos to the download list, then starts the paced downloader and the batch if they are
   not running. A launchd example runs it at 9:30 pm. The downloader and batch now handle any
   year, not only 2025 and 2026.
+- **`pipeline/audio/dictionary_candidates.py`: civic dictionary candidates** (#172;
+  BetaNYC/hearings-transcripts#84). For floor sessions, lists where Whisper's words differ from
+  the official transcript, after dropping formatting and wording noise. Each night
+  `dictionary_pr.sh` adds new pairs heard at least 3 times (names: State legislators only) to
+  hearings-transcripts' `misheard-unchecked.csv` in one pull request for a person to review.
+  Tests in `test_dictionary_candidates.py`.
 
 ### Fixed
 

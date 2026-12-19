@@ -1,6 +1,6 @@
 # Senate video audio: download, transcribe, name the speakers
 
-Report generated 2026-12-18. Last revised 2026-12-18 (guest-name check added).
+Report generated 2026-12-18. Last revised 2026-12-19 (nightly job added).
 
 A batch job that runs **outside** the MCP server. It downloads NY State Senate YouTube
 audio, writes a local transcript with word times, groups the voices, and puts names on
@@ -28,6 +28,7 @@ meetings have no transcript at all. Local transcription gives both.
 | 4. Names | `name.py` | groups voices, then names them from (a) cues like "Thank you, Senator X", (b) the official floor transcript, aligned word by word, (c) a voiceprint library |
 | 5. Guest names | `verify_guests.py` | checks each guest name (nominee, witness) against official lists; keeps the official spelling and its page and line, or marks the name unverified |
 | Batch | `run_all.py` | runs 2-5 on every downloaded video: floor sessions first, newest first; uses the floor transcript when one exists for that date |
+| Nightly | `nightly.sh` + `launchd/senate-audio-nightly.plist.example` | 9:30 pm each night: adds this year's new channel videos to `<year>/urls.txt` (one page, no login), then starts the downloader and the batch if they are not already running. Log: `~/senate-diarize/nightly.log` |
 | Optional | `transcribe.sh` | sends audio to Deepgram Nova-3 (paid). Kept for rush jobs only; reads the key from a mode-600 header file, never the command line |
 | Kept for comparison | `diarize.py` | pyannote-segmentation variant; not used |
 
@@ -71,6 +72,20 @@ Recy" is Joseph Risi (7503:19); "Danielle Eady" is Danielle Eaddy (7504:25).
 Committee meetings with no nominations and no transcript have no official list yet, so
 their guests stay unverified. The MCP should show only verified guest names; the rest as
 "Witness" or "Nominee". Tests: `python3 pipeline/audio/test_verify_guests.py`.
+
+## Running it every night
+
+1. Copy the scripts to `~/senate-diarize/` on the transcription machine.
+2. Copy `launchd/senate-audio-nightly.plist.example` to
+   `~/Library/LaunchAgents/nyc.betanyc.senate-audio-nightly.plist`, replace `HOME_DIR` with
+   your home folder, and load it:
+   `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/nyc.betanyc.senate-audio-nightly.plist`
+3. Test it now: `launchctl kickstart gui/$(id -u)/nyc.betanyc.senate-audio-nightly`, then
+   read `~/senate-diarize/nightly.log`.
+
+If YouTube shows a bot check while listing videos, that night's downloads are skipped. The
+guest-name check uses the floor and hearing transcripts already in `work/steno/` and
+`work/hearings/`; refreshing those each night is not automated yet.
 
 ## Output
 

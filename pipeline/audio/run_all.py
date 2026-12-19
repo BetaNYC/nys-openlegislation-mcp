@@ -1,5 +1,5 @@
 """Overnight batch: local words + voiceprints + names for every downloaded Senate video.
-Order: floor sessions (2026, then 2025), then committees, then hearings/other. Newest first.
+Order: floor sessions (newest year first), then committees, then hearings/other. Newest first.
 Skips videos already named. Loops until the downloads finish and nothing is left.
 Then checks guest names against official lists (verify_guests.py).
 Output per video: out/<id>.named.thr0.6.json and out/<id>.guests.json. Log: run_all.log."""
@@ -23,7 +23,8 @@ def done_ids(year):
 
 def queue():
     items = []
-    for year in ("2026", "2025"):
+    years = sorted((os.path.basename(d) for d in glob.glob(f"{A}/[12][0-9][0-9][0-9]")), reverse=True)
+    for year in years:
         ok = done_ids(year)
         for f in glob.glob(f"{A}/{year}/*.info.json"):
             vid = os.path.basename(f)[: -len(".info.json")]
@@ -37,7 +38,7 @@ def queue():
             tl = t.lower()
             kind = 0 if "session" in tl else 1 if ("committee" in tl or "meeting" in tl) else 2
             items.append((kind, year, date, vid, t))
-    # floor first, 2026 before 2025, newest date first
+    # floor first, newest year first, newest date first
     items.sort(key=lambda x: (x[0], -int(x[1]), -int(x[2].replace("-", ""))))
     return items
 
@@ -58,7 +59,7 @@ def verify_missing():
     for f in sorted(glob.glob(f"{H}/out/*.named.thr0.6.json")):
         vid = os.path.basename(f)[: -len(".named.thr0.6.json")]
         if not os.path.exists(f"{H}/out/{vid}.guests.json"):
-            run([PY, "verify_guests.py", vid], vid, "guests")
+            run([PY, "verify_guests.py", "--", vid], vid, "guests")   # "--": ids can start with "-"
 
 
 while True:
@@ -74,15 +75,19 @@ while True:
     t0 = time.time()
     log(f"start {vid} [{title}]")
     steno = f"work/steno/steno_{date}.txt"
-    args = ["name.py", vid, "--emb", "titanetsent", "--thr", "0.6", "--use-lib", "out/lib_floor.npz", "--quiet"]
+    args = ["name.py", "--emb", "titanetsent", "--thr", "0.6", "--use-lib", "out/lib_floor.npz", "--quiet"]
     used_steno = kind == 0 and os.path.exists(f"{H}/{steno}")
     if used_steno:
         args += ["--steno", steno]
     ok = (
         (os.path.exists(f"{H}/out/{vid}.asr.json") or run([PY, "asr.py", vid, year], vid, "asr"))
         and (os.path.exists(f"{H}/out/{vid}.titanetsent.emb.npy") or run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed"))
-        and run([PY] + args, vid, "name")
+        # "--" before the id: YouTube ids can start with "-", which argparse reads as an option
+        and run([PY] + args + ["--", vid], vid, "name")
     )
+    if ok and not os.path.exists(f"{H}/out/{vid}.named.thr0.6.json"):
+        log(f"FAIL {vid} name: exited 0 but wrote no output")   # never loop on the same video
+        ok = False
     if not ok:
         open(f"{H}/out/{vid}.failed", "w").write(time.strftime("%F %T"))
     note = " (steno)" if used_steno else ""

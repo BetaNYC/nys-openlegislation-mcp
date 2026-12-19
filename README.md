@@ -577,6 +577,21 @@ finds them), and the local copy's Assembly tables. Without an API key, Senate ev
 local copy: the bill's actions (dates only), its floor transcript list and floor calendars.
 Committee meetings have no transcripts in either chamber; each answer says what is missing.
 
+Each Senate floor session also lists `moments`: where the bill was read in that day's transcript
+([#155](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/155)). A moment starts at "THE
+SECRETARY: Calendar Number N". A debated or voted one ends at the line where its vote is announced
+("The bill is passed", or the "Ayes, N. Nays, M." line when no outcome follows); a laid-aside or
+read one runs to the next bill read. Each gives its `status` (laid aside, debated,
+voted, read, substituted), `calendar_no`, the `print_no` read (often the same-as bill: S10642 was
+debated as A11560), `substitutes_for` when that day's transcript records the substitution, `pages`
+as the transcript's own `page:line-page:line`, the roll call `result` and the senators who spoke
+within those pages. The bill and its amendments, same-as
+bills and substitute are all looked for, so this needs the full bill record (a key, or a local copy
+with full records); with a summary record only the bill's own number is. Transcript text comes
+from the local copy, else, with a key, from the API, at most four transcripts a call. No video
+time yet. `eval/moments/` checks these moments against the prototype they were ported from (its
+README has the 2026-12-18 results).
+
 ### Updates & Search
 
 | Tool | Description |

@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`find_bill_video`: floor moments for Senate floor sessions** (#155, step 1; epic #153). Each
+  Senate floor event now carries `moments`: every block of that day's floor transcript where the
+  bill, an amendment, its same-as bill or its substitute is read, from "THE SECRETARY: Calendar
+  Number N" to the line where its vote is announced (debated and voted blocks: "The bill is
+  passed", or the tally line when no outcome follows) or to the next bill read (laid-aside and
+  read blocks), with `status` (laid aside, debated, voted, read, substituted), `calendar_no`,
+  `print_no`, `substitutes_for` (from the day's substitution), `pages` (`page:line-page:line`),
+  `result` ("passed, Ayes 44, Nays 16") and `speakers` (senators with a turn within `pages`). New
+  module `src/floorBlocks.ts` (pure functions `blocksFor`, `printsToFind`, `allBlocks`), a port of
+  the 2026-12-16 prototype `bill_video_finder.py`, with changes found by comparing their output on
+  133 bills: a calendar number or the other chamber's bill with the same digits no longer matches
+  (S1169 matched "Calendar Number 1169, Assembly Bill Number 4502B"); every bill the Secretary
+  reads in one turn is matched, not only the first; "Lay it aside" in a block that runs on is
+  still laid aside; a roll call with no Nays gives its tally when the bill's outcome follows it;
+  and a debated or voted block ends at its vote rather than the next bill read. Transcript text
+  comes from the local copy, else from `GET /transcripts/{dateTime}` with a key, at most four a
+  call. No video time yet; `video_status` is unchanged. Cross-check against the prototype:
+  `eval/moments/compare-prototype.mjs`.
+
 ### Fixed
 
 - **Corpus build: the Assembly resolutions calendar no longer fails the nyassembly.gov step**

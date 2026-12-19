@@ -1,0 +1,94 @@
+{
+  "chamber": "senate",
+  "session": "2011-2012",
+  "adopted_by": [
+    {
+      "printNo": "R7",
+      "session": 2011,
+      "title": "Providing for adoption of Rules of the Senate for a certain period of time",
+      "status": "Adopted",
+      "action_date": "2011-01-05",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2011/R7?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2011/R7"
+    },
+    {
+      "printNo": "R260",
+      "session": 2011,
+      "title": "Providing for the adoption of the Rules of the Senate for a certain period of time",
+      "status": "Adopted",
+      "action_date": "2011-01-18",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2011/R260?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2011/R260"
+    },
+    {
+      "printNo": "R338",
+      "session": 2011,
+      "title": "Establishes the rules of the Senate for the 2011-2012 session",
+      "status": "Adopted",
+      "action_date": "2011-01-31",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2011/R338?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2011/R338"
+    }
+  ],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "resolutions/2011-R260.json",
+      "description": "Open Legislation API record for resolution R260 of 2011 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2011/R260?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "6a57821d48f250b80a714a18eb0b18f4668835a9780d4fc90aa95a20b54670e6",
+      "bytes": 4024,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2011/R260"
+    },
+    {
+      "file": "resolutions/2011-R338.json",
+      "description": "Open Legislation API record for resolution R338 of 2011 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2011/R338?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "b9c40742d76bcd8d3322b494b4b9086f4f170d6697f789df8eace44c1b7c6e48",
+      "bytes": 168598,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2011/R338"
+    },
+    {
+      "file": "resolutions/2011-R338.pdf",
+      "description": "Official PDF of resolution R338 of 2011, from the Open Legislation PDF endpoint",
+      "original_url": "https://legislation.nysenate.gov/pdf/bills/2011/R338",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "afa01d3b5caeb4b0390c41795bbedfa461df9c4b7fdb281a7c959772dadcc718",
+      "bytes": 79365,
+      "how_found": "Open Legislation PDF endpoint (no key needed)",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2011/R338"
+    },
+    {
+      "file": "resolutions/2011-R7.json",
+      "description": "Open Legislation API record for resolution R7 of 2011 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2011/R7?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "a5af21798c90131d71d89762c5174734ebbcfa81f3bbf56afe4eeed803991c97",
+      "bytes": 155842,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2011/R7"
+    },
+    {
+      "file": "resolutions/2011-R7.pdf",
+      "description": "Official PDF of resolution R7 of 2011, from the Open Legislation PDF endpoint",
+      "original_url": "https://legislation.nysenate.gov/pdf/bills/2011/R7",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "fa4bb8c4300b156a5a61af1d041595700cc244247ff6ed4579d0a6d87b9b3aa3",
+      "bytes": 79443,
+      "how_found": "Open Legislation PDF endpoint (no key needed)",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2011/R7"
+    }
+  ],
+  "notes": [
+    "R7 adopted rules for \"a certain period of time\"; R338 (2011-01-31) established the 2011-12 rules. No published PDF capture found."
+  ]
+}

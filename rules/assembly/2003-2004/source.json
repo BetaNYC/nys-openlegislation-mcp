@@ -1,0 +1,21 @@
+{
+  "chamber": "assembly",
+  "session": "2003-2004",
+  "adopted_by": [],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "rules-index.html",
+      "description": "Assembly Rules index page only (header names E4 of 2003). Rule pages were not captured for this session.",
+      "original_url": "http://assembly.state.ny.us/Rules/",
+      "archive_url": "https://web.archive.org/web/20041009194836id_/http://assembly.state.ny.us/Rules/",
+      "archive_capture": "20041009194836",
+      "retrieved": "2026-12-18",
+      "sha256": "9a91be7a1f60245c2d828f07a32bddcd34aa49332f7cfc76568f2aef88b237f6",
+      "bytes": 11033,
+      "how_found": "Internet Archive CDX API search"
+    }
+  ],
+  "notes": [],
+  "resolutions_named_in_document": "Assembly Resolution 4 of 2003"
+}

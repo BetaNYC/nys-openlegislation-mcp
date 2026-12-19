@@ -1,0 +1,171 @@
+{
+  "success" : true,
+  "message" : "Data for bill E644-2019",
+  "responseType" : "bill",
+  "result" : {
+    "basePrintNo" : "E644",
+    "session" : 2019,
+    "basePrintNoStr" : "E644-2019",
+    "printNo" : "E644",
+    "billType" : {
+      "chamber" : "ASSEMBLY",
+      "desc" : "Rules and Extraordinary Session",
+      "resolution" : true
+    },
+    "title" : "Amends Rules III, IV and VI of the Assembly Rules, in relation to the introduction of bills and resolutions, reference of bills to the Committee on Rules and ascertaining a quorum",
+    "activeVersion" : "",
+    "year" : 2020,
+    "publishedDateTime" : "2020-01-09T17:14:12.924308",
+    "substitutedBy" : null,
+    "sponsor" : {
+      "member" : {
+        "memberId" : 591,
+        "chamber" : "ASSEMBLY",
+        "incumbent" : false,
+        "fullName" : "Crystal Peoples-Stokes",
+        "shortName" : "PEOPLES-STOKE",
+        "imgName" : "591_crystal_peoples-stokes.jpg",
+        "sessionMemberId" : 1328,
+        "sessionYear" : 2019,
+        "districtCode" : 141,
+        "alternate" : true
+      },
+      "budget" : false,
+      "rules" : false,
+      "redistricting" : false
+    },
+    "reprintOf" : null,
+    "summary" : "",
+    "signed" : false,
+    "adopted" : true,
+    "vetoed" : false,
+    "status" : {
+      "statusType" : "ADOPTED",
+      "statusDesc" : "Adopted",
+      "actionDate" : "2020-01-13",
+      "committeeName" : null,
+      "billCalNo" : null
+    },
+    "milestones" : {
+      "items" : [ {
+        "statusType" : "ADOPTED",
+        "statusDesc" : "Adopted",
+        "actionDate" : "2020-01-13",
+        "committeeName" : null,
+        "billCalNo" : null
+      } ],
+      "size" : 1
+    },
+    "actions" : {
+      "items" : [ {
+        "billId" : {
+          "basePrintNo" : "E644",
+          "session" : 2019,
+          "basePrintNoStr" : "E644-2019",
+          "printNo" : "E644",
+          "version" : ""
+        },
+        "date" : "2020-01-09",
+        "chamber" : "ASSEMBLY",
+        "sequenceNo" : 1,
+        "text" : "INTRODUCED"
+      }, {
+        "billId" : {
+          "basePrintNo" : "E644",
+          "session" : 2019,
+          "basePrintNoStr" : "E644-2019",
+          "printNo" : "E644",
+          "version" : ""
+        },
+        "date" : "2020-01-13",
+        "chamber" : "ASSEMBLY",
+        "sequenceNo" : 2,
+        "text" : "ADOPTED"
+      } ],
+      "size" : 2
+    },
+    "publishStatusMap" : {
+      "items" : {
+        "" : {
+          "version" : "",
+          "published" : true,
+          "effectDateTime" : "2020-01-09T17:14:12.924308"
+        }
+      },
+      "size" : 1
+    },
+    "programInfo" : null,
+    "amendmentVersions" : {
+      "items" : [ "" ],
+      "size" : 1
+    },
+    "amendments" : {
+      "items" : {
+        "" : {
+          "basePrintNo" : "E644",
+          "session" : 2019,
+          "basePrintNoStr" : "E644-2019",
+          "printNo" : "E644",
+          "version" : "",
+          "publishDate" : "2020-01-09",
+          "sameAs" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "memo" : "",
+          "lawSection" : "Resolutions, Assembly",
+          "lawCode" : "",
+          "actClause" : "",
+          "fullTextFormats" : [ "PLAIN" ],
+          "fullText" : "\n \nAssembly Resolution No. 644\n \nBY: M. of A. Peoples-Stokes\n \n           amending subdivision a of section 4 of Rule III\n        of the Assembly rules, in relation to the  unlimited\n        introduction  of  bills;  amending  subdivision a of\n        section 5 of Rule III  of  the  Assembly  rules,  in\n        relation  to  introduction  of resolutions; amending\n        subdivision n  of  section  6  of  Rule  IV  of  the\n        Assembly  rules,  in  relation to referring bills to\n        the Committee on Rules; and amending paragraph e  of\n        section  2  of  Rule  VI  of  the Assembly rules, in\n        relation to ascertaining the presence of a quorum\n \n  RESOLVED, That subdivision a  of  section  4  of  Rule  III  of  the\nAssembly rules is amended to read as follows:\n \n  a.  The  final  day for the unlimited introduction of bills, including\nthose recommended by the state  government,  local  governments,  public\nauthorities  and other public corporations and all departments, agencies\nand other instrumentalities thereof shall be the [last  Tuesday  in  May\nof]  Monday  of  the  week  four  weeks  before the scheduled end of the\nlegislative session as established by the annual legislative calendar in\nthe second year of the term of the Assembly. After [the last Tuesday  in\nMay of] such date in the second year, no bill shall be introduced except\nby  the  Committee  on  Rules,  by  message from the Senate or, with the\nconsent of the Speaker, by members elected at  a  special  election  who\ntake office on or after the first Tuesday in May.\n \n  RESOLVED,  That  subdivision  a  of  section  5  of  Rule III of the\nAssembly rules is amended to read as follows:\n \n  a. Original resolutions, concurrent or otherwise other than privileged\nresolutions may be introduced by a member  under  the  proper  order  of\nbusiness  on  or  before the [last Tuesday in May of] Monday of the week\nfour weeks before the  scheduled  end  of  the  legislative  session  as\nestablished by the annual legislative calendar in the second year of the\nterm  of  the Assembly.  After [the last Tuesday in May of] such date in\nthe second year no such resolution shall be  introduced  except  by  the\nCommittee on Rules or by message from the Senate or, with the consent of\nthe Speaker, by members elected at a special election who take office on\nor  after  the  last  Tuesday  in  May.    Such  resolutions shall be in\nquadruplicate and bear the name of the introducer and shall be  referred\nto a standing committee for consideration and report. No such resolution\nmay  be introduced unless copies thereof first shall have been furnished\nto the Speaker, the Majority Leader and the Minority Leader. Before  the\nHouse  may  vote  on  a  resolution,  copies of such resolution shall be\nplaced on each member's desk prior to such vote in written or electronic\nformat.\n \n  RESOLVED, That subdivision n of section 6 of Rule IV of the Assembly\nrules is amended to read as follows:\n \n  n. On and after the [first legislative day in June] Monday of the week\nthree weeks before the scheduled  end  of  the  legislative  session  as\nestablished  by  the  annual  legislative  session  calendar,  all bills\n \nfavorably reported by a standing  committee  which  would  otherwise  be\nplaced  on  the order of second reading shall be referred, in accordance\nwith paragraph one of subdivision b of section ten of Rule  IV,  to  the\nCommittee on Rules.\n \n  RESOLVED, That subdivision e of section 2 of Rule VI of the Assembly\nrules is amended to read as follows:\n \n  e. The Acting Clerk of the Assembly shall [call the roll to] ascertain\nthe presence of a quorum.\n\n",
+          "fullTextHtml" : "",
+          "fullTextTemplate" : "",
+          "coSponsors" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "multiSponsors" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "uniBill" : false,
+          "relatedLaws" : {
+            "items" : { },
+            "size" : 0
+          },
+          "stricken" : false
+        }
+      },
+      "size" : 1
+    },
+    "votes" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "vetoMessages" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "approvalMessage" : null,
+    "additionalSponsors" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "pastCommittees" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "previousVersions" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "committeeAgendas" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "calendars" : {
+      "items" : [ ],
+      "size" : 0
+    }
+  }
+}

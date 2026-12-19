@@ -1,0 +1,21 @@
+{
+  "chamber": "senate",
+  "session": "1999-2000",
+  "adopted_by": [],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "rules.html",
+      "description": "Rules of the Senate as posted on the old Senate site (raw HTML capture, Wayback id_ URL)",
+      "original_url": "http://www.senate.state.ny.us:80/rules.html",
+      "archive_url": "https://web.archive.org/web/20000817115637id_/http://www.senate.state.ny.us:80/rules.html",
+      "archive_capture": "20000817115637",
+      "retrieved": "2026-12-18",
+      "sha256": "7bcf92d7326e3d9e332fb847133754e10d6e9c2499dbd29f7d93eb11e6cdd6df",
+      "bytes": 196965,
+      "how_found": "Internet Archive CDX API search (url senate.state.ny.us, matchType=domain, filter rules)"
+    }
+  ],
+  "notes": [],
+  "resolutions_named_in_document": "Senate Resolution 9 of 1999"
+}

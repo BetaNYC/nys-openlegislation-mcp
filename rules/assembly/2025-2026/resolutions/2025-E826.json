@@ -1,0 +1,171 @@
+{
+  "success" : true,
+  "message" : "Data for bill E826-2025",
+  "responseType" : "bill",
+  "result" : {
+    "basePrintNo" : "E826",
+    "session" : 2025,
+    "basePrintNoStr" : "E826-2025",
+    "printNo" : "E826",
+    "billType" : {
+      "chamber" : "ASSEMBLY",
+      "desc" : "Rules and Extraordinary Session",
+      "resolution" : true
+    },
+    "title" : "Amends Rules I, III, V and VIII of the Assembly Rules, in relation to the powers and duties of the Speaker, the consideration of bills and resolutions and the disclosure of records",
+    "activeVersion" : "",
+    "year" : 2026,
+    "publishedDateTime" : "2026-01-10T09:59:07.335243",
+    "substitutedBy" : null,
+    "sponsor" : {
+      "member" : {
+        "memberId" : 591,
+        "chamber" : "ASSEMBLY",
+        "incumbent" : false,
+        "fullName" : "Crystal Peoples-Stokes",
+        "shortName" : "PEOPLES-STOKES",
+        "imgName" : "591_crystal_peoples-stokes.jpg",
+        "sessionMemberId" : 2521,
+        "sessionYear" : 2025,
+        "districtCode" : 141,
+        "alternate" : false
+      },
+      "budget" : false,
+      "rules" : false,
+      "redistricting" : false
+    },
+    "reprintOf" : null,
+    "summary" : "",
+    "signed" : false,
+    "adopted" : true,
+    "vetoed" : false,
+    "status" : {
+      "statusType" : "ADOPTED",
+      "statusDesc" : "Adopted",
+      "actionDate" : "2026-01-12",
+      "committeeName" : null,
+      "billCalNo" : null
+    },
+    "milestones" : {
+      "items" : [ {
+        "statusType" : "ADOPTED",
+        "statusDesc" : "Adopted",
+        "actionDate" : "2026-01-12",
+        "committeeName" : null,
+        "billCalNo" : null
+      } ],
+      "size" : 1
+    },
+    "actions" : {
+      "items" : [ {
+        "billId" : {
+          "basePrintNo" : "E826",
+          "session" : 2025,
+          "basePrintNoStr" : "E826-2025",
+          "printNo" : "E826",
+          "version" : ""
+        },
+        "date" : "2026-01-10",
+        "chamber" : "ASSEMBLY",
+        "sequenceNo" : 1,
+        "text" : "INTRODUCED"
+      }, {
+        "billId" : {
+          "basePrintNo" : "E826",
+          "session" : 2025,
+          "basePrintNoStr" : "E826-2025",
+          "printNo" : "E826",
+          "version" : ""
+        },
+        "date" : "2026-01-12",
+        "chamber" : "ASSEMBLY",
+        "sequenceNo" : 2,
+        "text" : "ADOPTED"
+      } ],
+      "size" : 2
+    },
+    "publishStatusMap" : {
+      "items" : {
+        "" : {
+          "version" : "",
+          "published" : true,
+          "effectDateTime" : "2026-01-10T09:59:07.569"
+        }
+      },
+      "size" : 1
+    },
+    "programInfo" : null,
+    "amendmentVersions" : {
+      "items" : [ "" ],
+      "size" : 1
+    },
+    "amendments" : {
+      "items" : {
+        "" : {
+          "basePrintNo" : "E826",
+          "session" : 2025,
+          "basePrintNoStr" : "E826-2025",
+          "printNo" : "E826",
+          "version" : "",
+          "publishDate" : "2026-01-10",
+          "sameAs" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "memo" : "",
+          "lawSection" : "Resolutions, Assembly",
+          "lawCode" : "",
+          "actClause" : "",
+          "fullTextFormats" : [ "PLAIN" ],
+          "fullText" : " \nAssembly Resolution No. 826\n \nBY: M. of A. Peoples-Stokes\n \n        Assembly   Resolution   Amending  subdivision  c  of\n        section 1 of  Rule  I  of  the  Assembly  rules,  in\n        relation  to  powers  and  duties  of  the  Speaker;\n        amending subdivisions d, e and f  of  section  5  of\n        Rule  III  of  the  Assembly  rules,  in relation to\n        resolutions; amending subdivision b of section 1  of\n        Rule  V of the Assembly rules, in relation to remote\n        attendance by members; amending subdivisions b and c\n        of section 2 of Rule V of  the  Assembly  rules,  in\n        relation  to procedural votes; amending section 6 of\n        Rule V of the Assembly rules,  in  relation  to  the\n        consideration   of   bills   and   resolutions;  and\n        amending subdivision a of section 2 of Rule VIII  of\n        the Assembly rules, in relation to the disclosure of\n        records\n \n  RESOLVED,  That  paragraphs 1 and 2 of subdivision c of Section 1 of\nRule I of the Assembly Rules are amended to read as follows:\n \n  (1) shall preserve order and decorum, name the member entitled to  the\nfloor when more than one member seeks to be recognized [and, in debate],\nprevent  personal  reflections and confine members to the question under\ndiscussion;\n \n  (2) shall decide all questions of order subject to appeal to the House\nand on every appeal shall have the right, from the Chair, to assign  the\nreason for such decision; in case of such appeal [no member], the member\nappealing shall not speak more than once, nor for more than 15 minutes;\n \n  RESOLVED,  That  subdivisions d, e and f of Section 5 of Rule III of\nthe Assembly Rules are amended to read as follows:\n \n  d. Concurrent resolutions proposing amendments to the Constitution  of\nthe State [and], concurrent resolutions ratifying proposed amendments to\nthe Constitution of the United States, concurrent resolutions requesting\nor   rescinding  a  call  for  a  convention  under  Article  V  of  the\nConstitution of the  United  States,  and  resolutions  calling  for  or\nleading to expenditures shall[, for all legislative purposes,] be deemed\nto be and treated as bills under these Rules.\n \n  e.  All  resolutions  calling  for  or leading to expenditures, except\nresolutions for printing extra copies of bills,  documents  and  chapter\nslips,  shall  be referred to the Committee on Ways and Means [and all].\nAll other resolutions shall be  referred  to  the  appropriate  standing\ncommittee  or  to  an  assembly  calendar, as the Speaker may designate,\nprovided,  however,  resolutions   recommending,   urging,   supporting,\naltering  or  condemning  a  position or change in foreign policy of the\nUnited States Government or the domestic or foreign affairs of any other\ngovernment of the world shall not be referred to any  committee  nor  an\nassembly calendar.\n \n  f.  [All]  Except  as  otherwise  provided by these rules, resolutions\nshall be adopted by a majority vote of the members present and  voting[,\n \nprovided,  however,  concurrent  resolutions proposing amendments to the\nConstitution of the State or ratifying amendments to the Constitution of\nthe United  States  and  resolutions  calling  for  or  leading  to  the\nexpenditure of money shall be adopted by a vote of a majority of all the\nmembers elected to the Assembly].\n \n  RESOLVED,  That subdivision b of Section 1 of Rule V of the Assembly\nRules is amended to read as follows:\n \n  b. The bar of the House shall be deemed to include the entire Assembly\nChamber and lobbies contiguous thereto as  designated  by  the  Speaker.\n[During  a state of emergency, if authorized by law,] Provided, however,\nwhere otherwise authorized by law or executive order,  the  bar  of  the\nHouse  may  be  extended, at the discretion of the Speaker, to allow for\nmembers to be in attendance in any proceeding of  the  House  by  remote\nmeans  [including  teleconference  and  videoconference and such members\nshall be continuously  recorded  in  attendance  by  the  Clerk  of  the\nAssembly.  Any  member  deemed  to be present remotely during a state of\nemergency, if authorized by law, may submit requests for recognition  to\nthe   presiding   officer  by  electronic  means  for  participation  in\nproceedings and no]. Remote attendance by any member for any  proceeding\nof  the  House  shall  be  in accordance with any policies or procedures\npromulgated by the Speaker. A technical  failure  [on  the  part  of  an\nindividual  member  or  a  group of] resulting in a broken connection to\nremote proceedings for one or more members  [that  breaks  their  remote\nconnection  to the proceedings] shall not invalidate any action taken by\nthe majority of the Assembly.\n \n  RESOLVED, That subdivisions b and c of Section 2 of Rule  V  of  the\nAssembly Rules is amended to read as follows:\n \n  b.  [The]  Except  as  otherwise  provided  in  subdivision  c of this\nsection, the yeas and nays shall be taken individually of each member on\nthe final passage of a bill and on any other question whenever  required\nby  any fifteen members (unless a division by yeas and nays be pending),\nand when so taken each member's affirmative or negative  vote  shall  be\nentered  through the electronic voting system or in such other manner as\nmay be prescribed by the Speaker and entered on the Journal.  Such  roll\ncall  shall  remain  open  for a period of not less than one minute, and\nshall be designated a slow roll call. During such  roll  call,  no  vote\nshall  be  recorded  unless the member voting is at his or her regularly\nassigned seat or is serving or acting as Speaker, Majority  or  Minority\nLeader.\n \n  c.  In  the  event  a  slow  roll  call  is  not requested pursuant to\nsubdivision b, or when the question before the House is procedural,  the\nyeas  and  nays  on  the  final  passage of a bill or any other question\nbefore the House shall be taken  by  a  fast  roll  call  and  a  member\ndesiring  to  vote  in  the  negative on such a roll call shall do so by\nentering a negative vote through the electronic voting system or in such\nother manner as may be prescribed by  the  Speaker.  All  other  members\nshall be recorded in the affirmative.\n \n  RESOLVED,  That Section 6 of Rule V of the Assembly Rules is amended\nto read as follows:\n \n  § 6. [Debate] Consideration of bills and  resolutions.  a.  No  member\nrising to debate, to give notice, make a motion or report, or to present\n \na  petition  or  other paper, shall proceed until such member shall have\naddressed the Speaker from his or her place and has been  recognized  by\nthe  Speaker.  While a member is speaking, no member shall entertain any\nprivate discourse or pass between the member speaking and the Chair.\n \n  b.  Unless  otherwise  provided by these Rules, no member shall speak,\nexcept in his or  her  place,  nor  more  than  once  [on  any  bill  or\namendment,]  without  leave  of  the House and no member shall speak for\nmore than [fifteen minutes] the time prescribed herein except by consent\nof two-thirds  of  the  members  present.  [The  floor  leader  of  each\nconference  or  his  or her designee may be granted a second, additional\nfifteen minutes to speak during the debate on  any  bill  or  amendment.\nConsideration  of  any  bill  and amendment shall not exceed five hours;\nwith four hours allocated for debate and up to one  hour  allocated  for\nexplanations  of  vote;  provided,  however  that  a  member desiring to\nexplain his or her vote upon the final passage of a  bill  or  upon  the\npassage  of  a  resolution requiring the expenditure of money may make a\nbrief statement, not to exceed two minutes, in explanation of such vote;\nand further provided that in addition to the foregoing, the sponsor of a\nbill may make a statement not to exceed five minutes for the purpose  of\nopening  debate  on  such  bill.   Except as otherwise provided by these\nRules for concurrent resolutions, no member shall speak more  than  once\nand for no more than five minutes on any resolution without leave of the\nHouse.  Debate on any resolution, except as otherwise provided, shall be\nlimited to thirty minutes. Members may be granted permission to submit a\nwritten  statement  to  extend  upon  their remarks on the floor for the\nrecord; such remarks must comply in all  respects  with  the  rules  and\ncustoms  and practices of the House relating to debate to be included in\nthe record.]\n \n  1. No member shall speak on  any  bill  or  amendment  for  more  than\nfifteen  minutes, provided, however, the floor leader of each conference\nor a designee thereof  may  be  granted  a  second,  additional  fifteen\nminutes to speak on any bill or amendment.\n  2.  No member shall speak for more than two minutes in any explanation\nof vote upon the final passage of a bill.\n  3. In addition to the foregoing, the sponsor of, or member  designated\nto  debate, any bill may make a statement not to exceed five minutes for\nthe purpose of opening debate on such bill.\n  4. Consideration of any bill,  and  any  proposed  amendment  thereto,\nshall  not exceed five hours; with up to four hours allocated for debate\nand up to one hour  allocated  for  explanations  of  votes.  The  times\nallocated  herein  shall  be  divided  evenly  between  each conference,\nprovided, however, such division shall not  apply  to  consideration  of\nbills  submitted  by the Governor under Article VII of the Constitution,\nincluding  the  Assembly's  response  thereto,  concurrent   resolutions\nproposing  amendments  to the Constitution of the State, or as otherwise\nagreed to by the Speaker and Minority Leader.\n  5. No member shall speak for more than five minutes on any  resolution\nwithout  leave  of  the  House. Consideration of any resolution shall be\nlimited to thirty minutes.\n  6. Members may be granted permission to submit a written statement  as\na  substitution for or to extend upon their remarks on the floor for the\nrecord; such remarks must comply in all  respects  with  the  rules  and\ncustoms  and practices of the House relating to debate to be included in\nthe record.\n \n  c. If any member, in speaking, fails  to  maintain  decorum,  deviates\nfrom  the  subject matter of the question before the House, or otherwise\ntransgresses the Rules of the House, the Speaker may call such member to\norder, in which case the member so called to order shall immediately sit\ndown, and shall not rise unless to explain or proceed in order.\n \n  d.  While  the  Speaker  is  putting  a question, or a roll call is in\nprogress or a count is being had, no member shall speak or leave his  or\nher  place.  When  the  House  shall be equally divided on any question,\nincluding the Speaker's vote, the question shall be deemed to  be  lost.\nAll questions relating to the priority of one question or subject matter\nover another, under the same order of business, shall be decided without\ndebate. If any question contains several distinct propositions, it shall\nbe  divided  by  the Chair at the request of any member, but a motion to\nstrike out and insert shall be indivisible. All questions of  order,  as\nthey  shall  occur,  with the decisions thereon, shall be entered in the\nJournal, and, at the close of the  session,  a  statement  of  all  such\nquestions  and  decisions  shall  be  printed  at the close of and as an\nappendix to the Journal.\n \n  RESOLVED, That the opening paragraph and subparagraph b of paragraph\n2 of subdivision a of Section 2 of Rule VIII of the Assembly  Rules  are\namended to read as follows:\n \n  In  addition  to any records required to be made available pursuant to\nthe provisions of section eighty-eight of the public  officers  law  and\nthe  rules  and  regulations  promulgated thereunder, all other existing\ncentral administrative records  maintained  by  the  Assembly  shall  be\navailable  for  public  inspection and copying, except that the Assembly\nmay deny access to records or portions thereof that:\n \n  (b) names, addresses, numbers or other personal identifying details of\n[telephone] communications  or  [mail]  correspondence  made  by  or  to\nMembers of the Assembly or employees thereof;\n\n",
+          "fullTextHtml" : "",
+          "fullTextTemplate" : "",
+          "coSponsors" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "multiSponsors" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "uniBill" : false,
+          "relatedLaws" : {
+            "items" : { },
+            "size" : 0
+          },
+          "stricken" : false
+        }
+      },
+      "size" : 1
+    },
+    "votes" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "vetoMessages" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "approvalMessage" : null,
+    "additionalSponsors" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "pastCommittees" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "previousVersions" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "committeeAgendas" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "calendars" : {
+      "items" : [ ],
+      "size" : 0
+    }
+  }
+}

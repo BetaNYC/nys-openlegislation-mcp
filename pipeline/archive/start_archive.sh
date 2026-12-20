@@ -9,7 +9,8 @@ set -u
 : ${NAS_ROOT:?set NAS_ROOT} ${HOLD_ROOT:?set HOLD_ROOT}
 STATE=${STATE_DIR:-$HOME/.granicus-archive}
 mkdir -p "$STATE"
-pgrep -f 'start_archive\.sh|run_archive\.sh' | grep -qvx "$$" && exit 0  # one at a time
+# One at a time. Anchored so a shell or editor that merely mentions the scripts doesn't count.
+pgrep -f '^/bin/zsh [^ ]*(start|run)_archive\.sh$' | grep -qvx "$$" && exit 0
 can_write() {
   [[ -d "$NAS_ROOT" ]] || return 1
   ( : > "$NAS_ROOT/.write-probe" ) 2>/dev/null &

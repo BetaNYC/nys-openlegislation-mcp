@@ -49,7 +49,30 @@ can't fill the local disk.
 
 Settings: `ARCHIVE_ROOT` (required), `VIEWS` (default `6,8,7`), `MEDIA` (`mp3`, `mp4` or both),
 `LIMIT` (clips per run), `STATE_DIR` (default `~/.granicus-archive`), `PHASES` and `BLOCK_WAIT`
-(runner only). Stop: `touch ~/.granicus-archive/STOP` finishes the current clip and exits.
+(runner only), `LEDGER_SKIP` and `MIN_FREE_GB` (default 25; below it the run stops with exit
+4). Stop: `touch ~/.granicus-archive/STOP` finishes the current clip and exits.
+
+### On a schedule, and when the share is out of reach
+
+Point the scheduler (launchd, cron) at `start_archive.sh`, every 30 minutes or so, with
+`NAS_ROOT` (the main archive) and `HOLD_ROOT` (a folder on a local disk). If a run is already
+going, it does nothing. Otherwise it checks that it can write to `NAS_ROOT` and saves there.
+If it can't, it saves to `HOLD_ROOT` and fetches only what the main archive lacks, going by the
+ledger (`~/.granicus-archive/ledger.jsonl`, one line per saved clip).
+
+This matters on macOS: a launchd job may be refused a network share until the user allows it
+in System Settings → Privacy & Security. The refusal shows up as a hang, not an error, so
+`start_archive.sh` gives the check 15 seconds.
+
+Once the share can be written again, move the held clips in from a session that can write
+there:
+
+```bash
+NAS_ROOT=... HOLD_ROOT=... python3 merge_holding.py           # dry run
+NAS_ROOT=... HOLD_ROOT=... python3 merge_holding.py --apply
+```
+
+It moves files the main archive lacks, merges each `media.json`, and deletes nothing.
 
 ## Layout
 

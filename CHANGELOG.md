@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and durations in `media.json`. It fetches through a real Chrome window, one file at a time,
   re-checks captions that are not posted yet, and stops on a 403 or 429. `run_archive.sh` runs the
   audio pass, then the video pass.
+  `start_archive.sh` is the scheduler entry point: one run at a time, and when it cannot write to
+  the main archive (a macOS launchd job refused a network share hangs instead of failing) it saves
+  to a local holding folder, fetching only what a ledger of saved clips lacks. `merge_holding.py`
+  moves held clips into the main archive later. Runs stop below `MIN_FREE_GB` free space.
 
 ### Fixed
 

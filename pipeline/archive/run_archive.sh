@@ -13,6 +13,7 @@ for media in $phases; do
     MEDIA=$media uv run -q --python 3.12 granicus_archive.py
     rc=$?
     [[ -n "$(ls $STATE/STOP.used-* 2>/dev/null)" && $(tail -1 $STATE/archive.log) == *"stopped (STOP file)"* ]] && exit 0
+    [[ $rc -eq 4 ]] && { echo "$(date '+%F %T') runner: low disk, stopping" >> $STATE/archive.log; exit 4; }
     [[ $rc -eq 3 ]] && { sleep ${BLOCK_WAIT:-21600}; continue; }
     [[ $rc -ne 0 ]] && { echo "$(date '+%F %T') runner: exit $rc, retry in 10 min" >> $STATE/archive.log; sleep 600; continue; }
     break

@@ -21,7 +21,9 @@ Settings (environment):
   VIEWS         Granicus view ids to walk, default "6,8,7" (6 sessions, 8 hearings, 7 events)
   MEDIA         "mp3", "mp4" or "mp3,mp4" (default "mp3")
   LIMIT         stop after this many clips this run (default: no limit)
-  STATE_DIR     Chrome profile, staging area, log and STOP file (default ~/.granicus-archive)
+  STATE_DIR     Chrome profile, staging area, log, ledger and STOP file (default ~/.granicus-archive)
+  LEDGER_SKIP   "1": skip clips the ledger already lists, without looking in ARCHIVE_ROOT
+  MIN_FREE_GB   stop (exit 4) when ARCHIVE_ROOT has less free space than this (default 25)
 
 Stop early: touch $STATE_DIR/STOP (finishes the current clip). A 403 or 429 from the site stops
 the run at once with exit code 3, so a scheduler can wait before trying again.
@@ -39,10 +41,39 @@ MEDIA = {m.strip() for m in os.environ.get("MEDIA", "mp3").split(",") if m.strip
 LIMIT = int(os.environ.get("LIMIT") or 0)
 STATE = Path(os.environ.get("STATE_DIR") or "~/.granicus-archive").expanduser()
 STAGE, LOG, STOP = STATE / "staging", STATE / "archive.log", STATE / "STOP"
+# Ledger of saved clips, kept beside the log (not in ARCHIVE_ROOT), one JSON line per saved clip.
+# With LEDGER_SKIP=1 a clip the ledger already has is skipped without looking in ARCHIVE_ROOT,
+# so a run pointed at a holding folder does not fetch again what the main archive has.
+LEDGER, LEDGER_SKIP = STATE / "ledger.jsonl", os.environ.get("LEDGER_SKIP") == "1"
+MIN_FREE_GB = float(os.environ.get("MIN_FREE_GB") or 25)
+
+
+def ledger_media():
+    got = {}
+    if LEDGER.exists():
+        for line in LEDGER.read_text().splitlines():
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            got.setdefault(r["clip"], set()).update(r.get("media", []))
+    return got
+
+
+def ledger_add(clip, media, root):
+    with LEDGER.open("a") as f:
+        f.write(json.dumps({"clip": clip, "media": sorted(media), "root": str(root), "at": now()}) + "\n")
 
 
 class Blocked(Exception):
     pass
+
+
+class LowDisk(Exception):
+    pass
+
+
+LEDGER_HAVE = {}
 
 
 def now():
@@ -218,11 +249,17 @@ def parse_player(src):
 
 async def archive_clip(ch, view, row):
     kind = KINDS.get(view, f"view{view}")
+    want = {m for m in MEDIA if row.get(m)}
+    if LEDGER_SKIP:  # holding folder: fetch only what the main archive does not have yet
+        want -= LEDGER_HAVE.get(row["clip"], set())
+        if not want:
+            return False
+    if shutil.disk_usage(ROOT).free < MIN_FREE_GB * 1e9:
+        raise LowDisk(f"under {MIN_FREE_GB:g} GB free on {ROOT}")
     d = iso_date(row["date"])
     folder = ROOT / kind / d[:4] / f"{d}-{slug(row['name'])}-c{row['clip']}"
     mpath = folder / "media.json"
     meta = json.loads(mpath.read_text()) if mpath.exists() else {}
-    want = {m for m in MEDIA if row.get(m)}
     have = {m for m in want if meta.get("files", {}).get(m)}
     pages_done = meta.get("pages_fetched")
     caps_pending = meta.get("captions") == "pending"
@@ -258,6 +295,7 @@ async def archive_clip(ch, view, row):
         info = await ch.download(row[m], folder / ("audio.mp3" if m == "mp3" else "video.mp4"))
         meta["files"][m] = info
         mpath.write_text(json.dumps(meta, indent=1))
+    ledger_add(row["clip"], meta["files"], ROOT)
     log(f"ok c{row['clip']} {kind} {d} {row['name'][:60]} "
         f"[{','.join(sorted(meta['files']))}; captions {meta['captions']}; {meta.get('index_points', 0)} index pts]")
     return True
@@ -268,6 +306,7 @@ async def main():
         sys.exit(f"ARCHIVE_ROOT {ROOT} does not exist (is the share mounted?)")
     STATE.mkdir(parents=True, exist_ok=True)
     (ROOT / "_index").mkdir(parents=True, exist_ok=True)
+    LEDGER_HAVE.update(ledger_media())
     log(f"start views={','.join(VIEWS)} media={','.join(sorted(MEDIA))} root={ROOT}")
     done = 0
     async with async_playwright() as p:
@@ -289,7 +328,7 @@ async def main():
                         if await archive_clip(ch, view, row):
                             done += 1
                             await asyncio.sleep(random.uniform(3, 8))
-                    except Blocked:
+                    except (Blocked, LowDisk):
                         raise
                     except Exception as e:
                         log(f"FAIL c{row['clip']} {row['name'][:60]}: {' '.join(str(e).split())[:300]}")
@@ -301,6 +340,9 @@ async def main():
         except Blocked as e:
             log(f"BLOCKED: {e}. Stopping; try again later.")
             return 3
+        except LowDisk as e:
+            log(f"LOW DISK: {e}. Stopping.")
+            return 4
         finally:
             await ch.close()
 

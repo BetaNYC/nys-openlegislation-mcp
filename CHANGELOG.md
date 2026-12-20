@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sherpa-onnx) and name speakers from cues, the official floor transcript and a voiceprint
   library. Runs outside the server; not in the npm package. Saved as they ran on 2026-12-18;
   machine names and the cookie file path come from environment settings. `run_all.py` can split
-  the work by year with a second machine (`YEARS`, `years.txt`, `SEND_TO`) and stops cleanly on a
+  the work by year with a second machine (`YEARS`, `years.txt`, `SEND_TO`), lets a smaller machine
+  skip very long hearings (`MAX_HOURS`), logs each failed step's exit code, and stops cleanly on a
   `STOP` file.
 - **`pipeline/audio/verify_guests.py`: guest names checked against official lists** (#172).
   Nominee and witness names heard in committee video are matched to the floor transcript's

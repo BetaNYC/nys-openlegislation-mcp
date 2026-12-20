@@ -12,6 +12,9 @@ Two machines can share the work, split by year:
   SEND_TO   rsync target (host:path to the other machine's out/). Set it on a helper machine: after
             each video its out/<id>.* files are copied there, and the guest and dictionary steps are
             left to that machine.
+  MAX_HOURS skip videos longer than this many hours (default: no limit). Set it on a smaller helper
+            machine: a 10-hour hearing needs more memory than a 16 GB Mac can spare, so leave those
+            to the bigger machine. Skipped videos are not marked failed.
   STOP      touch ~/senate-diarize/STOP to finish the current video and exit (the file is removed).
 Each step runs as its own process, so the models leave memory between videos and the batch holds
 nothing once it exits."""
@@ -23,6 +26,7 @@ PY = f"{H}/.venv/bin/python"
 _y = os.environ.get("YEARS") or (open(f"{H}/years.txt").read().strip() if os.path.exists(f"{H}/years.txt") else "")
 YEARS = {y.strip() for y in _y.split(",") if y.strip()}
 SEND_TO = os.environ.get("SEND_TO", "")
+MAX_HOURS = float(os.environ.get("MAX_HOURS") or 0)
 STOP = f"{H}/STOP"
 
 
@@ -39,12 +43,13 @@ def done_ids(year):
 
 def video_meta(year, vid):
     """(kind, date, title): kind 0 = floor session, 1 = committee or meeting, 2 = other."""
-    t = json.load(open(f"{A}/{year}/{vid}.info.json")).get("title", "")
+    info = json.load(open(f"{A}/{year}/{vid}.info.json"))
+    t = info.get("title", "")
     m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", t)
     date = f"{m[3]}-{int(m[1]):02d}-{int(m[2]):02d}" if m else "0000-00-00"
     tl = t.lower()
     kind = 0 if "session" in tl else 1 if ("committee" in tl or "meeting" in tl) else 2
-    return kind, date, t
+    return kind, date, t, (info.get("duration") or 0) / 3600
 
 
 def queue():
@@ -60,7 +65,9 @@ def queue():
                 continue
             if os.path.exists(f"{H}/out/{vid}.named.thr0.6.json") or os.path.exists(f"{H}/out/{vid}.failed"):
                 continue
-            kind, date, t = video_meta(year, vid)
+            kind, date, t, hours = video_meta(year, vid)
+            if MAX_HOURS and hours > MAX_HOURS:
+                continue
             items.append((kind, year, date, vid, t))
     # floor first, newest year first, newest date first
     items.sort(key=lambda x: (x[0], -int(x[1]), -int(x[2].replace("-", ""))))
@@ -70,7 +77,9 @@ def queue():
 def run(cmd, vid, step):
     r = subprocess.run(["nice", "-n", "10"] + cmd, cwd=H, capture_output=True, text=True)
     if r.returncode:
-        log(f"FAIL {vid} {step}: {(r.stderr or r.stdout)[-400:]}")
+        # a negative code is a signal: -9 is usually the system killing the process for memory
+        why = f"killed by signal {-r.returncode}" if r.returncode < 0 else f"exit {r.returncode}"
+        log(f"FAIL {vid} {step} ({why}): {(r.stderr or r.stdout)[-400:]}")
     return r.returncode == 0
 
 
@@ -93,7 +102,7 @@ def dictionary_missing():
         year, vid = info.split("/")[-2], os.path.basename(info)[: -len(".info.json")]
         if not os.path.exists(f"{H}/out/{vid}.named.thr0.6.json") or os.path.exists(f"{H}/out/{vid}.dict.json"):
             continue
-        kind, date, _ = video_meta(year, vid)
+        kind, date, _, _ = video_meta(year, vid)
         steno = f"work/steno/steno_{date}.txt"
         if kind == 0 and os.path.exists(f"{H}/{steno}"):
             run([PY, "dictionary_candidates.py", "--steno", steno, "--date", date, "--", vid], vid, "dictionary")

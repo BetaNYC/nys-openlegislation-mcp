@@ -19,6 +19,8 @@
   <dict>
     <key>YEARS</key><string>YEARS</string>
     <key>SEND_TO</key><string>MAIN_HOST:senate-diarize/out/</string>
+    <!-- On a 16 GB Mac, leave hearings over 8 hours to the main machine. -->
+    <key>MAX_HOURS</key><string>8</string>
     <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
   </dict>
   <key>RunAtLoad</key><false/>

@@ -139,6 +139,11 @@ own process, so the models leave memory between videos, and the batch holds noth
    steps, and exits when its years are done.
 6. Stop it early: `touch ~/senate-diarize/STOP` finishes the current video and exits.
 
+Long hearings need a lot of memory: on a 16 GB helper, a 10.9-hour budget hearing stopped 40
+seconds into transcription, and the next long one pushed free memory down to 7%. The example job sets `MAX_HOURS=8`, so the helper skips anything longer and the main
+machine picks it up. A failed step now logs its exit code; "killed by signal 9" usually means the
+system ran out of memory.
+
 Start it through launchd, not with `nohup` from a terminal or agent shell: a batch started that
 way can end with the shell.
 

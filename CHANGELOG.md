@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`pipeline/archive/`: Assembly video library archive** (#178). `granicus_archive.py` saves each
+  Assembly clip on Granicus (floor sessions, public hearings, events) to one folder: MP3, MP4,
+  captions, timed index points with speaker names, agenda and the player page, with sizes, hashes
+  and durations in `media.json`. It fetches through a real Chrome window, one file at a time,
+  re-checks captions that are not posted yet, and stops on a 403 or 429. `run_archive.sh` runs the
+  audio pass, then the video pass.
+
 ### Fixed
 
 - **Corpus build: the Assembly resolutions calendar no longer fails the nyassembly.gov step**

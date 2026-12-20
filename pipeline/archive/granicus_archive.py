@@ -145,6 +145,8 @@ class Chrome:
         self.suggested = ev.get("suggestedFilename") or ""
 
     def _progress(self, ev):
+        if ev.get("guid") != self.guid:
+            return  # a late event from an earlier download
         if ev["state"] in ("completed", "canceled") and self.wait and not self.wait.done():
             self.wait.set_result(ev)
 
@@ -178,6 +180,10 @@ class Chrome:
         if ev["state"] != "completed":
             raise RuntimeError(f"download {ev['state']} for {url}")
         src = STAGE / self.guid
+        for _ in range(240):  # Chrome can report "completed" just before it renames the file
+            if src.exists():
+                break
+            await asyncio.sleep(0.5)
         size = src.stat().st_size
         if ev.get("totalBytes") and size != ev["totalBytes"]:
             raise RuntimeError(f"size {size} != {ev['totalBytes']} for {url}")

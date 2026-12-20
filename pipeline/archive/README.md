@@ -31,7 +31,10 @@ times to caption or index-point times should check the offset first.
   each response as a download, then checks the size against what the server sent, records a
   SHA-256 and the `ffprobe` duration, and moves the file into place.
 - One file at a time, a few seconds' pause between clips, newest clips first.
-- A 403 or 429 stops the run at once (exit 3). `run_archive.sh` then waits six hours.
+- A 429, a 403 on a page, or a 403 on three media files in a row stops the run at once (exit 3).
+  `run_archive.sh` then waits six hours. A single 403 on a media file is a missing file, not a
+  refusal: the media store (Amazon S3) answers 403 for a file that isn't there. It is noted under
+  `missing` in `media.json` and the run goes on.
 - The player page's video stream is blocked inside the script's Chrome, so reading index points
   never streams video.
 

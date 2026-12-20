@@ -13,8 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Assembly clip on Granicus (floor sessions, public hearings, events) to one folder: MP3, MP4,
   captions, timed index points with speaker names, agenda and the player page, with sizes, hashes
   and durations in `media.json`. It fetches through a real Chrome window, one file at a time,
-  re-checks captions that are not posted yet, and stops on a 403 or 429. `run_archive.sh` runs the
-  audio pass, then the video pass.
+  re-checks captions that are not posted yet, and stops on a 429, a 403 on a page or three
+  media 403s in a row (a single media 403 is a file missing from the store, noted and skipped).
+  `run_archive.sh` runs the audio pass, then the video pass.
   `start_archive.sh` is the scheduler entry point: one run at a time, and when it cannot write to
   the main archive (a macOS launchd job refused a network share hangs instead of failing) it saves
   to a local holding folder, fetching only what a ledger of saved clips lacks. `merge_holding.py`

@@ -25,8 +25,10 @@ Settings (environment):
   LEDGER_SKIP   "1": skip clips the ledger already lists, without looking in ARCHIVE_ROOT
   MIN_FREE_GB   stop (exit 4) when ARCHIVE_ROOT has less free space than this (default 25)
 
-Stop early: touch $STATE_DIR/STOP (finishes the current clip). A 403 or 429 from the site stops
-the run at once with exit code 3, so a scheduler can wait before trying again.
+Stop early: touch $STATE_DIR/STOP (finishes the current clip). A 429, a 403 on a page, or a 403
+on 3 media files in a row stops the run at once with exit code 3 (one 403 on a media file is a
+missing file: it is noted in media.json under "missing" and the run goes on), so a scheduler
+can wait before trying again.
 """
 import asyncio, hashlib, html as H, json, os, random, re, shutil, subprocess, sys, time
 from datetime import datetime, timezone
@@ -71,6 +73,15 @@ class Blocked(Exception):
 
 class LowDisk(Exception):
     pass
+
+
+class Gone(Exception):
+    """A media file answered 403. Granicus's storage (Amazon S3) says 403 for a file that does
+    not exist, so one 403 is a missing file; MAX_GONE in a row means we are being refused."""
+
+
+MAX_GONE = 3
+GONE_RUN = [0]
 
 
 LEDGER_HAVE = {}
@@ -205,11 +216,17 @@ class Chrome:
             pass  # "Download is starting" is the normal outcome
         ev = await asyncio.wait_for(self.wait, 6 * 3600)
         if ev["state"] == "http":
-            if ev["code"] in (403, 429):
-                raise Blocked(f"{ev['code']} on {url}")
+            if ev["code"] == 429:
+                raise Blocked(f"429 on {url}")
+            if ev["code"] == 403:
+                GONE_RUN[0] += 1
+                if GONE_RUN[0] >= MAX_GONE:
+                    raise Blocked(f"403 on {MAX_GONE} files in a row, last {url}")
+                raise Gone(url)
             raise RuntimeError(f"HTTP {ev['code']} on {url}")
         if ev["state"] != "completed":
             raise RuntimeError(f"download {ev['state']} for {url}")
+        GONE_RUN[0] = 0
         src = STAGE / self.guid
         for _ in range(240):  # Chrome can report "completed" just before it renames the file
             if src.exists():
@@ -260,7 +277,7 @@ async def archive_clip(ch, view, row):
     folder = ROOT / kind / d[:4] / f"{d}-{slug(row['name'])}-c{row['clip']}"
     mpath = folder / "media.json"
     meta = json.loads(mpath.read_text()) if mpath.exists() else {}
-    have = {m for m in want if meta.get("files", {}).get(m)}
+    have = {m for m in want if meta.get("files", {}).get(m) or meta.get("missing", {}).get(m)}
     pages_done = meta.get("pages_fetched")
     caps_pending = meta.get("captions") == "pending"
     if have == want and pages_done and not caps_pending:
@@ -292,7 +309,13 @@ async def archive_clip(ch, view, row):
         meta["pages_fetched"] = now()
         mpath.write_text(json.dumps(meta, indent=1))
     for m in sorted(want - have):
-        info = await ch.download(row[m], folder / ("audio.mp3" if m == "mp3" else "video.mp4"))
+        try:
+            info = await ch.download(row[m], folder / ("audio.mp3" if m == "mp3" else "video.mp4"))
+        except Gone:
+            meta.setdefault("missing", {})[m] = {"url": row[m], "status": 403, "checked": now()}
+            mpath.write_text(json.dumps(meta, indent=1))
+            log(f"missing c{row['clip']} {m}: the source file answers 403 (not on Granicus's storage)")
+            continue
         meta["files"][m] = info
         mpath.write_text(json.dumps(meta, indent=1))
     ledger_add(row["clip"], meta["files"], ROOT)

@@ -15,6 +15,9 @@ Two machines can share the work, split by year:
   MAX_HOURS skip videos longer than this many hours (default: no limit). Set it on a smaller helper
             machine: a 10-hour hearing needs more memory than a 16 GB Mac can spare, so leave those
             to the bigger machine. Skipped videos are not marked failed.
+  MAX_RSS_GB  hard memory cap per step (default: none). A step whose processes together use more
+            than this many GB is stopped, and the video gets out/<id>.toobig so this machine skips it
+            and a bigger machine takes it. Not marked failed.
   STOP      touch ~/senate-diarize/STOP to finish the current video and exit (the file is removed).
 Each step runs as its own process, so the models leave memory between videos and the batch holds
 nothing once it exits."""
@@ -27,6 +30,7 @@ _y = os.environ.get("YEARS") or (open(f"{H}/years.txt").read().strip() if os.pat
 YEARS = {y.strip() for y in _y.split(",") if y.strip()}
 SEND_TO = os.environ.get("SEND_TO", "")
 MAX_HOURS = float(os.environ.get("MAX_HOURS") or 0)
+MAX_RSS_GB = float(os.environ.get("MAX_RSS_GB") or 0)
 STOP = f"{H}/STOP"
 
 
@@ -63,7 +67,8 @@ def queue():
             vid = os.path.basename(f)[: -len(".info.json")]
             if vid not in ok or not os.path.exists(f"{A}/{year}/{vid}.m4a"):
                 continue
-            if os.path.exists(f"{H}/out/{vid}.named.thr0.6.json") or os.path.exists(f"{H}/out/{vid}.failed"):
+            if os.path.exists(f"{H}/out/{vid}.named.thr0.6.json") or os.path.exists(f"{H}/out/{vid}.failed") \
+                    or os.path.exists(f"{H}/out/{vid}.toobig"):
                 continue
             kind, date, t, hours = video_meta(year, vid)
             if MAX_HOURS and hours > MAX_HOURS:
@@ -74,8 +79,35 @@ def queue():
     return items
 
 
+def group_rss_gb(pgid):
+    """Memory in use (resident) by every process in one process group, in GB."""
+    out = subprocess.run(["ps", "-o", "rss=", "-g", str(pgid)], capture_output=True, text=True).stdout
+    return sum(int(x) for x in out.split() if x.isdigit()) / 1024 / 1024
+
+
 def run(cmd, vid, step):
-    r = subprocess.run(["nice", "-n", "10"] + cmd, cwd=H, capture_output=True, text=True)
+    if not MAX_RSS_GB:
+        r = subprocess.run(["nice", "-n", "10"] + cmd, cwd=H, capture_output=True, text=True)
+    else:
+        # own process group, so the cap counts helpers (ffmpeg) and stops them all together
+        p = subprocess.Popen(["nice", "-n", "10"] + cmd, cwd=H, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, start_new_session=True)
+        out, peak = [], 0.0
+        import threading
+        t = threading.Thread(target=lambda: out.append(p.stdout.read()), daemon=True)
+        t.start()
+        while p.poll() is None:
+            gb = group_rss_gb(p.pid)
+            peak = max(peak, gb)
+            if gb > MAX_RSS_GB:
+                os.killpg(p.pid, 9)
+                p.wait()
+                open(f"{H}/out/{vid}.toobig", "w").write(f"{step} {gb:.1f} GB > {MAX_RSS_GB:g} GB\n")
+                log(f"memory cap {vid} {step}: {gb:.1f} GB > {MAX_RSS_GB:g} GB; left for a bigger machine")
+                return False
+            time.sleep(2)
+        t.join(5)
+        r = subprocess.CompletedProcess(p.args, p.returncode, "".join(out), "")
     if r.returncode:
         # a negative code is a signal: -9 is usually the system killing the process for memory
         why = f"killed by signal {-r.returncode}" if r.returncode < 0 else f"exit {r.returncode}"
@@ -149,9 +181,10 @@ while True:
     if ok and not os.path.exists(f"{H}/out/{vid}.named.thr0.6.json"):
         log(f"FAIL {vid} name: exited 0 but wrote no output")   # never loop on the same video
         ok = False
-    if not ok:
+    toobig = os.path.exists(f"{H}/out/{vid}.toobig")   # memory cap: not a failure, not sent
+    if not ok and not toobig:
         open(f"{H}/out/{vid}.failed", "w").write(time.strftime("%F %T"))
-    if SEND_TO:
+    if SEND_TO and not toobig:
         send(vid)
     note = " (steno)" if used_steno else ""
     log(f"{'ok' if ok else 'failed'} {vid} {round((time.time() - t0) / 60, 1)} min{note}")

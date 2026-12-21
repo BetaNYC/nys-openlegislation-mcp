@@ -150,6 +150,11 @@ seconds into transcription, and the next long one pushed free memory down to 7%.
 machine picks it up. A failed step now logs its exit code; "killed by signal 9" usually means the
 system ran out of memory.
 
+To keep a shared machine usable, set `MAX_RSS_GB` (for example `7`). Each step then runs in its
+own process group, and if the group uses more memory than that, the step is stopped and the
+video gets a `.toobig` marker. It is not marked as failed and is skipped on later runs, so a
+machine with more memory can pick it up. Leave it unset to turn the cap off.
+
 Start it through launchd, not with `nohup` from a terminal or agent shell: a batch started that
 way can end with the shell.
 

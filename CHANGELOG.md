@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the main archive (a macOS launchd job refused a network share hangs instead of failing) it saves
   to a local holding folder, fetching only what a ledger of saved clips lacks. `merge_holding.py`
   moves held clips into the main archive later. Runs stop below `MIN_FREE_GB` free space.
+  Free space comes from `df`: Python's `statvfs` on macOS wraps on a share over 4 TB (8.6 TB
+  free read as 60 GB), which stopped a run with a false low-disk exit.
 
 ### Fixed
 

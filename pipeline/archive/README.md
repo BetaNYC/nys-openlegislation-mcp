@@ -53,7 +53,8 @@ can't fill the local disk.
 Settings: `ARCHIVE_ROOT` (required), `VIEWS` (default `6,8,7`), `MEDIA` (`mp3`, `mp4` or both),
 `LIMIT` (clips per run), `STATE_DIR` (default `~/.granicus-archive`), `PHASES` and `BLOCK_WAIT`
 (runner only), `LEDGER_SKIP` and `MIN_FREE_GB` (default 25; below it the run stops with exit
-4). Stop: `touch ~/.granicus-archive/STOP` finishes the current clip and exits.
+4; free space is read with `df`, since Python's own reading wraps on a large network share).
+Stop: `touch ~/.granicus-archive/STOP` finishes the current clip and exits.
 
 ### On a schedule, and when the share is out of reach
 

@@ -75,6 +75,18 @@ class LowDisk(Exception):
     pass
 
 
+def free_bytes(path):
+    """Free space on the disk that holds path. Asks df, because Python's statvfs on macOS
+    keeps block counts in 32 bits: on an 11 TB SMB share it wraps around (8.6 TB free read as
+    60 GB), which stopped the run with a false LOW DISK on 2026-12-21."""
+    try:
+        out = subprocess.run(["/bin/df", "-k", str(path)], capture_output=True, text=True,
+                             timeout=30, check=True).stdout.splitlines()
+        return int(out[-1].split()[3]) * 1024
+    except Exception:
+        return shutil.disk_usage(path).free
+
+
 class Gone(Exception):
     """A media file answered 403. Granicus's storage (Amazon S3) says 403 for a file that does
     not exist, so one 403 is a missing file; MAX_GONE in a row means we are being refused."""
@@ -271,7 +283,7 @@ async def archive_clip(ch, view, row):
         want -= LEDGER_HAVE.get(row["clip"], set())
         if not want:
             return False
-    if shutil.disk_usage(ROOT).free < MIN_FREE_GB * 1e9:
+    if free_bytes(ROOT) < MIN_FREE_GB * 1e9:
         raise LowDisk(f"under {MIN_FREE_GB:g} GB free on {ROOT}")
     d = iso_date(row["date"])
     folder = ROOT / kind / d[:4] / f"{d}-{slug(row['name'])}-c{row['clip']}"

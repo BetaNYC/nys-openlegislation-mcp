@@ -462,18 +462,59 @@ function importOne(db, rec, { generation, importedAt }) {
   return "imported";
 }
 
+/** Remove one recording's machine transcript (inside the caller's transaction): its segments and
+ * their index entries, the transcript, the recording, and its sitting when no recording is left. */
+function removeOne(db, sourceId) {
+  const old = db.prepare("SELECT seg_id, text FROM machine_transcript_segments WHERE source_id = ?").all(sourceId);
+  const unindex = db.prepare("INSERT INTO machine_transcript_fts (machine_transcript_fts, rowid, text) VALUES ('delete', ?, ?)");
+  for (const o of old) unindex.run(o.seg_id, o.text);
+  db.prepare("DELETE FROM machine_transcript_segments WHERE source_id = ?").run(sourceId);
+  db.prepare("DELETE FROM machine_transcripts WHERE source_id = ?").run(sourceId);
+  db.prepare("DELETE FROM video_recordings WHERE source_id = ?").run(sourceId);
+  db.prepare("DELETE FROM video_sittings WHERE sitting_id NOT IN (SELECT sitting_id FROM video_recordings)").run();
+}
+
+/** The exporter's reasons for retracted recordings: unexportable.json beside the generation folder
+ * (lane 4's format: { retracted: [{ source_id, reason }] }). Empty when absent or unreadable; a
+ * reason only, never what decides a retraction. */
+function retractionReasons(dir) {
+  try {
+    const u = JSON.parse(readFileSync(join(dir, "..", "unexportable.json"), "utf8"));
+    const out = new Map();
+    for (const x of Array.isArray(u?.retracted) ? u.retracted : []) {
+      if (x && typeof x.source_id === "string" && typeof x.reason === "string") out.set(x.source_id, x.reason.slice(0, 200));
+    }
+    return out;
+  } catch {
+    return new Map();
+  }
+}
+
 /**
  * Import a folder of export files into an open database. The folder's manifest.json must verify
  * (verifyGeneration); otherwise nothing is written and `refused` lists why. Each file is then
  * checked and imported in its own transaction: a bad file is rejected whole (its earlier rows, if
  * any, are kept) and the others go on.
- * Returns { refused, generation, imported: [], unchanged: [], metadata: [], rejected: [{ file, errors }] }.
+ *
+ * A generation is cumulative (docs/machine-transcripts-transport.md): it lists every recording the
+ * exporter can vouch for. A recording stored from an earlier generation and missing from this one
+ * was retracted, and is removed (#177 review): its reason comes from the exporter's
+ * unexportable.json beside the folder when there, else "not in generation <id>". So a generation
+ * older than the one already imported is refused whole: it would retract newer records.
+ * Returns { refused, generation, imported: [], unchanged: [], metadata: [], retracted: [{ source_id, reason }],
+ * rejected: [{ file, errors }] }.
  */
 export function importDirectory(db, dir, { now = new Date() } = {}) {
-  const out = { refused: null, generation: null, imported: [], unchanged: [], metadata: [], rejected: [] };
+  const out = { refused: null, generation: null, imported: [], unchanged: [], metadata: [], retracted: [], rejected: [] };
   const gen = verifyGeneration(dir);
   if (gen.errors.length) {
     out.refused = gen.errors;
+    return out;
+  }
+  const hasState = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sync_state'").get();
+  const lastCreated = hasState ? db.prepare("SELECT value FROM sync_state WHERE key = 'machine_transcripts_created_at'").get()?.value : null;
+  if (lastCreated && Date.parse(gen.manifest.created_at) < Date.parse(lastCreated)) {
+    out.refused = [`generation ${gen.manifest.generation} (made ${gen.manifest.created_at}) is older than the generation already imported (made ${lastCreated}); importing it would retract newer records`];
     return out;
   }
   out.generation = gen.manifest.generation;
@@ -499,12 +540,22 @@ export function importDirectory(db, dir, { now = new Date() } = {}) {
       out.rejected.push({ file: f.name, errors: [err.message] });
     }
   }
-  if (out.imported.length || out.metadata.length) {
+  // Retract what this cumulative generation no longer lists. A file listed but rejected keeps its
+  // earlier rows (above); only a recording the manifest does not name at all is removed.
+  const listed = new Set(gen.manifest.files.map((f) => f.name));
+  const reasons = retractionReasons(dir);
+  for (const { source_id } of db.prepare("SELECT source_id FROM machine_transcripts ORDER BY source_id").all()) {
+    if (listed.has(exportFileName(source_id))) continue;
+    db.transaction(() => removeOne(db, source_id))();
+    out.retracted.push({ source_id, reason: reasons.get(source_id) ?? `not in generation ${out.generation}` });
+  }
+  if (out.imported.length || out.metadata.length || out.retracted.length) {
     db.exec("CREATE TABLE IF NOT EXISTS sync_state (key TEXT PRIMARY KEY, value TEXT)");
     const set = db.prepare("INSERT INTO sync_state (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value");
     db.transaction(() => {
       set.run("machine_transcripts_imported_at", importedAt);
       set.run("machine_transcripts_generation", out.generation);
+      set.run("machine_transcripts_created_at", gen.manifest.created_at);
       set.run("machine_transcripts_count", String(db.prepare("SELECT COUNT(*) AS n FROM machine_transcripts").get().n));
       const cur = db.prepare("SELECT value FROM sync_state WHERE key = 'schema_version'").get()?.value;
       if (!cur || Number(cur) < SCHEMA_VERSION) set.run("schema_version", String(SCHEMA_VERSION));

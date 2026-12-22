@@ -409,3 +409,68 @@ test("importDirectory reports per file and never throws on a bad file", { skip }
   assert.match(r.rejected[0].errors.join("; "), /JSON/);
   d.close();
 });
+
+// ─── retraction (#177 review, round 2; lane 4's exporter) ────────────────────
+// A generation is cumulative (docs/machine-transcripts-transport.md): every recording the exporter
+// can vouch for. One missing from a newer generation was retracted, and leaves the database.
+
+/** A copy of the fixture folder without the given export files, inside a parent folder. */
+function exportDirWithout(names, { unexportable } = {}) {
+  const parent = join(tmp, `out-${++n}`);
+  const d = join(parent, "gen");
+  mkdirSync(parent, { recursive: true });
+  cpSync(FIX, d, { recursive: true, filter: (p) => !p.endsWith(".mjs") && !names.some((x) => p.endsWith(x)) });
+  if (unexportable) writeFileSync(join(parent, "unexportable.json"), JSON.stringify(unexportable));
+  return d;
+}
+
+test("import: a recording missing from a newer generation is retracted: its rows, segments, index entries and empty sitting go", { skip }, () => {
+  const db = corpus(join(tmp, `c${++n}.db`));
+  assert.equal(cli([`--db=${db}`, `--dir=${FIX}`]).status, 0);
+  const dir = exportDirWithout([FILES.senate], { unexportable: { at: "2027-01-08T02:30:00-05:00", unexportable: [], pending: [], retracted: [{ source_id: "yt:fixtureSen1", reason: "no event date" }] } });
+  writeGenerationManifest(dir, { generation: "mt-test-retract", now: new Date("2027-01-08T07:30:00Z"), overwrite: true });
+  const r = cli([`--db=${db}`, `--dir=${dir}`]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /retracted yt:fixtureSen1: no event date/);
+  assert.match(r.stdout, /imported 0, unchanged 3, retracted 1, rejected 0/);
+  const d = new Database(db);
+  try {
+    for (const t of ["machine_transcripts", "video_recordings", "machine_transcript_segments"]) {
+      assert.equal(d.prepare(`SELECT COUNT(*) n FROM ${t} WHERE source_id = 'yt:fixtureSen1'`).get().n, 0, t);
+    }
+    assert.equal(d.prepare("SELECT COUNT(*) n FROM video_sittings WHERE sitting_id NOT IN (SELECT sitting_id FROM video_recordings)").get().n, 0, "no empty sitting left");
+    assert.equal(d.prepare("SELECT COUNT(*) n FROM video_sittings").get().n, 2);
+    const hit = d.prepare("SELECT COUNT(*) n FROM machine_transcript_fts WHERE machine_transcript_fts MATCH ?").get('"Senate Bill 11"').n;
+    assert.equal(hit, 0, "the retracted recording's words are gone from the index");
+    d.prepare("INSERT INTO machine_transcript_fts(machine_transcript_fts) VALUES('integrity-check')").run();
+    const state = Object.fromEntries(d.prepare("SELECT key, value FROM sync_state").all().map((x) => [x.key, x.value]));
+    assert.equal(state.machine_transcripts_count, "3");
+    assert.equal(state.machine_transcripts_generation, "mt-test-retract");
+  } finally {
+    d.close();
+  }
+});
+
+test("import: a retraction with no unexportable.json beside the generation still happens, with a plain reason", { skip }, () => {
+  const db = corpus(join(tmp, `c${++n}.db`));
+  assert.equal(cli([`--db=${db}`, `--dir=${FIX}`]).status, 0);
+  const dir = exportDirWithout([FILES.assembly]);
+  writeGenerationManifest(dir, { generation: "mt-test-retract-2", now: new Date("2027-01-08T07:30:00Z"), overwrite: true });
+  const r = cli([`--db=${db}`, `--dir=${dir}`]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /retracted granicus:970001: not in generation mt-test-retract-2/);
+});
+
+test("import: an older generation than the one imported is refused whole (it would retract newer records); exit 3", { skip }, () => {
+  const db = corpus(join(tmp, `c${++n}.db`));
+  const later = exportDirWithout([]);
+  writeGenerationManifest(later, { generation: "mt-test-later", now: new Date("2027-01-09T07:30:00Z"), overwrite: true });
+  assert.equal(cli([`--db=${db}`, `--dir=${later}`]).status, 0);
+  const before = digest(db, [...MACHINE, "sync_state"]);
+  const older = exportDirWithout([FILES.senate]);
+  writeGenerationManifest(older, { generation: "mt-test-older", now: new Date("2027-01-08T07:30:00Z"), overwrite: true });
+  const r = cli([`--db=${db}`, `--dir=${older}`]);
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.match(r.stderr, /older than the generation already imported/);
+  assert.equal(digest(db, [...MACHINE, "sync_state"]), before);
+});

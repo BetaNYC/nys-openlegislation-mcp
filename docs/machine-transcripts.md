@@ -93,6 +93,12 @@ node scripts/import-machine-transcripts.js --db=<corpus.db> --dir=<generation fo
 - Upsert by `source_id`. A file identical to what is stored is a no-op; a repeat import writes
   nothing. Changed details with the same segments update the recording only; changed segments
   replace that recording's segments and their search index.
+- A generation is cumulative, so a recording stored earlier and **not listed** in this
+  generation was retracted: its segments, index entries, recording and (when empty) sitting are
+  removed, and each is reported as `retracted <source_id>: <reason>` (the reason from the
+  exporter's `unexportable.json` beside the generation folder, else "not in generation <id>").
+  A listed file that is rejected keeps its earlier rows. A generation made before the one
+  already imported (`created_at`) is refused whole (exit 3): it would retract newer records.
 - Official tables (`floor_transcripts`, `hearing_transcripts`, `assembly_transcripts`) are never
   read or written.
 

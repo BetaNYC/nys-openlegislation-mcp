@@ -145,7 +145,7 @@ const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
  * 11-character YouTube id, and the Assembly archive's `asm-<clip>`.
  */
 export function sourceIdOf(raw: string): string {
-  const s = typeof raw === "string" ? raw.trim() : "";
+  const s = typeof raw === "string" ? raw : "";
   let m: RegExpExecArray | null;
   if ((m = /^yt:([A-Za-z0-9_-]{11})$/.exec(s))) return `yt:${m[1]}`;
   if ((m = /^(?:granicus:|asm-)(\d+)$/.exec(s))) return `granicus:${m[1]}`;

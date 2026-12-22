@@ -23,9 +23,9 @@ CHAMBERS = ("senate", "assembly", "joint")
 KINDS = ("floor", "committee", "hearing", "event")
 SESSION_TYPES = ("regular", "extraordinary")
 
-_ISO_DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
-_YOUTUBE_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
-_FISCAL = re.compile(r"\b(20\d{2})\s*[-\u2013]\s*(20\d{2}|\d{2})\b")
+_ISO_DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
+_YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+_FISCAL = re.compile(r"\b(20[0-9]{2})\s*[-\u2013]\s*(20[0-9]{2}|[0-9]{2})\b", re.ASCII)
 
 
 def _now() -> _dt.datetime:
@@ -61,7 +61,7 @@ def current_session_year(instant: _dt.datetime | None = None) -> int:
 
 
 def _parse_date(event_date: str) -> _dt.date:
-    m = _ISO_DATE.match(event_date) if isinstance(event_date, str) else None
+    m = _ISO_DATE.fullmatch(event_date) if isinstance(event_date, str) else None
     if not m:
         raise ValueError(f"event_date must be YYYY-MM-DD: {event_date!r}")
     try:
@@ -102,14 +102,14 @@ def calendar_years_through(start_year: int, instant: _dt.datetime | None = None)
 
 def source_id_of(raw: str) -> str:
     """yt:<YouTube id> or granicus:<clip id>; a bare YouTube id and asm-<clip> map to them."""
-    s = raw.strip() if isinstance(raw, str) else ""
-    m = re.match(r"^yt:([A-Za-z0-9_-]{11})$", s)
+    s = raw if isinstance(raw, str) else ""
+    m = re.fullmatch(r"yt:([A-Za-z0-9_-]{11})", s)
     if m:
         return f"yt:{m[1]}"
-    m = re.match(r"^(?:granicus:|asm-)(\d+)$", s)
+    m = re.fullmatch(r"(?:granicus:|asm-)([0-9]+)", s)
     if m:
         return f"granicus:{m[1]}"
-    if _YOUTUBE_ID.match(s):
+    if _YOUTUBE_ID.fullmatch(s):
         return f"yt:{s}"
     raise ValueError(f"source_id has no known shape: {raw!r}")
 

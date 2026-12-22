@@ -39,7 +39,7 @@
 
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, lstatSync, readFileSync, renameSync, symlinkSync, unlinkSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { isMain } from "./is-main.js";
 
 export const MANIFEST_FORMAT = 1;
@@ -371,6 +371,12 @@ async function main(argv) {
       return problems.length ? 1 : 0;
     }
     case "swap": {
+      // A missing target would leave corpus.db dangling and the server with no copy: refuse it.
+      const target = resolve(dirname(pos[0] ?? "."), pos[1] ?? "");
+      if (!pos[0] || !pos[1] || !existsSync(target)) {
+        console.error(`corpus-release: swap: no file ${pos[1]} beside ${pos[0]}; nothing changed`);
+        return 1;
+      }
       swapSymlink(pos[0], pos[1]);
       return 0;
     }

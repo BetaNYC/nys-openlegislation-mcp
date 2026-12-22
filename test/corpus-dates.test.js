@@ -13,6 +13,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { nyCalendarYear } from "../scripts/lib/session-clock.js";
 
 let Database = null;
 try {
@@ -188,7 +189,7 @@ test("fetch-data.js records when it downloaded each type it fetched, and only th
       return { ok: true, status: 200, statusText: "OK", json: async () => ({ success: true, message: "", total: 0, result: { items: [] } }) };
     };
   `);
-  const year = new Date().getFullYear();
+  const year = nyCalendarYear();
   const before = Date.now();
   const run = spawnSync(process.execPath, [
     "--import", pathToFileURL(preload).href, join(ROOT, "scripts", "fetch-data.js"),

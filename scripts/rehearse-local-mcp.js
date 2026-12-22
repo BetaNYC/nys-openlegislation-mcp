@@ -115,35 +115,66 @@ const CLOCK = frozenClockPreload(scratchPath("preload"));
 const NET_LOG = scratchPath("network-attempts.log");
 writeFileSync(NET_LOG, "");
 
-// No process the rehearsal starts may reach the network: every fetch is logged and refused.
+// No process the rehearsal starts may reach the network. In every node child: fetch, http(s)
+// request/get, net and tls connections are logged and refused. For shell steps: curl and wget
+// on PATH are replaced by stubs that log and fail.
 const NO_NETWORK = scratchPath("preload", "no-network.mjs");
 writeFileSync(NO_NETWORK, `
 import { appendFileSync } from "node:fs";
-globalThis.fetch = async (url) => {
-  appendFileSync(${JSON.stringify(NET_LOG)}, String(url) + "\\n");
-  throw new Error("rehearsal: network refused");
-};
+import { syncBuiltinESMExports } from "node:module";
+import http from "node:http";
+import https from "node:https";
+import net from "node:net";
+import tls from "node:tls";
+const log = (what) => appendFileSync(${JSON.stringify(NET_LOG)}, what + "\\n");
+const refuse = (name) => (...a) => { log(name + " " + String(a[0]?.href ?? a[0]?.host ?? a[0])); throw new Error("rehearsal: network refused (" + name + ")"); };
+globalThis.fetch = async (url) => { log("fetch " + String(url)); throw new Error("rehearsal: network refused"); };
+for (const [mod, name] of [[http, "http"], [https, "https"]]) { mod.request = refuse(name + ".request"); mod.get = refuse(name + ".get"); }
+net.connect = net.createConnection = refuse("net.connect");
+tls.connect = refuse("tls.connect");
+syncBuiltinESMExports();
 `);
+const STUB_BIN = scratchPath("bin");
+mkdirSync(STUB_BIN, { recursive: true });
+for (const tool of ["curl", "wget"]) {
+  writeFileSync(join(STUB_BIN, tool), `#!/bin/sh\necho "${tool} $*" >> ${JSON.stringify(NET_LOG)}\necho "rehearsal: network refused (${tool})" >&2\nexit 7\n`, { mode: 0o755 });
+}
 
 // ─── The fake Open Legislation API for the import (generated replies) ────────
 
 const recorded = JSON.parse(readFileSync(join(ROOT, "test", "fixtures", "live", "bills-list-2025.json"), "utf8"));
 const OLD_BILL = recorded.body.result.items.find((b) => b.printNo === "S11");
 if (!OLD_BILL) usage("test/fixtures/live/bills-list-2025.json no longer holds S11");
+const OLD_DATES = [...new Set(OLD_BILL.actions.items.map((a) => a.date))].sort();
+
+/** A synthetic bill in the recorded list shape, with its own actions (never another bill's). */
+function synthBill(session, printNo, title, actions) {
+  const billId = { basePrintNo: printNo, session, basePrintNoStr: `${printNo}-${session}`, printNo, version: "" };
+  return {
+    ...OLD_BILL,
+    session, printNo, basePrintNo: printNo, basePrintNoStr: `${printNo}-${session}`, year: Number(actions[0][0].slice(0, 4)),
+    title,
+    summary: "Synthetic record made by scripts/rehearse-local-mcp.js; not a real bill.",
+    publishedDateTime: `${actions[0][0]}T10:00:00`,
+    substitutedBy: null, reprintOf: null, signed: false, adopted: false, vetoed: false,
+    status: { statusType: "IN_SENATE_COMM", statusDesc: "In Senate Committee", actionDate: actions[0][0], committeeName: "Health", billCalNo: null },
+    milestones: { items: [], size: 0 },
+    actions: { items: actions.map(([date, text], i) => ({ billId, date, chamber: "SENATE", sequenceNo: i + 1, text })), size: actions.length },
+  };
+}
 const NEW_TITLE = "Rehearsal bill (synthetic): the 2027 S11 is a different bill from the 2025 S11";
-const NEW_BILL = {
-  ...OLD_BILL,
-  session: 2027,
-  printNo: "S11",
-  basePrintNo: "S11",
-  basePrintNoStr: "S11-2027",
-  title: NEW_TITLE,
-  summary: "Synthetic record made by scripts/rehearse-local-mcp.js; not a real bill.",
-  publishedDateTime: "2027-01-06T10:00:00",
-};
+// The 2027 S11 has an action in 2028, the second year of its term (calendar numbers restart).
+const NEW_BILL = synthBill(2027, "S11", NEW_TITLE, [["2027-01-06", "REFERRED TO HEALTH"], ["2028-01-10", "ADVANCED TO THIRD READING CAL.1"]]);
+const NEW_DATES = ["2027-01-06", "2028-01-10"];
+const BILL_2029_TITLE = "Rehearsal bill (synthetic): the 2029 S11, first day of the 2029-2030 Legislature";
+const BILL_2029 = synthBill(2029, "S11", BILL_2029_TITLE, [["2029-01-01", "REFERRED TO RULES"]]);
+const B_ONLY_TITLE = "Rehearsal bill (synthetic): only generation B has S12";
+const B_ONLY = synthBill(2027, "S12", B_ONLY_TITLE, [["2027-01-07", "REFERRED TO FINANCE"]]);
 const FAKE_API = scratchPath("preload", "fake-api.mjs");
 writeFileSync(FAKE_API, `
-const BILLS = ${JSON.stringify({ 2025: [OLD_BILL], 2027: [NEW_BILL] })};
+const GEN_B = process.env.REHEARSAL_GENERATION === "B";
+const BILLS = ${JSON.stringify({ 2025: [OLD_BILL], 2027: [NEW_BILL], 2029: [BILL_2029] })};
+if (GEN_B) BILLS[2027] = [...BILLS[2027], ${JSON.stringify(B_ONLY)}];
 const TRANSCRIPTS = { 2027: [{ dateTime: "2027-01-06T11:00", sessionType: "REGULAR SESSION" }] };
 const CALENDARS = { 2028: [{ year: 2028, calendarNumber: 1, calDate: "2028-01-10" }] };
 const ok = (items) => ({ ok: true, status: 200, statusText: "OK",
@@ -170,7 +201,7 @@ function check(name, ok, detail = "") {
 /** The environment of every child: scratch HOME and TMPDIR, a frozen clock, no credentials. */
 function childEnv({ frozen, tz = "America/New_York", preloads = [NO_NETWORK], extra = {} }) {
   return {
-    PATH: process.env.PATH,
+    PATH: `${STUB_BIN}:${process.env.PATH}`,
     HOME: scratchPath("home"),
     TMPDIR: scratchPath("tmp"),
     TZ: tz,
@@ -207,9 +238,9 @@ function tableDigest(dbPath) {
 const COMMIT = spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).stdout.trim();
 if (!/^[0-9a-f]{40}$/.test(COMMIT)) usage("cannot read this clone's commit (git rev-parse HEAD)");
 
-function importInto(dbPath, frozen) {
+function importInto(dbPath, frozen, generation = "A") {
   return run(process.execPath, [join(ROOT, "scripts", "fetch-data.js"), "--types=bills,calendars,agendas,transcripts", "--start-year=2025", "--delay-ms=0"],
-    childEnv({ frozen, preloads: [FAKE_API], extra: { NYS_CORPUS_DB: scratchPath(dbPath), NYS_LEGISLATION_API_KEY: "rehearsal-offline-no-network" } }), "import");
+    childEnv({ frozen, preloads: [NO_NETWORK, FAKE_API], extra: { NYS_CORPUS_DB: scratchPath(dbPath), NYS_LEGISLATION_API_KEY: "rehearsal-offline-no-network", REHEARSAL_GENERATION: generation } }), "import");
 }
 
 function buildRelease(dbPath, outDir, frozen) {
@@ -253,10 +284,25 @@ function buildIdIn(text) {
   return /release (corpus-\d{4}-\d{2}-\d{2}-[0-9a-f]{7}(?:-\d+)?)/.exec(text)?.[1] ?? null;
 }
 
+/** The JSON body of a data answer (the text before its source lines), or null. */
+function body(answer) {
+  try {
+    return JSON.parse(answer.text.split("\n\n---")[0]);
+  } catch {
+    return null;
+  }
+}
+/** A local get_bill that succeeded, for this session, with this title. */
+const isBill = (a, session, title) => !a.isError && body(a)?.session === session && body(a)?.title === title;
+/** A local answer that succeeded and says the record is not in the copy. */
+const isNotFound = (a) => !a.isError && body(a)?.result === "not_found_in_local_corpus";
+/** The print numbers and sessions a local search returned. */
+const hits = (a) => (body(a)?.items ?? []).map((i) => `${i.result?.printNo}-${i.result?.session}`).sort().join(",");
+
 // ─── 1. Import ───────────────────────────────────────────────────────────────
 
 console.log(`rehearse-local-mcp: scratch folder ${SCRATCH}`);
-const BUILD_DAY_A = "2028-02-01T12:00:00-05:00";
+const BUILD_DAY_A = "2029-01-02T12:00:00-05:00";
 mkdirSync(scratchPath("build-a"), { recursive: true });
 let r = importInto("build-a/corpus.db", BUILD_DAY_A);
 check("import: fetch-data.js fills the explicit scratch database from the fake API", r.status === 0, r.out.slice(-800));
@@ -266,8 +312,10 @@ check("import: a repeat import is a no-op (same rows in every table)", r.status 
 {
   const db = new Database(scratchPath("build-a", "corpus.db"), { readonly: true });
   const s11 = db.prepare("SELECT session_year, title FROM bills WHERE print_no='S11' ORDER BY session_year").all();
+  const s12 = db.prepare("SELECT COUNT(*) AS n FROM bills WHERE print_no='S12'").get().n;
   db.close();
-  check("import: S11 is two bills, 2025 and 2027, under one number", s11.length === 2 && s11[0].session_year === 2025 && s11[1].session_year === 2027 && s11[1].title === NEW_TITLE);
+  check("import: S11 is three bills (2025, 2027, 2029) under one number; S12 is not in generation A",
+    JSON.stringify(s11) === JSON.stringify([{ session_year: 2025, title: OLD_BILL.title }, { session_year: 2027, title: NEW_TITLE }, { session_year: 2029, title: BILL_2029_TITLE }]) && s12 === 0);
 }
 
 // ─── 2. Package and install generation A ─────────────────────────────────────
@@ -293,6 +341,7 @@ const CLOCKS = QUICK
       ["2027-12-31T23:59:00-05:00", 2027], ["2028-01-01T00:01:00-05:00", 2027],
       ["2028-12-31T23:59:00-05:00", 2027], ["2029-01-01T00:01:00-05:00", 2029],
     ];
+const TITLE_OF = { 2025: OLD_BILL.title, 2027: NEW_TITLE, 2029: BILL_2029_TITLE };
 
 for (const tz of ZONES) {
   for (const [frozen, session] of CLOCKS) {
@@ -300,36 +349,44 @@ for (const tz of ZONES) {
     try {
       const at = `${frozen} TZ=${tz}`;
       const bill = await s.call("get_bill", { print_no: "S11" });
-      const want = session === 2025 ? OLD_BILL.title : session === 2027 ? NEW_TITLE : null;
-      check(`clock ${at}: get_bill S11 with no year answers from session ${session}`,
-        want ? !bill.isError && bill.text.includes(want) : !bill.text.includes(OLD_BILL.title) && !bill.text.includes(NEW_TITLE), bill.text.slice(0, 300));
+      check(`clock ${at}: get_bill S11 with no year is the session ${session} bill`, isBill(bill, session, TITLE_OF[session]), bill.text.slice(0, 300));
       // search_bills with no year searches every session (its documented contract), whatever the clock.
       const found = await s.call("search_bills", { term: "Rehearsal" });
       const in25 = await s.call("search_bills", { term: "Rehearsal", session_year: 2025 });
-      check(`clock ${at}: search_bills finds the 2027 S11 with no year, and not in session 2025`,
-        found.text.includes(NEW_TITLE) && !in25.text.includes(NEW_TITLE), found.text.slice(0, 300));
+      check(`clock ${at}: search_bills "Rehearsal" finds exactly S11-2027 and S11-2029, and nothing in session 2025`,
+        !found.isError && hits(found) === "S11-2027,S11-2029" && isNotFound(in25), `${found.text.slice(0, 200)} | ${in25.text.slice(0, 200)}`);
     } finally {
       await s.close();
     }
   }
 }
 
+const datesOf = (a) => (body(a)?.events ?? []).map((e) => e.date).sort();
 {
   const s = await startServer({ frozen: "2028-02-01T12:00:00-05:00", tz: "UTC" });
   try {
     const old = await s.call("get_bill", { print_no: "S11", session_year: 2025 });
     const neu = await s.call("get_bill", { print_no: "S11", session_year: 2028 });
-    check("bills sharing a number: get_bill S11 2025 is the 2025 bill", old.text.includes(OLD_BILL.title) && !old.text.includes(NEW_TITLE));
-    check("bills sharing a number: get_bill S11 with the even year 2028 is the 2027 bill", neu.text.includes(NEW_TITLE) && !neu.text.includes(OLD_BILL.title));
+    check("bills sharing a number: get_bill S11 2025 is the 2025 bill", isBill(old, 2025, OLD_BILL.title));
+    check("bills sharing a number: get_bill S11 with the even year 2028 is the 2027 bill", isBill(neu, 2027, NEW_TITLE));
     const v25 = await s.call("find_bill_video", { print_no: "S11", session_year: 2025 });
     const v27 = await s.call("find_bill_video", { print_no: "S11", session_year: 2027 });
-    check("find_bill_video S11 2025 and 2027 answer for their own session", !v25.isError && !v27.isError && v25.text !== v27.text && !v27.text.includes("2025-01"), `${v25.text.slice(0, 200)} | ${v27.text.slice(0, 200)}`);
+    const d25 = datesOf(v25);
+    const d27 = datesOf(v27);
+    check("find_bill_video S11 2025: events only from the 2025 bill's own actions, all in 2025-2026",
+      !v25.isError && body(v25)?.session === 2025 && d25.length > 0 && d25.every((d) => OLD_DATES.includes(d) && /^202[56]-/.test(d)), d25.join(","));
+    check("find_bill_video S11 2027: its 2028 floor action (second year of the term), nothing from 2025-2026",
+      !v27.isError && body(v27)?.session === 2027 && d27.includes("2028-01-10") && d27.every((d) => NEW_DATES.includes(d)), d27.join(","));
     const day = await s.call("find_video_by_date", { date: "2027-01-06", chamber: "senate", kind: "floor_session" });
-    check("find_video_by_date 2027-01-06: the Senate floor session from the local transcript list", !day.isError && day.text.includes("2027-01-06T11:00"), day.text.slice(0, 300));
+    check("find_video_by_date 2027-01-06: the Senate floor session from the local transcript list",
+      !day.isError && body(day)?.events?.length === 1 && day.text.includes("floor transcript (2027-01-06T11:00)"), day.text.slice(0, 300));
     const cal = await s.call("find_video_by_date", { date: "2028-01-10", chamber: "senate", kind: "floor_session" });
-    check("find_video_by_date 2028-01-10: floor calendar 1 of 2028 (second year of the 2027 term)", !cal.isError && /calendar 1\b/.test(cal.text), cal.text.slice(0, 300));
+    const calTool = body(cal)?.events?.[0]?.record?.find((x) => x.tool?.name === "get_calendar")?.tool?.arguments;
+    check("find_video_by_date 2028-01-10: floor calendar 1 of calendar year 2028 (the 2027 bill's action day)",
+      !cal.isError && calTool?.year === 2028 && calTool?.calendar_no === 1, cal.text.slice(0, 300));
     const empty = await s.call("find_video_by_date", { date: "2027-01-07" });
-    check("missing date: 2027-01-07 has nothing, and the answer says so instead of erroring", !empty.isError && /Nothing found/.test(empty.text), empty.text.slice(0, 300));
+    check("missing date: 2027-01-07 has no events, and the answer says so instead of erroring",
+      !empty.isError && body(empty)?.events?.length === 0 && /Nothing found/.test(empty.text), empty.text.slice(0, 300));
     const bad = await s.call("find_video_by_date", { date: "2027-02-30" });
     check("missing date: 2027-02-30 is refused as no such date", bad.isError === true, bad.text.slice(0, 200));
     const about = await s.call("about_data");
@@ -341,12 +398,20 @@ for (const tz of ZONES) {
 
 // ─── 4. A corrupt generation is refused; the previous one keeps answering ────
 
-const BUILD_DAY_B = "2028-02-02T12:00:00-05:00";
+const BUILD_DAY_B = "2029-01-03T12:00:00-05:00";
 const before = await startServer({ frozen: BUILD_DAY_B, tz: "UTC" });
+/** The server started before the attempts: still generation A, and its database already open. */
+async function stillA(label) {
+  const about = await before.call("about_data");
+  const bill = await before.call("get_bill", { print_no: "S11", session_year: 2027 });
+  const s12 = await before.call("get_bill", { print_no: "S12", session_year: 2027 });
+  check(`reject: ${label}: the running server answers with generation A`, buildIdIn(about.text) === GEN_A && isBill(bill, 2027, NEW_TITLE) && isNotFound(s12), about.text.slice(0, 200));
+}
 try {
+  await stillA("before any attempt (opens the database)");
   mkdirSync(scratchPath("build-b"), { recursive: true });
-  r = importInto("build-b/corpus.db", BUILD_DAY_B);
-  check("import: generation B into its own scratch database", r.status === 0, r.out.slice(-400));
+  r = importInto("build-b/corpus.db", BUILD_DAY_B, "B");
+  check("import: generation B (with the B-only S12) into its own scratch database", r.status === 0, r.out.slice(-400));
 
   // B1: the compressed file does not match its manifest.
   r = buildRelease("build-b/corpus.db", "release-b1", BUILD_DAY_B);
@@ -356,7 +421,9 @@ try {
   bytes[Math.floor(bytes.length / 2)] ^= 0xff;
   writeFileSync(zst1, bytes);
   r = pullCorpus("release-b1", BUILD_DAY_B);
-  check("reject: a generation whose file fails its SHA-256 is refused", r.status === 1 && linkTarget() === `${GEN_A}.db`, r.out.slice(-400));
+  check("reject: a generation whose file fails its SHA-256 is refused for that reason",
+    r.status === 1 && /\.db\.zst has SHA-256 [0-9a-f]{64}, the manifest says/.test(r.out) && linkTarget() === `${GEN_A}.db`, r.out.slice(-400));
+  await stillA("after the bad checksum");
 
   // B2: checksums match, but the database inside is damaged.
   r = buildRelease("build-b/corpus.db", "release-b2", BUILD_DAY_B);
@@ -375,11 +442,9 @@ try {
   m2.files.compressed.bytes = readFileSync(zst2).length;
   writeFileSync(scratchPath("release-b2", "manifest.json"), JSON.stringify(m2, null, 2));
   r = pullCorpus("release-b2", BUILD_DAY_B);
-  check("reject: a generation whose database fails PRAGMA quick_check is refused", z.status === 0 && r.status === 1 && linkTarget() === `${GEN_A}.db`, r.out.slice(-400));
-
-  const still = await before.call("about_data");
-  const stillBill = await before.call("get_bill", { print_no: "S11", session_year: 2027 });
-  check("reject: the server started before still answers with generation A", buildIdIn(still.text) === GEN_A && stillBill.text.includes(NEW_TITLE));
+  check("reject: a generation whose database fails PRAGMA quick_check is refused for that reason",
+    z.status === 0 && r.status === 1 && /decompressed corpus matches its SHA-256/.test(r.out) && /PRAGMA quick_check failed/.test(r.out) && linkTarget() === `${GEN_A}.db`, r.out.slice(-400));
+  await stillA("after the damaged database");
 } finally {
   await before.close();
 }
@@ -394,23 +459,29 @@ check("promote: a good generation B installs", r.status === 0 && GEN_B !== GEN_A
   const s = await startServer({ frozen: BUILD_DAY_B, tz: "UTC" });
   try {
     const about = await s.call("about_data");
-    const neu = await s.call("get_bill", { print_no: "S11", session_year: 2027 });
+    const neu = await s.call("get_bill", { print_no: "S12", session_year: 2027 });
     const old = await s.call("get_bill", { print_no: "S11", session_year: 2025 });
-    check("read back: generation B, one new and one historical record", buildIdIn(about.text) === GEN_B && neu.text.includes(NEW_TITLE) && old.text.includes(OLD_BILL.title));
+    check("read back: generation B, its B-only record and one historical record",
+      buildIdIn(about.text) === GEN_B && isBill(neu, 2027, B_ONLY_TITLE) && isBill(old, 2025, OLD_BILL.title));
   } finally {
     await s.close();
   }
 }
-const { swapSymlink } = await import("./lib/corpus-release.js");
-const previous = `${GEN_A}.db`;
-check("rollback: generation A was kept beside B", existsSync(scratchPath("data", previous)));
-swapSymlink(scratchPath("data", "corpus.db"), previous);
+// The runbook's own command. A doubled prefix (corpus-corpus-…) is refused and changes nothing.
+const swap = (target) => run(process.execPath, [join(ROOT, "scripts", "lib", "corpus-release.js"), "swap", scratchPath("data", "corpus.db"), target], childEnv({ frozen: BUILD_DAY_B }), "swap");
+r = swap(`corpus-${GEN_A}.db`);
+check("rollback: a file that is not there is refused, corpus.db unchanged", r.status === 1 && linkTarget() === `${GEN_B}.db`, r.out.slice(-200));
+check("rollback: generation A was kept beside B", existsSync(scratchPath("data", `${GEN_A}.db`)));
+r = swap(`${GEN_A}.db`);
+check("rollback: the runbook's swap command points corpus.db back at generation A", r.status === 0 && linkTarget() === `${GEN_A}.db`, r.out.slice(-200));
 {
   const s = await startServer({ frozen: BUILD_DAY_B, tz: "UTC" });
   try {
     const about = await s.call("about_data");
     const old = await s.call("get_bill", { print_no: "S11", session_year: 2025 });
-    check("rollback: read back generation A after pointing corpus.db back", buildIdIn(about.text) === GEN_A && old.text.includes(OLD_BILL.title));
+    const gone = await s.call("get_bill", { print_no: "S12", session_year: 2027 });
+    check("rollback: read back generation A; the B-only record is gone again",
+      buildIdIn(about.text) === GEN_A && isBill(old, 2025, OLD_BILL.title) && isNotFound(gone));
   } finally {
     await s.close();
   }
@@ -419,7 +490,7 @@ swapSymlink(scratchPath("data", "corpus.db"), previous);
 // ─── Network ─────────────────────────────────────────────────────────────────
 
 const attempts = readFileSync(NET_LOG, "utf8").split("\n").filter(Boolean);
-check("offline: no process asked the network", attempts.length === 0, attempts.slice(0, 3).join(", "));
+check("offline: no process asked the network (fetch, http, https, net, tls, curl, wget)", attempts.length === 0, attempts.slice(0, 3).join(", "));
 
 console.log(`rehearse-local-mcp: ${failures === 0 ? "all checks passed" : `${failures} check(s) failed`} (scratch folder ${SCRATCH})`);
 process.exit(failures === 0 ? 0 : 1);

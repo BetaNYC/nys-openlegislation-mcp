@@ -40,7 +40,9 @@ process.stdout.write(JSON.stringify({
   current: api.currentSessionYear(),
   sessionAt: members.sessionAt(now),
   sessionAtDefault: members.sessionAt(),
-  videoPage: finder.assemblyBillVideoPage("A1", api.currentSessionYear()),
+  // As the pinning test did: the raw calendar year of the day (even in 2028), which the finder
+  // must turn into the session itself.
+  videoPage: finder.assemblyBillVideoPage("A1", Number(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric" }).format(now))),
 }));
 `;
 
@@ -99,6 +101,8 @@ test("no session or calendar-year default in src/ or the corpus scripts reads th
     // WHATS-CHANGED date check is not a session default.
     ...readdirSync(join(ROOT, "src")).filter((f) => f.endsWith(".ts") && f !== "betanyc-tools.ts").map((f) => join("src", f)),
     "scripts/fetch-data.js", "scripts/lib/members.js", "scripts/lib/lobbying.js", "scripts/export-snapshots.js",
+    // Tests too: a fixture year from the host's clock fails on a UTC host on Dec 31 evening.
+    ...readdirSync(join(ROOT, "test")).filter((f) => f.endsWith(".test.js") && f !== "session-rollover.test.js").map((f) => join("test", f)),
   ];
   const offenders = [];
   for (const f of files) {

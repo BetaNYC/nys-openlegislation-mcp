@@ -129,7 +129,8 @@ if (!API_KEY) {
 
 // ─── DB setup ─────────────────────────────────────────────────────────────────
 
-if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
+// The database's own folder: with NYS_CORPUS_DB set, nothing is created in this checkout's data/.
+if (!existsSync(dirname(DB_PATH))) mkdirSync(dirname(DB_PATH), { recursive: true });
 
 const db = new Database(DB_PATH);
 db.pragma("journal_mode = WAL");

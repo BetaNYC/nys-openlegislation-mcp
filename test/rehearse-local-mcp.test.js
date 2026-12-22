@@ -34,8 +34,8 @@ test("the local MCP rehearsal passes every check (quick form)", { skip, timeout:
     const fails = r.stdout.split("\n").filter((l) => l.startsWith("FAIL"));
     assert.deepEqual(fails, [], r.stdout + r.stderr);
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /PASS offline: no process asked the network/);
-    assert.match(r.stdout, /PASS reject: the server started before still answers with generation A/);
+    assert.match(r.stdout, /PASS offline: no process asked the network \(fetch, http, https, net, tls, curl, wget\)/);
+    assert.match(r.stdout, /PASS reject: after the damaged database: the running server answers with generation A/);
   } finally {
     rmSync(parent, { recursive: true, force: true });
   }

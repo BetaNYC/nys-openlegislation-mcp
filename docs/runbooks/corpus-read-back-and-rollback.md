@@ -47,7 +47,9 @@ All three match: done. Keep the previous corpus file in the data folder until th
    `pull-corpus.sh`. Leave the pending ids file as it is.
 2. **Revert the code/data pair together.**
    - Data: point `corpus.db` back at the previous generation's file, in one rename:
-     `node scripts/lib/corpus-release.js swap <data dir>/corpus.db corpus-<previous build_id>.db`.
+     `node scripts/lib/corpus-release.js swap <data dir>/corpus.db <previous build_id>.db`
+     (the `build_id` already starts with `corpus-`, so the file is, for example,
+     `corpus-2026-12-21-abc1234.db`; the command refuses a file that is not there).
      The file is in the data folder (or in `<data dir>/.trash/` if it is older; move it back
      first, never copy over another file).
    - Code: install the previous server version (the one you wrote down) the same way it was

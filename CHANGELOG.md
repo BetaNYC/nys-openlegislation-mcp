@@ -42,6 +42,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `sessionAt` (`scripts/lib/members.js`), the default calendar year of the calendar, agenda and
   transcript lists, and `fetch-data.js`'s session and calendar-year loops now read the New York
   date.
+- **`fetch-data.js` with `NYS_CORPUS_DB` no longer creates the checkout's `data/` folder**; it
+  creates the database's own folder.
+- **`corpus-release.js swap` refuses a target that is not there** instead of leaving
+  `corpus.db` pointing at nothing. The README's rollback command named the file
+  `corpus-<build_id>.db`, but the build id already starts with `corpus-`; it is `<build_id>.db`.
+- **Tests no longer take their fixture year from the host's clock**, so they pass on a UTC host
+  on the evening of Dec 31 in New York.
 
 - **Corpus build: the Assembly resolutions calendar no longer fails the nyassembly.gov step**
   (#145). `fetch-assembly-site` rejected floor calendar 903 ("ASSEMBLY RESOLUTIONS Wednesday

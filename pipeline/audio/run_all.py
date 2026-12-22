@@ -36,7 +36,8 @@ Settings (environment):
             left to that machine. A helper must also set SHARED (it will not start without it).
   MAX_HOURS skip videos longer than this many hours (default: no limit). Skipped videos are written
             to LONG_BACKLOG (default out/long-backlog.txt), one line each, for a machine that can
-            take them, and counted in the unresolved line. Not marked failed.
+            take them, and counted in the unresolved line. Not marked failed. With LONG_AUDIO=pieces
+            it skips nothing: long audio is cut into pieces instead (pieces.over_cap, pieces.py).
   MAX_RSS_GB  hard memory cap per step (default: none). A step whose processes together use more
             than this many GB is stopped, and the video gets out/<id>.toobig so this machine skips it
             and a bigger machine takes it. Not marked failed.
@@ -79,6 +80,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import assembly
 import datakey
 import folders
+import pieces
 import shared_state
 import titles
 import youtube_lock
@@ -291,7 +293,7 @@ def queue():
                 LEFT_OUT[year] = LEFT_OUT.get(year, 0) + 1
                 continue
             kind, date, t, hours = video_meta(year, vid)
-            if MAX_HOURS and hours > MAX_HOURS:
+            if pieces.over_cap(hours, MAX_HOURS):
                 OVER_CAP[vid] = {"id": vid, "chamber": "senate", "hours": round(hours, 2),
                                  "source": audio_file(year, vid)}
                 continue
@@ -308,7 +310,7 @@ def queue():
         if YEARS and c["year"] not in YEARS:
             LEFT_OUT[c["year"]] = LEFT_OUT.get(c["year"], 0) + 1
             continue
-        if MAX_HOURS and c["hours"] > MAX_HOURS:
+        if pieces.over_cap(c["hours"], MAX_HOURS):
             OVER_CAP[vid] = {"id": vid, "chamber": "assembly", "hours": round(c["hours"], 2), "source": c["audio"]}
             continue
         ASM[vid] = c

@@ -1,0 +1,271 @@
+"""Tests for long videos in pieces (pieces.py, asr.py, embed_sentences.py, the run_all.py queue).
+Models are stubbed: a fake mlx_whisper reads the test audio, in which every sample of second k holds
+the number k, and "hears" one word per second, the word being k. So a joined machine transcript is
+right only if every second's word comes back once, in order, at its absolute time.
+Run: python3 pipeline/audio/test_long_audio.py"""
+import json
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+import wave
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import pieces
+
+FAKE_WHISPER = r'''
+import json, os, struct, wave
+def transcribe(path, **kw):
+    log = os.environ["FAKE_LOG"]
+    calls = len(open(log).read().splitlines()) if os.path.exists(log) else 0
+    with open(log, "a") as f:
+        f.write(path + "\n")
+    if os.environ.get("FAKE_FAIL_AT") and calls + 1 == int(os.environ["FAKE_FAIL_AT"]):
+        raise RuntimeError("fixture failure")
+    words = []
+    with wave.open(path, "rb") as w:
+        sr = w.getframerate()
+        j = 0
+        while True:
+            block = w.readframes(sr)
+            if len(block) < 2 * sr:
+                break
+            k = struct.unpack("<h", block[:2])[0]
+            words.append({"start": j + 0.2, "end": j + 0.8, "word": " " + str(k), "probability": 0.9})
+            j += 1
+    return {"segments": [{"words": words}]}
+'''
+
+
+def numbered_wav(path, seconds, sr=16000):
+    """Mono 16-bit audio; every sample in second k is k."""
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        for k in range(seconds):
+            w.writeframes(struct.pack("<h", k) * sr)
+
+
+def queue_fn(env):
+    """run_all.py's queue() on a scratch machine (the long_session pinning test, with fixtures in
+    place of a machine's settings): a 10-minute session "a" and a five-hour session "b"."""
+    from testkit import Scratch
+    import run_all
+    import shared_state
+    with Scratch() as s:
+        s.add_video(2027, "a", "Senate Session 01/06/2027", hours=600 / 3600)
+        s.add_video(2027, "b", "Senate Session 01/07/2027", hours=5)
+        with s.guard():
+            os.environ.update(env)              # pieces.enabled() reads LONG_AUDIO from the environment
+            run_all.configure(s.env(**env))
+            run_all.log = lambda m: None
+            run_all.ASM.clear()
+            run_all.SH = shared_state.Shared("", os.path.join(s.diar, "out", "done"), run_all.log, me="test")
+            ids = [x[3] for x in run_all.queue()]
+            over = set(run_all.OVER_CAP)
+        return ids, over
+
+
+class LongSession(unittest.TestCase):
+    def test_long_session(self):
+        """A five-hour video on a machine with MAX_HOURS=4 is queued once long audio is cut into pieces."""
+        ids, over = queue_fn({"MAX_HOURS": "4", "LONG_AUDIO": "pieces"})
+        self.assertIn("b", ids)
+        self.assertEqual(over, set())                 # nothing reported over the cap
+
+    def test_cap_stays_default(self):
+        """Until the cut path passes end to end on a real long video, MAX_HOURS still skips by default."""
+        q, over = queue_fn({"MAX_HOURS": "4", "LONG_AUDIO": "off"})
+        self.assertIn("a", q)
+        self.assertNotIn("b", q)
+        self.assertEqual(over, {"b"})                 # and listed for a machine that can take it
+
+    def test_no_cap_no_change(self):
+        self.assertIn("b", queue_fn({"MAX_HOURS": "0", "LONG_AUDIO": "off"})[0])
+
+
+class Plan(unittest.TestCase):
+    def test_covers_everything_once(self):
+        total = 10 * 3600
+        pp = pieces.plan(total, 1800, 30)
+        self.assertEqual(len(pp), 20)
+        self.assertEqual(pp[0]["keep_from"], 0)
+        self.assertEqual(pp[-1]["keep_to"], total)
+        for a, b in zip(pp, pp[1:]):
+            self.assertEqual(a["keep_to"], b["keep_from"])            # own stretches touch, never overlap
+            self.assertAlmostEqual(a["end"] - b["start"], 30)         # audio overlaps by OVERLAP_SECONDS
+        self.assertTrue(all(p["end"] - p["start"] <= 1830 for p in pp))
+
+    def test_short_tail_joins_previous(self):
+        pp = pieces.plan(3600 + 20, 1800, 30)
+        self.assertEqual(len(pp), 2)
+        self.assertEqual(pp[-1]["keep_to"], 3620)
+
+    def test_bad_settings(self):
+        with self.assertRaises(ValueError):
+            pieces.plan(100, 30, 30)
+
+    def test_need_pieces_only_when_enabled(self):
+        os.environ["LONG_AUDIO"] = "off"
+        self.assertFalse(pieces.need_pieces(10 * 3600, 1800, 30))
+        os.environ["LONG_AUDIO"] = "pieces"
+        self.assertTrue(pieces.need_pieces(10 * 3600, 1800, 30))
+        self.assertFalse(pieces.need_pieces(1800, 1800, 30))
+        os.environ.pop("LONG_AUDIO")
+
+
+class Merge(unittest.TestCase):
+    def test_same_word_both_sides_of_cut_kept_once(self):
+        pp = pieces.plan(200, 100, 20)
+        # the cut is at 100 s. Piece 0 hears "budget" ending just before; piece 1 hears it just after.
+        a = [{"s": 98.0, "e": 99.0, "w": "the"}, {"s": 99.5, "e": 100.3, "w": "budget"}]
+        b = [{"s": 100.0 - 90, "e": 100.8 - 90, "w": "budget,"}, {"s": 101.0 - 90, "e": 101.5 - 90, "w": "is"}]
+        words = pieces.merge(pp, [a, b])
+        self.assertEqual([w["w"] for w in words], ["the", "budget", "is"])
+        self.assertEqual(words[-1]["s"], 101.0)
+
+
+class AsrInPieces(unittest.TestCase):
+    """asr.py end to end, with a fake Whisper."""
+
+    def setUp(self):
+        self.t = tempfile.TemporaryDirectory()
+        r = self.t.name
+        self.dd = os.path.join(r, "diarize")
+        os.makedirs(os.path.join(self.dd, "work"))
+        os.makedirs(os.path.join(self.dd, "out"))
+        self.fake = os.path.join(r, "fake")
+        os.makedirs(self.fake)
+        open(os.path.join(self.fake, "mlx_whisper.py"), "w").write(FAKE_WHISPER)
+        self.log = os.path.join(r, "calls.txt")
+        self.seconds = 450
+        numbered_wav(os.path.join(self.dd, "work", "vid1.wav"), self.seconds)
+
+    def tearDown(self):
+        self.t.cleanup()
+
+    def asr(self, **env):
+        e = dict(os.environ, SENATE_DIARIZE_HOME=self.dd, PYTHONPATH=self.fake, FAKE_LOG=self.log,
+                 LONG_AUDIO="pieces", PIECE_MINUTES="1", OVERLAP_SECONDS="10")
+        e.update(env)
+        return subprocess.run([sys.executable, os.path.join(HERE, "asr.py"), "vid1", "2027"],
+                              env=e, capture_output=True, text=True)
+
+    def calls(self):
+        return open(self.log).read().splitlines() if os.path.exists(self.log) else []
+
+    def result(self):
+        return json.load(open(os.path.join(self.dd, "out", "vid1.asr.json")))
+
+    def assert_every_second_once(self, words):
+        self.assertEqual([w["w"] for w in words], [str(k) for k in range(self.seconds)])
+        for k, w in enumerate(words):
+            self.assertAlmostEqual(w["s"], k + 0.2, places=2)
+            self.assertAlmostEqual(w["e"], k + 0.8, places=2)
+
+    def test_absolute_times_no_lost_or_doubled_words(self):
+        r = self.asr()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = self.result()
+        self.assertEqual(len(self.calls()), 7)              # 450 s in 60 s pieces, 30 s tail joins the 7th
+        self.assertEqual(out["pieces"]["count"], 7)
+        self.assert_every_second_once(out["words"])
+
+    def test_failed_piece_resumes_without_redoing_done_pieces(self):
+        r = self.asr(FAKE_FAIL_AT="4")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse(os.path.exists(os.path.join(self.dd, "out", "vid1.asr.json")))
+        self.assertEqual(len(self.calls()), 4)               # 3 saved, the 4th failed
+        r = self.asr()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(len(self.calls()), 4 + 4)           # only pieces 4-7 again
+        self.assertEqual(self.result()["pieces"]["reused"], 3)
+        self.assert_every_second_once(self.result()["words"])
+
+    def test_off_is_one_pass(self):
+        r = self.asr(LONG_AUDIO="off")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.calls(), [os.path.join(self.dd, "work", "vid1.wav")])
+        self.assertNotIn("pieces", self.result())
+        self.assert_every_second_once(self.result()["words"])
+
+    def test_short_audio_is_one_pass_even_when_enabled(self):
+        r = self.asr(PIECE_MINUTES="30")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(len(self.calls()), 1)
+        self.assertNotIn("pieces", self.result())
+
+
+try:
+    import numpy   # noqa: F401
+    import soundfile   # noqa: F401
+    HAVE_NP = True
+except ImportError:
+    HAVE_NP = False
+
+FAKE_SHERPA = r'''
+import numpy as np
+class SpeakerEmbeddingExtractorConfig:
+    def __init__(self, **kw): pass
+class _Stream:
+    def accept_waveform(self, sr, x): self.x = np.asarray(x)
+    def input_finished(self): pass
+class SpeakerEmbeddingExtractor:
+    def __init__(self, cfg): pass
+    def create_stream(self): return _Stream()
+    def compute(self, st):   # a fake voiceprint: the second number the slice starts at, its length, 1
+        return [float(st.x[0]) * 32768.0, float(len(st.x)), 1.0]
+'''
+
+
+@unittest.skipUnless(HAVE_NP, "needs numpy and soundfile (the pipeline's own venv)")
+class EmbedBounded(unittest.TestCase):
+    """embed_sentences.py reads only each sentence's slice of the audio, and the voiceprints match."""
+
+    def test_slices_match_absolute_times(self):
+        with tempfile.TemporaryDirectory() as r:
+            dd = os.path.join(r, "diarize")
+            for d in ("work", "out", "models"):
+                os.makedirs(os.path.join(dd, d))
+            fake = os.path.join(r, "fake")
+            os.makedirs(fake)
+            open(os.path.join(fake, "sherpa_onnx.py"), "w").write(FAKE_SHERPA)
+            numbered_wav(os.path.join(dd, "work", "v.wav"), 120)
+            words = [{"s": k + 0.2, "e": k + 0.8, "w": f"w{k}" + ("." if k % 5 == 4 else ""), "p": 0.9} for k in range(120)]
+            json.dump({"words": words}, open(os.path.join(dd, "out", "v.asr.json"), "w"))
+            e = dict(os.environ, SENATE_DIARIZE_HOME=dd, PYTHONPATH=fake)
+            p = subprocess.run([sys.executable, os.path.join(HERE, "embed_sentences.py"), "v", "titanet"],
+                               env=e, capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            seg = json.load(open(os.path.join(dd, "out", "v.titanetsent.seg.json")))
+            import numpy as np
+            V = np.load(os.path.join(dd, "out", "v.titanetsent.emb.npy"))
+            self.assertEqual(len(seg["windows"]), 24)
+            self.assertEqual(seg["audio_min"], 2.0)
+            for (a, b, _), v in zip(seg["windows"], V):
+                raw = v / v[2]   # undo the normalizing: back to (start second, samples, 1)
+                self.assertEqual(round(raw[0]), int(a))
+                self.assertEqual(round(raw[1]), int(b * 16000) - int(a * 16000))
+
+
+class OneFolderName(unittest.TestCase):
+    def test_working_folder_is_senate_diarize_home(self):
+        # #177 review (Lane E MED): one name for the working folder, read through folders.py
+        for f in ("asr.py", "embed_sentences.py", "run_all.py"):
+            src = open(os.path.join(HERE, f)).read()
+            self.assertNotIn("DIARIZE_DIR", src.replace("SENATE_DIARIZE_HOME", ""), f)
+            self.assertIn("folders", src, f)
+
+    def test_over_cap_report_uses_pieces(self):
+        # A's over-cap check and report must go through pieces.over_cap
+        src = open(os.path.join(HERE, "run_all.py")).read()
+        self.assertNotIn("MAX_HOURS and", src)
+        self.assertEqual(src.count("pieces.over_cap("), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

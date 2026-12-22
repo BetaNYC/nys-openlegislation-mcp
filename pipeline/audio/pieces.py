@@ -1,0 +1,192 @@
+"""Long videos in pieces: cut the audio, transcribe each piece, join the words with absolute times.
+
+A 10-hour hearing does not fit a 16 GB machine in one go: Whisper loads the whole file, then builds a
+spectrogram of all of it. Cut into pieces, its memory depends on the piece length, not the video's.
+
+Settings (environment):
+  LONG_AUDIO        "pieces": cut long audio into pieces, and stop MAX_HOURS from skipping long videos
+                    (run_all.py). Unset or "off" (default): the old path, one pass, and MAX_HOURS still
+                    skips. Stays off by default until a real long video has passed end to end.
+  PIECE_MINUTES     length of a piece (default 30).
+  OVERLAP_SECONDS   audio shared by two neighboring pieces (default 30). Each piece keeps the words
+                    whose middle falls in its own stretch; the cut sits in the middle of the overlap,
+                    so every kept word had at least half the overlap of context on each side.
+
+How pieces join:
+  - Times: each piece's word times are shifted by the piece's start, so every time is from the start
+    of the video.
+  - Overlap: a word belongs to the piece whose own stretch holds its midpoint. If both pieces still
+    kept the same word right at the cut (their times differ a little), the second copy is dropped.
+  - Speakers: pieces never assign speakers. Voiceprints are made per sentence from the whole file
+    (embed_sentences.py), and name.py clusters all of them together, so one person keeps one voice
+    number across every cut. Each sentence is counted once.
+  - Resume: each finished piece is saved (work/<id>.pieces/<settings>/NNN.json, written to a temp name and
+    renamed). A run that stops or fails picks up at the first unsaved piece. Changed settings give a
+    new folder, so pieces cut another way are never mixed in.
+  - Disk: the current piece is written to one reused file (current.wav), never one file per piece.
+
+Only the Python standard library here, so the tests run with plain python3."""
+import json
+import math
+import os
+import re
+import wave
+
+def mode():
+    return (os.environ.get("LONG_AUDIO") or "off").strip().lower()
+
+
+def enabled():
+    return mode() == "pieces"
+
+
+def piece_seconds():
+    return float(os.environ.get("PIECE_MINUTES") or 30) * 60
+
+
+def overlap_seconds():
+    return float(os.environ.get("OVERLAP_SECONDS") or 30)
+
+
+def over_cap(hours, max_hours):
+    """True if run_all.py should leave this video out of the queue: MAX_HOURS is set, the video is
+    longer, and long videos are not being cut into pieces."""
+    return bool(max_hours) and hours > max_hours and not enabled()
+
+
+def need_pieces(total_seconds, piece=None, overlap=None):
+    piece = piece_seconds() if piece is None else piece
+    overlap = overlap_seconds() if overlap is None else overlap
+    return enabled() and total_seconds > piece + overlap
+
+
+def plan(total_seconds, piece=None, overlap=None, min_tail=None):
+    """Pieces for an audio of total_seconds. Each: i, start, end (the audio to read) and keep_from,
+    keep_to (the piece's own stretch; words with a midpoint there are kept). A last stretch shorter
+    than min_tail (default: the overlap, at least 60 s) joins the piece before it."""
+    piece = piece_seconds() if piece is None else piece
+    overlap = overlap_seconds() if overlap is None else overlap
+    if piece <= 0 or overlap < 0 or overlap >= piece:
+        raise ValueError(f"bad piece settings: piece {piece} s, overlap {overlap} s")
+    min_tail = max(overlap, 60.0) if min_tail is None else min_tail
+    n = max(1, math.ceil(total_seconds / piece))
+    if n > 1 and total_seconds - (n - 1) * piece < min_tail:
+        n -= 1
+    half = overlap / 2
+    out = []
+    for i in range(n):
+        keep_from = i * piece
+        keep_to = total_seconds if i == n - 1 else (i + 1) * piece
+        out.append({"i": i, "start": round(max(0.0, keep_from - half), 3),
+                    "end": round(min(total_seconds, keep_to + half), 3),
+                    "keep_from": round(keep_from, 3), "keep_to": round(keep_to, 3)})
+    return out
+
+
+def wav_seconds(path):
+    with wave.open(path, "rb") as w:
+        return w.getnframes() / w.getframerate()
+
+
+def cut(src, start, end, dst, block_seconds=10):
+    """Copy src[start:end] (seconds) to dst, a block at a time, so memory stays small whatever the
+    length of src. Writes dst under a temp name first."""
+    tmp = dst + ".part"
+    with wave.open(src, "rb") as r:
+        sr = r.getframerate()
+        a = min(int(start * sr), r.getnframes())
+        b = min(int(end * sr), r.getnframes())
+        r.setpos(a)
+        with wave.open(tmp, "wb") as w:
+            w.setnchannels(r.getnchannels())
+            w.setsampwidth(r.getsampwidth())
+            w.setframerate(sr)
+            left, block = b - a, int(block_seconds * sr)
+            while left > 0:
+                data = r.readframes(min(block, left))
+                if not data:
+                    break
+                w.writeframes(data)
+                left -= len(data) // (r.getsampwidth() * r.getnchannels())
+    os.replace(tmp, dst)
+
+
+def _norm(w):
+    return re.sub(r"[^a-z0-9]", "", w.lower())
+
+
+def merge(pieces_plan, piece_words):
+    """Join the words of every piece. piece_words[i]: piece i's words, times from the piece's start.
+    Returns one list, times from the start of the audio, each word once."""
+    out = []
+    last = len(pieces_plan) - 1
+    for p, words in zip(pieces_plan, piece_words):
+        kept = []
+        for w in words:
+            s, e = w["s"] + p["start"], w["e"] + p["start"]
+            mid = (s + e) / 2
+            if mid < p["keep_from"] and p["i"] > 0:
+                continue
+            if mid >= p["keep_to"] and p["i"] < last:
+                continue
+            kept.append(dict(w, s=round(s, 3), e=round(e, 3)))
+        # the same word kept on both sides of a cut: drop the second copy
+        while kept and out and _norm(kept[0]["w"]) == _norm(out[-1]["w"]) \
+                and abs((kept[0]["s"] + kept[0]["e"]) / 2 - (out[-1]["s"] + out[-1]["e"]) / 2) < 1.0:
+            kept.pop(0)
+        out.extend(kept)
+    return out
+
+
+class Store:
+    """Finished pieces of one audio, saved so a stopped run can resume. The folder name holds the
+    settings and the audio's length, so pieces cut another way are never mixed in."""
+
+    def __init__(self, root, pieces_plan, piece, overlap, total):
+        self.dir = os.path.join(root, f"p{int(piece)}-o{int(overlap)}-t{int(round(total * 1000))}")
+        os.makedirs(self.dir, exist_ok=True)
+        if not os.path.exists(os.path.join(self.dir, "plan.json")):
+            self._write(os.path.join(self.dir, "plan.json"), pieces_plan)
+
+    def path(self, i):
+        return os.path.join(self.dir, f"{i:03d}.json")
+
+    def has(self, i):
+        return os.path.exists(self.path(i))
+
+    def load(self, i):
+        return json.load(open(self.path(i)))
+
+    def save(self, i, data):
+        self._write(self.path(i), data)
+
+    @staticmethod
+    def _write(path, data):
+        tmp = path + ".part"
+        with open(tmp, "w") as f:
+            json.dump(data, f)
+        os.replace(tmp, path)
+
+
+def transcribe_in_pieces(wav, workdir, transcribe, log=print, piece=None, overlap=None):
+    """Transcribe wav piece by piece. transcribe(path) -> words with times from the start of path.
+    Saves each piece in workdir; on a rerun, saved pieces are not transcribed again.
+    Returns (words, info)."""
+    piece = piece_seconds() if piece is None else piece
+    overlap = overlap_seconds() if overlap is None else overlap
+    total = wav_seconds(wav)
+    pp = plan(total, piece, overlap)
+    store = Store(workdir, pp, piece, overlap, total)
+    current = os.path.join(store.dir, "current.wav")
+    reused = 0
+    for p in pp:
+        if store.has(p["i"]):
+            reused += 1
+            continue
+        cut(wav, p["start"], p["end"], current)
+        words = transcribe(current)
+        store.save(p["i"], {"piece": p, "words": words})
+        log(f"piece {p['i'] + 1}/{len(pp)} done ({p['start']:.0f}-{p['end']:.0f} s, {len(words)} words)")
+    words = merge(pp, [store.load(p["i"])["words"] for p in pp])
+    return words, {"count": len(pp), "piece_seconds": piece, "overlap_seconds": overlap,
+                   "reused": reused, "folder": os.path.relpath(store.dir, os.path.dirname(workdir))}

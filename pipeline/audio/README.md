@@ -34,7 +34,7 @@ meetings have no transcript at all. Local transcription gives both.
 |---|---|---|
 | 0. Find | `discover.py`, `titles.py` | lists the channel back past the last known video and files each new one under its title's calendar year (see "Finding new videos") |
 | 1. Download | `download.py` (old name `download_retry_v2.sh`), `youtube_lock.py` | yt-dlp, audio only (`m4a`), one video at a time, random 5-10 min gap, every year folder with pending videos; stops at the first "confirm you're not a bot" and sets a shared cooldown; one YouTube job per login at a time. `get_2025.sh` is the historical 2025 backfill, not scheduled |
-| 2. Words | `asr.py` | mlx-whisper `whisper-large-v3-turbo` on the Apple GPU, word timestamps |
+| 2. Words | `asr.py` | mlx-whisper `whisper-large-v3-turbo` on the Apple GPU, word timestamps; long audio in pieces with `LONG_AUDIO=pieces` (`pieces.py`) |
 | 2a. Assembly clips | `assembly.py`, `caption_offset.py` | Granicus archive audio instead of YouTube; queues clips with no usable captions; measures caption-to-audio offset (see "Assembly clips") |
 | 3. Voiceprints | `embed_sentences.py` | one TitaNet voiceprint per spoken sentence (sherpa-onnx) |
 | 4. Names | `name.py` | groups voices, then names them from (a) cues like "Thank you, Senator X", (b) the official floor transcript, aligned word by word, (c) a voiceprint library |
@@ -368,6 +368,50 @@ To keep a shared machine usable, set `MAX_RSS_GB` (for example `7`). Each step t
 own process group, and if the group uses more memory than that, the step is stopped and the
 video gets a `.toobig` marker. It is not marked as failed and is skipped on later runs, so a
 machine with more memory can pick it up. Leave it unset to turn the cap off.
+
+### Long videos in pieces (`LONG_AUDIO=pieces`, #195)
+
+Why the long hearing ran out of memory: Whisper loads the whole file and builds a spectrogram of all
+of it before it hears a word. Measured on generated audio (tone and noise, no speech) on a 16 GB
+Apple Silicon machine, that first step alone peaks at about **2.4 GB per hour of audio** (1 h: 2.5
+GB, 2 h: 4.9 GB), so a 10-hour hearing needs about 24 GB before the model loads. The voiceprint
+step also read the whole file (2.4 GB for 10 hours).
+
+With `LONG_AUDIO=pieces`, `asr.py` cuts audio longer than one piece into pieces (`PIECE_MINUTES`,
+default 30) that share `OVERLAP_SECONDS` (default 30) with their neighbors, transcribes them one at
+a time and joins the words (`pieces.py`):
+
+- **Times** are shifted by each piece's start, so every time counts from the start of the video.
+- **Overlap**: a word belongs to the piece whose own stretch holds its middle; the cut is in the
+  middle of the overlap. If both sides kept the same word at the cut, the second copy is dropped.
+  Expect at most a word or two different at each cut.
+- **Speakers**: pieces never number speakers. Voiceprints come from the whole file, one per
+  sentence, and `name.py` clusters them all together, so one person keeps one voice number across
+  every cut.
+- **Resume**: each finished piece is saved in `work/<id>.pieces/`. A run that fails or is stopped
+  starts again at the first unsaved piece. Changed settings or a changed file use a new folder.
+- **Disk**: one reused `current.wav` for the piece being transcribed.
+- `MAX_HOURS` no longer skips anything while `LONG_AUDIO=pieces` is set.
+
+`embed_sentences.py` now reads only each sentence's slice of the audio, whatever `LONG_AUDIO` says
+(same samples, same voiceprints).
+
+Measured (generated audio, 2026-12-22): peak memory footprint (macOS `/usr/bin/time -l`)
+
+| Step | Before, 10 h | Pieces, 10 h |
+|---|---|---|
+| Load + spectrogram (no model) | about 24 GB (2.4 GB/h, measured at 1 h and 2 h) | 1.4 GB (one 30.5-minute piece) |
+| Cut and join 20 pieces, model stubbed | - | 0.06 GB, 1.6 s |
+| Voiceprints, model stubbed | 2.4 GB | 0.05 GB |
+| Clustering in `name.py`, 15,000 sentences | 1.9 GB | 1.9 GB (grows with the square of the sentence count) |
+| Whisper large-v3-turbo, real model, 65 minutes in 3 pieces | - | 5.5 GB, 3.8 min |
+
+Expected peak for a 10-hour input in pieces: about 5.5-6 GB in `asr.py` (model plus one piece: the
+per-piece work does not grow with the video; only the word list does, about 50 MB for 10 hours),
+under 1 GB for voiceprints and about 1-2 GB for naming. Each step is its own process. This is an
+estimate from generated audio: speech makes Whisper decode more words than noise does, so speed
+will differ, and a real long video must still be run end to end before `LONG_AUDIO=pieces` becomes
+the default.
 
 Start it through launchd, not with `nohup` from a terminal or agent shell: a batch started that
 way can end with the shell.

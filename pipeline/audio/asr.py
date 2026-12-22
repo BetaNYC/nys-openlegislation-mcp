@@ -5,7 +5,13 @@ calendar year  the folder under SENATE_AUDIO_ROOT holding <id>.m4a. Without it, 
            every year folder and stops with an error if the video is in none or in more than one.
 --src      audio file to read (default: <SENATE_AUDIO_ROOT>/<year>/<id>.m4a, a Senate YouTube download)
 --chamber  picks Whisper's prompt: the words it should expect (default: senate)
-Folders: SENATE_AUDIO_ROOT and SENATE_DIARIZE_HOME (folders.py).
+Folders: SENATE_AUDIO_ROOT and SENATE_DIARIZE_HOME (folders.py); work/ and out/ are under
+SENATE_DIARIZE_HOME.
+
+LONG_AUDIO=pieces: audio longer than one piece (PIECE_MINUTES, default 30) is cut into pieces with
+some overlap (OVERLAP_SECONDS, default 30) and transcribed piece by piece, so memory stays the same
+for a 10-hour hearing as for a 30-minute one. Times stay absolute. A failed run resumes at the first
+unfinished piece. The output then has a `pieces` field. See pieces.py.
 """
 import glob
 import json
@@ -43,12 +49,12 @@ def main(argv):
     year = args[1] if len(args) > 1 else None
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import folders
+    import pieces
     audio_root = folders.audio_root()
     diar = folders.diarize_home()
     src = opts.get("src") or audio_path(vid, year, audio_root)
     chamber = opts.get("chamber", "senate")
     if chamber == "assembly":
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         from assembly import PROMPT
     else:
         PROMPT = SENATE_PROMPT
@@ -56,23 +62,35 @@ def main(argv):
     wav = f"{diar}/work/{vid}.wav"
     out = f"{diar}/out/{vid}.asr.json"
     if not os.path.exists(wav):
-        subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", src, "-ac", "1", "-ar", "16000", wav], check=True)
+        # write under a temp name: a half-written WAV left by a crash would look finished next time
+        subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-i", src, "-ac", "1", "-ar", "16000",
+                        "-f", "wav", wav + ".part"], check=True)
+        os.replace(wav + ".part", wav)
+
+    def whisper_words(path):
+        r = mlx_whisper.transcribe(
+            path,
+            path_or_hf_repo="mlx-community/whisper-large-v3-turbo",
+            word_timestamps=True,
+            condition_on_previous_text=False,   # avoids long repetition loops in 3-9 h files
+            language="en",
+            initial_prompt=PROMPT,
+        )
+        return [{"s": w["start"], "e": w["end"], "w": w["word"].strip(), "p": round(w.get("probability", 0), 3)}
+                for seg in r["segments"] for w in seg.get("words", [])]
+
     t0 = time.time()
-    r = mlx_whisper.transcribe(
-        wav,
-        path_or_hf_repo="mlx-community/whisper-large-v3-turbo",
-        word_timestamps=True,
-        condition_on_previous_text=False,   # avoids long repetition loops in 3-9 h files
-        language="en",
-        initial_prompt=PROMPT,
-    )
-    words = [{"s": w["start"], "e": w["end"], "w": w["word"].strip(), "p": round(w.get("probability", 0), 3)}
-             for seg in r["segments"] for w in seg.get("words", [])]
+    extra = {}
+    if pieces.enabled() and pieces.need_pieces(pieces.wav_seconds(wav)):
+        words, extra["pieces"] = pieces.transcribe_in_pieces(wav, f"{diar}/work/{vid}.pieces", whisper_words,
+                                                              log=lambda m: print(vid, m, flush=True))
+    else:
+        words = whisper_words(wav)
     # written to a temporary name first: a step killed mid-write must not leave half a file
+    row = {"id": vid, "chamber": chamber, "source": os.path.basename(src), "asr_seconds": round(time.time() - t0, 1),
+           "model": "whisper-large-v3-turbo (mlx)"} | extra | {"words": words}
     with open(out + ".tmp", "w") as f:
-        json.dump({"id": vid, "chamber": chamber, "source": os.path.basename(src),
-                   "asr_seconds": round(time.time() - t0, 1), "model": "whisper-large-v3-turbo (mlx)",
-                   "words": words}, f)
+        json.dump(row, f)
     os.replace(out + ".tmp", out)
     print(vid, "words", len(words), "asr_s", round(time.time() - t0, 1))
 

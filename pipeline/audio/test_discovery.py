@@ -297,6 +297,27 @@ class Discovery(unittest.TestCase):
         self.assertIn("playlist_count", " ".join(argv))
         self.s.check_calls()
 
+    def test_incomplete_data_warning_is_not_a_finished_walk(self):
+        # review round 3 HIGH: yt-dlp stops a walk on one bad page with only a warning and exit 0,
+        # and then counts what it got, so count == listed. The warning (or the raised error with
+        # raise_incomplete_data) means the walk did not reach the channel's end.
+        import tempfile
+        d = tempfile.mkdtemp()
+        fake = os.path.join(d, "fake-ytdlp")
+        with open(fake, "w") as f:
+            f.write("#!/bin/sh\n"
+                    "printf '%s\\n' \"$*\" > \"$(dirname \"$0\")/argv.txt\"\n"
+                    "printf '2\\tv1\\tSenate Session 01/06/2027\\n2\\tv2\\tSenate Session 01/07/2027\\n'\n"
+                    "echo 'WARNING: [youtube] UUxyz: Incomplete data received. Retrying (1/3)...' >&2\n"
+                    "echo 'WARNING: [youtube] Incomplete data received. Giving up after 3 retries' >&2\n"
+                    "exit 0\n")
+        os.chmod(fake, 0o755)
+        rows, ok, err, count = discover.ytdlp_lister(fake, "https://example.invalid/channel")(1, None)
+        self.assertEqual((len(rows), count), (2, 2))
+        self.assertFalse(ok, "a walk that hit incomplete data must not count as finished")
+        self.assertIn("Incomplete data", err)
+        self.assertIn("youtube:raise_incomplete_data", open(os.path.join(d, "argv.txt")).read())
+
 
 if __name__ == "__main__":
     unittest.main()

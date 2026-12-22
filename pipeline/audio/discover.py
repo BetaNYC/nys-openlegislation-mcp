@@ -14,8 +14,10 @@ yt-dlp reports the entry count (playlist_count, which it fills in for a channel 
 out of entries) and the walk listed that many distinct videos. A short or empty listing proves
 nothing, even twice at the same spot: exit 1, what was seen is filed, discovery.json records
 "first_listing": {"state": "incomplete", "seen": <n>}, and the next run lists the whole channel
-again. Limit: if YouTube itself stopped serving the channel's pages early, yt-dlp would count what it
-got; no client can see past that.
+again. yt-dlp runs with the youtube extractor argument raise_incomplete_data, and an "Incomplete
+data received" warning also fails the listing: otherwise yt-dlp stops a walk at one bad page with
+exit 0 and counts only what it got. Limit: the count proves the walk ended cleanly, not that YouTube
+served every page it has.
 
 No login: listing the channel needs none. Downloads are download.py's job.
 
@@ -56,6 +58,7 @@ KEEP_KNOWN = 5000
 
 
 PRINT = "%(playlist_count)s\t%(id)s\t%(title)s"
+INCOMPLETE_RE = re.compile(r"Incomplete data received", re.I)
 
 
 def ytdlp_lister(ytdlp: str, channel: str, timeout: int = 300, full_timeout: int = 3600):
@@ -67,7 +70,8 @@ def ytdlp_lister(ytdlp: str, channel: str, timeout: int = 300, full_timeout: int
     def lister(start, end):
         rng = [] if end is None else ["--playlist-start", str(start), "--playlist-end", str(end)]
         try:
-            r = subprocess.run([ytdlp, "--flat-playlist", *rng, "--print", PRINT, channel],
+            r = subprocess.run([ytdlp, "--flat-playlist", "--extractor-args", "youtube:raise_incomplete_data=1",
+                                *rng, "--print", PRINT, channel],
                                capture_output=True, text=True, timeout=full_timeout if end is None else timeout)
         except (OSError, subprocess.TimeoutExpired) as e:
             return [], False, str(e), None
@@ -78,7 +82,10 @@ def ytdlp_lister(ytdlp: str, channel: str, timeout: int = 300, full_timeout: int
                 counts.add(parts[0])
                 rows.append((parts[1], parts[2]))
         only = counts.pop() if len(counts) == 1 else ""
-        return rows, r.returncode == 0, r.stderr.strip()[-500:], int(only) if only.isdigit() else None
+        # yt-dlp stops a walk on a bad page with only a warning and exit 0, then counts what it got;
+        # raise_incomplete_data makes it an error, and the warning text is checked as a second guard.
+        ok = r.returncode == 0 and not INCOMPLETE_RE.search(r.stderr or "")
+        return rows, ok, r.stderr.strip()[-500:], int(only) if only.isdigit() else None
     return lister
 
 

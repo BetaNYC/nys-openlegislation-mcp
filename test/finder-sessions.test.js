@@ -264,3 +264,17 @@ test("H6: a confirmed passage comes first, and spaced Senate numbers count", () 
   assert.equal(passagesIn("We support S 8583 this year.", "S", "8583").length, 1);
   assert.deepEqual(passagesIn("A 1 percent increase.", "A", "1"), []);
 });
+
+test("M4 in find_bill_video: a sitting that does not name the bill says so", { skip }, async () => {
+  const db = new Database(CORPUS);
+  const ins = db.prepare("INSERT INTO floor_transcripts VALUES (?, 2027, 1, ?)");
+  ins.run("2027-04-01T10:00", JSON.stringify({ dateTime: "2027-04-01T10:00", sessionType: "Regular Session", text: "THE SECRETARY: Calendar Number 40, Senate Print 1, by Senator Krueger." }));
+  ins.run("2027-04-01T18:00", JSON.stringify({ dateTime: "2027-04-01T18:00", sessionType: "Extraordinary Session", text: "Other business." }));
+  db.close();
+  noNetwork();
+  const p = payload(await callTool(null, "find_bill_video", { print_no: "S1", session_year: 2027 }));
+  const day = p.events.filter((e) => e.date === "2027-04-01" && e.chamber === "senate");
+  assert.deepEqual(day.map((e) => e.sitting?.date_time), ["2027-04-01T10:00", "2027-04-01T18:00"]);
+  assert.ok(day[0].what_happened.includes("Named in the floor transcript"));
+  assert.match(day[1].what_happened.join(" "), /not known to name the bill/);
+});

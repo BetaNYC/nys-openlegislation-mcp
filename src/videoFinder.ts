@@ -443,6 +443,11 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
         add(e.record, record(t));
         if (namedAt.has(t.dateTime)) add(e.what_happened, "Named in the floor transcript");
       }
+      // A sitting with no evidence of its own says so, rather than standing as an empty event.
+      for (const t of ts) {
+        const e = ev.get({ date: day, chamber: "senate", kind: "floor_session", sitting: { date_time: t.dateTime, session_type: t.sessionType ?? null } });
+        if (!e.what_happened.length) add(e.what_happened, `Another sitting that day (${t.sessionType ?? "session type not given"}); this transcript is not known to name the bill`);
+      }
       dayEvent.what_happened = dayEvent.what_happened.filter((w) => w !== "Named in the floor transcript");
       if (!dayEvent.what_happened.length && !dayEvent.record.length) ev.drop(dayEvent);
       else add(dayEvent.missing, "The record does not say which of this day's sittings this was; each sitting is listed with its transcript.");

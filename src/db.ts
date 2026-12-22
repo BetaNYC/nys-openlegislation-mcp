@@ -811,25 +811,44 @@ export function localAssemblyBillMentions(printNo: string, session: number, pass
 
 // ─── Senate transcripts that mention a bill (#103) ────────────────────────────
 
+/** How much of each calendar year the local copy covers for one kind of Senate transcript:
+ * `listed`, the transcripts it lists (with or without text), and `withText`, those whose text it
+ * holds. A year is covered only when every listed transcript has text (#202): a listing without
+ * text, or no listing at all, is a gap the caller fills from the API or names. */
+export type YearCoverage = { listed: number; withText: number };
+
+function yearCoverage(db: any, table: string, years: number[]): Record<number, YearCoverage> {
+  const st = db.prepare(`SELECT COUNT(*) AS listed, COALESCE(SUM(has_text = 1), 0) AS with_text FROM ${table} WHERE year = ?`);
+  const out: Record<number, YearCoverage> = {};
+  for (const y of years) {
+    const r = st.get(y) as Row;
+    out[y] = { listed: Number(r.listed), withText: Number(r.with_text) };
+  }
+  return out;
+}
+
 /** Transcripts with text in the local copy for these calendar years, and those whose text holds
- * `needle` (a plain substring, such as a print number's digits). Null when the copy cannot say. */
+ * `needle` (a plain substring, such as a print number's digits), with the coverage of each year.
+ * Null when the copy cannot say. */
 export function localTranscriptsContaining(
   kind: "floor" | "hearing",
   years: number[],
   needle: string,
   limit = 200
-): Promise<{ withText: number; rows: Record<string, unknown>[] } | null> {
+): Promise<{ withText: number; perYear: Record<number, number>; coverage: Record<number, YearCoverage>; rows: Record<string, unknown>[] } | null> {
   const table = kind === "floor" ? "floor_transcripts" : "hearing_transcripts";
   const order = kind === "floor" ? "date_time" : "year, filename";
   return query((db) => {
+    const coverage = yearCoverage(db, table, years);
+    const perYear = Object.fromEntries(years.map((y) => [y, coverage[y].withText]));
+    const withText = years.reduce((n, y) => n + coverage[y].withText, 0);
+    if (!withText) return { withText: 0, perYear, coverage, rows: [] };
     const marks = years.map(() => "?").join(", ");
-    const withText = (db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE has_text = 1 AND year IN (${marks})`).get(...years) as Row).n as number;
-    if (!withText) return { withText: 0, rows: [] };
     const rows = (db.prepare(
       `SELECT raw_json FROM ${table} WHERE has_text = 1 AND year IN (${marks}) AND instr(raw_json, ?) > 0
        ORDER BY ${order} LIMIT ?`
     ).all(...years, needle, limit) as Row[]).map((r) => JSON.parse(r.raw_json));
-    return { withText, rows };
+    return { withText, perYear, coverage, rows };
   });
 }
 
@@ -837,10 +856,15 @@ export function localTranscriptsContaining(
 
 /** Senate floor transcripts the local copy lists for these days (YYYY-MM-DD), and how many it
  * lists for each of `years` (0: the copy cannot say whether a day had one). Null with no copy. */
-export function localFloorTranscriptsOn(dates: string[], years: number[]): Promise<{ rows: Array<{ dateTime: string; sessionType: string | null }>; perYear: Record<number, number> } | null> {
+export function localFloorTranscriptsOn(dates: string[], years: number[]): Promise<{ rows: Array<{ dateTime: string; sessionType: string | null }>; perYear: Record<number, number>; latest: Record<number, string | null> } | null> {
   return query((db) => {
     const perYear: Record<number, number> = {};
-    for (const y of years) perYear[y] = (db.prepare("SELECT COUNT(*) AS n FROM floor_transcripts WHERE year = ?").get(y) as Row).n as number;
+    const latest: Record<number, string | null> = {};
+    for (const y of years) {
+      const r = db.prepare("SELECT COUNT(*) AS n, MAX(date_time) AS latest FROM floor_transcripts WHERE year = ?").get(y) as Row;
+      perYear[y] = r.n as number;
+      latest[y] = (r.latest as string | null) ?? null;
+    }
     const rows: Array<{ dateTime: string; sessionType: string | null }> = [];
     const st = db.prepare("SELECT raw_json FROM floor_transcripts WHERE substr(date_time, 1, 10) = ? ORDER BY date_time");
     for (const d of [...new Set(dates)]) {
@@ -849,7 +873,7 @@ export function localFloorTranscriptsOn(dates: string[], years: number[]): Promi
         rows.push({ dateTime: String(rec.dateTime), sessionType: rec.sessionType ?? null });
       }
     }
-    return { rows, perYear };
+    return { rows, perYear, latest };
   });
 }
 
@@ -923,17 +947,19 @@ export function localCommitteesWithMembers(sessionYear: number, chamber: string)
 
 /** Senate transcripts with text for these calendar years whose raw record holds `needle` (a
  * speaker label in capitals, as transcripts print it), newest first, with how many have text at
- * all. Null when the copy cannot say. */
-export function localTranscriptTexts(kind: "floor" | "hearing", years: number[], needle: string): Promise<{ withText: number; rows: Record<string, unknown>[] } | null> {
+ * all and each year's coverage (#202). Null when the copy cannot say. */
+export function localTranscriptTexts(kind: "floor" | "hearing", years: number[], needle: string): Promise<{ withText: number; perYear: Record<number, number>; coverage: Record<number, YearCoverage>; rows: Record<string, unknown>[] } | null> {
   const table = kind === "floor" ? "floor_transcripts" : "hearing_transcripts";
   const order = kind === "floor" ? "date_time DESC" : "year DESC, filename DESC";
   return query((db) => {
+    const coverage = yearCoverage(db, table, years);
+    const perYear = Object.fromEntries(years.map((y) => [y, coverage[y].withText]));
+    const withText = years.reduce((n, y) => n + coverage[y].withText, 0);
+    if (!withText) return { withText: 0, perYear, coverage, rows: [] };
     const marks = years.map(() => "?").join(", ");
-    const withText = (db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE has_text = 1 AND year IN (${marks})`).get(...years) as Row).n as number;
-    if (!withText) return { withText: 0, rows: [] };
     const rows = (db.prepare(`SELECT raw_json FROM ${table} WHERE has_text = 1 AND year IN (${marks}) AND instr(raw_json, ?) > 0 ORDER BY ${order}`)
       .all(...years, needle) as Row[]).map((r) => JSON.parse(r.raw_json));
-    return { withText, rows };
+    return { withText, perYear, coverage, rows };
   });
 }
 

@@ -124,6 +124,8 @@ import {
   billNumber,
   findSenate,
   senateSide,
+  usedLive,
+  usedLocal,
   assemblySide,
   DEFAULT_LIMITS,
   VIDEO_LINKS_NOTE,
@@ -1248,8 +1250,8 @@ export async function getAssemblyTranscript(dateTime: string, textOffset: number
  * transcripts that take it up, as passages and links, cut until the answer fits (#76). */
 export async function findBillDiscussion(apiKey: ApiKey, printNo: string, session: number): Promise<CallToolResult> {
   const found = await findSenate(apiKey, printNo, session);
-  const senateLive = found.floor.from === "Open Legislation API search" || found.hearings.from === "Open Legislation API search";
-  const senateLocal = found.floor.from === "local copy" || found.hearings.from === "local copy";
+  const senateLive = usedLive(found.floor.from) || usedLive(found.hearings.from);
+  const senateLocal = usedLocal(found.floor.from) || usedLocal(found.hearings.from);
   const render = async (lim: Limits) => {
     const senate = senateSide(found, printNo, lim);
     const assembly = await assemblySide(printNo, session, lim);
@@ -1265,7 +1267,7 @@ export async function findBillDiscussion(apiKey: ApiKey, printNo: string, sessio
       lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: LIVE_CHANGES }).text);
     }
     if (senateLocal) {
-      const d = await corpusDateFor(found.floor.from === "local copy" ? "floor_transcripts" : "hearing_transcripts");
+      const d = await corpusDateFor(usedLocal(found.floor.from) ? "floor_transcripts" : "hearing_transcripts");
       lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: LOCAL_CHANGES }).text);
       if (d.note) lines.push(d.note);
     }

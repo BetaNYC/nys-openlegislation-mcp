@@ -28,6 +28,7 @@ import {
   sessionOf,
   type AssemblyBillMention,
 } from "./db.js";
+import { planYears, yearSource, overallSource, failure, type YearSource } from "./coverage.js";
 
 /** The plain line for Assembly hearings (issue #103's wording). */
 export const ASSEMBLY_HEARINGS_LINE =
@@ -114,7 +115,9 @@ export function confirmedHighlights(fragments: unknown, chamber: "S" | "A", numb
 
 type Obj = Record<string, unknown>;
 export type SenateHit = Obj & { passages: string[] };
-type From = "local copy" | "Open Legislation API search" | "not available";
+/** "local copy", "Open Legislation API search", "local copy and Open Legislation API search",
+ * any of those with " (partial)", or "not available" (coverage.ts's overallSource). */
+type From = string;
 export type SenateSide = {
   answered_from: { floor: From; hearings: From };
   floor: SenateHit[];
@@ -124,8 +127,8 @@ export type SenateSide = {
 };
 
 const KINDS = {
-  floor: { local: "floor", api: "transcripts", keys: ["dateTime", "sessionType", "location"], words: "floor" },
-  hearings: { local: "hearing", api: "hearings", keys: ["id", "filename", "title", "date"], words: "hearing" },
+  floor: { local: "floor", api: "transcripts", keys: ["dateTime", "sessionType", "location"], words: "floor", id: "dateTime" },
+  hearings: { local: "hearing", api: "hearings", keys: ["id", "filename", "title", "date"], words: "hearing", id: "filename" },
 } as const;
 const pick = (o: Obj, keys: readonly string[]): Obj => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
 
@@ -133,48 +136,74 @@ const pick = (o: Obj, keys: readonly string[]): Obj => Object.fromEntries(keys.f
 export type Limits = { transcripts: number; passages: number; chars: number };
 export const DEFAULT_LIMITS: Limits = { transcripts: 8, passages: 3, chars: 500 };
 
-/** Fetched once per call, then cut to the limits as often as the answer needs. */
-type Found = { from: From; hits: Array<{ record: Obj; text?: string; highlights?: unknown }>; unconfirmed: string[]; note: string };
+/** Fetched once per call, then cut to the limits as often as the answer needs. `coverage`: where
+ * each calendar year's answer came from (#202). */
+type Found = {
+  from: From;
+  coverage: Record<number, YearSource>;
+  hits: Array<{ record: Obj; text?: string; highlights?: unknown }>;
+  unconfirmed: string[];
+  note: string;
+};
 export type SenateFound = { floor: Found; hearings: Found };
 
+/** Whether an answer's source includes the live search / the local copy (for source lines). */
+export const usedLive = (from: string) => from.includes("Open Legislation API search");
+export const usedLocal = (from: string) => from.startsWith("local copy");
+
 /**
- * Find the Senate transcripts that mention a bill, per kind: the local copy when it holds text
- * for that kind in the bill's two calendar years; otherwise, with an API key, the API's search
- * (the first 10 matches per year); otherwise nothing, saying why.
+ * Find the Senate transcripts that mention a bill, per kind and per calendar year of the bill's
+ * Legislature (#202): the local copy for each year whose listed transcripts all have text; with
+ * an API key, the API's search (the first 10 matches) for each year the copy does not cover,
+ * whole or in part; otherwise the year is named as not searched. A failed search is named and the
+ * rest of the answer kept.
  */
 export async function findSenate(apiKey: ApiKey, printNo: string, session: number): Promise<SenateFound> {
   const bill = billNumber(printNo)!;
   const years = [sessionOf(session), sessionOf(session) + 1];
-  const both = years.join(" and ");
   const out = {} as SenateFound;
   for (const kind of ["floor", "hearings"] as const) {
     const k = KINDS[kind];
     const local = await localTranscriptsContaining(k.local, years, bill.number);
-    if (local && local.withText > 0) {
-      out[kind] = {
-        from: "local copy",
-        hits: local.rows.map((r) => ({ record: r, text: String(r.text ?? "") })),
-        unconfirmed: [],
-        note: `${k.words}: searched the text of the ${local.withText} ${k.words} transcripts the local copy holds for ${both}.`,
-      };
-    } else if (apiKey) {
-      const hits: Found["hits"] = [];
-      for (const year of years) {
-        const res = await search(apiKey, senateSearchTerm(bill.chamber, bill.number), k.api, year, 10, 0);
-        for (const it of (res.items ?? []) as Array<{ result?: Obj; highlights?: Record<string, unknown> }>) {
-          hits.push({ record: it.result ?? {}, highlights: it.highlights?.text });
+    const plan = planYears(years, local, apiKey);
+    const hits: Found["hits"] = [];
+    const seen = new Set<string>();
+    // Local rows exist only for years with text, so each belongs to a year the copy answers.
+    for (const r of local?.rows ?? []) {
+      hits.push({ record: r, text: String(r.text ?? "") });
+      seen.add(String(r[k.id] ?? ""));
+    }
+    const coverage: Record<number, YearSource> = {};
+    const parts: string[] = [];
+    for (const p of plan) {
+      let failed: string | null = null;
+      if (p.live) {
+        try {
+          const res = await search(apiKey, senateSearchTerm(bill.chamber, bill.number), k.api, p.year, 10, 0);
+          for (const it of (res.items ?? []) as Array<{ result?: Obj; highlights?: Record<string, unknown> }>) {
+            const rec = it.result ?? {};
+            if (seen.has(String(rec[k.id] ?? ""))) continue;
+            hits.push({ record: rec, highlights: it.highlights?.text });
+          }
+        } catch (err) {
+          failed = failure(err);
         }
       }
-      out[kind] = {
-        from: "Open Legislation API search", hits, unconfirmed: [],
-        note: `${k.words}: asked the Senate's transcript search for ${both} (its first 10 matches a year); the passages are its own excerpts.`,
-      };
-    } else {
-      out[kind] = {
-        from: "not available", hits: [], unconfirmed: [],
-        note: `${k.words}: the local copy holds no ${k.words} transcript text for ${both}, and without NYS_LEGISLATION_API_KEY the Senate's search cannot be asked.`,
-      };
+      coverage[p.year] = yearSource(p, failed !== null);
+      const c = local?.coverage?.[p.year];
+      const bits: string[] = [];
+      if (p.local) bits.push(`searched the text of the ${c?.withText ?? local?.perYear?.[p.year] ?? 0} ${k.words} transcript(s) in the local copy`);
+      if (p.gap && !p.live) bits.push(`${p.gap.missing} of the ${p.gap.listed} ${k.words} transcripts listed for ${p.year} have no text in the local copy and were not searched`);
+      if (p.live && !failed) bits.push(`asked the Senate's transcript search${p.local ? " for the rest" : ""} (its first 10 matches; the passages are its own excerpts)`);
+      if (failed) bits.push(`the Senate's search did not answer (${failed}), so ${p.local ? "the rest of " : ""}this year is missing from the answer`);
+      if (!p.local && !p.live) bits.push(`no ${k.words} transcript text in the local copy, so not searched`);
+      parts.push(`${p.year}: ${bits.join("; ")}`);
     }
+    let note = `${k.words}: ${parts.join(". ")}.`;
+    if (!apiKey && plan.every((p) => !p.local)) {
+      note = `${k.words}: the local copy holds no ${k.words} transcript text for ${years.join(" and ")}, and without NYS_LEGISLATION_API_KEY the Senate's search cannot be asked.`;
+    } else if (!apiKey && plan.some((p) => !p.local || p.gap)) note += " Without NYS_LEGISLATION_API_KEY the Senate's search cannot be asked.";
+    out[kind] = { from: overallSource(Object.values(coverage)), coverage, hits, unconfirmed: [], note };
   }
   return out;
 }

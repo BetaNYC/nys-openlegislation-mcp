@@ -41,9 +41,10 @@ import {
   sessionOf,
 } from "./db.js";
 import { siteAgendas, siteHearings, siteFloorCalendars, sessionDays, sessionWindow, normCommittee, apiPrintNo, partDate, oldest } from "./assemblySite.js";
-import { billNumber, findSenate, passagesIn, confirmedHighlights } from "./billDiscussion.js";
+import { billNumber, findSenate, passagesIn, confirmedHighlights, usedLive, usedLocal } from "./billDiscussion.js";
 import { senateVideoCandidates, senateVideoEnabled } from "./senateVideo.js";
 import { blocksFor, printsToFind, type FloorBlock } from "./floorBlocks.js";
+import { failure } from "./coverage.js";
 
 export type Chamber = "senate" | "assembly";
 export type EventKind = "floor_session" | "committee_meeting" | "public_hearing";
@@ -350,8 +351,8 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
 
   // 4. Senate transcripts that name the bill (floor and hearings).
   const found = await findSenate(apiKey, printNo, session);
-  if (found.floor.from === "Open Legislation API search" || found.hearings.from === "Open Legislation API search") live = true;
-  if (found.floor.from === "local copy" || found.hearings.from === "local copy") localCopy = true;
+  if (usedLive(found.floor.from) || usedLive(found.hearings.from)) live = true;
+  if (usedLocal(found.floor.from) || usedLocal(found.hearings.from)) localCopy = true;
   // Only matches whose text or excerpt names this bill (not the other chamber's bill with the same number).
   const names = (h: { text?: string; highlights?: unknown }) => h.text !== undefined
     ? passagesIn(h.text, bill.chamber, bill.number, { max: 1 }).length > 0
@@ -372,24 +373,20 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
     add(e.record, { what: "hearing transcript", tool: { name: "get_hearing_transcript", arguments: { filename: String(r.filename ?? r.id) } } });
     if (!date) add(e.missing, "The local record of this hearing has no date: get_hearing_transcript gives it.");
   }
-  for (const k of ["floor", "hearings"] as const) if (found[k].from === "not available") notes.push(found[k].note);
+  // Say what is missing even when some years answered (#202).
+  for (const k of ["floor", "hearings"] as const) if (found[k].from === "not available" || found[k].from.endsWith("(partial)")) notes.push(found[k].note);
 
-  // 5. Senate floor days: the transcript for each day, from the local list or the Senate's list.
+  // 5. Senate floor days: the transcript for each day, from the local list, else the Senate's
+  // list for the years of the days the copy does not list (#202: per day, not per year).
   const floorDays = ev.all().filter((e) => e.chamber === "senate" && e.kind === "floor_session" && e.date).map((e) => e.date!);
   if (floorDays.length) {
-    const years = [...new Set(floorDays.map((d) => Number(d.slice(0, 4))))];
-    const local = await localFloorTranscriptsOn(floorDays, years);
-    const rows = [...(local?.rows ?? [])];
-    for (const y of years) {
-      if ((local?.perYear?.[y] ?? 0) > 0 || !apiKey) continue;
-      const list = await listFloorTranscripts(apiKey, y, 1000, 0);
-      live = true;
-      for (const t of (list.items ?? []) as Obj[]) if (floorDays.includes(String(t.dateTime).slice(0, 10))) rows.push({ dateTime: String(t.dateTime), sessionType: t.sessionType ?? null });
-    }
-    if (local && years.some((y) => (local.perYear[y] ?? 0) > 0)) localCopy = true;
-    for (const t of rows) {
+    const fr = await findBillVideoFloorRows(apiKey, floorDays);
+    if (fr.live) live = true;
+    if (fr.localCopy) localCopy = true;
+    notes.push(...fr.notes);
+    for (const t of fr.rows) {
       const e = ev.get({ date: t.dateTime.slice(0, 10), chamber: "senate", kind: "floor_session" });
-      add(e.record, { what: `floor transcript (${t.sessionType ?? "session"}, ${t.dateTime})`, tool: { name: "get_floor_transcript", arguments: { date_time: t.dateTime } } });
+      add(e.record, { what: `floor transcript (${t.sessionType ?? "session type not given"}, ${t.dateTime})`, tool: { name: "get_floor_transcript", arguments: { date_time: t.dateTime } } });
     }
   }
 
@@ -487,6 +484,40 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
   return { printNo, session, events, notes, sources: { live, localCopy, assemblySite: siteAsOf, assemblyTranscripts: asmTranscripts, youtube: usedYoutube } };
 }
 
+/** Senate floor transcripts for some days (#202): the local list's rows for the days it has,
+ * and, with a key, the Senate's list for the calendar years of the days it lacks (a day the copy
+ * lacks is asked even when the copy lists other days of that year). `missingDays`: days no
+ * source listed. A failed list is said in `notes`. */
+export async function findBillVideoFloorRows(apiKey: ApiKey, days: string[]): Promise<{
+  rows: Array<{ dateTime: string; sessionType: string | null }>; missingDays: string[]; notes: string[]; live: boolean; localCopy: boolean;
+}> {
+  const want = [...new Set(days)];
+  const years = [...new Set(want.map((d) => Number(d.slice(0, 4))))];
+  const local = await localFloorTranscriptsOn(want, years);
+  const rows = [...(local?.rows ?? [])];
+  const notes: string[] = [];
+  let live = false;
+  const has = (d: string) => rows.some((r) => r.dateTime.startsWith(d));
+  const lacking = want.filter((d) => !has(d));
+  if (apiKey) {
+    for (const y of [...new Set(lacking.map((d) => Number(d.slice(0, 4))))]) {
+      try {
+        const list = await listFloorTranscripts(apiKey, y, 1000, 0);
+        live = true;
+        for (const t of (list.items ?? []) as Obj[]) {
+          const dt = String(t.dateTime);
+          if (lacking.includes(dt.slice(0, 10)) && !rows.some((r) => r.dateTime === dt)) rows.push({ dateTime: dt, sessionType: t.sessionType ?? null });
+        }
+      } catch (err) {
+        notes.push(`Senate floor: the Senate's transcript list for ${y} did not answer (${failure(err)}), so floor transcripts for ${lacking.filter((d) => d.startsWith(String(y))).join(", ")} are not known.`);
+      }
+    }
+  }
+  const missingDays = want.filter((d) => !has(d));
+  const localCopy = Boolean(local && years.some((y) => (local.perYear[y] ?? 0) > 0));
+  return { rows, missingDays, notes, live, localCopy };
+}
+
 // ─── find_video_by_date ──────────────────────────────────────────────────────
 
 export type DayAnswer = {
@@ -505,16 +536,24 @@ export async function findVideoByDate(apiKey: ApiKey, date: string, chamber?: Ch
   let localCopy = false;
   const year = Number(date.slice(0, 4));
 
-  // Senate floor: transcripts that day (local list, else the Senate's), and floor calendars.
+  // Senate floor: transcripts that day (local list, else the Senate's: a day the copy does not
+  // list is asked even when it lists other days of the year, #202), and floor calendars.
   if (want("senate", "floor_session")) {
     const local = await localFloorTranscriptsOn([date], [year]);
     let rows = local?.rows ?? [];
-    if ((local?.perYear?.[year] ?? 0) > 0) localCopy = true;
-    else if (apiKey) {
-      const list = await listFloorTranscripts(apiKey, year, 1000, 0);
-      live = true;
-      rows = ((list.items ?? []) as Obj[]).filter((t) => String(t.dateTime).startsWith(date)).map((t) => ({ dateTime: String(t.dateTime), sessionType: t.sessionType ?? null }));
-    } else notes.push("Senate floor: the local copy lists no floor transcripts for this year and there is no API key to ask the Senate's list.");
+    const listed = local?.perYear?.[year] ?? 0;
+    if (listed > 0) localCopy = true;
+    if (!rows.length && apiKey) {
+      try {
+        const list = await listFloorTranscripts(apiKey, year, 1000, 0);
+        live = true;
+        rows = ((list.items ?? []) as Obj[]).filter((t) => String(t.dateTime).startsWith(date)).map((t) => ({ dateTime: String(t.dateTime), sessionType: t.sessionType ?? null }));
+      } catch (err) {
+        notes.push(`Senate floor: the Senate's transcript list did not answer (${failure(err)}), so whether ${date} had a floor session with a transcript is not known.`);
+      }
+    } else if (!rows.length && listed > 0) {
+      notes.push(`Senate floor: the local copy lists no floor transcript for ${date} (the latest it lists is ${String(local?.latest?.[year] ?? "").slice(0, 10)}), and there is no API key to ask the Senate's list: the copy may be behind.`);
+    } else if (!rows.length) notes.push("Senate floor: the local copy lists no floor transcripts for this year and there is no API key to ask the Senate's list.");
     for (const t of rows) {
       const e = ev.get({ date, chamber: "senate", kind: "floor_session" });
       add(e.what_happened, `Senate floor session (${t.sessionType ?? "session"})`);

@@ -18,6 +18,9 @@ import { search } from "./search.js";
 import { getFloorTranscript, getHearingTranscript } from "./transcripts.js";
 import { localTranscriptTexts, localAssemblyTranscriptTexts, sessionOf } from "./db.js";
 import { plainPassage } from "./billDiscussion.js";
+import { planYears, yearSource, overallSource, failure } from "./coverage.js";
+
+const LIVE_SOURCE = "Open Legislation API (search, then the newest matching transcripts read whole)";
 
 export type Turn = { label: string; text: string; index: number };
 
@@ -165,61 +168,91 @@ export async function findRemarks(apiKey: ApiKey, o: {
   const before = (d: string | null) => !o.until || (d !== null && d.slice(0, 10) <= o.until);
   const senateLabelNeedle = o.chamber === "senate" ? matcher.needle : `ASSEMBLYMEMBER`;
 
-  // Senate floor (senators only) and Senate hearings (senators, and Assemblymembers at joint hearings).
+  // Senate floor (senators only) and Senate hearings (senators, and Assemblymembers at joint
+  // hearings), per calendar year (#202): the copy's text for each year it covers, the live search
+  // for each year it does not (senators only), and a note for what is left.
   for (const kind of o.kinds) {
     if (kind === "floor" && o.chamber === "assembly") continue;
     const local = await localTranscriptTexts(kind, years, senateLabelNeedle);
     const key = kind === "floor" ? "senate_floor" : "senate_hearings";
-    if (local && local.withText > 0) {
-      out.local = true;
-      out.answered_from[key] = "local copy";
+    const words = kind === "floor" ? "floor" : "hearing";
+    const Label = `Senate ${words} transcripts`;
+    // The live search cannot tell one Assemblymember's label from another's without the text.
+    const plan = planYears(years, local, o.chamber === "senate" ? apiKey : null);
+    const seen = new Set<string>();
+    if (local && local.rows.length) {
       const sources: Source[] = local.rows
         .map((r: Obj) => kind === "floor"
           ? { kind: "senate_floor" as const, date: String(r.dateTime ?? "") || null, text: String(r.text ?? ""), record: { tool: { name: "get_floor_transcript", arguments: { date_time: r.dateTime } } } }
           : { kind: "senate_hearing" as const, date: r.date ?? null, title: r.title ?? r.filename, text: String(r.text ?? ""), record: { tool: { name: "get_hearing_transcript", arguments: { filename: String(r.filename ?? r.id) } } } })
         .filter((s) => before(s.date));
+      for (const r of local.rows as Obj[]) seen.add(String(kind === "floor" ? r.dateTime : r.filename ?? r.id));
       keep(remarksIn(sources, matcher, terms));
-      continue;
     }
-    if (!apiKey) {
-      out.answered_from[key] = "not available";
-      out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearing"} transcripts: the local copy holds no transcript text for ${years.join(" and ")}, and there is no API key to ask the Senate's API.`);
-      continue;
+    if (plan.some((p) => p.local)) out.local = true;
+
+    const failed = new Map<number, string>();
+    const liveYears = plan.filter((p) => p.live).map((p) => p.year);
+    if (liveYears.length) {
+      out.live = true;
+      const term = `"${matcher.needle}"${terms.length ? ` AND ${terms.map((t) => (/\s/.test(t) ? `"${t}"` : t)).join(" AND ")}` : ""}`;
+      const cands: Obj[] = [];
+      for (const year of [...liveYears].reverse()) {
+        try {
+          const res = await search(apiKey, term, kind === "floor" ? "transcripts" : "hearings", year, 25, 0);
+          for (const it of (res.items ?? []) as Array<{ result?: Obj }>) {
+            if (it.result && !seen.has(String(kind === "floor" ? it.result.dateTime : it.result.filename ?? it.result.id))) cands.push(it.result);
+          }
+          if (typeof res.total === "number" && res.total > (res.items?.length ?? 0)) out.more = true;
+        } catch (err) {
+          failed.set(year, failure(err));
+        }
+      }
+      const dated = cands
+        .map((r) => ({ r, date: kind === "floor" ? String(r.dateTime ?? "") : String(r.date ?? "") }))
+        .filter((c) => before(c.date || null))
+        .sort((a, b) => b.date.localeCompare(a.date));
+      if (dated.length > LIVE_TRANSCRIPTS) out.more = true;
+      const had = out.remarks.length;
+      for (const c of dated.slice(0, LIVE_TRANSCRIPTS)) {
+        const full = (kind === "floor" ? await getFloorTranscript(apiKey, String(c.r.dateTime)) : await getHearingTranscript(apiKey, String(c.r.id ?? c.r.filename))) as unknown as Obj;
+        const src: Source = kind === "floor"
+          ? { kind: "senate_floor", date: c.date || null, text: String(full.text ?? ""), record: { tool: { name: "get_floor_transcript", arguments: { date_time: c.r.dateTime } } } }
+          : { kind: "senate_hearing", date: c.date || null, title: full.title ?? c.r.title, text: String(full.text ?? ""), record: { tool: { name: "get_hearing_transcript", arguments: { filename: String(c.r.filename ?? c.r.id) } } } };
+        keep(remarksIn([src], matcher, terms));
+      }
+      if (dated.length && out.remarks.length === had) {
+        out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: the transcripts read mention this member and the topic, but none has a turn by the member holding every topic word.`);
+      }
+      if (dated.length > LIVE_TRANSCRIPTS) {
+        const oldest = dated[LIVE_TRANSCRIPTS - 1].date.slice(0, 10);
+        out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: ${dated.length} transcripts matched; the newest ${LIVE_TRANSCRIPTS} were read. For older ones, call again with until set to the day before ${oldest}.`);
+      }
     }
-    if (o.chamber === "assembly") {
-      // The live search cannot tell one Assemblymember's label from another's without the text.
-      out.answered_from[key] = "not searched";
+
+    const sources = plan.map((p) => yearSource(p, failed.has(p.year)));
+    const overall = overallSource(sources);
+    if (overall === "not available") {
+      out.answered_from[key] = !apiKey ? "not available" : o.chamber === "assembly" ? "not searched" : "search failed";
+    } else {
+      out.answered_from[key] = overall.replace("Open Legislation API search", LIVE_SOURCE);
+    }
+    if (!plan.some((p) => p.local) && !apiKey) {
+      out.notes.push(`${Label}: the local copy holds no transcript text for ${years.join(" and ")}, and there is no API key to ask the Senate's API.`);
+    } else if (!plan.some((p) => p.local) && o.chamber === "assembly") {
       out.notes.push("Senate hearings: Assemblymembers at joint hearings are found only in a local copy with transcript text.");
-      continue;
-    }
-    out.live = true;
-    out.answered_from[key] = "Open Legislation API (search, then the newest matching transcripts read whole)";
-    const term = `"${matcher.needle}"${terms.length ? ` AND ${terms.map((t) => (/\s/.test(t) ? `"${t}"` : t)).join(" AND ")}` : ""}`;
-    const cands: Obj[] = [];
-    for (const year of [...years].reverse()) {
-      const res = await search(apiKey, term, kind === "floor" ? "transcripts" : "hearings", year, 25, 0);
-      for (const it of (res.items ?? []) as Array<{ result?: Obj }>) if (it.result) cands.push(it.result);
-      if (typeof res.total === "number" && res.total > (res.items?.length ?? 0)) out.more = true;
-    }
-    const dated = cands
-      .map((r) => ({ r, date: kind === "floor" ? String(r.dateTime ?? "") : String(r.date ?? "") }))
-      .filter((c) => before(c.date || null))
-      .sort((a, b) => b.date.localeCompare(a.date));
-    if (dated.length > LIVE_TRANSCRIPTS) out.more = true;
-    const had = out.remarks.length;
-    for (const c of dated.slice(0, LIVE_TRANSCRIPTS)) {
-      const full = (kind === "floor" ? await getFloorTranscript(apiKey, String(c.r.dateTime)) : await getHearingTranscript(apiKey, String(c.r.id ?? c.r.filename))) as unknown as Obj;
-      const src: Source = kind === "floor"
-        ? { kind: "senate_floor", date: c.date || null, text: String(full.text ?? ""), record: { tool: { name: "get_floor_transcript", arguments: { date_time: c.r.dateTime } } } }
-        : { kind: "senate_hearing", date: c.date || null, title: full.title ?? c.r.title, text: String(full.text ?? ""), record: { tool: { name: "get_hearing_transcript", arguments: { filename: String(c.r.filename ?? c.r.id) } } } };
-      keep(remarksIn([src], matcher, terms));
-    }
-    if (dated.length && out.remarks.length === had) {
-      out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: the transcripts read mention this member and the topic, but none has a turn by the member holding every topic word.`);
-    }
-    if (dated.length > LIVE_TRANSCRIPTS) {
-      const oldest = dated[LIVE_TRANSCRIPTS - 1].date.slice(0, 10);
-      out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: ${dated.length} transcripts matched; the newest ${LIVE_TRANSCRIPTS} were read. For older ones, call again with until set to the day before ${oldest}.`);
+    } else if (overall.endsWith("(partial)") || overall === "not available") {
+      const parts = plan.map((p) => {
+        const bits: string[] = [];
+        if (p.local) bits.push("read the local copy's text");
+        if (p.gap && !p.live) bits.push(`${p.gap.missing} of the ${p.gap.listed} ${words} transcripts listed for ${p.year} have no text and were not searched`);
+        if (failed.has(p.year)) bits.push(`the Senate's search did not answer (${failed.get(p.year)}), so ${p.local ? "the rest of " : ""}this year is missing`);
+        else if (p.live) bits.push("asked the Senate's search");
+        if (!p.local && !p.live) bits.push(`no ${words} transcript text in the local copy, so not searched`);
+        return `${p.year}: ${bits.join("; ")}`;
+      });
+      const why = !apiKey ? " There is no API key to ask the Senate's API." : o.chamber === "assembly" ? " Assemblymembers at joint hearings are found only in a local copy with transcript text." : "";
+      out.notes.push(`${Label}: ${parts.join(". ")}.${why}`);
     }
   }
 

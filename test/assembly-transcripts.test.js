@@ -247,7 +247,9 @@ test("find_bill_discussion: Senate passages from the copy's text, the other cham
   const r = await callTool(null, "find_bill_discussion", { print_no: "S06953", session_year: 2025 });
   assert.equal(r.isError, undefined, text(r));
   const p = payload(r);
-  assert.deepEqual(p.senate.answered_from, { floor: "local copy", hearings: "local copy" });
+  // The copy holds 2025 text only: 2026 is a gap, named, not hidden (#202).
+  assert.deepEqual(p.senate.answered_from, { floor: "local copy (partial)", hearings: "local copy (partial)" });
+  assert.match(p.senate.notes.join(" "), /2026: no floor transcript text in the local copy, so not searched/);
   assert.equal(p.senate.floor.length, 1, "the day naming only Assembly Bill 6953A is not this bill");
   assert.equal(p.senate.floor[0].dateTime, "2025-06-04T15:26");
   assert.equal(p.senate.floor[0].passages.length, 1);

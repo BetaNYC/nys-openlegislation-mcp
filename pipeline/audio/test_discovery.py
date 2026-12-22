@@ -16,21 +16,25 @@ THREE = [("oldID", "Senate Session 12/31/2026"), ("shortID", "Senate Session 01/
 
 
 class Lister:
-    """A fake channel: rows newest first. fail = None | 'timeout' | 'bot' | ('partial', n)."""
+    """A fake channel: rows newest first. fail = None | 'timeout' | 'bot' | ('partial', n).
+    end=None is a full listing. count is what yt-dlp would report as the entry count: the number of
+    videos when the walk reached the channel's end, else None (yt-dlp prints NA); `count` overrides."""
 
-    def __init__(self, rows, fail=None):
-        self.rows, self.fail, self.calls = rows, fail, []
+    def __init__(self, rows, fail=None, count="auto"):
+        self.rows, self.fail, self.calls, self.count = rows, fail, [], count
 
     def __call__(self, start, end):
         self.calls.append((start, end))
         page = self.rows[start - 1:end]
+        reached_end = end is None or end >= len(self.rows)
+        count = (len(self.rows) if reached_end else None) if self.count == "auto" else self.count
         if self.fail == "timeout":
-            return [], False, "ERROR: Unable to download API page: timed out"
+            return [], False, "ERROR: Unable to download API page: timed out", None
         if self.fail == "bot":
-            return [], False, "ERROR: Sign in to confirm you're not a bot"
+            return [], False, "ERROR: Sign in to confirm you're not a bot", None
         if isinstance(self.fail, tuple):
-            return page[: self.fail[1]], False, "ERROR: Read timed out"
-        return page, True, ""
+            return page[: self.fail[1]], False, "ERROR: Read timed out", None
+        return page, True, "", count
 
 
 class Discovery(unittest.TestCase):
@@ -53,8 +57,8 @@ class Discovery(unittest.TestCase):
 
     def test_discovery_oldID(self):
         # a Dec 31 video first listed on Jan 1 is kept, filed under its own date's calendar year.
-        # Review round 2: a first run (nothing known) never certifies the channel, so it exits 1.
-        self.assertEqual(self.go(Lister(THREE)), discover.FAILED)
+        # Review round 3: a first run certifies only on yt-dlp's own count of the whole channel.
+        self.assertEqual(self.go(Lister(THREE)), discover.OK)
         self.assertIn("oldID", self.urls(2026))
 
     def test_discovery_shortID(self):
@@ -121,7 +125,7 @@ class Discovery(unittest.TestCase):
             def __call__(self, start, end):
                 if start > 1:
                     self.calls.append((start, end))
-                    return [], True, ""
+                    return [], True, "", None
                 return super().__call__(start, end)
         code = self.go(EmptyPage2(rows), page_size=60, overlap=5)
         self.assertEqual(code, discover.FAILED)
@@ -209,7 +213,7 @@ class Discovery(unittest.TestCase):
                 if start > 1 and self.fail_once:
                     self.fail_once = False
                     self.calls.append((start, end))
-                    return [], False, "ERROR: Read timed out"
+                    return [], False, "ERROR: Read timed out", None
                 return super().__call__(start, end)
         lister = FailPage2(rows)
         lister.fail_once = True
@@ -228,7 +232,7 @@ class Discovery(unittest.TestCase):
         self.s.scenario(listing=[list(r) for r in THREE])
         with self.s.guard():
             lister = discover.ytdlp_lister("yt-dlp", "https://example.invalid/channel")
-            rows, ok, err = lister(2, 3)
+            rows, ok, err, count = lister(2, 3)
         self.assertTrue(ok, err)
         self.assertEqual([r[0] for r in rows], ["shortID", "newID"])
         argv = self.s.calls("yt-dlp")[0]["argv"]
@@ -237,42 +241,61 @@ class Discovery(unittest.TestCase):
         self.s.check_calls()
 
 
-    # --- review round 2: a first run never certifies the channel from a short or empty page ---------
-    def test_first_run_short_listing_is_not_the_end(self):
-        # 9 videos; the first run sees 3, then an empty page (exit 0). Not proof of the end: the next,
-        # complete listing must walk past those 3 and file the other 6.
-        rows = [(f"v{i}", f"Senate Session 01/0{1 + i}/2027") for i in range(9)]
+    # --- review round 3: a first listing certifies only on positive evidence of the channel's end ------
+    # One full listing (no paging) per first run; it certifies when yt-dlp reports the entry count
+    # and the walk listed that many. A short page, or the same short listing twice, is not evidence.
+    def state(self):
+        return json.load(open(os.path.join(self.s.audio, "discovery.json")))
 
-        class EmptyAfter3(Lister):
-            def __call__(self, start, end):
-                if start > 3:
-                    self.calls.append((start, end))
-                    return [], True, ""
-                return super().__call__(start, end)
-        self.assertEqual(self.go(EmptyAfter3(rows), page_size=3, overlap=0), discover.FAILED)
+    def test_first_listing_is_one_full_walk_certified_by_the_count(self):
+        # L3: a 6000-video channel is listed in one call on the first night, not over 11 nights
+        rows = [(f"v{i:04d}", "Senate Session 01/06/2027") for i in range(6000)]
+        lister = Lister(rows)
+        self.assertEqual(self.go(lister, page_size=60, max_pages=10), discover.OK)
+        self.assertEqual(lister.calls, [(1, None)])
+        self.assertEqual(self.urls(2027).count("watch?v="), 6000)
+        self.assertNotIn("first_listing", self.state())
+        self.assertIsNotNone(self.state()["last_ok"])
+
+    def test_same_short_listing_twice_never_certifies(self):
+        # review round 2 MED: two listings cut short at the same spot (190 of 500) certified
+        rows = [(f"v{i:03d}", "Senate Session 01/06/2027") for i in range(500)]
+        for _ in range(2):
+            self.assertEqual(self.go(Lister(rows[:190], count=None)), discover.FAILED)
+            self.assertEqual(self.state()["first_listing"]["state"], "incomplete")
+            self.assertIsNone(self.state()["last_ok"])
         self.assertFalse(any(m.startswith("discovery: ok") for m in self.logs), self.logs)
-        state = json.load(open(os.path.join(self.s.audio, "discovery.json")))
-        self.assertEqual(state["first_listing"]["state"], "incomplete")
-        self.assertIsNone(state.get("last_ok"))
-        self.assertEqual(self.go(Lister(rows), page_size=3, overlap=0), 0)
+        self.assertEqual(self.go(Lister(rows[:190], count=500)), discover.FAILED)   # reported 500, listed 190
+        self.assertIn("190 of the 500", self.logs[-1])
+        self.assertEqual(self.go(Lister(rows)), discover.OK)
+        self.assertEqual(self.urls(2027).count("watch?v="), 500)
+
+    def test_short_first_listing_then_full_listing_files_everything(self):
+        rows = [(f"v{i}", f"Senate Session 01/0{1 + i}/2027") for i in range(9)]
+        self.assertEqual(self.go(Lister(rows[:3], count=None)), discover.FAILED)
+        self.assertEqual(self.go(Lister(rows)), discover.OK)
         got = self.urls(2027)
         self.assertEqual(sum(f"=v{i}\n" in got for i in range(9)), 9)
-        state = json.load(open(os.path.join(self.s.audio, "discovery.json")))
-        self.assertNotIn("first_listing", state)
+        self.assertNotIn("first_listing", self.state())
 
-    def test_first_run_never_ok_second_run_confirms(self):
-        # a small channel that really ends: the first run files it and stays incomplete; a second run
-        # that reaches the same end certifies it
-        self.assertEqual(self.go(Lister(THREE)), discover.FAILED)
-        self.assertTrue(any("first listing" in m for m in self.logs), self.logs)
-        self.assertEqual(self.go(Lister(THREE)), 0)
+    def test_oldest_video_deleted_does_not_block_certification(self):
+        # L4: the previous run's oldest video was deleted; the old walk waited for it forever
+        rows = [(f"v{i}", "Senate Session 01/06/2027") for i in range(10)]
+        self.assertEqual(self.go(Lister(rows, count=None)), discover.FAILED)
+        self.assertEqual(self.go(Lister(rows[:9])), discover.OK)
 
-    def test_second_run_short_before_previous_end_stays_incomplete(self):
-        rows = [(f"v{i}", "Senate Session 01/06/2027") for i in range(9)]
-        self.go(Lister(rows), page_size=3, overlap=0)                 # first run: reach 12
-        self.assertEqual(self.go(Lister(rows[:4]), page_size=3, overlap=0), discover.FAILED)
-        state = json.load(open(os.path.join(self.s.audio, "discovery.json")))
-        self.assertEqual(state["first_listing"]["state"], "incomplete")
+    def test_ytdlp_lister_full_listing_reads_the_count(self):
+        self.s.scenario(listing=[list(r) for r in THREE])
+        with self.s.guard():
+            lister = discover.ytdlp_lister("yt-dlp", "https://example.invalid/channel")
+            rows, ok, err, count = lister(1, None)
+            self.assertEqual((len(rows), ok, count), (3, True, 3))
+            rows, ok, err, count = lister(1, 2)                    # stopped before the end: NA
+            self.assertEqual((len(rows), count), (2, None))
+        argv = self.s.calls("yt-dlp")[0]["argv"]
+        self.assertNotIn("--playlist-end", argv)
+        self.assertIn("playlist_count", " ".join(argv))
+        self.s.check_calls()
 
 
 if __name__ == "__main__":

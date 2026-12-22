@@ -37,7 +37,7 @@ def main():
             fail = S.get("listing_fail", "")
             if fail.startswith("partial:"):
                 for vid, title in rows[: int(fail.split(":")[1])]:
-                    print(f"{vid}\t{title}")
+                    print(f"NA\t{vid}\t{title}" if "%(playlist_count)s" in (opt("--print", "") or "") else f"{vid}\t{title}")
                 print("ERROR: Read timed out", file=sys.stderr)
                 sys.exit(1)
             if fail == "timeout":
@@ -46,8 +46,12 @@ def main():
             if fail == "bot":
                 print("ERROR: Sign in to confirm you're not a bot", file=sys.stderr)
                 sys.exit(1)
+            # yt-dlp reports the entry count only when the walk reached the channel's end, else NA
+            n = len(S.get("listing", []))
+            count = S.get("listing_count", n if "--playlist-end" not in argv or end >= n else "NA")
+            with_count = "%(playlist_count)s" in (opt("--print", "") or "")
             for vid, title in rows:
-                print(f"{vid}\t{title}")
+                print(f"{count}\t{vid}\t{title}" if with_count else f"{vid}\t{title}")
             sys.exit(0)
         url = argv[-1]
         vid = url.split("=")[-1]

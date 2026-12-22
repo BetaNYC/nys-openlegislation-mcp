@@ -204,12 +204,14 @@ video is still found. Known means: in any year's `urls.txt`, `done.txt` or `skip
   listed is still filed; those videos do not count as the place to stop until a later listing
   gets past them, so a failed page 2 is listed again next time); 2 the audio folder is missing (it is never created, it may be an
   unmounted disk); 3 bot check; 10 another discovery is running.
-- First listing on a folder (nothing known yet): a short or empty page proves nothing, so the
-  first run files what it saw and exits 1, recording `first_listing` (`incomplete`, how many videos
-  it saw, the oldest one) in `discovery.json`. Each later run walks past known videos until it has
-  seen that oldest video or as many videos; only a short page after that ends the listing (exit 0)
-  and clears the record. If a video was deleted from the channel in between, a run can stay
-  incomplete; remove `first_listing` from `discovery.json` by hand after checking.
+- First listing on a folder (nothing known yet): the whole channel in one yt-dlp call (no paging,
+  so a 6,000-video channel takes one night, not eleven). It counts as complete (exit 0) only on
+  positive evidence of the end: yt-dlp reports the entry count, which it fills in for a channel only
+  once its walk ran out of entries, and the walk listed that many videos. A short or empty listing
+  proves nothing, even twice at the same spot: the run files what it saw, exits 1 and records
+  `first_listing` (`incomplete`, how many it saw) in `discovery.json`; the next run lists the whole
+  channel again. A video deleted in between does not matter. Limit: if YouTube itself stopped
+  serving the channel's pages early, yt-dlp would count what it got.
 
 ## Downloads: retries, the shared lock and the cooldown
 

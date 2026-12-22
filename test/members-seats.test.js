@@ -149,7 +149,8 @@ test("January 2027 with no 2027 roster yet: a sensible hint, and 2025 kept as hi
   assert.match(seat.betanyc.note, /mid-session/);
   // A district the copy has no 2027 row for: the hint names the session asked and the one before.
   const none = text(await callTool(null, "list_members", { chamber: "assembly", district: 36 }));
-  assert.match(none, /No session_year was given, so this asked the current session, 2027\. Try another year, such as 2025\./);
+  // Before Jan 6 the hint also says the session has not started yet (#177 review).
+  assert.match(none, /No session_year was given, so this asked the current session, 2027\. The 2027-2028 Legislature first meets on 2027-01-06: its session has not started yet\. Try another year, such as 2025\./);
 });
 
 test("live get_member: a 2027 record for a 2025 question says so and points forward", { skip }, async () => {

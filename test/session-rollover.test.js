@@ -156,8 +156,9 @@ for (const tz of HOSTS) {
 
   test(`UTC_host cutoffs: on Dec 31, 2026 at 10 p.m. New York, fetch-data stays in 2026 and session 2025 (${tz} host)`, { skip }, () => {
     const asked = fetchData({ types: "bills,members,agendas", startYear: "current", frozen: "2026-12-31T22:00:00-05:00", tz });
-    // The session loop stops at 2025: no 2027 bills yet.
-    assert.deepEqual(asked.filter((p) => p.startsWith("/bills/")), ["/bills/2025"]);
+    // The current session stays 2025; the next session's prefiled bills come too, as members do
+    // (#177 review: bills prefiled in Nov-Dec 2026 belong to session 2027).
+    assert.deepEqual(asked.filter((p) => p.startsWith("/bills/")), ["/bills/2025", "/bills/2027"]);
     // Session 2025 is current; 2026 is an even New York year, so the next session's prefiled members come too.
     assert.deepEqual(asked.filter((p) => p.startsWith("/members/")).sort(), [
       "/members/2025/assembly", "/members/2025/senate", "/members/2027/assembly", "/members/2027/senate",
@@ -165,3 +166,31 @@ for (const tz of HOSTS) {
     assert.deepEqual(asked.filter((p) => p.startsWith("/agendas/")), ["/agendas/2025", "/agendas/2026"]);
   });
 }
+
+for (const tz of HOSTS) {
+  test(`prefiles: a full bill fetch in Nov 2026 also fetches session 2027's prefiled bills (${tz} host)`, { skip }, () => {
+    const asked = fetchData({ types: "bills", startYear: "current", frozen: "2026-11-20T12:00:00-05:00", tz });
+    assert.deepEqual(asked.filter((p) => p.startsWith("/bills/")), ["/bills/2025", "/bills/2027"]);
+  });
+
+  test(`prefiles: an odd year fetches no next session (${tz} host)`, { skip }, () => {
+    const asked = fetchData({ types: "bills", startYear: "current", frozen: "2027-11-20T12:00:00-05:00", tz });
+    assert.deepEqual(asked.filter((p) => p.startsWith("/bills/")), ["/bills/2027"]);
+  });
+}
+
+// #177 review (C, LOW): odd/even session math written by hand drifts from the clock. The
+// "even year minus one" idiom lives only in the clock; everything else calls it.
+test("no hand-written 'even year minus one' session math outside the clock", () => {
+  const walk = (dir) => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? walk(join(dir, e.name)) : /\.(ts|js|mjs)$/.test(e.name) ? [join(dir, e.name)] : []);
+  const skipFiles = new Set(["src/sessionClock.ts", "scripts/lib/session-clock.js", "src/betanyc-tools.ts"]);
+  const offenders = [];
+  for (const f of [...walk("src"), ...walk("scripts")]) {
+    if (skipFiles.has(f)) continue;
+    readFileSync(join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+      if (/%\s*2\s*===\s*0\s*\?/.test(line)) offenders.push(`${f}:${i + 1}: ${line.trim()}`);
+    });
+  }
+  assert.deepEqual(offenders, [], "use sessionYearOf from src/sessionClock.ts or scripts/lib/session-clock.js");
+});

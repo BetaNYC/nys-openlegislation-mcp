@@ -425,8 +425,40 @@ def _iso_day(s):
         return None
 
 
+KNOWN_DATE_SOURCES = ("title", "granicus")   # stated dates; anything else (upload, missing) is a guess
+
+
+def date_known(m):
+    """An event_date counts only with a stated source. Missing or guessed source = not known."""
+    if m.get("event_date") is None:
+        return True
+    src = m.get("date_source")
+    if src is None and assembly.is_assembly(m.get("id") or ""):
+        src = "granicus"     # Assembly ids exist only for Granicus clip folders, named by their date
+    return src in KNOWN_DATE_SOURCES
+
+
 def meta_current(m):
-    return bool(m) and m.get("meta_version", 0) >= META_VERSION and all(k in m for k in KEY_FIELDS)
+    return (bool(m) and m.get("meta_version", 0) >= META_VERSION and all(k in m for k in KEY_FIELDS)
+            and date_known(m))
+
+
+def undated_meta(old, vid):
+    """An old file whose date is not known, with no facts here to redo it: the same record, undated.
+    The old date is kept only as upload_date_guess (never event_date, never published)."""
+    t = old.get("title") or ""
+    kind = old.get("kind") if isinstance(old.get("kind"), str) else titles.title_kind(t)
+    chamber = old.get("chamber") or titles.chamber_of(t, "senate")
+    m = {k: v for k, v in old.items() if k not in LEGACY_FIELDS}
+    guess = old.get("event_date") or old.get("date")
+    m.update(meta_version=META_VERSION, date_source=None,
+             **datakey.record_key(chamber=chamber, kind=kind, event_date=None, vid=old.get("id") or vid))
+    if _iso_day(guess):
+        m.setdefault("upload_date_guess", str(guess))
+    legacy = {k: old[k] for k in LEGACY_FIELDS if k in old}
+    if legacy:
+        m["legacy"] = {**(old.get("legacy") or {}), **legacy}
+    return m
 
 
 def fresh_meta(vid, old=None):
@@ -436,7 +468,7 @@ def fresh_meta(vid, old=None):
         if c:
             day = _iso_day(c["date"])
             return {"meta_version": META_VERSION, "id": vid, "title": c["title"], "hours": c["hours"],
-                    "caption_status": c["caption_status"],
+                    "caption_status": c["caption_status"], "date_source": "granicus" if day else None,
                     "clip_dir": os.path.relpath(c["dir"], os.path.dirname(os.path.dirname(os.path.dirname(c["dir"])))),
                     **datakey.record_key(chamber=titles.chamber_of(c["title"], "assembly"), kind=c["kind_name"],
                                          event_date=day, vid=vid)}
@@ -444,8 +476,9 @@ def fresh_meta(vid, old=None):
             return None
         # No clip folder here: the old metadata's own Granicus date is a stated date.
         t = old.get("title") or ""
-        day = _iso_day(old.get("event_date")) or _iso_day(old.get("date"))
-        return {"meta_version": META_VERSION, "id": vid,
+        day = (_iso_day(old.get("event_date")) or _iso_day(old.get("date"))) if date_known(
+            {**old, "event_date": old.get("event_date") or old.get("date")}) else None
+        return {"meta_version": META_VERSION, "id": vid, "date_source": "granicus" if day else None,
                 **datakey.record_key(chamber=titles.chamber_of(t, "assembly"), kind=titles.title_kind(t),
                                      event_date=day, vid=vid)}
     year = find_year(vid)
@@ -466,7 +499,7 @@ def merge_meta(old, new):
     if not old:
         return new
     m = dict(new)
-    guessed = old.get("date_source") == "upload"
+    guessed = not date_known({**old, "event_date": old.get("event_date") or old.get("date")})
     if m.get("event_date") is None and not guessed:
         day = _iso_day(old.get("event_date"))
         if day:
@@ -494,7 +527,11 @@ def write_meta(vid):
         return True
     new = fresh_meta(vid, old)
     if new is None:
-        return old is not None      # an old file the facts here cannot upgrade stays as it is
+        if old is None:
+            return False
+        if not date_known({**old, "event_date": old.get("event_date") or old.get("date")}):
+            write_json_atomic(path, undated_meta(old, vid))   # a guessed date is never kept as known
+        return True                 # otherwise an old file the facts here cannot upgrade stays as it is
     write_json_atomic(path, merge_meta(old, new))
     return True
 

@@ -354,6 +354,33 @@ class Batch(unittest.TestCase):
                 self.assertEqual(m["legacy"]["year"], "2027")
                 self.assertIsInstance(m["kind"], str)
 
+    def guessed_meta(self, vid, source):
+        m = {"meta_version": run_all.META_VERSION, "id": vid, "title": "Senate press event", "hours": 1.0,
+             "chamber": "senate", "kind": "event", "source_id": f"youtube:{vid}", "event_date": "2027-01-07",
+             "calendar_year": 2027, "session_year": 2027, "term_year": 1}
+        if source != "missing":
+            m["date_source"] = source
+        json.dump(m, open(os.path.join(self.out, f"{vid}.meta.json"), "w"))
+
+    def test_guessed_or_unsourced_metadata_is_undated(self):
+        # review round 2: a helper's copy whose date came from the upload day (or says nowhere where it
+        # came from) is not known; with or without the info.json here, it is rewritten undated
+        for source in ("upload", "missing"):
+            for with_info in (False, True):
+                with self.subTest(source=source, with_info=with_info):
+                    vid = f"g{source[0]}{int(with_info)}"
+                    if with_info:
+                        self.s.add_video(2027, vid, "Senate press event", upload_date="20270107")
+                    self.guessed_meta(vid, source)
+                    with self.s.guard():
+                        self.start()
+                        self.assertTrue(run_all.write_meta(vid))
+                    m = json.load(open(os.path.join(self.out, f"{vid}.meta.json")))
+                    self.assertIsNone(m["event_date"])
+                    self.assertEqual((m["calendar_year"], m["session_year"], m["term_year"]), (None, None, None))
+                    self.assertEqual(m["upload_date_guess"], "2027-01-07")
+                    self.assertTrue(run_all.meta_current(m))
+
     def test_current_metadata_is_not_rewritten(self):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027")
         with self.s.guard():

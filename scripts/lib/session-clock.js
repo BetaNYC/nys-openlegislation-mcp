@@ -1,0 +1,166 @@
+// scripts/lib/session-clock.js
+//
+// The corpus scripts' copy of src/sessionClock.ts (#197): the scripts run without a build, so
+// they cannot import dist/. Keep the two the same; test/session-clock.test.js runs both against
+// test/fixtures/session-clock.json.
+
+/**
+ * One session clock and one data key (#197, WS5).
+ *
+ * The New York Legislature sits in two-year terms named by their odd start year: the 2027-2028
+ * Legislature is session year 2027, from Jan 1, 2027 to Dec 31, 2028 in New York. Every default
+ * here reads the New York civil date, never the host's zone: on a UTC host, 10 p.m. on Dec 31,
+ * 2026 in New York is still session year 2025.
+ *
+ * The same rules live in scripts/lib/session-clock.js (the corpus scripts, plain JavaScript) and
+ * pipeline/common/session_clock.py (the video pipeline). All three must pass the one shared
+ * fixture, test/fixtures/session-clock.json.
+ *
+ * Words: "session year" is the odd start year; "calendar year" is the plain year of a date
+ * (agendas, calendars and floor transcripts are numbered by it). Never a bare "year" in a field.
+ */
+export const NY_TIME_ZONE = "America/New_York";
+const NY_DATE = new Intl.DateTimeFormat("en-CA", {
+    timeZone: NY_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+});
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** The New York civil date of an instant, YYYY-MM-DD. */
+export function nyDate(instant = new Date()) {
+    return NY_DATE.format(instant);
+}
+/** The New York calendar year of an instant. */
+export function nyCalendarYear(instant = new Date()) {
+    return Number(nyDate(instant).slice(0, 4));
+}
+/** The session year a calendar year belongs to: odd as is, even minus one. */
+export function sessionYearOf(calendarYear) {
+    if (!Number.isInteger(calendarYear))
+        throw new RangeError(`not a calendar year: ${calendarYear}`);
+    return calendarYear % 2 === 0 ? calendarYear - 1 : calendarYear;
+}
+/** The session year current at an instant, by the New York date. */
+export function currentSessionYear(instant = new Date()) {
+    return sessionYearOf(nyCalendarYear(instant));
+}
+/** Parse YYYY-MM-DD and check the day exists. Throws RangeError otherwise. */
+function parseDate(eventDate) {
+    const m = typeof eventDate === "string" ? ISO_DATE.exec(eventDate) : null;
+    if (!m)
+        throw new RangeError(`event_date must be YYYY-MM-DD: ${JSON.stringify(eventDate)}`);
+    const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    const t = new Date(Date.UTC(year, month - 1, day));
+    if (t.getUTCFullYear() !== year || t.getUTCMonth() !== month - 1 || t.getUTCDate() !== day) {
+        throw new RangeError(`no such date: ${eventDate}`);
+    }
+    return { year, month, day };
+}
+/** The calendar year of a New York civil date (YYYY-MM-DD). */
+export function calendarYearOf(eventDate) {
+    return parseDate(eventDate).year;
+}
+/** The session year of a New York civil date (YYYY-MM-DD). */
+export function sessionYearForDate(eventDate) {
+    return sessionYearOf(calendarYearOf(eventDate));
+}
+/**
+ * 1 or 2 for an event inside the term `sessionYear` names; null outside it. A prefiled bill for
+ * the 2029 session dated Nov 2028 is not in year 0 of anything, and action on a passed 2027 bill
+ * in Jan 2029 is not in year 3.
+ */
+export function termYear(sessionYear, eventDate) {
+    const n = calendarYearOf(eventDate) - sessionYear + 1;
+    return n === 1 || n === 2 ? n : null;
+}
+/**
+ * Whether a calendar-year id (a floor calendar or committee agenda numbered in `calendarYear`)
+ * can list a bill of `billSessionYear`. A 2028 calendar lists 2027 bills.
+ */
+export function sameTerm(calendarYear, billSessionYear) {
+    return sessionYearOf(calendarYear) === billSessionYear;
+}
+/**
+ * Every session year from `startYear` to the current one. An even start is normalized to its
+ * session (2026 → 2025), so an even --start-year never steps through even ids and skips 2027.
+ */
+export function sessionYearsThrough(startYear, instant = new Date()) {
+    const out = [];
+    for (let y = sessionYearOf(startYear); y <= currentSessionYear(instant); y += 2)
+        out.push(y);
+    return out;
+}
+/** Every calendar year from `startYear` to the current New York calendar year. Not normalized. */
+export function calendarYearsThrough(startYear, instant = new Date()) {
+    if (!Number.isInteger(startYear))
+        throw new RangeError(`not a calendar year: ${startYear}`);
+    const out = [];
+    for (let y = startYear; y <= nyCalendarYear(instant); y++)
+        out.push(y);
+    return out;
+}
+// ─── The data key every video record carries (plan section 2.3) ──────────────
+export const CHAMBERS = ["senate", "assembly", "joint"];
+export const KINDS = ["floor", "committee", "hearing", "event"];
+export const SESSION_TYPES = ["regular", "extraordinary"];
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+/**
+ * The stable source id: `yt:<YouTube id>` or `granicus:<clip id>`. Current ids map to it: a bare
+ * 11-character YouTube id, and the Assembly archive's `asm-<clip>`.
+ */
+export function sourceIdOf(raw) {
+    const s = typeof raw === "string" ? raw.trim() : "";
+    let m;
+    if ((m = /^yt:([A-Za-z0-9_-]{11})$/.exec(s)))
+        return `yt:${m[1]}`;
+    if ((m = /^(?:granicus:|asm-)(\d+)$/.exec(s)))
+        return `granicus:${m[1]}`;
+    if (YOUTUBE_ID.test(s))
+        return `yt:${s}`;
+    throw new RangeError(`source_id has no known shape: ${JSON.stringify(raw)}`);
+}
+/** "SFY 2027-2028", "FY 2027-28", "2027-28" in a title → "2027-28". Null when absent. */
+export function fiscalYearOf(title) {
+    const m = /\b(20\d{2})\s*[-–]\s*(20\d{2}|\d{2})\b/.exec(title ?? "");
+    if (!m)
+        return null;
+    const start = Number(m[1]);
+    const end = m[2].length === 4 ? Number(m[2]) : Math.floor(start / 100) * 100 + Number(m[2]);
+    return end === start + 1 ? `${start}-${String(end % 100).padStart(2, "0")}` : null;
+}
+function oneOf(field, value, allowed) {
+    if (typeof value === "string" && allowed.includes(value))
+        return value;
+    throw new RangeError(`${field} must be one of ${allowed.join(", ")}: ${JSON.stringify(value)}`);
+}
+/** Build and check one record's data key. Throws RangeError on anything it cannot vouch for. */
+export function dataKey(input) {
+    const calendarYear = calendarYearOf(input.event_date);
+    const fromDate = sessionYearOf(calendarYear);
+    let sessionYear = fromDate;
+    if (input.session_year !== undefined && input.session_year !== null) {
+        const s = input.session_year;
+        if (!Number.isInteger(s) || s % 2 === 0)
+            throw new RangeError(`session_year must be an odd year: ${s}`);
+        // A prefile names the next session (one term ahead); nothing names one further out.
+        if (s > fromDate + 2)
+            throw new RangeError(`session_year ${s} is more than one term after ${input.event_date}`);
+        sessionYear = s;
+    }
+    const chamber = oneOf("chamber", input.chamber, CHAMBERS);
+    const kind = oneOf("kind", input.kind, KINDS);
+    const sessionType = oneOf("session_type", input.session_type ?? "regular", SESSION_TYPES);
+    return {
+        session_year: sessionYear,
+        event_date: input.event_date,
+        calendar_year: calendarYear,
+        chamber,
+        chambers: chamber === "joint" ? ["senate", "assembly"] : [chamber],
+        kind,
+        session_type: sessionType,
+        source_id: sourceIdOf(input.source_id),
+        term_year: termYear(sessionYear, input.event_date),
+        fiscal_year: kind === "hearing" ? fiscalYearOf(input.title) : null,
+    };
+}

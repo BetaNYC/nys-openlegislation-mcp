@@ -46,6 +46,7 @@ import { mkdirSync, existsSync } from "fs";
 import { START_OFFSET, nextOffset, isLastPage, basePrintNo } from "./lib/api-helpers.js";
 import { flattenLawTree } from "./lib/law-tree.js";
 import { backfillMemberFullNames, ensureMemberSchema, sessionAt, writeMemberRecords } from "./lib/members.js";
+import { calendarYearsThrough, nyCalendarYear, sessionYearsThrough } from "./lib/session-clock.js";
 import { initialWatermark, nyStamp, rangeEnd } from "./lib/ny-time.js";
 import { createApiClient } from "./lib/api-client.js";
 import { ensureDetailLevel } from "./lib/detail-level.js";
@@ -305,18 +306,15 @@ async function fetchAllPages(path, params = {}, label = path) {
   return items;
 }
 
+// Both read the New York date, never the host's zone (#197 M2). Session ids are odd: an even
+// --start-year (2026) is normalized to its session (2025) for the session loop only, so 2027 is
+// not skipped (M1); the calendar-year types (agendas, calendars, transcripts) still start at 2026.
 function sessionYears() {
-  const years = [];
-  const current = new Date().getFullYear();
-  const currentOdd = current % 2 === 0 ? current - 1 : current;
-  for (let y = START_YEAR; y <= currentOdd; y += 2) years.push(y);
-  return years;
+  return sessionYearsThrough(START_YEAR, new Date());
 }
 
 function calendarYears() {
-  const years = [];
-  for (let y = START_YEAR; y <= new Date().getFullYear(); y++) years.push(y);
-  return years;
+  return calendarYearsThrough(START_YEAR, new Date());
 }
 
 // ─── FTS triggers (keep index in sync on upsert) ─────────────────────────────
@@ -548,7 +546,7 @@ async function fetchLaws() {
 function memberSessionYears(now = new Date()) {
   const years = sessionYears();
   const next = sessionAt(now) + 2;
-  if (now.getFullYear() % 2 === 0 && !years.includes(next)) years.push(next);
+  if (nyCalendarYear(now) % 2 === 0 && !years.includes(next)) years.push(next);
   return years;
 }
 

@@ -7,7 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **One session clock and one data key** (#197). `src/sessionClock.ts`, its plain-JavaScript
+  copy for the corpus scripts (`scripts/lib/session-clock.js`) and a standard-library Python
+  helper for the video pipeline (`pipeline/common/session_clock.py`) give the session year (the
+  odd year a two-year Legislature starts), the New York date and calendar year, `term_year`
+  (1 or 2, and null outside the term, so a December 2028 prefile for 2029 is never "year 0"),
+  and one checked data key per video record (`session_year`, `event_date`, `calendar_year`,
+  `chamber`, `kind`, `session_type`, `source_id`, `term_year`, `fiscal_year`). All three read
+  one shared fixture, `test/fixtures/session-clock.json`, under UTC and New York hosts.
+
 ### Fixed
+
+- **`fetch-data.js --start-year` with an even year no longer skips the 2027 session** (#197,
+  M1). `--start-year=2026` stepped through 2026, 2028... and never fetched session 2027. The
+  session loop now starts at the year's session (2025); agendas, calendars and transcripts,
+  which are numbered by calendar year, still start at 2026.
+- **The default session and the corpus build's year cutoffs use New York time, not the host's**
+  (#197, M2). On a UTC host (such as the GitHub build), 10 p.m. on Dec 31, 2026 in New York
+  already counted as 2027, so tools asked with no year, `fetch-data.js --start-year=current`,
+  the members download and the lobbying sessions moved to the next Legislature five hours
+  early. `currentSessionYear` (`src/api.ts`), the local copy's current session (`src/db.ts`),
+  `sessionAt` (`scripts/lib/members.js`), the default calendar year of the calendar, agenda and
+  transcript lists, and `fetch-data.js`'s session and calendar-year loops now read the New York
+  date.
 
 - **Corpus build: the Assembly resolutions calendar no longer fails the nyassembly.gov step**
   (#145). `fetch-assembly-site` rejected floor calendar 903 ("ASSEMBLY RESOLUTIONS Wednesday

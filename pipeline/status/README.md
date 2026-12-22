@@ -19,8 +19,9 @@ It writes to stdout and appends the same lines to a local log (`"log"` in the co
 and is a later step. The lines hold no paths, only the names given in the config, so they can be posted as
 they are once that is approved.
 
-Stdlib Python only. It uses `datakey.py` (the New York clock) and `titles.py` (the plan's kinds)
-from `pipeline/audio/`: run it from the repo, or copy it next to the audio scripts.
+Stdlib Python only. It uses `datakey.py` (the New York clock, which reads the shared
+`pipeline/common/session_clock.py`) and `titles.py` (the plan's kinds) from `pipeline/audio/`:
+run it from the repo, or copy it next to the audio scripts with `session_clock.py`.
 
 ## What counts as what
 
@@ -126,7 +127,8 @@ are refused (exit 2).
 
 ## Install (main machine)
 
-1. Copy `morning.py`, `datakey.py` and `titles.py` next to each other (for example into the
+1. Copy `morning.py`, `datakey.py`, `titles.py` and `pipeline/common/session_clock.py` next to
+   each other (for example into the
    audio scripts folder, `PIPELINE_HOME`), and `morning.example.json` to `morning.json`. Replace
    `PIPELINE_HOME`, `AUDIO_ROOT`, `ARCHIVE_ROOT`, `ARCHIVE_MOUNT` (the share's mount point) and
    `ARCHIVE_STATE_DIR`; set each `schedule` to the job's real start time.

@@ -108,6 +108,65 @@ class Discovery(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("v19", self.urls(2027))     # what was listed is still filed
 
+    def test_short_page_before_a_known_video_is_not_the_end(self):
+        # #177 review (Lane A HIGH): 80 new videos, page 2 comes back empty with exit 0. Nothing
+        # proves the channel ended there: fail, keep the new ones unconfirmed, never log "ok".
+        os.makedirs(os.path.join(self.s.audio, "2026"))
+        open(os.path.join(self.s.audio, "2026", "done.txt"), "w").write("youtube known\n")
+        rows = [(f"n{i:03d}", "Senate Session 01/06/2027") for i in range(80)] + \
+               [("known", "Senate Session 12/01/2026")] + [(f"o{i}", "Senate Session 11/01/2026") for i in range(20)]
+
+        class EmptyPage2(Lister):
+            def __call__(self, start, end):
+                if start > 1:
+                    self.calls.append((start, end))
+                    return [], True, ""
+                return super().__call__(start, end)
+        code = self.go(EmptyPage2(rows), page_size=60, overlap=5)
+        self.assertEqual(code, discover.FAILED)
+        self.assertFalse(any(m.startswith("discovery: ok") for m in self.logs), self.logs)
+        self.assertTrue(any("FAIL" in m for m in self.logs), self.logs)
+        state = json.load(open(os.path.join(self.s.audio, "discovery.json")))
+        self.assertIn("n000", state["unconfirmed"])
+        self.assertIsNone(state.get("last_ok"))
+        self.assertIn("n059", self.urls(2027))     # what was listed is still filed
+
+    def test_empty_listing_is_never_ok(self):
+        # #177 review (Lane A HIGH): an empty listing with exit 0 logged "ok"
+        for known in (False, True):
+            with self.subTest(known=known):
+                self.logs.clear()
+                if known:
+                    os.makedirs(os.path.join(self.s.audio, "2026"), exist_ok=True)
+                    open(os.path.join(self.s.audio, "2026", "done.txt"), "w").write("youtube k1\n")
+                self.assertEqual(self.go(Lister([])), discover.FAILED)
+                self.assertFalse(any(m.startswith("discovery: ok") for m in self.logs), self.logs)
+
+    def test_lock_error_is_not_busy(self):
+        # #177 review (Lane A LOW): only EWOULDBLOCK/EAGAIN means another discovery holds the lock
+        import errno
+        real = discover.fcntl.flock
+
+        def broken(fd, op):
+            if op & discover.fcntl.LOCK_NB:
+                raise OSError(errno.ENOLCK, "No locks available")
+            return real(fd, op)
+        discover.fcntl.flock = broken
+        try:
+            code = self.go(Lister(THREE))
+        finally:
+            discover.fcntl.flock = real
+        self.assertEqual(code, discover.FAILED)
+        self.assertFalse(any("another discovery" in m for m in self.logs), self.logs)
+        self.assertTrue(any("FAIL" in m for m in self.logs), self.logs)
+
+    def test_lock_held_is_busy(self):
+        import fcntl
+        with open(os.path.join(self.s.audio, ".discovery.lock"), "a") as other:
+            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertEqual(self.go(Lister(THREE)), discover.BUSY)
+            fcntl.flock(other, fcntl.LOCK_UN)
+
     def test_undated_video_is_kept(self):
         self.go(Lister([("undID", "Senate Rules Committee")]))
         self.assertIn("undID", self.urls(2027))

@@ -26,6 +26,7 @@ discovery is running on this folder (<root>/.discovery.lock).
 """
 from __future__ import annotations
 
+import errno
 import fcntl
 import json
 import os
@@ -97,9 +98,12 @@ def run(root, lister, now=datakey.now_ny, log=print, page_size=60, overlap=20, m
     with open(os.path.join(root, ".discovery.lock"), "a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            log("discovery: another discovery is running on this folder; not started")
-            return BUSY
+        except OSError as e:
+            if e.errno in (errno.EWOULDBLOCK, errno.EAGAIN):
+                log("discovery: another discovery is running on this folder; not started")
+                return BUSY
+            log(f"discovery: FAIL could not lock {lock.name}: {e}; nothing listed")
+            return FAILED
         try:
             return _run(root, lister, now, log, page_size, overlap, max_pages)
         finally:
@@ -131,7 +135,16 @@ def _run(root, lister, now, log, page_size, overlap, max_pages) -> int:
         if first is not None and len(rows) >= first + 1 + overlap:
             break                                    # past the newest known video, plus overlap
         if len(got) < page_size:
-            break                                    # the end of the channel
+            # A short or empty page is the end of the channel only when it proves nothing was
+            # missed: a known video was reached, or (first run, nothing known) videos came back.
+            # Empty is unknown, never done.
+            if not rows:
+                code, why = FAILED, "the listing came back empty (exit 0); nothing proves the channel is empty"
+            elif stop_at and first is None:
+                code = FAILED
+                why = (f"page {pages} came back with {len(got)} of {page_size} videos (exit 0) before reaching"
+                       f" a known video; the rest of the channel was not seen")
+            break
         if pages >= max_pages:
             code = FAILED
             why = f"read {len(rows)} videos in {pages} pages without reaching a known one"

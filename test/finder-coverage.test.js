@@ -207,3 +207,18 @@ test("bill video, floor days: a day missing from the copy's list is asked of the
   assert.deepEqual(none.rows.map((x) => x.dateTime), ["2027-01-05T15:00"]);
   assert.deepEqual(none.missingDays, ["2027-01-06"]);
 });
+
+test("remarks, a matching transcript that fails to load: the others stay, the failure is said", { skip }, async () => {
+  const f = fixture("transcripts-2025-search-krueger-workers");
+  const body = structuredClone(f.body);
+  body.result.items = body.result.items.slice(0, 1).map((it) => ({ ...it, result: { ...it.result, dateTime: "2028-01-10T11:00" } }));
+  body.total = 1;
+  serve((u) => {
+    if (u.pathname === "/api/3/transcripts/2028/search") return { ok: true, status: 200, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) };
+    if (u.pathname.startsWith("/api/3/transcripts/2028-01-10")) return failed();
+    return null;
+  });
+  const found = await findRemarks(KEY, { chamber: "senate", shortName: "KRUEGER", session: 2027, kinds: ["floor"] });
+  assert.equal(found.remarks.length, 1, "the local 2027 turn stays");
+  assert.match(found.notes.join(" "), /did not return 1 matching transcript\(s\): 2028-01-10T11:00 \(HTTP 500\)/);
+});

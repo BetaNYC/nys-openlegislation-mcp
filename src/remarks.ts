@@ -214,14 +214,22 @@ export async function findRemarks(apiKey: ApiKey, o: {
         .sort((a, b) => b.date.localeCompare(a.date));
       if (dated.length > LIVE_TRANSCRIPTS) out.more = true;
       const had = out.remarks.length;
+      const unread: string[] = [];
       for (const c of dated.slice(0, LIVE_TRANSCRIPTS)) {
-        const full = (kind === "floor" ? await getFloorTranscript(apiKey, String(c.r.dateTime)) : await getHearingTranscript(apiKey, String(c.r.id ?? c.r.filename))) as unknown as Obj;
+        let full: Obj;
+        try {
+          full = (kind === "floor" ? await getFloorTranscript(apiKey, String(c.r.dateTime)) : await getHearingTranscript(apiKey, String(c.r.id ?? c.r.filename))) as unknown as Obj;
+        } catch (err) {
+          unread.push(`${c.date || String(c.r.filename ?? c.r.id ?? "")} (${failure(err)})`);
+          continue;
+        }
         const src: Source = kind === "floor"
           ? { kind: "senate_floor", date: c.date || null, text: String(full.text ?? ""), record: { tool: { name: "get_floor_transcript", arguments: { date_time: c.r.dateTime } } } }
           : { kind: "senate_hearing", date: c.date || null, title: full.title ?? c.r.title, text: String(full.text ?? ""), record: { tool: { name: "get_hearing_transcript", arguments: { filename: String(c.r.filename ?? c.r.id) } } } };
         keep(remarksIn([src], matcher, terms));
       }
-      if (dated.length && out.remarks.length === had) {
+      if (unread.length) out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: the Senate's API did not return ${unread.length} matching transcript(s): ${unread.join(", ")}; they were not read.`);
+      if (dated.length && out.remarks.length === had && unread.length < Math.min(dated.length, LIVE_TRANSCRIPTS)) {
         out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: the transcripts read mention this member and the topic, but none has a turn by the member holding every topic word.`);
       }
       if (dated.length > LIVE_TRANSCRIPTS) {

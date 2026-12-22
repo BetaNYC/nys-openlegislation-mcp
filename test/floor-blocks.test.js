@@ -166,7 +166,7 @@ test("a show of hands on a ruling is not the bill's result; the bill's own roll 
   assert.equal(b.result, "passed, Ayes 56");
 });
 
-test("a debated or voted moment ends at its vote; a laid-aside one runs to the next bill read (Noel, 2026-12-18)", () => {
+test("a debated or voted moment ends at its vote; a laid-aside one runs to the next bill read (maintainer decision, 2026-12-18)", () => {
   const all = allBlocks(JUN04);
   const debate = all.find((b) => b.calendar_no === 1787 && b.status === "debated");
   // 7938:10 "Senator Gianaris, that completes the ..." is after the vote: not in the moment.

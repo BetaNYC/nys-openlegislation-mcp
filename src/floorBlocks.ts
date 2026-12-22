@@ -29,7 +29,7 @@
  *   it ("The bill is passed"); a show of hands on a ruling ("Ayes, 18.") is not. The outcome
  *   leads the result: "passed, Ayes 44, Nays 16".
  * - A debated or voted block ends at its vote, not at the next bill read; its speakers are the
- *   senators who spoke up to the vote (Noel's decision, 2026-12-18).
+ *   senators who spoke up to the vote (maintainer decision, 2026-12-18).
  * - Five-digit numbers written with a comma ("10,571", seen in machine transcripts) are read
  *   without it, and page numbers may have five digits.
  */
@@ -195,7 +195,7 @@ export function allBlocks(text: string, session?: number): Array<FloorBlock & { 
     const first = lineAt(s);
     const status = statusOf(body);
     const res = resultOf(body);
-    // A debated or voted moment ends where its roll call closes (Noel, 2026-12-18); a laid-aside
+    // A debated or voted moment ends where its roll call closes (maintainer decision, 2026-12-18); a laid-aside
     // or read one runs to the next bill read.
     const end = res && (status === "debated" || status === "voted") ? s + res.end : e;
     const last = lineAt(Math.max(s, end - 1));

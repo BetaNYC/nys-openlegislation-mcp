@@ -156,6 +156,11 @@ const titleCase = (s: string) => s.toLowerCase().replace(/\b([a-z])/g, (c) => c.
 
 // ─── Merging ─────────────────────────────────────────────────────────────────
 
+/** Words every hearing title has, which say nothing about which hearing it is. */
+const TITLE_FILLER = new Set(["joint", "legislative", "legislature", "public", "hearing", "hearings", "budget", "executive",
+  "proposal", "the", "and", "for", "state", "senate", "assembly", "committee", "committees", "fiscal", "year", "sfy",
+  "standing", "new", "york", "regarding", "concerning", "with", "from"]);
+
 class Events {
   private map = new Map<string, VideoEvent>();
   get(e: { date: string | null; chamber: Chamber | "joint"; chambers?: Chamber[]; kind: EventKind; committee?: string; title?: string; sitting?: VideoEvent["sitting"] }): VideoEvent {
@@ -186,12 +191,42 @@ class Events {
   drop(e: VideoEvent): void {
     for (const [k, v] of this.map) if (v === e) this.map.delete(k);
   }
-  /** The joint hearing that day whose title is the same as `title` (case, spacing and punctuation
-   * aside), if any. */
-  joint(date: string, title: string): VideoEvent | undefined {
+  /**
+   * The joint hearing that day a Senate hearing title belongs to (#200 H8; #177 review, rounds 1
+   * and 2). The two chambers word one hearing's title differently ("Joint Legislative Budget
+   * Hearing: Transportation" and "JOINT LEGISLATIVE PUBLIC HEARING ON THE 2027-2028 EXECUTIVE
+   * BUDGET PROPOSAL: TRANSPORTATION"). Two levels of evidence:
+   * - confirmed (strong): the same title (case, spacing and punctuation aside); or the same date,
+   *   the word "joint" in the Senate's title, and subject words (generic words such as joint,
+   *   budget, hearing, public, senate, assembly, committee left out) that all appear in exactly one
+   *   of the day's joint hearings, and that cover more than half of that hearing's own subject
+   *   words. A title that adds its own subject ("Joint Senate Task Force on Transportation
+   *   Safety"), names only part of it ("Joint Hearing: Housing" for "Housing Discrimination in
+   *   Insurance") or has none ("Joint Budget Hearing") is not strong evidence.
+   * - possible (weak): every other same-day joint hearing. Shown as possible, never joined, and
+   *   never lets the answer say no transcript exists.
+   */
+  joint(date: string, title: string): { event?: VideoEvent; possible: VideoEvent[] } {
     const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     const want = norm(title);
-    return want ? [...this.map.values()].find((e) => e.chamber === "joint" && e.date === date && norm(e.title ?? "") === want) : undefined;
+    if (!want) return { possible: [] };
+    const sameDay = [...this.map.values()].filter((e) => e.chamber === "joint" && e.date === date);
+    const exact = sameDay.find((e) => norm(e.title ?? "") === want);
+    if (exact) return { event: exact, possible: [] };
+    const words = (t: string) => new Set(norm(t).split(" ").filter((w) => w.length > 2 && !/^\d+$/.test(w) && !TITLE_FILLER.has(w)));
+    const mine = words(title);
+    if (/\bjoint\b/.test(want) && mine.size > 0) {
+      // Both ways: every one of the Senate title's subject words is in the joint title, and more
+      // than half of the joint title's subject words are in the Senate title ("Joint Hearing:
+      // Housing" is not "Housing Discrimination in Insurance"; #177 review, round 3).
+      const holds = sameDay.filter((e) => {
+        const theirs = words(e.title ?? "");
+        const covered = [...theirs].filter((w) => mine.has(w)).length;
+        return [...mine].every((w) => theirs.has(w)) && covered * 2 > theirs.size;
+      });
+      if (holds.length === 1) return { event: holds[0], possible: [] };
+    }
+    return { possible: sameDay };
   }
 }
 
@@ -257,12 +292,15 @@ async function finishVideo(events: VideoEvent[], printNo: string | null, session
 
 // ─── find_bill_video ─────────────────────────────────────────────────────────
 
+/** The kinds of local evidence an answer used: each is dated by its own copy (#177 review, round 2). */
+export type LocalType = "bills" | "calendars" | "floor_transcripts" | "hearing_transcripts";
+
 export type BillVideoAnswer = {
   printNo: string;
   session: number;
   events: VideoEvent[];
   notes: string[];
-  sources: { live: boolean; localCopy: boolean; assemblySite: string | null; assemblyTranscripts: string | null; youtube: boolean };
+  sources: { live: boolean; localCopy: boolean; localTypes: LocalType[]; assemblySite: string | null; assemblyTranscripts: string | null; youtube: boolean };
 };
 
 type Obj = Record<string, any>;
@@ -300,12 +338,12 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
   const notes: string[] = [];
   const ev = new Events();
   let live = false;
-  let localCopy = false;
+  const localUsed = new Set<LocalType>();
 
   // 1. The bill record: votes, agendas, calendars and actions.
   const rec = await billRecord(apiKey, bill.base, session);
   if (rec.how === "live") live = true;
-  if (rec.how.startsWith("local")) localCopy = true;
+  if (rec.how.startsWith("local")) localUsed.add("bills");
   const b = (rec.bill ?? {}) as Obj;
   if (rec.how === "none") notes.push("No record of this bill in the local copy, and no API key to ask the Senate's API: only the transcripts and the Assembly copy were searched.");
   if (rec.how === "local summary") {
@@ -389,7 +427,8 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
   // 4. Senate transcripts that name the bill (floor and hearings).
   const found = await findSenate(apiKey, printNo, session);
   if (usedLive(found.floor.from) || usedLive(found.hearings.from)) live = true;
-  if (usedLocal(found.floor.from) || usedLocal(found.hearings.from)) localCopy = true;
+  if (usedLocal(found.floor.from)) localUsed.add("floor_transcripts");
+  if (usedLocal(found.hearings.from)) localUsed.add("hearing_transcripts");
   // Only matches whose text or excerpt names this bill (not the other chamber's bill with the same number).
   const names = (h: { text?: string; highlights?: unknown }) => h.text !== undefined
     ? passagesIn(h.text, bill.chamber, bill.number, { max: 1, session }).length > 0
@@ -421,7 +460,7 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
   if (floorDays.length) {
     const fr = await findBillVideoFloorRows(apiKey, floorDays);
     if (fr.live) live = true;
-    if (fr.localCopy) localCopy = true;
+    if (fr.localCopy) localUsed.add("floor_transcripts");
     notes.push(...fr.notes);
     if (fr.missingDays.length && !apiKey) {
       notes.push(`Senate floor: the local copy lists no floor transcript for ${fr.missingDays.join(", ")}, and without NYS_LEGISLATION_API_KEY the Senate's list cannot be asked: the copy may be behind.`);
@@ -480,7 +519,7 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
         const local = (await localGetFloorTranscript(dt)) as Obj | null;
         if (typeof local?.text === "string") {
           text = local.text;
-          localCopy = true;
+          localUsed.add("floor_transcripts");
         } else if (apiKey && liveReads < MOMENT_LIVE_READS) {
           liveReads++;
           try {
@@ -541,7 +580,7 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
   if (events.length === 0) notes.push("No committee meeting, floor session or hearing for this bill was found in any source this server has.");
   const siteAsOf = oldest([await partDate("agendas"), asm?.read?.read_at ?? null]);
   const asmTranscripts = mentions.length ? mentions.map((m) => m.date).sort().slice(-1)[0] : null;
-  return { printNo, session, events, notes, sources: { live, localCopy, assemblySite: siteAsOf, assemblyTranscripts: asmTranscripts, youtube: usedYoutube } };
+  return { printNo, session, events, notes, sources: { live, localCopy: localUsed.size > 0, localTypes: [...localUsed], assemblySite: siteAsOf, assemblyTranscripts: asmTranscripts, youtube: usedYoutube } };
 }
 
 /** Senate floor transcripts for some days (#202): the local list's rows for the days it has,
@@ -585,7 +624,7 @@ export type DayAnswer = {
   inSession: boolean | null;
   events: VideoEvent[];
   notes: string[];
-  sources: { live: boolean; localCopy: boolean; assemblySite: string | null; youtube: boolean };
+  sources: { live: boolean; localCopy: boolean; localTypes: LocalType[]; assemblySite: string | null; youtube: boolean };
 };
 
 export async function findVideoByDate(apiKey: ApiKey, date: string, chamber?: Chamber, kind?: EventKind): Promise<DayAnswer> {
@@ -593,7 +632,7 @@ export async function findVideoByDate(apiKey: ApiKey, date: string, chamber?: Ch
   const ev = new Events();
   const notes: string[] = [];
   let live = false;
-  let localCopy = false;
+  const localUsed = new Set<LocalType>();
   const year = Number(date.slice(0, 4));
 
   // Senate floor: transcripts that day (local list, else the Senate's: a day the copy does not
@@ -602,7 +641,7 @@ export async function findVideoByDate(apiKey: ApiKey, date: string, chamber?: Ch
     const local = await localFloorTranscriptsOn([date], [year]);
     let rows = local?.rows ?? [];
     const listed = local?.perYear?.[year] ?? 0;
-    if (listed > 0) localCopy = true;
+    if (listed > 0) localUsed.add("floor_transcripts");
     if (!rows.length && apiKey) {
       try {
         const list = await listFloorTranscripts(apiKey, year, 1000, 0);
@@ -623,6 +662,7 @@ export async function findVideoByDate(apiKey: ApiKey, date: string, chamber?: Ch
     });
     // A floor calendar is dated by day: it joins the day's one sitting, and stays apart when there are two.
     for (const c of (await localCalendarsOn(date)) ?? []) {
+      localUsed.add("calendars");
       const e = sittings.length === 1 ? sittings[0] : ev.get({ date, chamber: "senate", kind: "floor_session" });
       add(e.what_happened, `Senate floor calendar ${c.calendarNumber}${sittings.length > 1 ? " (the record does not say which sitting took it up)" : ""}`);
       add(e.record, { what: "floor calendar", tool: { name: "get_calendar", arguments: { year: c.year, calendar_no: c.calendarNumber } } });
@@ -684,13 +724,23 @@ export async function findVideoByDate(apiKey: ApiKey, date: string, chamber?: Ch
       for (const it of items) {
         const r = it.result ?? {};
         const title = String(r.title ?? r.filename ?? "");
-        const joint = ev.joint(date, title);
+        const tool = { name: "get_hearing_transcript", arguments: { filename: String(r.filename ?? r.id) } };
+        const { event: joint, possible } = ev.joint(date, title);
+        // A same-day joint hearing this title may be (weak evidence): shown as possible on it, so
+        // it never reads as having no transcript and is never confirmed (#177 review, round 2).
+        for (const p of possible) {
+          add(p.record, { what: `possible hearing transcript: the Senate's title differs ("${title}"), not confirmed as this hearing`, tool });
+          add(p.missing, "A Senate hearing transcript that day may be this hearing's, but its title differs: check it before relying on it.");
+        }
         if (!joint && !want("senate", "public_hearing")) continue;
         const e = joint ?? ev.get({ date, chamber: "senate", kind: "public_hearing", title });
         e.time ??= r.startTime ?? null;
         e.place ??= typeof r.address === "string" ? r.address.replace(/^Location:\s*/i, "").replace(/\s+/g, " ").trim() : null;
         add(e.what_happened, "Senate public hearing (its transcript is out)");
-        add(e.record, { what: "hearing transcript", tool: { name: "get_hearing_transcript", arguments: { filename: String(r.filename ?? r.id) } } });
+        if (joint && joint.title && joint.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() !== title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()) {
+          add(e.what_happened, `The Senate titles this transcript "${title}" (joined by date, the word "joint" and its subject)`);
+        }
+        add(e.record, { what: "hearing transcript", tool });
       }
     } else if (want("senate", "public_hearing")) notes.push("Senate hearing transcripts by date come only from the Senate's live API, and there is no API key.");
   }
@@ -735,5 +785,5 @@ export async function findVideoByDate(apiKey: ApiKey, date: string, chamber?: Ch
       : "Nothing found for this day in any source this server has.");
   }
   const siteAsOf = oldest([await partDate("agendas"), await partDate("hearings"), await partDate("calendars")]);
-  return { date, inSession, events, notes, sources: { live, localCopy, assemblySite: siteAsOf, youtube: usedYoutube } };
+  return { date, inSession, events, notes, sources: { live, localCopy: localUsed.size > 0, localTypes: [...localUsed], assemblySite: siteAsOf, youtube: usedYoutube } };
 }

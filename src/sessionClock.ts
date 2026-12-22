@@ -106,11 +106,68 @@ export function calendarYearsThrough(startYear: number, instant: Date = new Date
   return out;
 }
 
+// ─── When the Legislature sits (review finding C, #177) ────────────────────────
+
+/**
+ * The day the Legislature first meets in a calendar year, YYYY-MM-DD: the first Wednesday after
+ * the first Monday in January. Source: New York State Constitution, article XIII, section 4 ("the
+ * legislature shall, every year, assemble on the first Wednesday after the first Monday in
+ * January"). 2027: January 6. A special session called earlier is not covered.
+ */
+export function firstSessionDay(calendarYear: number): string {
+  if (!Number.isInteger(calendarYear)) throw new RangeError(`not a calendar year: ${calendarYear}`);
+  const jan1 = new Date(Date.UTC(calendarYear, 0, 1)).getUTCDay(); // 0 Sunday … 6 Saturday
+  const firstMonday = 1 + ((8 - jan1) % 7);
+  return `${calendarYear}-01-${String(firstMonday + 2).padStart(2, "0")}`;
+}
+
+export interface SessionPhase {
+  ny_date: string;
+  calendar_year: number;
+  session_year: number;
+  /** The first meeting of this session year's Legislature (the term's first day in session). */
+  session_first_day: string;
+  /** False from Jan 1 to the day before session_first_day: the session year has begun, the Legislature has not met. */
+  session_started: boolean;
+  /** The Legislature's first meeting in this calendar year. */
+  year_first_day: string;
+  year_started: boolean;
+}
+
+/**
+ * Where a New York civil date falls: inside the session year but before its first meeting, or
+ * after. The end of the regular session (usually June) is set by the Legislature's own calendar
+ * each year, not by a rule, so the clock never claims an "off-season": ask the published
+ * schedule (get_legislature_schedule).
+ */
+export function sessionPhaseForDate(eventDate: string): SessionPhase {
+  const calendarYear = calendarYearOf(eventDate);
+  const sessionYear = sessionYearOf(calendarYear);
+  const sessionFirst = firstSessionDay(sessionYear);
+  const yearFirst = firstSessionDay(calendarYear);
+  return {
+    ny_date: eventDate,
+    calendar_year: calendarYear,
+    session_year: sessionYear,
+    session_first_day: sessionFirst,
+    session_started: eventDate >= sessionFirst,
+    year_first_day: yearFirst,
+    year_started: eventDate >= yearFirst,
+  };
+}
+
+/** sessionPhaseForDate for an instant, by the New York date. */
+export function sessionPhase(instant: Date = new Date()): SessionPhase {
+  return sessionPhaseForDate(nyDate(instant));
+}
+
 // ─── The data key every video record carries (plan section 2.3) ──────────────
 
 export const CHAMBERS = ["senate", "assembly", "joint"] as const;
 export const KINDS = ["floor", "committee", "hearing", "event"] as const;
 export const SESSION_TYPES = ["regular", "extraordinary"] as const;
+/** Kinds that may carry another session than their date's: a prefile or a late bill action. */
+export const BILL_ACTION_KINDS: readonly string[] = ["event"];
 export type Chamber = (typeof CHAMBERS)[number];
 export type Kind = (typeof KINDS)[number];
 export type SessionType = (typeof SESSION_TYPES)[number];
@@ -180,8 +237,23 @@ export function dataKey(input: DataKeyInput): DataKey {
   if (input.session_year !== undefined && input.session_year !== null) {
     const s = input.session_year;
     if (!Number.isInteger(s) || s % 2 === 0) throw new RangeError(`session_year must be an odd year: ${s}`);
-    // A prefile names the next session (one term ahead); nothing names one further out.
-    if (s > fromDate + 2) throw new RangeError(`session_year ${s} is more than one term after ${input.event_date}`);
+    // The date's own session; or the next one from the term's second year (a prefile, made in
+    // Nov-Dec of an even year); or the one before from the next term's first year (action on a
+    // passed bill after its term ended). Nothing else: a 2027 date is never session 2029 or 1999.
+    // Both exceptions are for bill actions (kind "event") only: a floor session, committee
+    // meeting or hearing always sits in its own date's session (#177 review, round 2).
+    // Each exception has a month bound. A prefile: Nov 1 to Dec 31 of the even year, the window
+    // fetch-data.js fetches the next session's prefiled bills for. A late action: January of the
+    // new term only. NY Const. art. IV sec. 7 gives the governor 30 days after final adjournment,
+    // and a term ends by Dec 31, so the last lawful day is Jan 30; Jan 31 is one day of slack for
+    // a late recording (assumption, not a sourced date) (#177 review, round 3).
+    const month = Number(input.event_date.slice(5, 7));
+    const evenYear = calendarYear % 2 === 0;
+    const billAction = BILL_ACTION_KINDS.includes(input.kind as Kind);
+    const prefile = billAction && evenYear && month >= 11 && s === fromDate + 2;
+    const lateAction = billAction && !evenYear && month === 1 && s === fromDate - 2;
+    const ok = s === fromDate || prefile || lateAction;
+    if (!ok) throw new RangeError(`session_year ${s} cannot hold an event on ${input.event_date} (its session is ${fromDate})`);
     sessionYear = s;
   }
   const chamber = oneOf("chamber", input.chamber, CHAMBERS);

@@ -17,14 +17,15 @@
 //                               hashes, counts, the generation it came in.
 //   machine_transcript_segments one row per spoken segment, with its start and end second and the
 //                               machine's speaker label (and name guess, labeled by its source).
-//   machine_transcript_fts      full-text index on the segments' text (FTS5, external content).
+//   machine_transcript_fts      full-text index on the segments' text_index: the text with bill
+//                               numbers normalized (normalizeBillNumbers; FTS5, external content).
 // Official transcript tables (floor_transcripts, hearing_transcripts, assembly_transcripts) are
 // never read or written here.
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { dataKey, sourceIdOf } from "./session-clock.js";
+import { dataKey, sessionYearForDate, sourceIdOf } from "./session-clock.js";
 import { nyStamp } from "./ny-time.js";
 import { SCHEMA_VERSION } from "./corpus-schema.js";
 
@@ -166,6 +167,14 @@ export function validateExport(rec, { fileName } = {}) {
     } catch (err) {
       errors.push(`data_key: ${err.message}`);
     }
+    // A recording belongs to the Legislature sitting on its date. The clock lets a bill's record
+    // name the next session (a prefile) or the one before (late action); a video never (#177 review).
+    try {
+      const own = sessionYearForDate(rec.data_key.event_date);
+      if (rec.data_key.session_year !== own) errors.push(`data_key.session_year is ${JSON.stringify(rec.data_key.session_year)}, but a recording on ${rec.data_key.event_date} belongs to session ${own}`);
+    } catch {
+      // the event_date error is reported by dataKey above
+    }
     if (sourceId && rec.data_key.source_id !== sourceId) errors.push(`data_key.source_id is not the file's source_id`);
     const sm = SITTING_ID.exec(typeof rec.sitting_id === "string" ? rec.sitting_id : "");
     if (!sm) errors.push(`sitting_id ${JSON.stringify(rec.sitting_id)} is not <chamber>:<date>:<kind>:<session type>:<ordinal>`);
@@ -250,6 +259,17 @@ export function validateExport(rec, { fileName } = {}) {
 
 // ─── The generation manifest ──────────────────────────────────────────────────
 
+/** The mass retraction guard's limits, the exporter's MASS_RETRACT_COUNT and _SHARE. */
+export const MASS_RETRACT_PERCENT = 20;
+export const MASS_RETRACT_MAX = 5;
+
+/** The exporter's is_mass_retract: `dropped` of `before` stored recordings, `after` in the new
+ * generation. Every record dropping always counts; one record dropping never does. */
+export function isMassRetract(dropped, before, after) {
+  if (before > 0 && after === 0) return true;
+  return dropped >= 2 && (dropped > MASS_RETRACT_MAX || dropped * 100 > before * MASS_RETRACT_PERCENT);
+}
+
 const sha256Bytes = (b) => createHash("sha256").update(b).digest("hex");
 const exportFiles = (dir) => readdirSync(dir).filter((f) => f.endsWith(FILE_SUFFIX) && !f.startsWith(".")).sort();
 
@@ -269,7 +289,8 @@ export function verifyGeneration(dir) {
     return { errors: [`manifest.json does not parse: ${err.message}`], manifest: null };
   }
   if (!m || typeof m !== "object") return { errors: ["manifest.json is not an object"], manifest: null };
-  for (const k of Object.keys(m)) if (!["format", "kind", "generation", "created_at", "files", "counts"].includes(k)) errors.push(`manifest.${k} is not a manifest field`);
+  for (const k of Object.keys(m)) if (!["format", "kind", "generation", "created_at", "files", "counts", "allow_mass_retract"].includes(k)) errors.push(`manifest.${k} is not a manifest field`);
+  if ("allow_mass_retract" in m && typeof m.allow_mass_retract !== "boolean") errors.push("manifest.allow_mass_retract must be true or false");
   if (m.format !== MANIFEST_FORMAT) errors.push(`manifest.format is ${JSON.stringify(m.format)}, not ${MANIFEST_FORMAT}`);
   if (m.kind !== MANIFEST_KIND) errors.push(`manifest.kind is not "${MANIFEST_KIND}"`);
   if (!(typeof m.generation === "string" && GENERATION.test(m.generation))) errors.push("manifest.generation is not a plain id (letters, digits, . _ -)");
@@ -295,7 +316,7 @@ export function verifyGeneration(dir) {
 }
 
 /** Write manifest.json for a folder of export files (fixtures, and the exporter's reference). */
-export function writeGenerationManifest(dir, { generation, now = new Date(), overwrite = false }) {
+export function writeGenerationManifest(dir, { generation, now = new Date(), overwrite = false, allowMassRetract = false }) {
   if (!GENERATION.test(generation ?? "")) throw new Error(`generation ${JSON.stringify(generation)} is not a plain id`);
   const path = join(dir, "manifest.json");
   if (existsSync(path) && !overwrite) throw new Error(`${path} already exists`);
@@ -311,9 +332,26 @@ export function writeGenerationManifest(dir, { generation, now = new Date(), ove
     return { name, sha256: sha256Bytes(bytes), bytes: bytes.length, segments };
   });
   const m = { format: MANIFEST_FORMAT, kind: MANIFEST_KIND, generation, created_at: nyStamp(now), files, counts: { files: files.length, segments: files.reduce((n, f) => n + f.segments, 0) } };
+  if (allowMassRetract) m.allow_mass_retract = true;
   writeFileSync(`${path}.tmp`, `${JSON.stringify(m, null, 2)}\n`);
   renameSync(`${path}.tmp`, path);
   return m;
+}
+
+// ─── Bill numbers as speech recognition writes them ───────────────────────────
+
+/**
+ * Bill numbers joined at the thousands (#177 review): "S10,571" -> "S10571", "10,571A" ->
+ * "10571A", so the index and the match see one number, never S10 followed by 571. A number with
+ * two separators (1,234,567) or a comma and a space (a list) is left alone. The amendment letter
+ * stays on the number ("10571a" in the index; the query asks for the number as a prefix).
+ * src/machineTranscripts.ts has the same function for the query side (a test keeps them equal).
+ * A thousands group is exactly 3 digits after the comma; a comma after it that does not start
+ * another such group ends the number ("Senate Print 10,571, by Senator Smith" is S10571;
+ * #177 review, round 3).
+ */
+export function normalizeBillNumbers(text) {
+  return String(text).replace(/(?<![\d,])(\d{1,2}),(\d{3})(?!\d|,\d{3}(?!\d))/g, "$1$2");
 }
 
 // ─── Tables ───────────────────────────────────────────────────────────────────
@@ -370,6 +408,7 @@ export function ensureMachineTranscriptTables(db) {
       start_s             REAL NOT NULL,
       end_s               REAL NOT NULL,
       text                TEXT NOT NULL,
+      text_index          TEXT NOT NULL,
       speaker_label       TEXT,
       speaker_name_guess  TEXT,
       speaker_name_source TEXT,
@@ -377,9 +416,32 @@ export function ensureMachineTranscriptTables(db) {
       UNIQUE (source_id, i)
     );
     CREATE VIRTUAL TABLE IF NOT EXISTS machine_transcript_fts USING fts5(
-      text, content='machine_transcript_segments', content_rowid='seg_id'
+      text_index, content='machine_transcript_segments', content_rowid='seg_id'
     );
   `);
+  migrateTextIndex(db);
+}
+
+/**
+ * Bring a database made with this branch's earlier table shape up to date (#177 review, round 3):
+ * machine_transcript_segments had no text_index and the index was fts5(text). CREATE ... IF NOT
+ * EXISTS leaves such tables as they are, so add the column, fill it with each segment's
+ * normalized text, and rebuild the index over it, in one transaction.
+ */
+function migrateTextIndex(db) {
+  const cols = db.prepare("PRAGMA table_info(machine_transcript_segments)").all().map((c) => c.name);
+  const ftsCols = db.prepare("PRAGMA table_info(machine_transcript_fts)").all().map((c) => c.name);
+  if (cols.includes("text_index") && ftsCols.includes("text_index")) return;
+  db.transaction(() => {
+    if (!cols.includes("text_index")) {
+      db.exec("ALTER TABLE machine_transcript_segments ADD COLUMN text_index TEXT NOT NULL DEFAULT ''");
+      const set = db.prepare("UPDATE machine_transcript_segments SET text_index = ? WHERE seg_id = ?");
+      for (const r of db.prepare("SELECT seg_id, text FROM machine_transcript_segments").all()) set.run(normalizeBillNumbers(r.text), r.seg_id);
+    }
+    db.exec(`DROP TABLE IF EXISTS machine_transcript_fts;
+      CREATE VIRTUAL TABLE machine_transcript_fts USING fts5(text_index, content='machine_transcript_segments', content_rowid='seg_id');
+      INSERT INTO machine_transcript_fts (machine_transcript_fts) VALUES ('rebuild');`);
+  })();
 }
 
 /** SHA-256 of the whole export as imported (its fields in a fixed order), for the no-op test. */
@@ -439,19 +501,48 @@ function importOne(db, rec, { generation, importedAt }) {
 
   if (prev && prev.content_sha256 === rec.checks.content_sha256) return "metadata";
   // Replace the segments, keeping the external-content index in step: old rows out by their text.
-  const old = db.prepare("SELECT seg_id, text FROM machine_transcript_segments WHERE source_id = ?").all(rec.source_id);
-  const unindex = db.prepare("INSERT INTO machine_transcript_fts (machine_transcript_fts, rowid, text) VALUES ('delete', ?, ?)");
-  for (const o of old) unindex.run(o.seg_id, o.text);
+  const old = db.prepare("SELECT seg_id, text_index FROM machine_transcript_segments WHERE source_id = ?").all(rec.source_id);
+  const unindex = db.prepare("INSERT INTO machine_transcript_fts (machine_transcript_fts, rowid, text_index) VALUES ('delete', ?, ?)");
+  for (const o of old) unindex.run(o.seg_id, o.text_index);
   db.prepare("DELETE FROM machine_transcript_segments WHERE source_id = ?").run(rec.source_id);
-  const ins = db.prepare(`INSERT INTO machine_transcript_segments (source_id, i, start_s, end_s, text, speaker_label, speaker_name_guess, speaker_name_source, speaker_confidence)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-  const index = db.prepare("INSERT INTO machine_transcript_fts (rowid, text) VALUES (?, ?)");
+  const ins = db.prepare(`INSERT INTO machine_transcript_segments (source_id, i, start_s, end_s, text, text_index, speaker_label, speaker_name_guess, speaker_name_source, speaker_confidence)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const index = db.prepare("INSERT INTO machine_transcript_fts (rowid, text_index) VALUES (?, ?)");
   for (const s of rec.segments) {
     const sp = s.speaker;
-    const r = ins.run(rec.source_id, s.i, s.start_s, s.end_s, s.text, sp.label, sp.name_guess, sp.name_source, sp.confidence);
-    index.run(r.lastInsertRowid, s.text);
+    const norm = normalizeBillNumbers(s.text);
+    const r = ins.run(rec.source_id, s.i, s.start_s, s.end_s, s.text, norm, sp.label, sp.name_guess, sp.name_source, sp.confidence);
+    index.run(r.lastInsertRowid, norm);
   }
   return "imported";
+}
+
+/** Remove one recording's machine transcript (inside the caller's transaction): its segments and
+ * their index entries, the transcript, the recording, and its sitting when no recording is left. */
+function removeOne(db, sourceId) {
+  const old = db.prepare("SELECT seg_id, text_index FROM machine_transcript_segments WHERE source_id = ?").all(sourceId);
+  const unindex = db.prepare("INSERT INTO machine_transcript_fts (machine_transcript_fts, rowid, text_index) VALUES ('delete', ?, ?)");
+  for (const o of old) unindex.run(o.seg_id, o.text_index);
+  db.prepare("DELETE FROM machine_transcript_segments WHERE source_id = ?").run(sourceId);
+  db.prepare("DELETE FROM machine_transcripts WHERE source_id = ?").run(sourceId);
+  db.prepare("DELETE FROM video_recordings WHERE source_id = ?").run(sourceId);
+  db.prepare("DELETE FROM video_sittings WHERE sitting_id NOT IN (SELECT sitting_id FROM video_recordings)").run();
+}
+
+/** The exporter's reasons for retracted recordings: unexportable.json beside the generation folder
+ * (lane 4's format: { retracted: [{ source_id, reason }] }). Empty when absent or unreadable; a
+ * reason only, never what decides a retraction. */
+function retractionReasons(dir) {
+  try {
+    const u = JSON.parse(readFileSync(join(dir, "..", "unexportable.json"), "utf8"));
+    const out = new Map();
+    for (const x of Array.isArray(u?.retracted) ? u.retracted : []) {
+      if (x && typeof x.source_id === "string" && typeof x.reason === "string") out.set(x.source_id, x.reason.slice(0, 200));
+    }
+    return out;
+  } catch {
+    return new Map();
+  }
 }
 
 /**
@@ -459,13 +550,49 @@ function importOne(db, rec, { generation, importedAt }) {
  * (verifyGeneration); otherwise nothing is written and `refused` lists why. Each file is then
  * checked and imported in its own transaction: a bad file is rejected whole (its earlier rows, if
  * any, are kept) and the others go on.
- * Returns { refused, generation, imported: [], unchanged: [], metadata: [], rejected: [{ file, errors }] }.
+ *
+ * A generation is cumulative (docs/machine-transcripts-transport.md): it lists every recording the
+ * exporter can vouch for. A recording stored from an earlier generation and missing from this one
+ * was retracted, and is removed (#177 review): its reason comes from the exporter's
+ * unexportable.json beside the folder when there, else "not in generation <id>". So a generation
+ * older than the one already imported is refused whole: it would retract newer records.
+ * Returns { refused, generation, imported: [], unchanged: [], metadata: [], retracted: [{ source_id, reason }],
+ * rejected: [{ file, errors }] }.
  */
 export function importDirectory(db, dir, { now = new Date() } = {}) {
-  const out = { refused: null, generation: null, imported: [], unchanged: [], metadata: [], rejected: [] };
+  const out = { refused: null, generation: null, imported: [], unchanged: [], metadata: [], retracted: [], rejected: [] };
   const gen = verifyGeneration(dir);
   if (gen.errors.length) {
     out.refused = gen.errors;
+    return out;
+  }
+  const hasState = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sync_state'").get();
+  const lastCreated = hasState ? db.prepare("SELECT value FROM sync_state WHERE key = 'machine_transcripts_created_at'").get()?.value : null;
+  const made = Date.parse(gen.manifest.created_at);
+  if (lastCreated && made < Date.parse(lastCreated)) {
+    out.refused = [`generation ${gen.manifest.generation} (made ${gen.manifest.created_at}) is older than the generation already imported (made ${lastCreated}); importing it would retract newer records`];
+    return out;
+  }
+  // What this cumulative generation would retract, decided before anything is written.
+  const listed = new Set(gen.manifest.files.map((f) => f.name));
+  const hasStore = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'machine_transcripts'").get();
+  const stored = hasStore ? db.prepare("SELECT source_id FROM machine_transcripts ORDER BY source_id").all().map((r) => r.source_id) : [];
+  const toRemove = stored.filter((id) => !listed.has(exportFileName(id)));
+  // Same time as the one imported: fine when it retracts nothing (a repeat import); refused when it
+  // would retract, since it cannot be shown newer (#177 review, round 3).
+  if (lastCreated && made === Date.parse(lastCreated) && toRemove.length > 0) {
+    out.refused = [`generation ${gen.manifest.generation} (made ${gen.manifest.created_at}) is not newer than the generation already imported (made ${lastCreated}); it would retract ${toRemove.length} recording(s)`];
+    return out;
+  }
+  // Mass retraction guard, the exporter's own rule (pipeline/audio/export_transcripts.py
+  // is_mass_retract; docs/machine-transcripts-transport.md, "Retraction"; #177 review, round 3):
+  // an empty generation after stored recordings, or one dropping 2 or more AND (more than 5 or more
+  // than 20% of the stored ones), is refused unless its manifest says "allow_mass_retract": true
+  // (the operator's explicit choice). One recording dropping never needs the flag.
+  if (gen.manifest.allow_mass_retract !== true && isMassRetract(toRemove.length, stored.length, gen.manifest.files.length)) {
+    out.refused = [gen.manifest.files.length === 0
+      ? `generation ${gen.manifest.generation} is an empty generation (no files); it would remove all ${stored.length} stored recordings. The exporter sets "allow_mass_retract": true in the manifest when this is meant`
+      : `generation ${gen.manifest.generation} would remove ${toRemove.length} of ${stored.length} stored recordings (2 or more, and more than ${MASS_RETRACT_MAX} or more than ${MASS_RETRACT_PERCENT}%). The exporter sets "allow_mass_retract": true in the manifest when this is meant`];
     return out;
   }
   out.generation = gen.manifest.generation;
@@ -491,12 +618,28 @@ export function importDirectory(db, dir, { now = new Date() } = {}) {
       out.rejected.push({ file: f.name, errors: [err.message] });
     }
   }
-  if (out.imported.length || out.metadata.length) {
+  // Retract what this cumulative generation no longer lists. A file listed but rejected keeps its
+  // earlier rows (above); only a recording the manifest does not name at all is removed.
+  const reasons = retractionReasons(dir);
+  for (const { source_id } of db.prepare("SELECT source_id FROM machine_transcripts ORDER BY source_id").all()) {
+    if (listed.has(exportFileName(source_id))) continue;
+    db.transaction(() => removeOne(db, source_id))();
+    out.retracted.push({ source_id, reason: reasons.get(source_id) ?? `not in generation ${out.generation}` });
+  }
+  const changed = out.imported.length || out.metadata.length || out.retracted.length;
+  // A newer generation's date is saved even when nothing changed, so an older one after it is
+  // still refused (#177 review, round 3). A repeat import writes nothing.
+  const newer = !lastCreated || made > Date.parse(lastCreated);
+  if (changed || newer) {
     db.exec("CREATE TABLE IF NOT EXISTS sync_state (key TEXT PRIMARY KEY, value TEXT)");
     const set = db.prepare("INSERT INTO sync_state (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value");
     db.transaction(() => {
+      if (newer) {
+        set.run("machine_transcripts_generation", out.generation);
+        set.run("machine_transcripts_created_at", gen.manifest.created_at);
+      }
+      if (!changed) return;
       set.run("machine_transcripts_imported_at", importedAt);
-      set.run("machine_transcripts_generation", out.generation);
       set.run("machine_transcripts_count", String(db.prepare("SELECT COUNT(*) AS n FROM machine_transcripts").get().n));
       const cur = db.prepare("SELECT value FROM sync_state WHERE key = 'schema_version'").get()?.value;
       if (!cur || Number(cur) < SCHEMA_VERSION) set.run("schema_version", String(SCHEMA_VERSION));

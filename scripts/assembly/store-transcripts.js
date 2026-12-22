@@ -26,6 +26,7 @@
 
 import { decodeEntities, dropNonContent } from "./html.js";
 import { transcriptFileInfo } from "./parse/bill.js";
+import { nyDate, sessionYearOf } from "../lib/session-clock.js";
 
 /** The `transcript-anchor` and `bill-page` rows' source names. */
 export const SOURCE_BILL_PAGE = "bill-page";
@@ -153,7 +154,7 @@ export function storeAssemblyTranscriptLinks(db, printNo, session, transcripts, 
   const pn = basePrintNo(printNo);
   if (!pn) throw new Error(`storeAssemblyTranscriptLinks: not a print number: ${printNo}`);
   if (!Number.isInteger(session)) throw new Error(`storeAssemblyTranscriptLinks: session must be a year, got ${session}`);
-  const sess = session % 2 === 0 ? session - 1 : session;
+  const sess = sessionYearOf(session);
   const upsert = insertFile(db);
   const del = db.prepare("DELETE FROM assembly_transcript_bills WHERE print_no = ? AND session = ? AND source = ?");
   const ins = db.prepare(`
@@ -342,14 +343,14 @@ export function markAssemblyTranscriptError(db, session, fileName, message, at) 
 
 /**
  * The files to read this run: every linked file not yet read, oldest date first, then (when
- * `revalidateDays` > 0) files dated within that many days of `today` that were read before, so a
+ * `revalidateDays` > 0) files dated within that many days of `today` (the New York day, never the UTC one) that were read before, so a
  * transcript the Assembly posts again or corrects is picked up (asked with If-None-Match: an
  * unchanged file costs a 304 and no body).
  *
  * @returns {{ session: number, file_name: string, date: string, html_url: string, etag: string|null,
  *             last_modified: string|null, fetched_at: string|null }[]}
  */
-export function transcriptsToRead(db, { revalidateDays = 0, today = new Date().toISOString().slice(0, 10), limit = 200 } = {}) {
+export function transcriptsToRead(db, { revalidateDays = 0, today = nyDate(), limit = 200 } = {}) {
   ensureAssemblyTranscriptTables(db);
   const fresh = db.prepare(`
     SELECT session, file_name, date, html_url, etag, last_modified, fetched_at FROM assembly_transcripts

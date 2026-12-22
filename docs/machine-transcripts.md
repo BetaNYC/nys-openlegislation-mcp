@@ -25,7 +25,7 @@ YouTube, an Assembly floor clip on Granicus, a joint budget hearing with two rec
 | `label` | `"machine"`; anything else is rejected |
 | `source_id` | `yt:<11-character id>` or `granicus:<clip id>`, the stable source id (`sourceIdOf`) |
 | `sitting_id` | `<chamber>:<event_date>:<kind>:<session_type>:<ordinal>`, e.g. `joint:2027-01-27:hearing:regular:1`. The sitting is separate from the recording: a joint hearing filmed by both chambers is one sitting with two recordings |
-| `data_key` | exactly what the shared session clock's `dataKey()` builds (`src/sessionClock.ts`, `scripts/lib/session-clock.js`, `pipeline/common/session_clock.py`) from its own fields and `media.title`: `session_year` (odd), `event_date` (New York date), `calendar_year`, `chamber`, `chambers`, `kind`, `session_type`, `source_id`, `term_year`, `fiscal_year` |
+| `data_key` | exactly what the shared session clock's `dataKey()` builds (`src/sessionClock.ts`, `scripts/lib/session-clock.js`, `pipeline/common/session_clock.py`) from its own fields and `media.title`: `session_year` (odd, and always the session of `event_date` itself: a recording is never filed under a prefile's next session or a previous one), `event_date` (New York date), `calendar_year`, `chamber`, `chambers`, `kind`, `session_type`, `source_id`, `term_year`, `fiscal_year` |
 | `media` | `url` (YouTube: `https://www.youtube.com/watch?v=<id>`; Granicus: `https://nystateassembly.granicus.com/MediaPlayer.php?view_id=<n>&clip_id=<clip>`, no `meta_id`), `duration_s`, `title`, `published_at` (ISO with offset, or null), `sha256_audio` (or null) |
 | `asr` | `engine`, `engine_version` (or null), `pipeline_commit` (40 hex, or null), `made_at` (ISO with offset), `language` (`"en"`), `chunked` |
 | `segments` | `[{ i, start_s, end_s, text, speaker: { label, name_guess, name_source, confidence } }]` |
@@ -75,7 +75,8 @@ A folder handed to the importer is one **generation**: the export files and a `m
 ```
 
 `node scripts/import-machine-transcripts.js manifest --dir=<folder> --generation=<id>` writes one
-(the exporter can do the same in Python). How a generation travels to a host is in
+(the exporter can do the same in Python). One more key is allowed, only when a mass retraction
+is meant: `"allow_mass_retract": true` (a boolean; see Import). How a generation travels to a host is in
 [machine-transcripts-transport.md](machine-transcripts-transport.md).
 
 ## Import
@@ -94,13 +95,31 @@ node scripts/import-machine-transcripts.js --db=<corpus.db> --dir=<generation fo
 - Upsert by `source_id`. A file identical to what is stored is a no-op; a repeat import writes
   nothing. Changed details with the same segments update the recording only; changed segments
   replace that recording's segments and their search index.
+- A generation is cumulative, so a recording stored earlier and **not listed** in this
+  generation was retracted: its segments, index entries, recording and (when empty) sitting are
+  removed, and each is reported as `retracted <source_id>: <reason>` (the reason from the
+  exporter's `unexportable.json` beside the generation folder, else "not in generation <id>").
+  A listed file that is rejected keeps its earlier rows. A generation made before the one
+  already imported (`created_at`) is refused whole (exit 3): it would retract newer records. One
+  made at the same time is refused when it would retract anything (a repeat import is fine).
+- A **mass retraction** is refused whole (exit 3, nothing deleted), the exporter's own rule: an
+  empty generation after stored recordings, or one dropping 2 or more recordings AND (more than 5
+  or more than 20% of the stored ones). The exporter writes `"allow_mass_retract": true` in the
+  manifest only when the operator meant it (`--allow-mass-retract`); then it is imported. One
+  recording dropping never needs the flag.
 - Official tables (`floor_transcripts`, `hearing_transcripts`, `assembly_transcripts`) are never
   read or written.
 
 Tables (schema version 4): `video_sittings`, `video_recordings`, `machine_transcripts` (label
 `machine`, enforced by a CHECK), `machine_transcript_segments`, and the FTS5 index
-`machine_transcript_fts`. `sync_state` gets `machine_transcripts_imported_at`, `_generation` and
-`_count`, written only when something changed. `fetch-data.js` and `sync.js` create the tables
+`machine_transcript_fts` on the segments' `text_index`: the text with bill numbers joined at the
+thousands ("S10,571" -> "S10571"), so a search for S10571 finds it and one for S10 does not; the
+query side normalizes the same way. `sync_state` gets `machine_transcripts_imported_at`,
+`_generation`, `_created_at` (the generation's own date) and `_count`, written only when
+something changed, except that a newer generation's `_generation` and `_created_at` are always
+saved (so an older one after it is still refused). A database made with this branch's earlier
+table shape (no `text_index`, index on `text`) is migrated when the tables are ensured: the
+column is added and filled, and the index rebuilt. `fetch-data.js` and `sync.js` create the tables
 empty, so every corpus release ships them; `verify-release.js` treats them as growing by design,
 and a smaller segment count (a re-transcribed recording) as a note.
 
@@ -112,10 +131,19 @@ and a smaller segment count (a re-transcribed recording) as a note.
   `recording` (source id, title, URL, duration) and `made` (engine, when, generation).
 - `find_video_by_date`: every recording that day; a joint sitting is found from either chamber;
   `opens_at` links to where speech starts.
-- `find_bill_video`: passages (at most 3 per recording, 10 recordings) whose segment names the
-  bill in its own session, confirmed the way `find_bill_discussion` confirms a mention (the
-  chamber said; another Legislature's year never counts), with the segments around it as context.
-  A mention split across two segments is missed.
+- `find_bill_video`: passages (at most 3 per recording, the newest 10 recordings; the note says
+  how many more name the bill) whose segment names the bill in its own session, confirmed the way
+  `find_bill_discussion` confirms a mention (the chamber said; another Legislature's year never
+  counts), with the segments around it as context. The search finds the number as speech
+  recognition writes it ("S6953", "6953A", "10,571"); a passage shows "10,571" as "10571".
+  A mention split across two segments is missed. A year in the segment before or after blocks a
+  mention only when it attaches right at it ("let us recall the 2025" + "Senate Bill 10571").
+- `find_bill_video` also lists `machine_transcripts_possible`: recordings whose mention is not
+  confirmed (a number without its chamber, or with another session's year), same limits. With
+  only possible matches, the answer never says nothing was found; it points to them.
+- The footer always has a count line for machine transcripts ("N recordings name this bill" or
+  "N recordings of this day", how many are listed, how many more are not), and one for possible
+  matches, so an answer cut to the size budget still says how many there are.
 - Links: YouTube opens at the second (`…watch?v=<id>&t=<s>`). The Assembly's Granicus player has
   no link to a second: its bill pages point at a bookmark (`meta_id`) and print the offset beside
   it ("(@ 04:14:02)"), and a machine-transcript moment has no bookmark. So a Granicus moment gives

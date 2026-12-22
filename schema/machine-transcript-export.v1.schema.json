@@ -21,7 +21,7 @@
       "additionalProperties": false,
       "required": ["session_year", "event_date", "calendar_year", "chamber", "chambers", "kind", "session_type", "source_id", "term_year", "fiscal_year"],
       "properties": {
-        "session_year": { "type": "integer", "description": "The odd start year of the two-year Legislature." },
+        "session_year": { "type": "integer", "description": "The odd start year of the two-year Legislature sitting on event_date (never the next or previous one)." },
         "event_date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "New York civil date." },
         "calendar_year": { "type": "integer" },
         "chamber": { "enum": ["senate", "assembly", "joint"] },

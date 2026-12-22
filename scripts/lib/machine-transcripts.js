@@ -17,7 +17,8 @@
 //                               hashes, counts, the generation it came in.
 //   machine_transcript_segments one row per spoken segment, with its start and end second and the
 //                               machine's speaker label (and name guess, labeled by its source).
-//   machine_transcript_fts      full-text index on the segments' text (FTS5, external content).
+//   machine_transcript_fts      full-text index on the segments' text_index: the text with bill
+//                               numbers normalized (normalizeBillNumbers; FTS5, external content).
 // Official transcript tables (floor_transcripts, hearing_transcripts, assembly_transcripts) are
 // never read or written here.
 
@@ -324,6 +325,19 @@ export function writeGenerationManifest(dir, { generation, now = new Date(), ove
   return m;
 }
 
+// ─── Bill numbers as speech recognition writes them ───────────────────────────
+
+/**
+ * Bill numbers joined at the thousands (#177 review): "S10,571" -> "S10571", "10,571A" ->
+ * "10571A", so the index and the match see one number, never S10 followed by 571. A number with
+ * two separators (1,234,567) or a comma and a space (a list) is left alone. The amendment letter
+ * stays on the number ("10571a" in the index; the query asks for the number as a prefix).
+ * src/machineTranscripts.ts has the same function for the query side (a test keeps them equal).
+ */
+export function normalizeBillNumbers(text) {
+  return String(text).replace(/(?<![\d,])(\d{1,2}),(\d{3})(?![\d,])/g, "$1$2");
+}
+
 // ─── Tables ───────────────────────────────────────────────────────────────────
 
 /** Create the machine-transcript tables when missing (idempotent). Empty until an import. */
@@ -378,6 +392,7 @@ export function ensureMachineTranscriptTables(db) {
       start_s             REAL NOT NULL,
       end_s               REAL NOT NULL,
       text                TEXT NOT NULL,
+      text_index          TEXT NOT NULL,
       speaker_label       TEXT,
       speaker_name_guess  TEXT,
       speaker_name_source TEXT,
@@ -385,7 +400,7 @@ export function ensureMachineTranscriptTables(db) {
       UNIQUE (source_id, i)
     );
     CREATE VIRTUAL TABLE IF NOT EXISTS machine_transcript_fts USING fts5(
-      text, content='machine_transcript_segments', content_rowid='seg_id'
+      text_index, content='machine_transcript_segments', content_rowid='seg_id'
     );
   `);
 }
@@ -447,17 +462,18 @@ function importOne(db, rec, { generation, importedAt }) {
 
   if (prev && prev.content_sha256 === rec.checks.content_sha256) return "metadata";
   // Replace the segments, keeping the external-content index in step: old rows out by their text.
-  const old = db.prepare("SELECT seg_id, text FROM machine_transcript_segments WHERE source_id = ?").all(rec.source_id);
-  const unindex = db.prepare("INSERT INTO machine_transcript_fts (machine_transcript_fts, rowid, text) VALUES ('delete', ?, ?)");
-  for (const o of old) unindex.run(o.seg_id, o.text);
+  const old = db.prepare("SELECT seg_id, text_index FROM machine_transcript_segments WHERE source_id = ?").all(rec.source_id);
+  const unindex = db.prepare("INSERT INTO machine_transcript_fts (machine_transcript_fts, rowid, text_index) VALUES ('delete', ?, ?)");
+  for (const o of old) unindex.run(o.seg_id, o.text_index);
   db.prepare("DELETE FROM machine_transcript_segments WHERE source_id = ?").run(rec.source_id);
-  const ins = db.prepare(`INSERT INTO machine_transcript_segments (source_id, i, start_s, end_s, text, speaker_label, speaker_name_guess, speaker_name_source, speaker_confidence)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-  const index = db.prepare("INSERT INTO machine_transcript_fts (rowid, text) VALUES (?, ?)");
+  const ins = db.prepare(`INSERT INTO machine_transcript_segments (source_id, i, start_s, end_s, text, text_index, speaker_label, speaker_name_guess, speaker_name_source, speaker_confidence)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const index = db.prepare("INSERT INTO machine_transcript_fts (rowid, text_index) VALUES (?, ?)");
   for (const s of rec.segments) {
     const sp = s.speaker;
-    const r = ins.run(rec.source_id, s.i, s.start_s, s.end_s, s.text, sp.label, sp.name_guess, sp.name_source, sp.confidence);
-    index.run(r.lastInsertRowid, s.text);
+    const norm = normalizeBillNumbers(s.text);
+    const r = ins.run(rec.source_id, s.i, s.start_s, s.end_s, s.text, norm, sp.label, sp.name_guess, sp.name_source, sp.confidence);
+    index.run(r.lastInsertRowid, norm);
   }
   return "imported";
 }
@@ -465,9 +481,9 @@ function importOne(db, rec, { generation, importedAt }) {
 /** Remove one recording's machine transcript (inside the caller's transaction): its segments and
  * their index entries, the transcript, the recording, and its sitting when no recording is left. */
 function removeOne(db, sourceId) {
-  const old = db.prepare("SELECT seg_id, text FROM machine_transcript_segments WHERE source_id = ?").all(sourceId);
-  const unindex = db.prepare("INSERT INTO machine_transcript_fts (machine_transcript_fts, rowid, text) VALUES ('delete', ?, ?)");
-  for (const o of old) unindex.run(o.seg_id, o.text);
+  const old = db.prepare("SELECT seg_id, text_index FROM machine_transcript_segments WHERE source_id = ?").all(sourceId);
+  const unindex = db.prepare("INSERT INTO machine_transcript_fts (machine_transcript_fts, rowid, text_index) VALUES ('delete', ?, ?)");
+  for (const o of old) unindex.run(o.seg_id, o.text_index);
   db.prepare("DELETE FROM machine_transcript_segments WHERE source_id = ?").run(sourceId);
   db.prepare("DELETE FROM machine_transcripts WHERE source_id = ?").run(sourceId);
   db.prepare("DELETE FROM video_recordings WHERE source_id = ?").run(sourceId);

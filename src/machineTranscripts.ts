@@ -13,7 +13,7 @@
  * moment is the clip link plus its offset, and the answer says so.
  */
 import { queryCorpus } from "./db.js";
-import { passagesIn } from "./billDiscussion.js";
+import { confirmedWithin, passagesIn, plainPassage } from "./billDiscussion.js";
 
 type Row = Record<string, any>;
 
@@ -119,21 +119,25 @@ export const MACHINE_MAX_RECORDINGS = 10;
 export const MACHINE_MAX_PASSAGES = 3;
 
 /**
+ * Bill numbers joined at the thousands (#177 review): "S10,571" -> "S10571", "10,571A" ->
+ * "10571A". The importer indexes text through the same function (scripts/lib/machine-transcripts.js
+ * normalizeBillNumbers; a test keeps the two equal), and matches read normalized text, so a
+ * number is never S10 followed by 571.
+ */
+export function normalizeBillNumbers(text: string): string {
+  return String(text).replace(/(?<![\d,])(\d{1,2}),(\d{3})(?![\d,])/g, "$1$2");
+}
+
+/**
  * The full-text query for a bill number in every form speech recognition writes it (#177 review):
- * the index keeps "s6953" and "6953a" whole and splits "10,571" into "10" and "571", so ask for
- * the number as a prefix, with the chamber letter (zero-padded too), and split at the thousands.
- * Over-matching (69530) is cut by passagesIn afterwards.
+ * the index holds normalized text (normalizeBillNumbers), which keeps "s6953", "6953a" and
+ * "s10571" whole, so ask for the number as a prefix, alone and with the chamber letter (zero-padded
+ * too). Over-matching (69530) is cut by passagesIn afterwards.
  */
 export function billNumberQuery(chamberLetter: "S" | "A", number: string): string {
   const c = chamberLetter.toLowerCase();
   const forms = new Set([number, `${c}${number}`, `${c}${number.padStart(5, "0")}`]);
-  if (number.length >= 4) forms.add(`${number.slice(0, -3)} ${number.slice(-3)}`);
   return [...forms].map((f) => `"${f}"*`).join(" OR ");
-}
-
-/** "10,571" -> "10571", so a passage can be confirmed against the print number. */
-export function joinThousands(text: string): string {
-  return text.replace(/\b(\d{1,2}),(\d{3})\b/g, "$1$2");
 }
 
 export type MachineMentions = { items: MachineItem[]; /** Recordings past the limit that also name the bill. */ more: number };
@@ -143,7 +147,8 @@ export type MachineMentions = { items: MachineItem[]; /** Recordings past the li
  * bill's session whose own text names the bill as passagesIn confirms it (the chamber said, never
  * another Legislature's year), with the segment before and after as context. Newest recordings
  * first, at most MACHINE_MAX_RECORDINGS, with how many more name it. A mention split across two
- * segments is missed. Null when the copy has no such tables.
+ * segments is missed; a year said in the segment before or after counts. Null when the copy has
+ * no such tables.
  */
 export function machineBillMentions(chamberLetter: "S" | "A", number: string, session: number): Promise<MachineMentions | null> {
   return queryCorpus((db) => {
@@ -159,7 +164,15 @@ export function machineBillMentions(chamberLetter: "S" | "A", number: string, se
     const beyond = new Set<string>();
     for (const h of hits) {
       const s = seg.get(h.source_id, h.i) as Row;
-      if (!passagesIn(joinThousands(s.text), chamberLetter, number, { session }).length) continue;
+      const near = [seg.get(h.source_id, h.i - 1), s, seg.get(h.source_id, h.i + 1)].filter(Boolean) as Row[];
+      // The year rule reads across the segment boundary (#177 review): "Let us recall the 2025"
+      // then "Senate Bill 10571" is the 2025 bill. Confirmed only by a mention in this segment,
+      // read with the segments before and after it.
+      const parts = near.map((x) => plainPassage(normalizeBillNumbers(x.text)));
+      const at = near.indexOf(s);
+      const from = parts.slice(0, at).reduce((n, p) => n + p.length + 1, 0);
+      const joined = parts.join(" ");
+      if (!confirmedWithin(joined, chamberLetter, number, from, from + parts[at].length, session)) continue;
       let it = out.get(h.source_id);
       if (!it) {
         if (out.size >= MACHINE_MAX_RECORDINGS) { beyond.add(h.source_id); continue; }
@@ -168,8 +181,7 @@ export function machineBillMentions(chamberLetter: "S" | "A", number: string, se
         out.set(h.source_id, it);
       }
       if (it.passages!.length >= MACHINE_MAX_PASSAGES) continue;
-      const near = [seg.get(h.source_id, h.i - 1), s, seg.get(h.source_id, h.i + 1)].filter(Boolean) as Row[];
-      const passage = passagesIn(joinThousands(near.map((x) => x.text).join(" ")), chamberLetter, number, { session, max: 1 })[0] ?? s.text;
+      const passage = passagesIn(joined, chamberLetter, number, { session, max: 1 })[0] ?? s.text;
       const sp = speakerOf(s);
       it.passages!.push({ ...timedLink(h.source_id, it.recording.url, s.start_s), end_s: s.end_s, text: passage, ...(sp ? { speaker: sp } : {}) });
     }

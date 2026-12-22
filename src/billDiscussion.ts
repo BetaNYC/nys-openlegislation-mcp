@@ -154,6 +154,13 @@ function mentionsIn(text: string, chamber: "S" | "A", number: string, session?: 
   return out;
 }
 
+/** Whether a confirmed mention of this bill starts inside [from, to) of `text` (already plain),
+ * read with the whole text around it: a year said just before `from` (in the text before) still
+ * blocks it. For segment-by-segment transcripts, where context crosses a segment boundary. */
+export function confirmedWithin(text: string, chamber: "S" | "A", number: string, from: number, to: number, session?: number): boolean {
+  return mentionsIn(text, chamber, number, session).some((m) => m.confirmed && m.index >= from && m.index < to);
+}
+
 /** Whether `text` mentions this bill's number at all, confirmed or not (a chamberless number, or
  * one giving another Legislature's year): such a transcript is listed as not confirmed. */
 export function mentionsLoosely(text: string, chamber: "S" | "A", number: string): boolean {

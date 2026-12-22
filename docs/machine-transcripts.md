@@ -104,8 +104,11 @@ node scripts/import-machine-transcripts.js --db=<corpus.db> --dir=<generation fo
 
 Tables (schema version 4): `video_sittings`, `video_recordings`, `machine_transcripts` (label
 `machine`, enforced by a CHECK), `machine_transcript_segments`, and the FTS5 index
-`machine_transcript_fts`. `sync_state` gets `machine_transcripts_imported_at`, `_generation` and
-`_count`, written only when something changed. `fetch-data.js` and `sync.js` create the tables
+`machine_transcript_fts` on the segments' `text_index`: the text with bill numbers joined at the
+thousands ("S10,571" -> "S10571"), so a search for S10571 finds it and one for S10 does not; the
+query side normalizes the same way. `sync_state` gets `machine_transcripts_imported_at`,
+`_generation`, `_created_at` (the generation's own date) and `_count`, written only when
+something changed. `fetch-data.js` and `sync.js` create the tables
 empty, so every corpus release ships them; `verify-release.js` treats them as growing by design,
 and a smaller segment count (a re-transcribed recording) as a note.
 

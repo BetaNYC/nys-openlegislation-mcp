@@ -59,6 +59,13 @@ class ChildCounts(unittest.TestCase):
         self.assertTrue(rr.child_verdict(out, "", 0, 43, "43 passed, 0 failed")[0])
         self.assertFalse(rr.child_verdict(out, "", 0, 43, "all checks passed")[0])   # summary missing
 
+    def test_a_count_mismatch_says_where_to_update_the_number(self):
+        out = "PASS a\n" * 44 + "44 passed, 0 failed\n"
+        ok, detail = rr.child_verdict(out, "", 0, 43, "44 passed, 0 failed")
+        self.assertFalse(ok)
+        self.assertIn("EXPECTED_CHECKS", detail)
+        self.assertIn("pipeline/audio/rehearse_rollover.py", detail)
+
     def test_expected_counts_are_stated(self):
         self.assertEqual(set(rr.EXPECTED_CHECKS), {"rehearse.py", "rehearse-local-mcp.js"})
         self.assertTrue(all(isinstance(n, int) and n > 0 for n in rr.EXPECTED_CHECKS.values()))
@@ -77,6 +84,11 @@ class InstalledFiles(unittest.TestCase):
         for p in paths:
             self.assertTrue(os.path.isfile(os.path.join(root, p)), p)
         self.assertLessEqual(set(rehearse.REAL) | set(rehearse.COMMON), set(names))
+
+    def test_the_preflight_check_is_listed(self):
+        # preflight.py runs on the main machine against the jobs' settings: it is installed too
+        with open(os.path.join(rr.HERE, "installed-files.txt")) as f:
+            self.assertIn("pipeline/audio/preflight.py", [l.strip() for l in f])
 
 
 class EarlyVideo(unittest.TestCase):

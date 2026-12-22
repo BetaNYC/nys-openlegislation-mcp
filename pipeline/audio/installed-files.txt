@@ -22,6 +22,7 @@ pipeline/audio/folders.sh
 pipeline/audio/helper_loop.sh
 pipeline/audio/name.py
 pipeline/audio/nightly.sh
+pipeline/audio/preflight.py
 pipeline/audio/run_all.py
 pipeline/audio/shared_state.py
 pipeline/audio/titles.py

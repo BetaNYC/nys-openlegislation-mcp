@@ -359,7 +359,8 @@ def child_verdict(stdout: str, stderr: str, code: int, expected: int, summary: s
     if fails:
         problems.append(f"{len(fails)} FAIL line(s)")
     if passes != expected:
-        problems.append(f"{passes} PASS line(s), expected {expected}")
+        problems.append(f"{passes} PASS line(s), expected {expected} (a check added or removed on purpose? "
+                        "update EXPECTED_CHECKS in pipeline/audio/rehearse_rollover.py)")
     if summary not in stdout:
         problems.append(f"no summary line ({summary!r})")
     detail = "; ".join(problems) + ("\n" + "\n".join(fails[:20]) if fails else "") + \

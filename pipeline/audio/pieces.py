@@ -232,10 +232,18 @@ class Store:
         return os.path.join(self.dir, f"{i:03d}.json")
 
     def has(self, i):
-        return os.path.exists(self.path(i))
+        """A piece is done only when its saved file reads and holds words. An empty or broken file (a
+        crash mid-write on an older version) or a zero-word one is not done: it is transcribed again
+        and written over (atomically). Nothing is deleted."""
+        return bool(self.load(i).get("words"))
 
     def load(self, i):
-        return json.load(open(self.path(i)))
+        try:
+            with open(self.path(i)) as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
 
     def save(self, i, data):
         self._write(self.path(i), data)

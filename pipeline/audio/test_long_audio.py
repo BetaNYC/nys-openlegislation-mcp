@@ -313,7 +313,7 @@ class SavedPieces(unittest.TestCase):
         self.t.cleanup()
 
     def go(self, wav, piece, overlap):
-        fake = lambda path: (self.calls.append(path), [])[1]
+        fake = lambda path: (self.calls.append(path), [{"s": 1.0, "e": 1.5, "w": "word"}])[1]
         return pieces.transcribe_in_pieces(wav, self.work, fake, log=lambda m: None, piece=piece, overlap=overlap)[1]
 
     def test_fractional_settings_are_not_truncated(self):
@@ -322,6 +322,20 @@ class SavedPieces(unittest.TestCase):
         self.assertEqual(self.go(wav, 100, 20)["reused"], 0)
         self.assertEqual(self.go(wav, 100.9, 20.9)["reused"], 0)          # 100.9/20.9 is not 100/20
         self.assertEqual(self.go(wav, 100.9, 20.9)["reused"], len(pieces.plan(250, 100.9, 20.9)))
+
+    def test_empty_or_wordless_saved_piece_is_redone(self):
+        # L9: an empty saved file crashed every retry; a zero-word one was reused as done
+        wav = os.path.join(self.t.name, "a.wav")
+        numbered_wav(wav, 250, sr=200)
+        n = len(pieces.plan(250, 100, 20))
+        self.go(wav, 100, 20)
+        folder = [d for d in os.listdir(self.work)][0]
+        open(os.path.join(self.work, folder, "000.json"), "w").close()                  # empty file
+        json.dump({"piece": {}, "words": []}, open(os.path.join(self.work, folder, "001.json"), "w"))
+        self.calls.clear()
+        info = self.go(wav, 100, 20)
+        self.assertEqual((info["reused"], len(self.calls)), (n - 2, 2))
+        self.assertEqual(self.go(wav, 100, 20)["reused"], n)                            # now saved properly
 
     def test_replacement_audio_of_the_same_length_is_not_reused(self):
         wav = os.path.join(self.t.name, "a.wav")

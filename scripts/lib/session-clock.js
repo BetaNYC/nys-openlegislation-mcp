@@ -146,6 +146,8 @@ export function sessionPhase(instant = new Date()) {
 export const CHAMBERS = ["senate", "assembly", "joint"];
 export const KINDS = ["floor", "committee", "hearing", "event"];
 export const SESSION_TYPES = ["regular", "extraordinary"];
+/** Kinds that may carry another session than their date's: a prefile or a late bill action. */
+export const BILL_ACTION_KINDS = ["event"];
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
 /**
  * The stable source id: `yt:<YouTube id>` or `granicus:<clip id>`. Current ids map to it: a bare
@@ -191,8 +193,11 @@ export function dataKey(input) {
         // The date's own session; or the next one from the term's second year (a prefile, made in
         // Nov-Dec of an even year); or the one before from the next term's first year (action on a
         // passed bill after its term ended). Nothing else: a 2027 date is never session 2029 or 1999.
+        // Both exceptions are for bill actions (kind "event") only: a floor session, committee
+        // meeting or hearing always sits in its own date's session (#177 review, round 2).
         const evenYear = calendarYear % 2 === 0;
-        const ok = s === fromDate || (evenYear && s === fromDate + 2) || (!evenYear && s === fromDate - 2);
+        const billAction = BILL_ACTION_KINDS.includes(input.kind);
+        const ok = s === fromDate || (billAction && evenYear && s === fromDate + 2) || (billAction && !evenYear && s === fromDate - 2);
         if (!ok)
             throw new RangeError(`session_year ${s} cannot hold an event on ${input.event_date} (its session is ${fromDate})`);
         sessionYear = s;

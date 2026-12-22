@@ -354,3 +354,29 @@ test("coverage through the tool: the copy's transcript date labels a year it cov
     d2.close();
   }
 });
+
+// #177 review round 2 (D, MED): each kind of local evidence reports its own as-of date. A
+// hearing copy from Feb 1 is never shown as current through the floor copy's later date.
+test("bill video: local floor and hearing evidence each carry their own copy's date", { skip }, async () => {
+  const db = new Database(CORPUS);
+  db.prepare("INSERT OR REPLACE INTO sync_state VALUES ('fresh_at_floor_transcripts', '2026-12-01T06:00:00-05:00')").run();
+  db.prepare("INSERT OR REPLACE INTO sync_state VALUES ('fresh_at_hearing_transcripts', '2026-02-01T06:00:00-05:00')").run();
+  db.close();
+  try {
+    serve(() => null);
+    const out = text(await callTool(null, "find_bill_video", { print_no: "S1", session_year: 2027 }));
+    const [, footer] = out.split("\n\n---\n");
+    const lines = footer.split("\n");
+    const hearingLine = lines.find((l) => /hearing transcripts/i.test(l) && /Open Legislation/.test(l));
+    const floorLine = lines.find((l) => /floor transcripts/i.test(l) && /Open Legislation/.test(l));
+    assert.ok(hearingLine, footer);
+    assert.ok(floorLine, footer);
+    assert.match(hearingLine, /2026-02-01/);
+    assert.doesNotMatch(hearingLine, /2026-12-01/);
+    assert.match(floorLine, /2026-12-01/);
+  } finally {
+    const d2 = new Database(CORPUS);
+    d2.prepare("DELETE FROM sync_state WHERE key IN ('fresh_at_floor_transcripts', 'fresh_at_hearing_transcripts')").run();
+    d2.close();
+  }
+});

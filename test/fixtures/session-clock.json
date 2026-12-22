@@ -628,6 +628,46 @@
         "source_id": "yt:abcdefghijk",
         "session_year": 2031
       }
+    },
+    {
+      "about": "late action is a bill action only: floor footage on Dec 31, 2027 is session 2027, never 2025",
+      "input": {
+        "event_date": "2027-12-31",
+        "chamber": "senate",
+        "kind": "floor",
+        "source_id": "yt:abcdefghijk",
+        "session_year": 2025
+      }
+    },
+    {
+      "about": "late action is a bill action only: a Jan 2029 hearing is never session 2027",
+      "input": {
+        "event_date": "2029-01-05",
+        "chamber": "joint",
+        "kind": "hearing",
+        "source_id": "granicus:557",
+        "session_year": 2027
+      }
+    },
+    {
+      "about": "late action is a bill action only: a Jan 2029 committee meeting is never session 2027",
+      "input": {
+        "event_date": "2029-01-05",
+        "chamber": "assembly",
+        "kind": "committee",
+        "source_id": "granicus:558",
+        "session_year": 2027
+      }
+    },
+    {
+      "about": "a prefile is a bill action only: Nov 2028 floor footage is never session 2029",
+      "input": {
+        "event_date": "2028-11-20",
+        "chamber": "senate",
+        "kind": "floor",
+        "source_id": "yt:abcdefghijk",
+        "session_year": 2029
+      }
     }
   ],
   "first_session_days": [

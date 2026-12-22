@@ -115,27 +115,49 @@ def _norm(w):
     return re.sub(r"[^a-z0-9]", "", w.lower())
 
 
+def _same(a, b):
+    """The same word heard twice: same text, and the two times overlap. Real repeats ("Aye. Aye.")
+    follow one another and do not overlap."""
+    return _norm(a["w"]) == _norm(b["w"]) and a["s"] < b["e"] and b["s"] < a["e"]
+
+
 def merge(pieces_plan, piece_words):
     """Join the words of every piece. piece_words[i]: piece i's words, times from the piece's start.
-    Returns one list, times from the start of the audio, each word once."""
-    out = []
+    Returns one list, times from the start of the audio, each word once.
+
+    Each piece keeps the words whose midpoint is in its own stretch. At each cut, two repairs:
+      * a word both pieces heard but timed on the other side of the cut (so both dropped it) is
+        kept once, from the earlier piece;
+      * a word kept on both sides (times overlap) is kept once. A real repeated word is not
+        touched: its copies do not overlap in time."""
     last = len(pieces_plan) - 1
+    kept, before, after = [], [], []      # per piece: kept; dropped before keep_from; dropped from keep_to
     for p, words in zip(pieces_plan, piece_words):
-        kept = []
+        k, lo, hi = [], [], []
         for w in words:
             s, e = w["s"] + p["start"], w["e"] + p["start"]
+            x = dict(w, s=round(s, 3), e=round(e, 3))
             mid = (s + e) / 2
             if mid < p["keep_from"] and p["i"] > 0:
+                lo.append(x)
+            elif mid >= p["keep_to"] and p["i"] < last:
+                hi.append(x)
+            else:
+                k.append(x)
+        kept.append(k); before.append(lo); after.append(hi)
+    for i in range(last):
+        A, B = kept[i], kept[i + 1]
+        for x in after[i]:
+            if any(_same(x, y) for y in B) or any(_same(x, y) for y in A):
                 continue
-            if mid >= p["keep_to"] and p["i"] < last:
-                continue
-            kept.append(dict(w, s=round(s, 3), e=round(e, 3)))
-        # the same word kept on both sides of a cut: drop the second copy
-        while kept and out and _norm(kept[0]["w"]) == _norm(out[-1]["w"]) \
-                and abs((kept[0]["s"] + kept[0]["e"]) / 2 - (out[-1]["s"] + out[-1]["e"]) / 2) < 1.0:
-            kept.pop(0)
-        out.extend(kept)
-    return out
+            if any(_same(x, y) for y in before[i + 1]):
+                A.append(x)                      # dropped by both pieces: keep one copy
+        A.sort(key=lambda w: w["s"])
+        if A:
+            end = max(w["e"] for w in A)
+            near = [w for w in A if w["e"] > (B[0]["s"] if B else end) - 30]
+            kept[i + 1] = [y for y in B if not (y["s"] < end and any(_same(y, x) for x in near))]
+    return [w for k in kept for w in k]
 
 
 class Store:

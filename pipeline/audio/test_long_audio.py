@@ -129,6 +129,36 @@ class Merge(unittest.TestCase):
         self.assertEqual(words[-1]["s"], 101.0)
 
 
+    def test_real_repeats_at_a_cut_are_kept(self):
+        # #177 review (Lane E LOW): "Aye. Aye. Aye." across a cut lost a real "Aye" (within 1 s)
+        pp = pieces.plan(200, 100, 20)
+        o = pp[1]["start"]
+        a = [{"s": 98.6, "e": 99.0, "w": "Aye."}, {"s": 99.3, "e": 99.7, "w": "Aye."}]
+        b = [{"s": 98.6 - o, "e": 99.0 - o, "w": "Aye."}, {"s": 99.3 - o, "e": 99.7 - o, "w": "Aye."},
+             {"s": 100.1 - o, "e": 100.5 - o, "w": "Aye."}]
+        words = pieces.merge(pp, [a, b])
+        self.assertEqual([(w["w"], w["s"]) for w in words], [("Aye.", 98.6), ("Aye.", 99.3), ("Aye.", 100.1)])
+
+    def test_word_shifted_across_the_cut_is_kept_once(self):
+        # #177 review (Lane E LOW): each piece timed the word on the other side of the cut, so the
+        # midpoint rule dropped it from both
+        pp = pieces.plan(200, 100, 20)
+        o = pp[1]["start"]
+        a = [{"s": 99.0, "e": 99.5, "w": "the"}, {"s": 99.8, "e": 100.4, "w": "budget"}]     # mid 100.1: piece 1's
+        b = [{"s": 99.0 - o, "e": 99.5 - o, "w": "the"}, {"s": 99.6 - o, "e": 100.2 - o, "w": "budget"},  # mid 99.9: piece 0's
+             {"s": 100.6 - o, "e": 101.0 - o, "w": "is"}]
+        words = pieces.merge(pp, [a, b])
+        self.assertEqual([w["w"] for w in words], ["the", "budget", "is"])
+        self.assertEqual(words, sorted(words, key=lambda w: w["s"]))
+
+    def test_word_only_one_piece_heard_past_its_stretch_stays_out(self):
+        # piece 0 hears something past the cut that piece 1 did not: piece 1's stretch decides
+        pp = pieces.plan(200, 100, 20)
+        o = pp[1]["start"]
+        a = [{"s": 100.2, "e": 100.6, "w": "uh"}]
+        b = [{"s": 100.7 - o, "e": 101.0 - o, "w": "so"}]
+        self.assertEqual([w["w"] for w in pieces.merge(pp, [a, b])], ["so"])
+
 class AsrInPieces(unittest.TestCase):
     """asr.py end to end, with a fake Whisper."""
 

@@ -1,6 +1,6 @@
 """preflight.py against fixture job files in a scratch folder (never a real machine's settings).
 Run: python3 pipeline/audio/test_preflight.py
-Ported setting checks from the 2026-12-22 review: office_years, long_session (setting half),
+Ported setting checks from the 2026-12-22 review: batch_years, long_session (setting half),
 nightly_installed, mirror_year, hearing_view."""
 import contextlib
 import io
@@ -54,16 +54,16 @@ class Preflight(unittest.TestCase):
     def test_all_pass(self):
         code, lines, text = self.go()
         self.assertEqual(code, 0, text)
-        self.assertEqual(set(lines), {"office_years", "long_session", "nightly_installed", "mirror_year",
+        self.assertEqual(set(lines), {"batch_years", "long_session", "nightly_installed", "mirror_year",
                                       "hearing_view", "fake_clock"})
 
-    def test_office_years(self):
+    def test_batch_years(self):
         self.job("transcribe", {"YEARS": "2025", "ASSEMBLY": self.mirror})
         code, lines, _ = self.go()
-        self.assertEqual((code, lines["office_years"]), (1, "FAIL"))
+        self.assertEqual((code, lines["batch_years"]), (1, "FAIL"))
         self.job("transcribe", {"SEND_TO": "host:out/", "ASSEMBLY": self.mirror})
-        self.assertEqual(self.go()[1]["office_years"], "FAIL")
-        self.assertEqual(self.go("--role", "helper")[1]["office_years"], "PASS")
+        self.assertEqual(self.go()[1]["batch_years"], "FAIL")
+        self.assertEqual(self.go("--role", "helper")[1]["batch_years"], "PASS")
 
     def test_long_session(self):
         self.job("transcribe", {"MAX_HOURS": "4", "ASSEMBLY": self.mirror})
@@ -100,7 +100,7 @@ class Preflight(unittest.TestCase):
                              "PIPELINE_FAKE_NOW": "2027-01-01T00:00:00"},
                  args=["/bin/zsh", self.nightly], schedule=True)
         lines = self.go()[1]
-        for name in ("office_years", "long_session", "fake_clock"):
+        for name in ("batch_years", "long_session", "fake_clock"):
             self.assertEqual(lines[name], "FAIL", name)
 
     def test_fake_clock(self):
@@ -112,7 +112,7 @@ class Preflight(unittest.TestCase):
         with self.s.guard(), contextlib.redirect_stdout(buf):
             code = preflight.main(["--audio-root", self.s.audio])
         self.assertEqual(code, 1)
-        self.assertNotIn("PASS office_years", buf.getvalue())
+        self.assertNotIn("PASS batch_years", buf.getvalue())
 
     def test_no_machine_paths_built_in(self):
         src = open(preflight.__file__).read()

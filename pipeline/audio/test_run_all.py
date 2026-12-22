@@ -2,7 +2,7 @@
 Run: python3 pipeline/audio/test_run_all.py
 Pinning tests ported from the 2026-12-22 review: queue_control, delivery_error,
 assembly_commit_order, failed_retry, hearing_kind / short_date (through video_meta), and the code
-half of office_years and long_session (their setting halves are in preflight.py)."""
+half of batch_years and long_session (their setting halves are in preflight.py)."""
 import json
 import os
 import subprocess

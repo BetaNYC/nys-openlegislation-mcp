@@ -14,7 +14,7 @@ Every path comes from an argument or the environment; none is built in:
   --role             main (default) or helper
 
 Checks (PASS or FAIL, one line each; exit 1 if any FAIL):
-  office_years       the batch takes every calendar year: no YEARS on the main machine, and no
+  batch_years       the batch takes every calendar year: no YEARS on the main machine, and no
                      SEND_TO (the main machine keeps its results). Judged on the nightly job's own
                      settings (nightly.sh starts the batch with them) and on any separate batch job
   long_session       MAX_HOURS does not hide long videos: unset, or set together with LONG_BACKLOG,
@@ -110,11 +110,11 @@ def run(a, now=datakey.now_ny) -> int:
             problems.append("AbandonProcessGroup is not true: launchd would stop the downloader and batch")
         c.add("nightly_installed", not problems, f"{name}: " + ("; ".join(problems) or "runs nightly.sh on a schedule"))
 
-    # office_years
+    # batch_years
     if not envs:
-        c.add("office_years", False, "no nightly job and no batch job found")
+        c.add("batch_years", False, "no nightly job and no batch job found")
     elif a.role == "helper":
-        c.add("office_years", True, "helper machine; " + "; ".join(f"{n}: {e.get('YEARS') or 'every year'}" for n, e in envs))
+        c.add("batch_years", True, "helper machine; " + "; ".join(f"{n}: {e.get('YEARS') or 'every year'}" for n, e in envs))
     else:
         years = sorted(os.path.basename(d) for d in glob.glob(os.path.join(a.audio_root, "[12][0-9][0-9][0-9]")))
         need = sorted(set(years) | {str(today.year)})
@@ -124,7 +124,7 @@ def run(a, now=datakey.now_ny) -> int:
                 problems.append(f"{n}: YEARS={e['YEARS']} set; remove it (needed: {','.join(need)})")
             if e.get("SEND_TO"):
                 problems.append(f"{n}: SEND_TO set: the main machine sends its results away; remove it")
-        c.add("office_years", not problems, "; ".join(problems) or f"every year folder ({','.join(need)})")
+        c.add("batch_years", not problems, "; ".join(problems) or f"every year folder ({','.join(need)})")
 
     # long_session (the setting half; the code half is in test_run_all.py)
     if not envs:

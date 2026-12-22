@@ -239,6 +239,11 @@ def senate_nightly(job, now, zone, start) -> Result:
             r.flag("FAIL", "dictionary step failed")
         elif m.startswith("nightly: steps started"):
             started = True
+    # Empty is not done: the run must prove it got through its steps and its discovery.
+    if not started and not any(m.startswith("FAIL") for m in own):
+        r.flag("FAIL", f"started {ny(r.last)} but never logged 'steps started' (hung or killed)")
+    elif started and not any(m.startswith("discovery:") for m in own):
+        r.flag("FAIL", "no discovery result in the log (found unknown)")
     for m in msgs:
         if m.startswith("download:") and dl_end is None:
             dl_end = m
@@ -260,7 +265,8 @@ def senate_nightly(job, now, zone, start) -> Result:
         r.running = True
         r.activity = max([t for t in (mtime(p) for _, p in pending if p) if t] + [r.last])
         r.notes.append(f"{' and '.join(n for n, _ in pending)} still running")
-    r.counts["found"] = found
+    if any(m.startswith("discovery:") for m in own):
+        r.counts["found"] = found                 # no discovery line: found is unknown, not 0
     root = job.get("audio_root")
     if root:
         downloaded = waiting = stuck = 0

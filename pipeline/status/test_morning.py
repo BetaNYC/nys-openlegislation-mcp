@@ -221,6 +221,23 @@ class MissingRun(Base):
         self.assertIn("last run's counts: found 0", l)                       # old counts, labeled
         self.assertIn("1 failing", lines[0])
 
+    def test_start_line_only_is_a_failure(self):
+        """A run that logged its start and nothing else (hung or killed) is not an OK night."""
+        log = self.read_log()
+        self.nightly_log(log[:6])                     # Jan 6: "nightly start" and nothing after
+        code, lines = self.report()
+        self.assertEqual(code, 1, "\n".join(lines))
+        l = self.line(lines, "Senate nightly")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("hung or killed", l)
+
+    def test_steps_started_without_a_discovery_result_is_a_failure(self):
+        log = self.read_log()
+        self.nightly_log(log[:6] + log[7:])           # no discovery line: found 0 would be a guess
+        code, lines = self.report()
+        self.assertEqual(code, 1, "\n".join(lines))
+        self.assertIn("no discovery result", self.line(lines, "Senate nightly"))
+
     def test_missing_record_is_a_failure(self):
         os.remove(os.path.join(self.archive_state, "last-run.json"))
         code, lines = self.report()

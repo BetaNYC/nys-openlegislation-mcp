@@ -25,10 +25,11 @@ class Preflight(unittest.TestCase):
         self.s.year_dir(2027)
         nightly = os.path.join(self.s.diar, "nightly.sh")
         open(nightly, "w").write("#!/bin/zsh\n")
-        self.job("transcribe", {"ASSEMBLY": self.mirror})
+        self.folders = {"SENATE_AUDIO_ROOT": self.s.audio, "SENATE_DIARIZE_HOME": self.s.diar}
+        self.job("transcribe", {"ASSEMBLY": self.mirror, **self.folders})
         self.job("archive", {})
         self.nightly = nightly
-        self.job("nightly", {"ASSEMBLY": self.mirror}, args=["/bin/zsh", nightly], schedule=True)
+        self.job("nightly", {"ASSEMBLY": self.mirror, **self.folders}, args=["/bin/zsh", nightly], schedule=True)
 
     def tearDown(self):
         self.s.close()
@@ -55,7 +56,24 @@ class Preflight(unittest.TestCase):
         code, lines, text = self.go()
         self.assertEqual(code, 0, text)
         self.assertEqual(set(lines), {"batch_years", "long_session", "nightly_installed", "mirror_year",
-                                      "hearing_view", "fake_clock"})
+                                      "hearing_view", "fake_clock", "folders"})
+
+    def test_folders(self):
+        # review round 2: an old-style job that does not set the two folders (there is no default since
+        # 2026-12-22), or sets one to a missing or empty folder, fails preflight clearly
+        empty = os.path.join(self.s.root, "empty")
+        os.makedirs(empty)
+        cases = {"unset": {}, "missing": {**self.folders, "SENATE_AUDIO_ROOT": os.path.join(self.s.root, "nope")},
+                 "empty": {**self.folders, "SENATE_DIARIZE_HOME": empty}}
+        for why, env in cases.items():
+            with self.subTest(why=why):
+                self.job("nightly", {"ASSEMBLY": self.mirror, **env}, args=["/bin/zsh", self.nightly], schedule=True)
+                code, lines, text = self.go()
+                self.assertEqual((code, lines["folders"]), (1, "FAIL"), text)
+                self.assertIn({"unset": "not set", "missing": "missing", "empty": "empty"}[why], text)
+        self.job("nightly", {"ASSEMBLY": self.mirror, **self.folders}, args=["/bin/zsh", self.nightly], schedule=True)
+        self.job("transcribe", {"ASSEMBLY": self.mirror})                  # the separate batch job too
+        self.assertEqual(self.go()[1]["folders"], "FAIL")
 
     def test_batch_years(self):
         self.job("transcribe", {"YEARS": "2025", "ASSEMBLY": self.mirror})
@@ -116,7 +134,7 @@ class Preflight(unittest.TestCase):
 
     def test_no_machine_paths_built_in(self):
         src = open(preflight.__file__).read()
-        for bad in ("/Users/", "/Volumes/", "LaunchAgents/nyc.", "senate-diarize/out"):
+        for bad in ("/Users/", "/home/", "/Volumes/", "~/", "LaunchAgents/"):
             self.assertNotIn(bad, src)
 
 

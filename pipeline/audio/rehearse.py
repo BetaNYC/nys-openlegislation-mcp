@@ -46,7 +46,8 @@ sys.path.insert(0, HERE)
 from testkit import SANDBOXED, Scratch
 
 REAL = ["nightly.sh", "discover.py", "download.py", "download_retry_v2.sh", "run_all.py", "youtube_lock.py",
-        "dictionary_pr.sh", "titles.py", "datakey.py", "assembly.py", "shared_state.py", "export_transcripts.py"]
+        "dictionary_pr.sh", "titles.py", "datakey.py", "assembly.py", "shared_state.py", "export_transcripts.py",
+        "folders.py", "folders.sh"]
 COMMON = ["session_clock.py"]   # pipeline/common, copied next to the scripts the same way
 
 STEP = r'''import json, os, sys
@@ -59,7 +60,9 @@ if step == "asr.py":
               open(out(".asr.json"), "w"))
 elif step == "embed_sentences.py":
     open(out(".titanetsent.emb.npy"), "wb").write(b"\x93NUMPY fixture")
-    json.dump([], open(out(".titanetsent.seg.json"), "w"))
+    # the shape embed_sentences.py writes: an object with one window per voiceprint
+    json.dump({"id": vid, "emb": "titanetsent", "audio_min": 1.0, "seg_seconds": 0, "total_seconds": 1.0,
+               "sherpa_speakers": None, "windows": [[0.0, 1.0, 0]]}, open(out(".titanetsent.seg.json"), "w"))
 elif step == "name.py":
     json.dump({"result": {}, "turns": [{"s": 0.5, "e": 2.25, "voice": 0, "name": None, "name_source": None,
                                         "text": "Fixture words."}]}, open(out(".named.thr0.6.json"), "w"))

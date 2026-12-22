@@ -2,9 +2,13 @@
 # Send downloaded Senate audio to Deepgram Nova-3. One JSON per video in transcripts/.
 # Skips files already done. Loops until the downloader finishes and nothing is left.
 # Takes every calendar-year folder it finds (no fixed years).
+# Settings: DG_HEADER a mode-600 file holding the Deepgram key header (required; the key is never
+# on the command line), SENATE_AUDIO_ROOT the audio folder (folders.sh).
 set -u
-cd ${SENATE_AUDIO_ROOT:-$HOME/senate-audio}
-HDR=~/.config/senate-audio/dg-header   # key in a 600 file, not on the command line
+source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME, folders_problem
+why=$(folders_problem SENATE_AUDIO_ROOT) || { print -r -- "$(date '+%F %T') FAIL $why" >&2; exit 2; }
+cd "$SENATE_AUDIO_ROOT" || exit 1
+HDR=${DG_HEADER:?set DG_HEADER to the Deepgram header file}
 Q="model=nova-3&language=en&diarize=true&smart_format=true&punctuate=true&paragraphs=true&utterances=true"
 one() {
   local f=$1 id=${${1:t}%.*}

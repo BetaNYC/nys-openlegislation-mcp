@@ -1,6 +1,6 @@
 """Tests for dictionary_candidates.py and export_dictionary.py.
 Run: python3 pipeline/audio/test_dictionary_candidates.py (plain asserts; pytest also works)."""
-import csv, os, sys, tempfile
+import csv, json, os, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dictionary_candidates as d  # noqa: E402
@@ -126,6 +126,40 @@ def test_line_ending_matches_file():
     open(lf, "wb").write(b"heard,correct\nx,y\n")
     assert x.line_ending(crlf) == "\r\n" and x.line_ending(lf) == "\n"
     assert x.line_ending(os.path.join(tmp, "none.csv")) == "\r\n"
+
+
+def test_export_leaves_out_sessions_whose_date_is_not_known():
+    # review round 2: an old .dict.json made from a guessed date (upload day) is never exported
+    out = tempfile.mkdtemp()
+
+    def put(vid, dict_date, meta):
+        json.dump(_file(dict_date, vid, [("count of", "calendar", "word", 5)]), open(os.path.join(out, f"{vid}.dict.json"), "w"))
+        if meta is not None:
+            json.dump(meta, open(os.path.join(out, f"{vid}.meta.json"), "w"))
+    put("ok1", "2026-04-21", {"id": "ok1", "event_date": "2026-04-21", "date_source": "title"})
+    put("up1", "2026-04-22", {"id": "up1", "event_date": "2026-04-22", "date_source": "upload"})
+    put("ns1", "2026-04-23", {"id": "ns1", "event_date": "2026-04-23"})                  # no source
+    put("ud1", "2026-04-24", {"id": "ud1", "event_date": None, "upload_date_guess": "2026-04-24"})
+    put("nm1", "2026-04-25", None)                                                        # no metadata
+    put("df1", "2026-04-26", {"id": "df1", "event_date": "2026-04-27", "date_source": "title"})
+    files, left_out = x.load_sessions(out)
+    assert [f["video_id"] for f in files] == ["ok1"], files
+    assert left_out["date not known"] == 3 and left_out["no metadata"] == 1, left_out
+    assert left_out["date differs from the metadata"] == 1, left_out
+    assert "left out" in x.summary(files, [], {}, left_out)
+
+
+class Plain(unittest.TestCase):
+    """Runs the plain test functions above under `python3 -m unittest discover` too."""
+
+
+def _wire(cls, names):
+    for name, fn in names:
+        if name.startswith("test_") and callable(fn) and not isinstance(fn, type):
+            setattr(cls, name, (lambda f: lambda self: f())(fn))
+
+
+_wire(Plain, list(globals().items()))
 
 
 if __name__ == "__main__":

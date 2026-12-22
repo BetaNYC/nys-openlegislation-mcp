@@ -5,7 +5,7 @@ calendar year  the folder under SENATE_AUDIO_ROOT holding <id>.m4a. Without it, 
            every year folder and stops with an error if the video is in none or in more than one.
 --src      audio file to read (default: <SENATE_AUDIO_ROOT>/<year>/<id>.m4a, a Senate YouTube download)
 --chamber  picks Whisper's prompt: the words it should expect (default: senate)
-Folders: SENATE_AUDIO_ROOT (default ~/senate-audio), SENATE_DIARIZE_HOME (default ~/senate-diarize).
+Folders: SENATE_AUDIO_ROOT and SENATE_DIARIZE_HOME (folders.py).
 """
 import glob
 import json
@@ -41,9 +41,10 @@ def main(argv):
         raise SystemExit(__doc__)
     vid = args[0]
     year = args[1] if len(args) > 1 else None
-    home = os.path.expanduser("~")
-    audio_root = os.environ.get("SENATE_AUDIO_ROOT") or f"{home}/senate-audio"
-    diar = os.environ.get("SENATE_DIARIZE_HOME") or f"{home}/senate-diarize"
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import folders
+    audio_root = folders.audio_root()
+    diar = folders.diarize_home()
     src = opts.get("src") or audio_path(vid, year, audio_root)
     chamber = opts.get("chamber", "senate")
     if chamber == "assembly":

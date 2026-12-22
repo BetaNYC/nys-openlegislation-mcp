@@ -27,8 +27,8 @@ Scenarios:
                    "machine transcript" item. The query is asked of the built module, not over the
                    MCP protocol: the full find_video_by_date also asks the live API, which only the
                    Node rehearsal (scripts/rehearse-local-mcp.js) fakes. Needs node, better-sqlite3
-                   and a built dist/ (npm ci && npm run build); without them those checks are
-                   skipped and say so.
+                   and a built dist/ (npm ci && npm run build); without them the rehearsal FAILS
+                   (ALLOW_MISSING_TOOLS=1 skips those checks and says so, for a laptop only).
 """
 from __future__ import annotations
 
@@ -304,7 +304,11 @@ def export_import(r: Report):
 
     node = node_ready()
     if not node:
-        print("NOTE export_import: node, better-sqlite3 or dist/ missing (npm ci && npm run build): import and MCP checks skipped")
+        if os.environ.get("ALLOW_MISSING_TOOLS") == "1":
+            print("NOTE export_import: node, better-sqlite3 or dist/ missing; import and MCP checks skipped (ALLOW_MISSING_TOOLS=1)")
+        else:
+            r.check("export_import", "node, better-sqlite3 and a built dist/ are here for the import and MCP checks", False,
+                    "run npm ci && npm run build (or set ALLOW_MISSING_TOOLS=1 to skip them on a laptop)")
         m.s.close()
         return
     db = os.path.join(m.s.root, "scratch-corpus.db")

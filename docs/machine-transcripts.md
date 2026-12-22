@@ -132,7 +132,8 @@ and a smaller segment count (a re-transcribed recording) as a note.
 
 - Should the public corpus carry `name_guess` (plan risk 7)? Today it does, labeled as a guess.
 - The sitting ordinal when two sittings share a chamber, day and kind (M4): today the exporter groups
-  recordings by their title topics, numbers the sittings in alphabetical order of topic, and lists
-  a recording that fits two sittings for a person to decide. An ordinal can change when a new
+  recordings whose title topics are the same words, numbers the sittings in alphabetical order of
+  topic, and lists a title with no topic on a day whose other sittings have one for a person to
+  decide. An ordinal can change when a new
   sitting appears that day (the importer moves the recording).
 - Transport (#192): a public versioned data release, or a copy to the server.

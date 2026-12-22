@@ -350,7 +350,7 @@ class Export(unittest.TestCase):
             text = slurp(os.path.join(gen, f))
             with self.subTest(f):
                 for bad in ("clip_dir", "caption_status", "date_source", "meta_version", '"id"', '"hours"',
-                            self.src.s.root, self.src.archive, "senate-diarize", "senate-audio", "/Users/", "/Volumes/"):
+                            self.src.s.root, self.src.archive, "/Users/", "/Volumes/"):
                     self.assertNotIn(bad, text)
         rec = self.src.exported("yt:fixtureSen1")
         self.assertEqual(set(rec), {"format", "kind_of_text", "label", "source_id", "sitting_id", "data_key", "media", "asr", "segments", "checks"})

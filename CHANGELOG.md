@@ -22,6 +22,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   moves held clips into the main archive later. Runs stop below `MIN_FREE_GB` free space.
   Free space comes from `df`: Python's `statvfs` on macOS wraps on a share over 4 TB (8.6 TB
   free read as 60 GB), which stopped a run with a false low-disk exit.
+- **Assembly archive: hearings and events by default, loud failures, disk headroom, data key**
+  (#196, archive half of #191). Views 6, 8 and 7 each run on their own (`VIEWS=8`) and all three
+  are the default. An empty listing for a view known to have clips (or one under half as long as
+  the last good listing) is exit 5 and is not saved as the listing snapshot; a run where any clip
+  fails is exit 6. Each run logs and writes `last-run.json` with found / saved / skipped / failed
+  per view. `run_archive.sh` bounds every retry (`MAX_TRIES`, `MAX_BLOCKS`) and still runs the video
+  pass when a few clips keep failing. Before each write the archive and the local staging folder
+  must keep their floor (`MIN_FREE_GB`, `STAGE_MIN_FREE_GB`) after the next file, sized from the
+  clip's listed length. New `media.json` files carry `session_year` (the odd start year of the
+  two-year term), `event_date`, `calendar_year`, `chamber` (`joint` for joint legislative
+  hearings), `record_kind` and `source_id` (`granicus:<clip>`); old files are not rewritten, and
+  `build_index.py` computes the same fields for every folder into one index. A clip whose title
+  changes keeps its folder (matched by clip id), in the archive and in `merge_holding.py`. The
+  ledger reader only trusts lines for the main archive (`LEDGER_ROOT`), and `seed_ledger.py`
+  checks clip ids, files and captions before it seeds any line. `preflight.py` checks a machine's
+  own job settings (views, the helper's mirror year, free space) by hand, never in CI. Offline
+  Python tests: `python3 -m unittest discover -s pipeline/archive`.
 
 ### Fixed
 

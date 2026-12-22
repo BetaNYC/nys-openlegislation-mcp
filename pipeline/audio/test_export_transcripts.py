@@ -795,6 +795,14 @@ class Round3(unittest.TestCase):
         write(os.path.join(self.src.out, vid + ".date-review.json"), {k: v for k, v in body.items() if v is not None})
 
     # HIGH 1: a lost LATEST or an unreadable last manifest never makes an empty baseline
+    def test_a_normal_baseline_is_not_in_the_report(self):
+        # a quiet second run changes no file: the report names the baseline only when LATEST is lost or unknown
+        self.many(2)
+        self.src.run()
+        self.assertNotIn("baseline", load(os.path.join(self.src.export_dir, "unexportable.json")))
+        self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertNotIn("baseline", load(os.path.join(self.src.export_dir, "unexportable.json")))
+
     def test_lost_latest_and_a_mass_drop_is_still_refused(self):
         self.many(10)
         self.src.run()

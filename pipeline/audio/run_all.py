@@ -375,12 +375,17 @@ def verify_missing():
 
 def dictionary_missing():
     """Dictionary candidates for every named floor session that has an official transcript and no
-    out/<id>.dict.json yet. Cheap: seconds each."""
+    current out/<id>.dict.json. A .dict.json records the date it was made from ("date"); one made from
+    another date (an older version's guess) is made again from the known date, or the export would
+    leave that session out for good. Cheap: seconds each."""
     for info in sorted(glob.glob(f"{A}/[12][0-9][0-9][0-9]/*.info.json")):
         year, vid = info.split("/")[-2], os.path.basename(info)[: -len(".info.json")]
-        if not os.path.exists(out(vid, NAMED)) or os.path.exists(out(vid, ".dict.json")):
+        if not os.path.exists(out(vid, NAMED)):
             continue
         kind, date, _, _ = video_meta(year, vid)
+        made = read_json(out(vid, ".dict.json"), {})       # unreadable or missing: made again
+        if isinstance(made, dict) and made.get("date") == date:
+            continue
         steno = f"work/steno/steno_{date}.txt"
         if kind == 0 and date != UNDATED and os.path.exists(f"{H}/{steno}"):
             run([PY, "dictionary_candidates.py", "--steno", steno, "--date", date, "--", vid], vid, "dictionary")

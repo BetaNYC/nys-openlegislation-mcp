@@ -174,6 +174,22 @@ class Folders(unittest.TestCase):
             self.assertIn(word + " is not set", r.stderr)
         self.assertEqual(sorted(os.listdir(audio)), [".pipeline-folder"])     # nothing made, nothing copied
 
+    def test_dictionary_left_out_count_reaches_the_last_line(self):
+        # review round 2 MED: nightly.sh logs only dictionary_pr.sh's last line, so the export's
+        # "left out" count never reached nightly.log
+        sys.path.insert(0, HERE)
+        from testkit import Scratch
+        with Scratch() as s:
+            open(os.path.join(s.diar, "export_dictionary.py"), "w").write(
+                "print('sessions 3; new rows 0; skipped {}; left out 2 session file(s) whose date is not known"
+                " (date differs from the metadata: 2)')\n")
+            r = subprocess.run(s.sandboxed(["/bin/zsh", "-f", os.path.join(HERE, "dictionary_pr.sh")]),
+                               env=s.env(PIPELINE_PYTHON=sys.executable), capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            last = r.stdout.strip().splitlines()[-1]
+            self.assertIn("left out 2 session file(s)", last)
+            self.assertTrue(last.startswith("dictionary: "), last)
+
     def test_scripts_read_folders_through_the_helper(self):
         # No script names a fixed home folder of its own.
         for f in sorted(os.listdir(HERE)):

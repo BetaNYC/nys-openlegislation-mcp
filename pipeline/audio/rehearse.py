@@ -101,6 +101,9 @@ class Machine:
         self.s.add_video(2026, "known01", "Senate Session 12/15/2026", downloaded=False)
         self.archive = os.path.join(self.s.root, "archive")
         self.s.add_clip(self.archive, "sessions", "2027-01-06", 9700)
+        for d, role in ((self.s.audio, "audio"), (self.s.diar, "pipeline"), (self.archive, "assembly")):
+            with open(os.path.join(d, ".pipeline-folder"), "w") as f:     # what the install step writes
+                f.write(role + "\n")
         self.s.scenario(listing=LISTING, titles={r[0]: r[1] for r in LISTING} | {"decQueued": "Senate Session 12/30/2026"})
 
     def env(self):

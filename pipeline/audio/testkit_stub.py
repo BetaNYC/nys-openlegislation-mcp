@@ -18,6 +18,22 @@ def tiny(path):
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b"\0\0" * 800)
 
 
+def upload_time(vid, title):
+    """yt-dlp's "timestamp" (the upload time): the scenario's uploads[vid] (epoch seconds), else 6 pm
+    New York on the title's MM/DD/YYYY (or MM/DD/YY) date, else none (as for a video yt-dlp cannot date)."""
+    import re
+    ts = S.get("uploads", {}).get(vid)
+    if ts is None:
+        m = re.search(r"\b(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})\b", title)
+        if not m:
+            return {}
+        from zoneinfo import ZoneInfo
+        import datetime as dt
+        year = int(m[3]) + (2000 if len(m[3]) == 2 else 0)
+        ts = int(dt.datetime(year, int(m[1]), int(m[2]), 18, tzinfo=ZoneInfo("America/New_York")).timestamp())
+    return {"timestamp": ts}
+
+
 def main():
     global tool, argv, S
     tool, argv = sys.argv[1], sys.argv[2:]
@@ -66,7 +82,7 @@ def main():
             print(f"ERROR: [youtube] {vid}: Private video. Sign in if you've been granted access"); sys.exit(1)
         tiny(f"{vid}.m4a")
         title = S.get("titles", {}).get(vid, f"Senate Session {vid}")
-        json.dump({"id": vid, "title": title, "duration": 3600}, open(f"{vid}.info.json", "w"))
+        json.dump({"id": vid, "title": title, "duration": 3600, **upload_time(vid, title)}, open(f"{vid}.info.json", "w"))
         archive = opt("--download-archive")
         if archive:
             with open(archive, "a") as f:

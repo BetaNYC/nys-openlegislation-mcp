@@ -18,6 +18,12 @@ import shared_state
 import youtube_lock
 
 
+def real_seg(vid):
+    """The object embed_sentences.py and diarize.py write next to the .emb.npy (not a bare list)."""
+    return {"id": vid, "emb": "titanetsent", "audio_min": 1.0, "seg_seconds": 0, "total_seconds": 1.0,
+            "sherpa_speakers": None, "windows": [[0.0, 1.0, 0]]}
+
+
 class FakeSteps:
     """Stands in for run_all.run: each step writes the file the real step writes."""
 
@@ -34,7 +40,7 @@ class FakeSteps:
             json.dump({"id": vid, "words": []}, open(o(".asr.json"), "w"))
         elif step == "embed":
             open(o(".titanetsent.emb.npy"), "wb").write(b"\x93NUMPY")
-            json.dump([], open(o(".titanetsent.seg.json"), "w"))
+            json.dump(real_seg(vid), open(o(".titanetsent.seg.json"), "w"))
         elif step == "name":
             json.dump({"result": {}, "turns": []}, open(o(".named.thr0.6.json"), "w"))
         elif step == "guests":
@@ -272,6 +278,19 @@ class Batch(unittest.TestCase):
         self.assertNotIn(("asm-9602", "asr"), self.steps.calls)   # finished words are kept
         self.assertTrue(os.path.exists(os.path.join(self.out, "asm-9602.meta.json")))
 
+    def test_real_embedding_output_counts_as_whole(self):
+        # review round 2: both embedding scripts write an object with "windows", never a bare list
+        with self.s.guard():
+            self.start()
+            open(os.path.join(self.out, "e.titanetsent.emb.npy"), "wb").write(b"\x93NUMPY")
+            seg = os.path.join(self.out, "e.titanetsent.seg.json")
+            json.dump(real_seg("e"), open(seg, "w"))
+            self.assertTrue(run_all.emb_ok("e"))
+            json.dump({"id": "e"}, open(seg, "w"))             # no windows: not whole
+            self.assertFalse(run_all.emb_ok("e"))
+            json.dump([], open(seg, "w"))                      # not the shape either script writes
+            self.assertFalse(run_all.emb_ok("e"))
+
     def test_half_written_words_are_redone(self):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027")
         open(os.path.join(self.out, "a.asr.json"), "w").write('{"words": [{"s": 1')
@@ -287,7 +306,7 @@ class Batch(unittest.TestCase):
         self.s.add_clip(root, "sessions", "2027-01-06", 9603)
         json.dump({"words": []}, open(os.path.join(self.out, "asm-9603.asr.json"), "w"))
         open(os.path.join(self.out, "asm-9603.titanetsent.emb.npy"), "wb").write(b"\x93NUMPY")
-        json.dump([], open(os.path.join(self.out, "asm-9603.titanetsent.seg.json"), "w"))
+        json.dump(real_seg("asm-9603"), open(os.path.join(self.out, "asm-9603.titanetsent.seg.json"), "w"))
         with self.s.guard():
             self.start(ASSEMBLY=root)
             run_all.SH.mark_done("asm-9603")
@@ -300,7 +319,7 @@ class Batch(unittest.TestCase):
         vid = f"asm-{clip_id}"
         json.dump({"words": []}, open(os.path.join(self.out, f"{vid}.asr.json"), "w"))
         open(os.path.join(self.out, f"{vid}.titanetsent.emb.npy"), "wb").write(b"\x93NUMPY")
-        json.dump([], open(os.path.join(self.out, f"{vid}.titanetsent.seg.json"), "w"))
+        json.dump(real_seg(vid), open(os.path.join(self.out, f"{vid}.titanetsent.seg.json"), "w"))
         # what the old batch wrote: no data key, a numeric kind, bare "year"
         json.dump({"id": vid, "kind": 0, "year": "2027", "date": "2027-01-06", "title": "Old title",
                    "hours": 1.0, "caption_status": "none", "chamber": "assembly", "clip_dir": "sessions/2027/x"},

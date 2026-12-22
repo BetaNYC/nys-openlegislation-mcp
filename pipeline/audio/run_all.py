@@ -163,13 +163,15 @@ def words_ok(vid):
 
 
 def emb_ok(vid):
-    """Voiceprints are whole: a NumPy file, and the segment list embed_sentences.py writes after it."""
+    """Voiceprints are whole: a NumPy file, and the segment record embed_sentences.py writes after
+    it (an object whose "windows" is a list, one window per voiceprint)."""
     try:
         with open(out(vid, ".titanetsent.emb.npy"), "rb") as f:
             magic = f.read(6)
     except OSError:
         return False
-    return magic == b"\x93NUMPY" and isinstance(read_json(out(vid, ".titanetsent.seg.json")), list)
+    seg = read_json(out(vid, ".titanetsent.seg.json"))
+    return magic == b"\x93NUMPY" and isinstance(seg, dict) and isinstance(seg.get("windows"), list)
 
 
 def named_ok(vid):

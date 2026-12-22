@@ -111,9 +111,11 @@ and a smaller segment count (a re-transcribed recording) as a note.
   `recording` (source id, title, URL, duration) and `made` (engine, when, generation).
 - `find_video_by_date`: every recording that day; a joint sitting is found from either chamber;
   `opens_at` links to where speech starts.
-- `find_bill_video`: passages (at most 3 per recording, 10 recordings) whose segment names the
-  bill in its own session, confirmed the way `find_bill_discussion` confirms a mention (the
-  chamber said; another Legislature's year never counts), with the segments around it as context.
+- `find_bill_video`: passages (at most 3 per recording, the newest 10 recordings; the note says
+  how many more name the bill) whose segment names the bill in its own session, confirmed the way
+  `find_bill_discussion` confirms a mention (the chamber said; another Legislature's year never
+  counts), with the segments around it as context. The search finds the number as speech
+  recognition writes it ("S6953", "6953A", "10,571"); a passage shows "10,571" as "10571".
   A mention split across two segments is missed.
 - Links: YouTube opens at the second (`…watch?v=<id>&t=<s>`). The Assembly's Granicus player has
   no link to a second: its bill pages point at a bookmark (`meta_id`) and print the offset beside

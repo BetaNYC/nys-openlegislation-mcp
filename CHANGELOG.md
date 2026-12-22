@@ -27,7 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its offset; speaker names only as labeled machine guesses, none for the Assembly. `about_data`
   has a new source, `machine-transcripts` (BetaNYC, not official). `npm run rehearse` imports,
   asks, refuses a corrupt export generation and rolls back. How generations reach a host is a
-  design note pending a decision (`docs/machine-transcripts-transport.md`, #192).
+  design note pending a decision (`docs/machine-transcripts-transport.md`, #192). A recording
+  must carry its own date's session year (never a prefile's next session or a previous one).
+  `find_bill_video` finds a bill number written "S6953", "6953A" or "10,571", lists the newest
+  ten recordings first and says how many more name the bill.
 - **`find_bill_video`: floor moments for Senate floor sessions** (#155, step 1; epic #153). Each
   Senate floor event now carries `moments`: every block of that day's floor transcript where the
   bill, an amendment, its same-as bill or its substitute is read, from "THE SECRETARY: Calendar

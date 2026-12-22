@@ -119,39 +119,61 @@ export const MACHINE_MAX_RECORDINGS = 10;
 export const MACHINE_MAX_PASSAGES = 3;
 
 /**
+ * The full-text query for a bill number in every form speech recognition writes it (#177 review):
+ * the index keeps "s6953" and "6953a" whole and splits "10,571" into "10" and "571", so ask for
+ * the number as a prefix, with the chamber letter (zero-padded too), and split at the thousands.
+ * Over-matching (69530) is cut by passagesIn afterwards.
+ */
+export function billNumberQuery(chamberLetter: "S" | "A", number: string): string {
+  const c = chamberLetter.toLowerCase();
+  const forms = new Set([number, `${c}${number}`, `${c}${number.padStart(5, "0")}`]);
+  if (number.length >= 4) forms.add(`${number.slice(0, -3)} ${number.slice(-3)}`);
+  return [...forms].map((f) => `"${f}"*`).join(" OR ");
+}
+
+/** "10,571" -> "10571", so a passage can be confirmed against the print number. */
+export function joinThousands(text: string): string {
+  return text.replace(/\b(\d{1,2}),(\d{3})\b/g, "$1$2");
+}
+
+export type MachineMentions = { items: MachineItem[]; /** Recordings past the limit that also name the bill. */ more: number };
+
+/**
  * Machine-transcript passages that name a bill, for find_bill_video: segments of recordings in the
  * bill's session whose own text names the bill as passagesIn confirms it (the chamber said, never
- * another Legislature's year), with the segment before and after as context. A mention split
- * across two segments is missed. Null when the copy has no such tables.
+ * another Legislature's year), with the segment before and after as context. Newest recordings
+ * first, at most MACHINE_MAX_RECORDINGS, with how many more name it. A mention split across two
+ * segments is missed. Null when the copy has no such tables.
  */
-export function machineBillMentions(chamberLetter: "S" | "A", number: string, session: number): Promise<MachineItem[] | null> {
+export function machineBillMentions(chamberLetter: "S" | "A", number: string, session: number): Promise<MachineMentions | null> {
   return queryCorpus((db) => {
     if (!hasTables(db)) return null;
     const hits = db.prepare(`SELECT seg.source_id, seg.i FROM machine_transcript_fts f
         JOIN machine_transcript_segments seg ON seg.seg_id = f.rowid
         JOIN video_recordings r ON r.source_id = seg.source_id JOIN video_sittings s ON s.sitting_id = r.sitting_id
-        WHERE machine_transcript_fts MATCH ? AND s.session_year = ? ORDER BY s.event_date, seg.source_id, seg.i`)
-      .all(`"${number}"`, session) as Array<{ source_id: string; i: number }>;
+        WHERE machine_transcript_fts MATCH ? AND s.session_year = ? ORDER BY s.event_date DESC, seg.source_id, seg.i`)
+      .all(billNumberQuery(chamberLetter, number), session) as Array<{ source_id: string; i: number }>;
     const seg = db.prepare("SELECT * FROM machine_transcript_segments WHERE source_id = ? AND i = ?");
     const rec = db.prepare(`${BASE} AND r.source_id = ?`);
     const out = new Map<string, MachineItem>();
+    const beyond = new Set<string>();
     for (const h of hits) {
       const s = seg.get(h.source_id, h.i) as Row;
-      if (!passagesIn(s.text, chamberLetter, number, { session }).length) continue;
+      if (!passagesIn(joinThousands(s.text), chamberLetter, number, { session }).length) continue;
       let it = out.get(h.source_id);
       if (!it) {
-        if (out.size >= MACHINE_MAX_RECORDINGS) break;
+        if (out.size >= MACHINE_MAX_RECORDINGS) { beyond.add(h.source_id); continue; }
         it = item(rec.get(h.source_id) as Row);
         it.passages = [];
         out.set(h.source_id, it);
       }
       if (it.passages!.length >= MACHINE_MAX_PASSAGES) continue;
       const near = [seg.get(h.source_id, h.i - 1), s, seg.get(h.source_id, h.i + 1)].filter(Boolean) as Row[];
-      const passage = passagesIn(near.map((x) => x.text).join(" "), chamberLetter, number, { session, max: 1 })[0] ?? s.text;
+      const passage = passagesIn(joinThousands(near.map((x) => x.text).join(" ")), chamberLetter, number, { session, max: 1 })[0] ?? s.text;
       const sp = speakerOf(s);
       it.passages!.push({ ...timedLink(h.source_id, it.recording.url, s.start_s), end_s: s.end_s, text: passage, ...(sp ? { speaker: sp } : {}) });
     }
-    return [...out.values()];
+    return { items: [...out.values()], more: beyond.size };
   });
 }
 
@@ -165,9 +187,12 @@ export function machineImportedAt(): Promise<string | null> {
 }
 
 /** The note for an answer that lists machine transcripts. */
-export function machineNote(items: MachineItem[]): string {
+export function machineNote(items: MachineItem[], more = 0): string {
   const named = items.some((i) => i.passages?.some((p) => p.speaker));
-  return MACHINE_NOTE + (named ? MACHINE_SPEAKER_NOTE : "");
+  const rest = more > 0
+    ? ` These are the newest ${items.length}; ${more} more recording${more === 1 ? "" : "s"} name this bill and are not listed.`
+    : "";
+  return MACHINE_NOTE + (named ? MACHINE_SPEAKER_NOTE : "") + rest;
 }
 
 /** The source line for an answer that lists machine transcripts. */

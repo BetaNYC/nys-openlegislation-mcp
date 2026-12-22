@@ -1135,8 +1135,8 @@ async function callToolUncapped(
         }
         const r = await findBillVideo(apiKey, print_no, session_year ?? currentSessionYear());
         const b = billNumber(print_no)!;
-        const machine = (await machineBillMentions(b.chamber, b.number, r.session)) ?? [];
-        return videoAnswer({ printNo: r.printNo, session: r.session, events: r.events, notes: r.notes }, r.sources, machine);
+        const m = await machineBillMentions(b.chamber, b.number, r.session);
+        return videoAnswer({ printNo: r.printNo, session: r.session, events: r.events, notes: r.notes }, r.sources, m?.items ?? [], m?.more ?? 0);
       }
 
       case "find_video_by_date": {
@@ -1453,7 +1453,8 @@ async function searchRemarks(apiKey: ApiKey, memberId: number, chamber: "senate"
 async function videoAnswer(
   payload: { events: VideoEvent[]; notes: string[] } & Record<string, unknown>,
   src: { live: boolean; localCopy: boolean; assemblySite: string | null; assemblyTranscripts?: string | null; youtube: boolean },
-  machine: MachineItem[] = []
+  machine: MachineItem[] = [],
+  machineMore = 0
 ): Promise<CallToolResult> {
   const lines: string[] = [];
   if (src.live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: LIVE_CHANGES }).text);
@@ -1476,7 +1477,7 @@ async function videoAnswer(
   if (lines.length === 0) lines.push("Sources: none of this server's sources had anything for this question.");
   lines.push(CAVEAT);
   const body = machine.length
-    ? { ...payload, machine_transcripts: machine, betanyc: { video: VIDEO_RULES_NOTE, machine_transcripts: machineNote(machine) } }
+    ? { ...payload, machine_transcripts: machine, betanyc: { video: VIDEO_RULES_NOTE, machine_transcripts: machineNote(machine, machineMore) } }
     : { ...payload, betanyc: { video: VIDEO_RULES_NOTE } };
   return { content: [{ type: "text", text: `${JSON.stringify(body, null, 2)}${FOOTER_SEP}${lines.join("\n")}` }] };
 }

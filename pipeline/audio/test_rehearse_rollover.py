@@ -49,6 +49,34 @@ class InstalledFiles(unittest.TestCase):
         self.assertLessEqual(set(rehearse.REAL) | set(rehearse.COMMON), set(names))
 
 
+class EarlyVideo(unittest.TestCase):
+    """#177 review: a 2027-dated video seen on Dec 31, 2026 is filed under 2027 and not published early."""
+
+    def test_the_dec_31_clock_checks_a_2027_dated_video(self):
+        from rehearse import Report
+        r = Report()
+        rr.clocks(r, "UTC", only=("2026-12-31T23:30:00-05:00",))
+        early = [(n, ok) for s, n, ok, d in r.rows if "01/06/2027" in n]
+        self.assertEqual(len(early), 2, early)
+        self.assertTrue(all(ok for _, ok in early), r.failed)
+
+
+class MissingNode(unittest.TestCase):
+    """#177 review: without node, better-sqlite3 or dist/ the import and MCP checks fail, never skip."""
+
+    def test_first_day_fails_without_node(self):
+        from rehearse import Report
+        real = rr.node_ready
+        rr.node_ready = lambda: None
+        try:
+            r = Report()
+            rr.first_day(r, "UTC", rr.TERMS[0])
+        finally:
+            rr.node_ready = real
+        failed = [n for s, n, ok, d in r.rows if not ok]
+        self.assertTrue(any("better-sqlite3" in n for n in failed), r.rows)
+
+
 class Rehearsal(unittest.TestCase):
     def test_every_rollover_check_passes(self):
         self.assertEqual(rr.main(["--python-only"]), 0)

@@ -27,8 +27,15 @@ The rollover scenarios, once per host zone:
 
 With no --python-only it then runs the two existing rehearsals: rehearse.py under each host zone,
 and the Node rehearsal (scripts/rehearse-local-mcp.js, full: both zones, every rollover clock).
-Needs a built dist/ and better-sqlite3 (npm ci && npm run build); --python-only skips the import
-and MCP checks without them and says so. Exit 0 all passed, 1 any FAIL.
+Needs a built dist/ and better-sqlite3 (npm ci && npm run build); without them the import and MCP
+checks FAIL (never skipped). Exit 0 all passed, 1 any FAIL.
+
+Also at the clocks before Jan 6, 2027: a video titled "Senate Session 01/06/2027" already listed is
+filed under calendar year 2027, session year 2027 (never 2025-2026), and the export holds it back
+as pending until its day (never published early). The first-day MCP check asks the built
+machine-transcript module (dist/machineTranscripts.js), not the MCP tool over the protocol: the
+scratch database holds only the machine-transcript tables. The tool path for machine transcripts
+is rehearsed by scripts/rehearse-local-mcp.js (Jan 6 and Jan 7, 2027 clocks).
 """
 from __future__ import annotations
 
@@ -164,17 +171,26 @@ def db_rows(path: str) -> str:
 
 
 # --- clocks ---------------------------------------------------------------------------------------
-def clocks(r: Report, tz: str):
+EARLY_ID, EARLY_DAY = "early202701", dt.date(2027, 1, 6)   # an 11-character YouTube-shaped id
+
+
+def clocks(r: Report, tz: str, only=None):
     for c in CLOCKS:
+        if only and c.at not in only:
+            continue
         tag = f"clocks {c.at} TZ={tz}"
         day = ny_day(c.at)
         eve = day - dt.timedelta(days=1)
         und, evid = f"und{day:%Y%m%d}", f"eve{day:%Y%m%d}"
         m = ZoneMachine(tz, c.at)
-        m.s.scenario(listing=[[und, "Senator remarks"], [evid, f"Senate Session {mdy(eve)}"],
-                              ["known01", "Senate Session 12/15/2026"]],
-                     titles={und: "Senator remarks", evid: f"Senate Session {mdy(eve)}",
-                             "known01": "Senate Session 12/15/2026", "decQueued": "Senate Session 12/30/2026"})
+        listing = [[und, "Senator remarks"], [evid, f"Senate Session {mdy(eve)}"], ["known01", "Senate Session 12/15/2026"]]
+        titles = {und: "Senator remarks", evid: f"Senate Session {mdy(eve)}",
+                  "known01": "Senate Session 12/15/2026", "decQueued": "Senate Session 12/30/2026"}
+        early = day < EARLY_DAY      # a video dated Jan 6, 2027 already listed before that day (#177 review)
+        if early:
+            listing.append([EARLY_ID, f"Senate Session {mdy(EARLY_DAY)}"])
+            titles[EARLY_ID] = f"Senate Session {mdy(EARLY_DAY)}"
+        m.s.scenario(listing=listing, titles=titles)
         got = m.probe()
         r.check(tag, f"the pipeline's clock reads New York date {day} and default session year {c.session_year}",
                 got == {"ny_date": day.isoformat(), "session_year": c.session_year}, json.dumps(got))
@@ -188,7 +204,38 @@ def clocks(r: Report, tz: str):
         r.check(tag, f"the video titled {mdy(eve)} is calendar year {eve.year}, session year {want_sy}",
                 evid in m.urls(eve.year) and (meta.get("calendar_year"), meta.get("session_year"), meta.get("event_date"))
                 == (eve.year, want_sy, eve.isoformat()), json.dumps(meta))
+        if early:
+            early_checks(r, tag, m)
         m.s.close()
+
+
+def early_checks(r: Report, tag: str, m: ZoneMachine):
+    """A 2027-dated video seen before its day: filed under calendar year 2027 with session year 2027
+    (never 2025-2026), and held back by the export as pending until its day (never published early)."""
+    meta = m.meta(EARLY_ID)
+    r.check(tag, f"the video titled {mdy(EARLY_DAY)} is filed under calendar year 2027, session year 2027, never 2025-2026",
+            EARLY_ID in m.urls(2027) and all(EARLY_ID not in m.urls(y) for y in (2025, 2026))
+            and (meta.get("calendar_year"), meta.get("session_year"), meta.get("event_date")) == (2027, 2027, EARLY_DAY.isoformat()),
+            json.dumps(meta))
+    exports = os.path.join(m.s.root, "exports-early")
+    p = subprocess.run(m.s.sandboxed([sys.executable, os.path.join(m.s.diar, "export_transcripts.py"), "--out", exports]),
+                       env=m.env(), cwd=m.s.root, capture_output=True, text=True, timeout=60)
+    try:
+        with open(os.path.join(exports, "unexportable.json")) as f:
+            rep = json.load(f)
+    except (OSError, ValueError):
+        rep = {}
+    published = []
+    try:
+        with open(os.path.join(exports, "LATEST")) as f:
+            published = os.listdir(os.path.join(exports, f.read().strip()))
+    except OSError:
+        pass
+    waiting = {x["id"]: x["reason"] for x in rep.get("pending", [])}
+    r.check(tag, f"the video titled {mdy(EARLY_DAY)} is not published before its day (the export holds it back)",
+            p.returncode in (0, 1) and not any(EARLY_ID in n for n in published)
+            and "after today" in waiting.get(EARLY_ID, ""),
+            f"exit {p.returncode}\n{p.stdout}{p.stderr}\n{json.dumps(rep)[:600]}")
 
 
 # --- first session day, end to end, twice ---------------------------------------------------------
@@ -271,7 +318,8 @@ def first_day(r: Report, tz: str, term: Term):
                                                                     and i["sitting"]["session_year"] == term.session_year for i in items),
                 (t or "")[:600])
     else:
-        print(f"NOTE {tag}: node, better-sqlite3 or dist/ missing (npm ci && npm run build): import and MCP checks skipped")
+        r.check(tag, "node, better-sqlite3 and a built dist/ are there for the import and MCP checks (npm ci && npm run build)", False,
+                "the import and MCP checks cannot run, so the rehearsal fails instead of skipping them")
 
     before, rows_before = snapshot(m.s.root), (db_rows(db) if node else None)
     etext2, itext2 = night_and_morning(2, night2, morning2)

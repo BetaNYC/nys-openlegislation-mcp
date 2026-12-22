@@ -42,14 +42,20 @@ It runs, offline and in scratch folders, under `TZ=UTC` and `TZ=America/New_York
   half an hour either side of New York midnight on Dec 31, 2026 / Jan 1, 2027, Dec 31, 2027 /
   Jan 1, 2028 and Dec 31, 2028 / Jan 1, 2029, plus Jan 6, 2027 21:00 and Jan 7, 2027 05:00. The
   default session year changes only at New York midnight; a video titled with the day before keeps
-  its own calendar and session year. For each term's first session day (Jan 6, 2027; Jan 5, 2028;
+  its own calendar and session year; a video titled Jan 6, 2027 already listed on Dec 31 is filed
+  under 2027 (never 2025-2026) and the export holds it back until its day. For each term's first session day (Jan 6, 2027; Jan 5, 2028;
   Jan 3, 2029) the Senate floor video and the Assembly floor clip are captured, transcribed
   (stubbed), exported at 05:00, imported and answered by the MCP as "machine transcript" items of
   the right session year; then a second night and morning with nothing new both exit 0 and change
   nothing;
 - the scheduler rehearsal (`pipeline/audio/rehearse.py`) under each zone;
-- the MCP rehearsal (`scripts/rehearse-local-mcp.js`, full form): import, package, install, ask,
-  refuse, roll back, on every rollover clock above.
+- the MCP rehearsal (`scripts/rehearse-local-mcp.js`, full form): import, the nightly bill sync
+  (`scripts/sync.js`) on Dec 30, 2026, Jan 1, 2027 and Jan 6, 2027 against a fake update feed
+  (prefiled 2027 bills land under session 2027, never 2025), package, install, ask, refuse, roll
+  back, on every rollover clock above.
+
+Without node, better-sqlite3 or a built `dist/` the import and MCP checks FAIL; they are never
+skipped.
 
 It must end with `0 failed` and exit 0. A FAIL is fixed before Jan 1, or written in the issue with
 its reason.

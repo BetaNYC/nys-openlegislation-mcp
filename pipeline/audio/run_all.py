@@ -356,7 +356,8 @@ def verify_missing():
     for f in sorted(glob.glob(f"{H}/out/*{NAMED}")):
         vid = os.path.basename(f)[: -len(NAMED)]
         if not os.path.exists(out(vid, ".guests.json")):
-            run([PY, "verify_guests.py", "--", vid], vid, "guests")   # "--": ids can start with "-"
+            if run([PY, "verify_guests.py", "--", vid], vid, "guests"):   # "--": ids can start with "-"
+                refresh_manifest(vid)
 
 
 def dictionary_missing():
@@ -369,7 +370,8 @@ def dictionary_missing():
         kind, date, _, _ = video_meta(year, vid)
         steno = f"work/steno/steno_{date}.txt"
         if kind == 0 and os.path.exists(f"{H}/{steno}"):
-            run([PY, "dictionary_candidates.py", "--steno", steno, "--date", date, "--", vid], vid, "dictionary")
+            if run([PY, "dictionary_candidates.py", "--steno", steno, "--date", date, "--", vid], vid, "dictionary"):
+                refresh_manifest(vid)
 
 
 def record(vid, chamber, kind, date, hours, minutes, result):
@@ -435,6 +437,13 @@ def write_manifest(vid):
     if cur and cur.get("files") == files:
         return                       # unchanged: a second reconcile writes nothing
     write_json_atomic(out(vid, ".manifest.json"), {"id": vid, "files": files})
+
+
+def refresh_manifest(vid):
+    """A step that runs after a video is finished (guest check, dictionary candidates) adds a file:
+    list it in the manifest the same night, so the next run's reconcile has nothing to rewrite."""
+    if os.path.exists(out(vid, ".manifest.json")) and bundle_complete(vid):
+        write_manifest(vid)
 
 
 def send(vid):

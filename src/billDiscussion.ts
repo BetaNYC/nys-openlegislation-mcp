@@ -158,13 +158,17 @@ export const usedLocal = (from: string) => from.startsWith("local copy");
  * whole or in part; otherwise the year is named as not searched. A failed search is named and the
  * rest of the answer kept.
  */
-export async function findSenate(apiKey: ApiKey, printNo: string, session: number): Promise<SenateFound> {
+export async function findSenate(apiKey: ApiKey, printNo: string, session: number, opts: { localLimit?: number } = {}): Promise<SenateFound> {
   const bill = billNumber(printNo)!;
   const years = [sessionOf(session), sessionOf(session) + 1];
   const out = {} as SenateFound;
   for (const kind of ["floor", "hearings"] as const) {
     const k = KINDS[kind];
-    const local = await localTranscriptsContaining(k.local, years, bill.number);
+    // Confirmed while paging, so unrelated rows holding the same digits never crowd out a real mention.
+    const local = await localTranscriptsContaining(k.local, years, bill.number, {
+      confirm: (rec) => passagesIn(String(rec.text ?? ""), bill.chamber, bill.number, { max: 1 }).length > 0,
+      limit: opts.localLimit ?? 200,
+    });
     const plan = planYears(years, local, apiKey);
     const hits: Found["hits"] = [];
     const seen = new Set<string>();
@@ -200,6 +204,7 @@ export async function findSenate(apiKey: ApiKey, printNo: string, session: numbe
       parts.push(`${p.year}: ${bits.join("; ")}`);
     }
     let note = `${k.words}: ${parts.join(". ")}.`;
+    if (local?.truncated) note += ` The local search stopped after ${local.rows.length} confirmed transcripts; there may be more.`;
     if (!apiKey && plan.every((p) => !p.local)) {
       note = `${k.words}: the local copy holds no ${k.words} transcript text for ${years.join(" and ")}, and without NYS_LEGISLATION_API_KEY the Senate's search cannot be asked.`;
     } else if (!apiKey && plan.some((p) => !p.local || p.gap)) note += " Without NYS_LEGISLATION_API_KEY the Senate's search cannot be asked.";

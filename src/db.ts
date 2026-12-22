@@ -827,28 +827,48 @@ function yearCoverage(db: any, table: string, years: number[]): Record<number, Y
   return out;
 }
 
-/** Transcripts with text in the local copy for these calendar years, and those whose text holds
- * `needle` (a plain substring, such as a print number's digits), with the coverage of each year.
- * Null when the copy cannot say. */
+/** Transcripts with text in the local copy for these calendar years whose text holds `needle`
+ * (a plain substring, such as a print number's digits) and that `confirm` accepts, with the
+ * coverage of each year. Candidates are read a page at a time in a stable order (date, then
+ * primary key) and confirmed as they come, until `limit` are confirmed or none are left (#202,
+ * H7): a cap on raw candidates could hide a real mention behind unrelated rows holding the same
+ * digits. `scanned`: candidates read; `truncated`: true when it stopped at `limit` with
+ * candidates left unread. Null when the copy cannot say. */
 export function localTranscriptsContaining(
   kind: "floor" | "hearing",
   years: number[],
   needle: string,
-  limit = 200
-): Promise<{ withText: number; perYear: Record<number, number>; coverage: Record<number, YearCoverage>; rows: Record<string, unknown>[] } | null> {
+  opts: { confirm?: (rec: Record<string, any>) => boolean; limit?: number; page?: number } = {}
+): Promise<{ withText: number; perYear: Record<number, number>; coverage: Record<number, YearCoverage>; rows: Record<string, unknown>[]; scanned: number; truncated: boolean } | null> {
   const table = kind === "floor" ? "floor_transcripts" : "hearing_transcripts";
-  const order = kind === "floor" ? "date_time" : "year, filename";
+  const order = kind === "floor" ? "date_time, rowid" : "year, filename, rowid";
+  const limit = opts.limit ?? 200;
+  const page = Math.max(1, opts.page ?? 50);
+  const confirm = opts.confirm ?? (() => true);
   return query((db) => {
     const coverage = yearCoverage(db, table, years);
     const perYear = Object.fromEntries(years.map((y) => [y, coverage[y].withText]));
     const withText = years.reduce((n, y) => n + coverage[y].withText, 0);
-    if (!withText) return { withText: 0, perYear, coverage, rows: [] };
+    if (!withText) return { withText: 0, perYear, coverage, rows: [], scanned: 0, truncated: false };
     const marks = years.map(() => "?").join(", ");
-    const rows = (db.prepare(
+    const st = db.prepare(
       `SELECT raw_json FROM ${table} WHERE has_text = 1 AND year IN (${marks}) AND instr(raw_json, ?) > 0
-       ORDER BY ${order} LIMIT ?`
-    ).all(...years, needle, limit) as Row[]).map((r) => JSON.parse(r.raw_json));
-    return { withText, perYear, coverage, rows };
+       ORDER BY ${order} LIMIT ? OFFSET ?`
+    );
+    const rows: Record<string, unknown>[] = [];
+    let scanned = 0;
+    let truncated = false;
+    for (let offset = 0; ; offset += page) {
+      const batch = st.all(...years, needle, page, offset) as Row[];
+      for (const r of batch) {
+        if (rows.length >= limit) { truncated = true; break; }
+        scanned++;
+        const rec = JSON.parse(r.raw_json);
+        if (confirm(rec)) rows.push(rec);
+      }
+      if (truncated || batch.length < page) break;
+    }
+    return { withText, perYear, coverage, rows, scanned, truncated };
   });
 }
 

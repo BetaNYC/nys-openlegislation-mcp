@@ -283,6 +283,11 @@ def date_review(out_dir, vid):
     return r, None
 
 
+def review_day(out_dir, vid):
+    r = read_json(os.path.join(out_dir, vid + REVIEW))
+    return r.get("event_date") if isinstance(r, dict) else None
+
+
 def apply_review(meta, review):
     """The metadata as the person decided: their event date, from an official source. The
     metadata's session year was worked out for the old date, so the session clock's is used."""
@@ -593,7 +598,11 @@ NOT_TOPIC = re.compile(
     r"|\b\d{4}-\d{2}-\d{2}\b"                                         # 2027-01-06
     r"|\b(?:" + "|".join(MONTHS) + r")[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?\b"   # January 6, Jan. 6th
     r"|\b(?:19|20)\d{2}(?:-\d{2}(?:\d{2})?)?\b"                         # 2027, 2027-28, 2027-2028
-    r"|\b(?:part|pt)\b\.?\s*(?:\d+|[ivx]+)\b")                          # Part 2, Pt. 2, Part II
+    r"|\b\d{1,2}[-.]\d{1,2}[-.]\d{2,4}\b"                             # 01-06-27, 1.6.27
+    r"|\b\d{1,2}:\d{2}(?:\s*[ap]\.?m\b\.?)?"                           # 11:00, 11:00 AM
+    r"|\b(?:part|pt)\b\.?\s*(?:\d+|[ivx]+)\b"                          # Part 2, Pt. 2, Part II
+    r"|#\s*\d+\b|\bno\.?\s*\d+\b"                                       # #2, No. 2
+    r"|\s[-\u2013\u2014]\s*\d{1,2}\s*$")                                  # "... - 2" at the end
 
 
 def _normal(title: str) -> str:
@@ -956,6 +965,12 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
         if not why:
             review, why = date_review(out_dir, vid)
             unknown = bool(why)
+            if review and review["event_date"] > when.date().isoformat():
+                # a reviewed date after today is most likely a typo: held as unknown, so a published
+                # video keeps its last version instead of being retracted
+                review, unknown = None, True
+                why = (f"its date-review file gives event_date {review_day(out_dir, vid)}, after today in New York"
+                       f" ({when.date().isoformat()}); fix the file")
             if review:
                 meta = apply_review(meta, review)
         if not why:

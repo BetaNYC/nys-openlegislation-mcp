@@ -903,6 +903,17 @@ class Round3(unittest.TestCase):
         self.assertEqual([p["id"] for p in r["pending"]], ["future00001"])
         self.assertIn("after today", r["pending"][0]["reason"])
 
+    # round 3 review MED: a reviewed date after today is a typo until proven otherwise; a published
+    # video keeps its last version instead of being retracted
+    def test_a_future_reviewed_date_keeps_a_published_video(self):
+        self.src.senate("pubReview01", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()])
+        self.assertEqual(self.src.run()["exported"], ["yt:pubReview01"])
+        self.review("pubReview01", event_date="2072-01-08")
+        r = self.src.run()
+        self.assertEqual([k["source_id"] for k in r["kept"]], ["yt:pubReview01"])
+        self.assertFalse(r.get("retracted"), r.get("retracted"))
+        self.assertIn("after today", r["pending"][0]["reason"])
+
     # MED 3: no upload evidence = held, never OK
     def test_no_upload_evidence_holds_a_title_date(self):
         self.src.senate("noUpload001", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()],
@@ -1055,7 +1066,14 @@ class Round3(unittest.TestCase):
                   ("Senate Session 01/06/2027", "Senate Session 01/06/2027 Pt. 2"),
                   ("Senate Session 01/06/2027", "Senate Session 01/06/2027 Part II"),
                   ("Joint Legislative Budget Hearing Topic Health/Medicaid", "Joint Legislative Budget Hearing - Health"),
-                  ("Joint Legislative Budget Hearing on Health and Aging (2027-28)", "Joint Legislative Budget Hearing on Health and Aging Pt. 2")]
+                  ("Joint Legislative Budget Hearing on Health and Aging (2027-28)", "Joint Legislative Budget Hearing on Health and Aging Pt. 2"),
+                  # round 3 review MED (regression): a separated trailing number is a part, not a topic
+                  ("Senate Session 01/06/2027", "Senate Session 01/06/2027 - 2"),
+                  ("Senate Session 01/06/2027", "Senate Session 01/06/2027 #2"),
+                  ("Senate Session 01/06/2027", "Senate Session 01/06/2027 No. 2"),
+                  # round 3 review MED: other date and time forms are not topic words
+                  ("Joint Legislative Budget Hearing - Health 01/06/2027", "Joint Legislative Budget Hearing - Health 01-06-27"),
+                  ("Joint Legislative Budget Hearing - Health", "Joint Legislative Budget Hearing - Health 1.6.27 11:00 AM")]
         for a, b in joined:
             with self.subTest(a=a, b=b):
                 self.assertTrue(ex.same_sitting(a, b))

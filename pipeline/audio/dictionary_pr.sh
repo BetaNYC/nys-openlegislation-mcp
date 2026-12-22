@@ -8,7 +8,8 @@
 #   <SENATE_DIARIZE_HOME>/hearings-transcripts),
 #   DICT_MIN_COUNT (default 3).
 set -eu
-source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME
+source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME, folders_problem
+why=$(folders_problem SENATE_DIARIZE_HOME) || { print -r -- "$(date '+%F %T') FAIL $why" >&2; exit 2; }
 DIAR=$SENATE_DIARIZE_HOME
 REPO=${HEARINGS_REPO:-$DIAR/hearings-transcripts}
 PREFIX=senate-dictionary-

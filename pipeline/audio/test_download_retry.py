@@ -40,9 +40,17 @@ class Cookies(unittest.TestCase):
         self.assertNotIn("without sign-in", r.stdout)
 
     def test_no_default_cookie_path_in_script(self):
-        src = open(os.path.join(HERE, "download_retry_v2.sh")).read()
-        self.assertNotIn("cookies.txt", src)
-        self.assertNotIn("${COOKIES:-$", src)
+        # generic shapes, never a literal file name: any cookie-file path, or any default for COOKIES
+        import re
+        shapes = [re.compile(r"[\w./~-]*cookie[\w.-]*\.(?:txt|json|sqlite)\b", re.I),
+                  re.compile(r"\$\{COOKIES:-[^}]"),
+                  re.compile(r"""environ\.get\(\s*["']COOKIES["']\s*,\s*["'][^"']""")]
+        for f in ("download_retry_v2.sh", "nightly.sh"):
+            src = open(os.path.join(HERE, f)).read()
+            for rx in shapes:
+                self.assertIsNone(rx.search(src), f"{f}: {rx.pattern}")
+        for bad in ('COOKIES=${COOKIES:-$HOME/x/c.txt}', 'os.environ.get("COOKIES", "/a/b")', "~/cfg/jar.cookie.json"):
+            self.assertTrue(any(rx.search(bad) for rx in shapes), bad)
 
 
 if __name__ == "__main__":

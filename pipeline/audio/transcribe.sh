@@ -4,7 +4,8 @@
 # Settings: DG_HEADER a mode-600 file holding the Deepgram key header (required; the key is never
 # on the command line), SENATE_AUDIO_ROOT the audio folder (folders.sh).
 set -u
-source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME
+source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME, folders_problem
+why=$(folders_problem SENATE_AUDIO_ROOT) || { print -r -- "$(date '+%F %T') FAIL $why" >&2; exit 2; }
 cd "$SENATE_AUDIO_ROOT" || exit 1
 HDR=${DG_HEADER:?set DG_HEADER to the Deepgram header file}
 Q="model=nova-3&language=en&diarize=true&smart_format=true&punctuate=true&paragraphs=true&utterances=true"

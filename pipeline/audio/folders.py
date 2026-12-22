@@ -4,9 +4,11 @@
                        (default ~/legislature-audio)
   SENATE_DIARIZE_HOME  the scripts, out/, work/ and logs (default ~/legislature-pipeline)
 
-Set both in the scheduled job (see README.md, "Running it every night"). The defaults are only
-neutral placeholders; a default folder that does not exist is reported by the step that needs it.
-folders.sh gives shell scripts the same two values.
+Set both in the scheduled job (see README.md, "Running it every night"). The defaults here are
+only neutral placeholders so modules import; a default folder that does not exist is reported by
+the step that needs it. folders.sh gives shell scripts the same two values with no default at all:
+every scheduled job goes through a shell script, which stops (folders_problem) when a folder is
+unset, missing or empty.
 """
 import os
 

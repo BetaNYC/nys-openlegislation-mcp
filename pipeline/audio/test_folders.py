@@ -1,5 +1,6 @@
-"""folders.py and folders.sh: one place for the two folders, same defaults, env wins."""
-import os, subprocess, sys, unittest
+"""folders.py and folders.sh: one place for the two folders, env wins. The shell side (every scheduled
+job) has no default since 2026-12-22: unset, missing or empty folders stop the job, saying why."""
+import os, subprocess, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import folders
@@ -20,11 +21,48 @@ class Folders(unittest.TestCase):
         self.assertEqual(folders.diarize_home(env), "/tmp/d")
         self.assertEqual(sh(env), ("/tmp/a", "/tmp/d"))
 
-    def test_defaults_match_between_python_and_shell(self):
+    def test_shell_has_no_default_folder(self):
         env = {"HOME": "/tmp/h", "PATH": os.environ.get("PATH", "")}
-        py = (folders.audio_root(env), folders.diarize_home(env))
-        self.assertEqual(py, sh(env))
-        self.assertTrue(all(p.startswith("/tmp/h/") for p in py))
+        self.assertEqual(sh(env), ("", ""))
+
+    def problem(self, env):
+        r = subprocess.run(["/bin/zsh", "-f", "-c", f'source "{HERE}/folders.sh"; folders_problem'],
+                           env=env, capture_output=True, text=True)
+        return r.returncode, r.stdout.strip()
+
+    def test_folders_problem_says_why(self):
+        t = tempfile.mkdtemp()
+        full, empty = os.path.join(t, "full"), os.path.join(t, "empty")
+        os.makedirs(os.path.join(full, "x")); os.makedirs(empty)
+        base = {"PATH": os.environ.get("PATH", "")}
+        self.assertEqual(self.problem({**base, "SENATE_AUDIO_ROOT": full, "SENATE_DIARIZE_HOME": full}), (0, ""))
+        for env, word in (({"SENATE_AUDIO_ROOT": full}, "SENATE_DIARIZE_HOME is not set"),
+                          ({"SENATE_AUDIO_ROOT": os.path.join(t, "nope"), "SENATE_DIARIZE_HOME": full}, "missing"),
+                          ({"SENATE_AUDIO_ROOT": empty, "SENATE_DIARIZE_HOME": full}, "empty")):
+            code, out = self.problem({**base, **env})
+            self.assertNotEqual(code, 0, env)
+            self.assertIn(word, out)
+        # a script names only what it needs; VAR:any lets a folder be empty (a new helper's audio)
+        r = subprocess.run(["/bin/zsh", "-f", "-c", f'source "{HERE}/folders.sh"; folders_problem SENATE_AUDIO_ROOT:any'],
+                           env={**base, "SENATE_AUDIO_ROOT": empty}, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+
+    def nightly(self, env):
+        return subprocess.run(["/bin/zsh", "-f", os.path.join(HERE, "nightly.sh")], env=env,
+                              capture_output=True, text=True, timeout=30)
+
+    def test_nightly_with_old_job_settings_says_why(self):
+        # review round 2: an old-style job (no folder settings) exited 2 with nothing in any log
+        base = {"PATH": "/usr/bin:/bin", "HOME": tempfile.mkdtemp()}
+        r = self.nightly(base)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("SENATE_DIARIZE_HOME is not set", r.stderr)   # launchd keeps stderr in its log
+        diar = tempfile.mkdtemp()
+        open(os.path.join(diar, "nightly.sh"), "w").close()
+        r = self.nightly({**base, "SENATE_DIARIZE_HOME": diar})
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("SENATE_AUDIO_ROOT is not set", r.stderr)
+        self.assertIn("SENATE_AUDIO_ROOT is not set", open(os.path.join(diar, "nightly.log")).read())
 
     def test_scripts_read_folders_through_the_helper(self):
         # No script names a fixed home folder of its own.

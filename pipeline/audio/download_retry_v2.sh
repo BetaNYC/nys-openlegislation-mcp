@@ -10,7 +10,8 @@
 # nightly.sh starts it.
 set -u
 YEAR=${YEAR:-$(date +%Y)}
-source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME
+source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME, folders_problem
+why=$(folders_problem SENATE_AUDIO_ROOT) || { print -r -- "$(date '+%F %T') FAIL $why" >&2; exit 2; }
 cd "$SENATE_AUDIO_ROOT/$YEAR" || exit 1
 COOKIES=${COOKIES:-}
 ck=()

@@ -4,8 +4,8 @@ Run: python3 pipeline/audio/test_export_transcripts.py (or the whole folder with
 The source data here is pipeline-shaped (out/<id>.meta.json, .asr.json, .named.thr0.6.json,
 .manifest.json, out/done/<id>, the Senate info.json and the Assembly clip's media.json) and made to
 reproduce lane G's fixtures in test/fixtures/machine-transcripts/, so the Python export can be
-compared with them and imported by the Node importer (cross-language test, skipped only when
-node or better-sqlite3 is missing)."""
+compared with them and imported by the Node importer (cross-language test: missing node or
+better-sqlite3 FAILS; ALLOW_MISSING_TOOLS=1 makes it a skip on a laptop without npm ci)."""
 import json
 import os
 import re
@@ -65,6 +65,7 @@ class Source:
         self.out = os.path.join(self.s.diar, "out")
         os.makedirs(os.path.join(self.out, "done"), exist_ok=True)
         self.archive = os.path.join(self.s.root, "archive")
+        os.makedirs(self.archive, exist_ok=True)   # a named Assembly root that is missing is exit 2
         self.export_dir = os.path.join(self.s.root, "exports")
 
     def close(self):
@@ -559,6 +560,202 @@ class SmallFixes(unittest.TestCase):
                          [True, True, False])
 
 
+class Round2(unittest.TestCase):
+    """Fable review, round 2 (#177 review): empty is not done, transient states keep the last
+    published version, the manifest is the published set, sittings and ordinals hold still."""
+
+    def setUp(self):
+        self.src = Source()
+
+    def tearDown(self):
+        self.src.close()
+
+    def files_in(self, gen):
+        return sorted(f for f in os.listdir(gen) if f.endswith(".machine-transcript.json"))
+
+    def many(self, n, day="2027-01-06"):
+        for k in range(n):
+            self.src.senate(f"manyVid{k:04d}", f"Senate Standing Committee on Topic{chr(97 + k)}", day, "committee",
+                            "senate", 600, [one_turn()])
+
+    # HIGH: an empty or unreadable out/ never retracts everything
+    def test_an_empty_out_folder_is_exit_2_and_writes_nothing(self):
+        fixture_day(self.src)
+        self.src.run()
+        before = self.src.latest()
+        for f in os.listdir(self.src.out):
+            if f.endswith(".meta.json"):
+                shutil.move(os.path.join(self.src.out, f), os.path.join(self.src.s.root, f))
+        with self.assertRaises(ex.InputMissing):
+            self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertEqual(self.src.latest(), before)
+
+    def test_cli_empty_out_and_missing_audio_are_exit_2(self):
+        env = self.src.s.env(ASSEMBLY=self.src.archive, PIPELINE_COMMIT=COMMIT)
+        cmd = [sys.executable, os.path.join(HERE, "export_transcripts.py"), "--out", self.src.export_dir]
+        r = subprocess.run(self.src.s.sandboxed(cmd), env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("empty", r.stderr)
+        fixture_day(self.src)
+        r = subprocess.run(self.src.s.sandboxed(cmd + ["--audio", os.path.join(self.src.s.root, "nonexistent")]),
+                           env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.src.export_dir, "LATEST")))
+
+    def test_a_mass_drop_is_refused_without_the_flag(self):
+        self.many(8)
+        self.src.run()
+        before = self.src.latest()
+        for k in range(6):
+            shutil.move(os.path.join(self.src.out, f"manyVid{k:04d}.meta.json"), os.path.join(self.src.s.root, f"m{k}.json"))
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertIsNone(r["generation"])
+        self.assertTrue(r["refused"])
+        self.assertEqual(self.src.latest(), before)
+        rep = load(os.path.join(self.src.export_dir, "unexportable.json"))
+        self.assertIn("refused", rep)
+        r = self.src.run(now="2027-01-29T04:20:00-05:00", allow_mass_retract=True)
+        self.assertIsNotNone(r["generation"])
+        self.assertEqual(len(self.files_in(self.src.latest())), 2)
+        self.assertIs(load(os.path.join(self.src.latest(), "manifest.json"))["allow_mass_retract"], True)
+
+    def test_dropping_every_record_is_a_mass_drop(self):
+        self.many(1)
+        self.src.senate("otherVid001", "Senate Session 01/07/2027", "2027-01-07", "floor", "senate", 600, [one_turn()])
+        self.src.run()
+        for v in ("manyVid0000", "otherVid001"):
+            self.src.rewrite_meta(v, date_source="upload")
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertTrue(r["refused"])
+        self.assertIsNone(r["generation"])
+
+    def test_one_definite_drop_needs_no_flag_and_the_manifest_has_no_new_key(self):
+        self.many(8)
+        self.src.run()
+        shutil.move(os.path.join(self.src.out, "manyVid0000.meta.json"), os.path.join(self.src.s.root, "m.json"))
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertFalse(r["refused"])
+        man = load(os.path.join(self.src.latest(), "manifest.json"))
+        self.assertEqual(set(man), {"format", "kind", "generation", "created_at", "files", "counts"})
+        self.assertEqual(len(man["files"]), 7)
+
+    # MED: a transient state keeps the last published version
+    def test_a_transient_pending_keeps_the_published_record(self):
+        fixture_day(self.src)
+        self.src.run()
+        old = slurp(os.path.join(self.src.latest(), "yt_fixtureSen1.machine-transcript.json"))
+        with open(os.path.join(self.src.out, "fixtureSen1.asr.json"), "a") as f:
+            f.write(" ")                                  # still growing: not the size the manifest lists
+        self.src.change_turn("fixtureJnt1", "Changed.")   # something else changes, so a generation is written
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertEqual(r["retracted"], [])
+        self.assertEqual([k["source_id"] for k in r["kept"]], ["yt:fixtureSen1"])
+        self.assertEqual(slurp(os.path.join(self.src.latest(), "yt_fixtureSen1.machine-transcript.json")), old)
+        man = load(os.path.join(self.src.latest(), "manifest.json"))
+        self.assertEqual(len(man["files"]), 4)
+        self.assertEqual(load(os.path.join(self.src.export_dir, "unexportable.json"))["kept"], r["kept"])
+
+    def test_not_marked_done_any_more_is_transient(self):
+        fixture_day(self.src)
+        self.src.run()
+        os.rename(os.path.join(self.src.out, "done", "fixtureSen1"), os.path.join(self.src.s.root, "done-moved"))
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertEqual(r["retracted"], [])
+        self.assertIsNone(r["generation"])               # nothing changed in the published set
+
+    # MED: continuation suffixes and joint hearing topic lists
+    def test_continued_and_pt_2_are_one_sitting(self):
+        self.src.senate("floorCont01", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()])
+        self.src.senate("floorCont02", "Senate Session 01/06/2027 - Continued", "2027-01-06", "floor", "senate", 600, [one_turn()])
+        self.src.senate("floorCont03", "Senate Session 01/06/2027 Pt. 2", "2027-01-06", "floor", "senate", 600, [one_turn()])
+        r = self.src.run()
+        self.assertEqual(r["unexportable"], [])
+        ids = {self.src.exported(f"yt:floorCont0{k}")["sitting_id"] for k in (1, 2, 3)}
+        self.assertEqual(len(ids), 1)
+
+    def test_joint_topic_list_and_single_topic_are_one_sitting(self):
+        self.src.senate("jointHlth01", "Joint Legislative Budget Hearing Topic Health/Medicaid", "2027-02-03", "hearing",
+                        "joint", 600, [one_turn()])
+        self.src.assembly(970101, "Joint Legislative Budget Hearing - Health", "2027-02-03", "hearings", 8, 600,
+                          [{"s": 1, "e": 2, "w": "Hello.", "p": 1}], chamber="joint")
+        self.src.senate("jointEdu001", "Joint Legislative Budget Hearing on Education", "2027-02-03", "hearing", "joint",
+                        600, [one_turn()])
+        self.src.senate("jointHiEd01", "Joint Legislative Budget Hearing on Higher Education", "2027-02-03", "hearing",
+                        "joint", 600, [one_turn()])
+        r = self.src.run(now="2027-02-04T04:15:00-05:00")
+        self.assertEqual(r["unexportable"], [])
+        e = self.src.exported
+        self.assertEqual(e("yt:jointHlth01")["sitting_id"], e("granicus:970101")["sitting_id"])
+        self.assertEqual(len({e(f"yt:{v}")["sitting_id"] for v in ("jointHlth01", "jointEdu001", "jointHiEd01")}), 3)
+
+    # LOW: ordinals hold still
+    def test_ordinals_are_stable_when_a_later_sitting_sorts_first(self):
+        self.src.senate("zebraHear01", "Senate Standing Committee on Transportation", "2027-02-03", "committee", "senate",
+                        600, [one_turn()])
+        self.src.run(now="2027-02-04T04:15:00-05:00")
+        first = self.src.exported("yt:zebraHear01")["sitting_id"]
+        self.src.senate("alphaHear01", "Senate Standing Committee on Aging", "2027-02-03", "committee", "senate",
+                        600, [one_turn()])
+        self.src.run(now="2027-02-05T04:15:00-05:00")
+        self.assertEqual(self.src.exported("yt:zebraHear01")["sitting_id"], first)
+        self.assertNotEqual(self.src.exported("yt:alphaHear01")["sitting_id"], first)
+
+    # LOW: only allowed source/kind pairs
+    def test_a_youtube_video_with_a_granicus_date_source_is_held(self):
+        self.src.senate("ytGranicus1", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()],
+                        date_source="granicus")
+        r = self.src.run()
+        self.assertEqual(r["exported"], [])
+        self.assertEqual([p["id"] for p in r["pending"]], ["ytGranicus1"])
+
+    # LOW: a title date far before the upload needs review
+    def test_a_title_date_a_year_before_the_upload_needs_review(self):
+        self.src.senate("oldTitle001", "Senate Session 01/06/2026", "2026-01-06", "floor", "senate", 600, [one_turn()],
+                        published=epoch("2027-01-06T18:00:00-05:00"), year=2027)
+        r = self.src.run()
+        self.assertEqual(r["exported"], [])
+        self.assertEqual([p["id"] for p in r["pending"]], ["oldTitle001"])
+        self.assertIn("review", r["pending"][0]["reason"])
+
+    def test_an_official_date_is_not_held_for_review(self):
+        self.src.senate("oldTitle002", "Senate Session 01/06/2026", "2026-01-06", "floor", "senate", 600, [one_turn()],
+                        published=epoch("2027-01-06T18:00:00-05:00"), year=2027, date_source="official")
+        r = self.src.run()
+        self.assertEqual(r["exported"], ["yt:oldTitle002"])
+
+    # LOW: one bad turn end does not set the duration
+    def test_a_turn_far_past_the_known_duration_is_unexportable(self):
+        turns = [one_turn(0, 0, 5, "first"), one_turn(1, 12, 80000, "second")]
+        self.src.senate("badTurnEnd1", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, turns)
+        r = self.src.run()
+        self.assertEqual([u["id"] for u in r["unexportable"]], ["badTurnEnd1"])
+        self.assertIn("past", r["unexportable"][0]["reason"])
+
+    # LOW: one piece is not chunked
+    def test_one_piece_is_not_chunked(self):
+        self.src.senate("onePiece001", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()],
+                        asr_extra={"pieces": {"count": 1, "piece_seconds": 1800, "overlap_seconds": 20}})
+        self.src.run()
+        self.assertIs(self.src.exported("yt:onePiece001")["asr"]["chunked"], False)
+
+    # LOW: retraction and all-pending are not quiet
+    def test_cli_exit_codes_for_retraction_and_all_pending(self):
+        env = self.src.s.env(ASSEMBLY=self.src.archive, PIPELINE_COMMIT=COMMIT)
+        cmd = self.src.s.sandboxed([sys.executable, os.path.join(HERE, "export_transcripts.py"), "--out", self.src.export_dir])
+        self.src.senate("allPend001", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()],
+                        date_source="upload")
+        r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        self.assertIn("WARN", r.stdout)
+        fixture_day(self.src)
+        r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        shutil.move(os.path.join(self.src.out, "asm-970001.meta.json"), os.path.join(self.src.s.root, "moved.json"))
+        r = subprocess.run(cmd, env=dict(env, PIPELINE_FAKE_NOW="2027-01-29T04:15:00-05:00"), capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        self.assertIn("WARN", r.stdout)
+
+
 class PublicHygiene(unittest.TestCase):
     """This lane's files hold no private folder default, home path or real launchd label."""
     FILES = [os.path.join(HERE, "export_transcripts.py"), os.path.join(HERE, "launchd", "machine-transcript-export.plist.example")]
@@ -591,11 +788,46 @@ def node_ready():
     return shutil.which("node") and os.path.isdir(os.path.join(ROOT, "node_modules", "better-sqlite3"))
 
 
-@unittest.skipUnless(node_ready(), "node or better-sqlite3 is not installed (npm ci)")
+def need_node(test):
+    """node and better-sqlite3 are required: missing them FAILS (a CI run must not pass by skipping).
+    ALLOW_MISSING_TOOLS=1 turns that into a skip, for a laptop without `npm ci`."""
+    if node_ready():
+        return
+    if os.environ.get("ALLOW_MISSING_TOOLS") == "1":
+        test.skipTest("node or better-sqlite3 is not installed (ALLOW_MISSING_TOOLS=1)")
+        return
+    test.fail("node or better-sqlite3 is not installed: run npm ci (or set ALLOW_MISSING_TOOLS=1 to skip locally)")
+
+
 class CrossLanguage(unittest.TestCase):
     """Python exports; the Node importer accepts every file, and its hashes are Python's."""
 
+    def test_missing_node_fails_unless_allowed(self):
+        calls = []
+
+        class T:
+            def skipTest(self, why):
+                calls.append(("skip", why))
+
+            def fail(self, why):
+                calls.append(("fail", why))
+        global node_ready
+        real = node_ready
+        try:
+            node_ready = lambda: False  # noqa: E731
+            env = os.environ.pop("ALLOW_MISSING_TOOLS", None)
+            need_node(T())
+            os.environ["ALLOW_MISSING_TOOLS"] = "1"
+            need_node(T())
+        finally:
+            node_ready = real
+            os.environ.pop("ALLOW_MISSING_TOOLS", None)
+            if env is not None:
+                os.environ["ALLOW_MISSING_TOOLS"] = env
+        self.assertEqual([c[0] for c in calls], ["fail", "skip"])
+
     def test_node_importer_accepts_the_python_export(self):
+        need_node(self)
         src = Source()
         try:
             fixture_day(src)

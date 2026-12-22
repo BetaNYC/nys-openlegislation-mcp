@@ -1,9 +1,11 @@
 """Export machine transcripts (#199): each finished, delivered video -> one export-format-1 file.
 
   python3 export_transcripts.py --out <folder>        [--home DIR] [--audio DIR] [--assembly ROOTS]
+                                                      [--allow-mass-retract]
 
---home (or SENATE_DIARIZE_HOME) and --audio (or SENATE_AUDIO_ROOT) have no default: one missing is
-exit 2.
+--home (or SENATE_DIARIZE_HOME) and --audio (or SENATE_AUDIO_ROOT) have no default. Empty is not
+done: an unset or missing folder, an unreadable out/, an out/ with no <id>.meta.json, or a named
+Assembly root that is missing (not mounted) is exit 2, and nothing is written.
 
 A machine transcript is text made by speech recognition from a video. It is never the official
 record; every file says so ("kind_of_text": "machine transcript", "label": "machine"). The format,
@@ -19,13 +21,17 @@ machine that means all of these (anything less is "pending" and waits for a late
   - out/<id>.meta.json, out/<id>.asr.json (with its word list) and, for a Senate video,
     out/<id>.named.thr0.6.json (with its turns) parse;
   - its event date is known, not guessed: the metadata's date_source is "title" or "official"
-    (an Assembly clip's date is the Granicus listing's own), never "upload" (a guess from the
-    upload time) or missing; and the date is not after today in New York (never published early).
+    for a YouTube video, "granicus" (or none) or "official" for an Assembly clip; never "upload"
+    (a guess from the upload time), missing, or a source that cannot date that kind of recording;
+    the date is not after today in New York (never published early); and a YouTube title date is
+    not more than TITLE_BEFORE_UPLOAD_DAYS (30) before the upload (that needs review: a person
+    fixes the title or sets date_source "official").
 Each pending video is listed with its reason in <out>/unexportable.json.
 
 A finished video can still be unexportable; it is listed with the reason in <out>/unexportable.json
 and on stdout, never guessed: no event date, a source id that is not a YouTube id or a Granicus
-clip, no words, an Assembly clip with no Granicus view, a data key the session clock refuses, a
+clip, no words, a word or turn ending past the known length by more than slack() (60 s or 2%), an
+Assembly clip with no Granicus view, a data key the session clock refuses, a
 metadata session year the session clock disagrees with, a title with no topic on a day whose other
 sittings have one, or something private in its metadata (a file path, an email address, a login
 word).
@@ -34,14 +40,19 @@ The output folder:
   <out>/<generation>/   the export files and manifest.json: one whole generation, ready for
                         `node scripts/import-machine-transcripts.js --db=<db> --dir=<that folder>`
   <out>/LATEST          the newest generation's name
-  <out>/unexportable.json
-A generation holds every recording this run can vouch for (cumulative over out/, as
-docs/machine-transcripts-transport.md says). It is built in a hidden staging folder and renamed
-into place, so nobody sees half of one. A file whose bytes are the same as in the last generation
-is linked, not written again. Nothing is carried over: a recording in the last generation that is
-now pending, unexportable or gone from out/ drops out and is listed under "retracted" in
-unexportable.json and on stdout (the importer does not yet delete it from a database: see the
-README). When nothing changed and nothing dropped out, no new generation is made. Its name:
+  <out>/unexportable.json   unexportable, pending, kept, retracted (and refused), each with a reason
+  <out>/sittings.json   the sitting ordinals given so far (see sittings())
+A generation's manifest lists the full set of published recordings: the importer deletes what is
+not in it (docs/machine-transcripts-transport.md, "Retraction"). It is built in a hidden staging
+folder and renamed into place, so nobody sees half of one. A file whose bytes are the same as in
+the last generation is linked, not written again. A recording in the last generation drops out
+("retracted") only for a definite reason: its metadata is gone from out/, its date is now held
+(a guess, a wrong source, after today, needs review), or it became unexportable. A transient
+state (not marked done, manifest missing, a file not at its listed size: still growing or still
+copying) keeps the last published file ("kept"). A run that would drop at least 2 records and
+more than 5 or more than 20% of the last generation, or every record, is refused (no generation,
+exit 4) unless --allow-mass-retract; the manifest then says "allow_mass_retract": true. When
+nothing changed and nothing dropped out, no new generation is made. Its name:
 mt-<New York date>-<pipeline commit, 7 characters> (or "nocommit"), with -2, -3... for a second
 one the same day. Older generations are kept.
 
@@ -50,15 +61,15 @@ Field mapping (docs/machine-transcripts.md):
   data_key     the shared session clock's data_key (pipeline/common/session_clock.py)
   sitting_id   <chamber>:<event_date>:<kind>:<session_type>:<ordinal>; the recordings of one
                sitting (a joint hearing filmed by both chambers) share it. Within one chamber, day,
-               kind and session type, recordings whose title topics are the same words are one
-               sitting; the ordinal follows the topics in alphabetical order (see sittings()).
+               kind and session type, see same_sitting(); an ordinal, once given, is kept
+               (sittings.json); a new sitting takes the next one (see sittings()).
   media        title from the metadata; duration from the Senate info.json or the clip's
                media.json, else the metadata's hours (never shorter than the last word or turn);
                the public URL; published_at (Senate upload time) and sha256_audio (Assembly
                audio) when known, else null
   asr          engine = the model asr.json names; made_at = when asr.json was written, New York
                time; pipeline_commit from --pipeline-commit / PIPELINE_COMMIT, else null;
-               chunked = asr.json has "pieces" (LONG_AUDIO=pieces cut the audio)
+               chunked = asr.json's "pieces" count is more than 1 (LONG_AUDIO=pieces cut the audio)
   segments     Senate: the named turns, in whole milliseconds, label SPEAKER_<voice>; a name
                only when it is set, is not a role (PRESIDING, SECRETARY, CHAIR, CLERK), and a
                guest's name only when verify_guests.py verified it (the official spelling).
@@ -66,8 +77,11 @@ Field mapping (docs/machine-transcripts.md):
 Never exported: the pipeline's own id, clip_dir, caption_status, date_source, meta_version, the
 year fields of the metadata, any path or machine name.
 
-Exit codes: 0 done (something exported or nothing new); 1 one or more finished videos were
-unexportable (the rest exported); 2 usage error or a folder is missing.
+Exit codes (the first that applies): 2 usage error, or a folder unset, missing, unreadable or
+empty (nothing written); 4 a mass retraction refused (nothing written; WARN line); 1 one or more
+finished videos were unexportable (the rest exported); 3 published records were retracted, or
+every video in out/ is pending (a WARN line either way, for the morning status); 0 done
+(something exported, or nothing new).
 """
 from __future__ import annotations
 
@@ -110,7 +124,8 @@ CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 # Words that say what kind of sitting it is, not which one (for sittings()).
 TOPIC_STOP = set("""a an and at for in of on the to joint legislative public budget hearing hearings session sessions
 senate assembly state new york ny committee committees meeting standing executive proposal fiscal year sfy fy
-regular extraordinary floor house part video live stream""".split()) | {
+regular extraordinary floor house part pt cont continued continuation topic video live stream
+ii iii iv vi vii viii ix""".split()) | {
     m.lower() for m in ("January February March April May June July August September October November December".split()
                         + "Jan Feb Mar Apr Jun Jul Aug Sep Sept Oct Nov Dec".split())}
 
@@ -204,6 +219,13 @@ def pending_reason(out_dir, vid):
 # guess from the video's upload time and is never published; an Assembly clip's date is the
 # Granicus listing's own (official), so an asm- id with no date_source counts as "granicus".
 KNOWN_DATE_SOURCES = {"title", "official", "granicus"}
+# Which stated source may date which kind of recording: a YouTube video's date comes from its title
+# or an official list, never from a Granicus listing; an Assembly clip's from its Granicus listing
+# or an official list, never from a YouTube title.
+ALLOWED_DATE_SOURCES = {"yt": {"title", "official"}, "granicus": {"granicus", "official"}}
+# A title date this many days before the YouTube upload is held for a person to review (a title
+# copied from an older video, a typo in the year). Setting date_source "official" clears it.
+TITLE_BEFORE_UPLOAD_DAYS = 30
 
 
 def date_hold(vid, meta, today: dt.date):
@@ -215,11 +237,33 @@ def date_hold(vid, meta, today: dt.date):
     if src not in KNOWN_DATE_SOURCES:
         what = "a guess from the upload date" if src == "upload" else f"from no stated source ({src!r})"
         return f"event date {day} is {what}; it waits for a title or official date"
+    kind = "granicus" if vid.startswith("asm-") else "yt"
+    if src not in ALLOWED_DATE_SOURCES[kind]:
+        return f"event date {day} has date_source {src!r}, which cannot date a {'Granicus clip' if kind == 'granicus' else 'YouTube video'}"
     try:
         if dt.date.fromisoformat(day) > today:
             return f"event date {day} is after today in New York ({today.isoformat()}); not published early"
     except (TypeError, ValueError):
         return None          # build() lists a bad date unexportable
+    return None
+
+
+def title_date_hold(vid, meta, audio):
+    """None unless a Senate title date is more than TITLE_BEFORE_UPLOAD_DAYS before the upload
+    (info.json timestamp); then why the video waits for a person. Only date_source "title"."""
+    if vid.startswith("asm-") or meta.get("date_source") != "title":
+        return None
+    ts = senate_info(audio, vid).get("timestamp")
+    try:
+        day = dt.date.fromisoformat(meta["event_date"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not isinstance(ts, (int, float)) or isinstance(ts, bool):
+        return None
+    up = dt.datetime.fromtimestamp(ts, dt.timezone.utc).astimezone(NY).date()
+    if (up - day).days > TITLE_BEFORE_UPLOAD_DAYS:
+        return (f"needs review: the title date {day.isoformat()} is {(up - day).days} days before the upload "
+                f"({up.isoformat()}); a person fixes the title or sets date_source \"official\"")
     return None
 
 
@@ -358,12 +402,20 @@ def number(x):
 
 
 def chunked(asr) -> bool:
-    """asr.py (LONG_AUDIO=pieces) writes "pieces": {"count": n, ...} when it cut the audio; an older
-    file may say "chunked": true."""
+    """asr.py (LONG_AUDIO=pieces) writes "pieces": {"count": n, "piece_seconds", "overlap_seconds"}
+    when it cut the audio (pieces.transcribe_in_pieces); chunked only for more than one piece. An
+    older file may say "chunked": true."""
     p = asr.get("pieces")
-    if isinstance(p, dict) and isinstance(p.get("count"), int) and not isinstance(p.get("count"), bool) and p["count"] >= 1:
-        return True
+    if isinstance(p, dict):
+        n = p.get("count")
+        return isinstance(n, int) and not isinstance(n, bool) and n > 1   # one piece is the whole audio
     return asr.get("chunked") is True
+
+
+def slack(seconds):
+    """How far the last word or turn may run past a known length (the metadata's hours are rounded
+    to 0.01 h = 36 s): 60 seconds or 2 percent, whichever is more."""
+    return max(60.0, 0.02 * seconds)
 
 
 def build(vid, out_dir, audio, assembly_roots, pipeline_commit):
@@ -412,11 +464,17 @@ def build(vid, out_dir, audio, assembly_roots, pipeline_commit):
         segments_of = lambda d: senate_segments(named, guests, d)  # noqa: E731
         last_word = max([last_word] + [t.get("e") for t in named["turns"] if isinstance(t, dict)
                                        and isinstance(t.get("e"), (int, float)) and not isinstance(t.get("e"), bool)])
-    if duration is None:
+    known = duration
+    if known is None:
         hours = number(meta.get("hours"))
-        duration = max(round(hours * 3600, 3), last_word) if hours else (last_word or None)
-    elif last_word > duration:
-        duration = last_word     # speech past the listed length: the length is short, not the speech
+        known = round(hours * 3600, 3) if hours else None
+    if known is None:
+        duration = last_word or None
+    elif last_word > known + slack(known):
+        raise Unexportable(f"a word or turn ends at {last_word:g} s, past the recording's {known:g} s; "
+                           "the times are wrong, not the length")
+    else:
+        duration = max(known, last_word)   # a little speech past the listed length: the length is short
     if not duration or duration > 86400:
         raise Unexportable("no duration (or one over a day)")
     duration = ms_number(duration)
@@ -444,38 +502,113 @@ def build(vid, out_dir, audio, assembly_roots, pipeline_commit):
 
 
 # --- sittings --------------------------------------------------------------------------------
+def _tokens(text: str) -> frozenset:
+    return frozenset(w for w in re.findall(r"[a-z]+", text) if w not in TOPIC_STOP and len(w) > 1)
+
+
 def topic(title: str) -> frozenset:
-    words = re.findall(r"[a-z]+", re.sub(r"\([^)]*\)", " ", title.lower()))
-    return frozenset(w for w in words if w not in TOPIC_STOP and len(w) > 1)
+    """The words of a title that say which sitting it is: no kind words, months, dates, part numbers
+    or continuation words ("Continued", "Pt. 2", "Part II")."""
+    return _tokens(re.sub(r"\([^)]*\)", " ", title.lower()))
 
 
-def sittings(records: dict, unexportable: list):
+def phrases(title: str) -> frozenset:
+    """The title's topic as a set of listed topics: "Topic Health/Medicaid" -> {health}, {medicaid}.
+    A list is split at "/", ",", ";", "&", " and " and " - "; each piece keeps all its words, so
+    "Higher Education" stays one phrase that "Education" is not."""
+    t = re.sub(r"\([^)]*\)", " ", title.lower())
+    return frozenset(p for p in (_tokens(x) for x in re.split(r"[/,;&]|\s-\s|\band\b", t)) if p)
+
+
+def same_sitting(a: str, b: str) -> bool:
+    """Two titles name one sitting when their topic words are the same, or when every listed topic of
+    one is a listed topic of the other (a joint hearing filmed as "Health/Medicaid" by one chamber
+    and "Health" by the other). One topic merely holding the other's words is not enough:
+    "Education" and "Higher Education" are two hearings."""
+    ta, tb = topic(a), topic(b)
+    if ta == tb:
+        return True
+    if not ta or not tb:
+        return False
+    pa, pb = phrases(a), phrases(b)
+    return bool(pa) and bool(pb) and (pa <= pb or pb <= pa)
+
+
+SITTINGS_FILE = "sittings.json"
+
+
+def load_ordinals(out, prev_dir):
+    """The ordinals given so far: {"<chamber>:<day>:<kind>:<type>": [[title, ...] per ordinal]}.
+    From <out>/sittings.json; when that is missing, from the last generation's records."""
+    state = read_json(os.path.join(out, SITTINGS_FILE))
+    if isinstance(state, dict) and isinstance(state.get("days"), dict):
+        return {k: [list(t) for t in v] for k, v in state["days"].items() if isinstance(v, list)}
+    days = {}
+    if prev_dir:
+        for f in sorted(glob.glob(os.path.join(glob.escape(prev_dir), "*" + SUFFIX))):
+            rec = read_json(f)
+            try:
+                chamber, day, kind, stype, n = rec["sitting_id"].rsplit(":", 4)
+                n, title = int(n), rec["media"]["title"]
+            except (TypeError, KeyError, ValueError, AttributeError):
+                continue
+            slots = days.setdefault(f"{chamber}:{day}:{kind}:{stype}", [])
+            while len(slots) < n:
+                slots.append([])
+            slots[n - 1].append(title)
+    return days
+
+
+def save_ordinals(out, days):
+    write_atomic(os.path.join(out, SITTINGS_FILE), encode({"format": 1, "days": days}))
+
+
+def sittings(records: dict, unexportable: list, ordinals: dict = None):
     """Fill in each record's sitting_id. Recordings with the same chamber, day, kind and session type
-    are one sitting when their title topics are the same words ("Senate Session 01/06/2027" and its
-    "Part 2" are one floor sitting; the Senate's and the Assembly's videos of one joint hearing are
-    one sitting). One topic holding the other is not enough: "Education" and "Higher Education" are
-    two hearings. A title with no topic words joins only other such titles; when that day also has
-    sittings with a topic, it could be any of them, so it is unexportable and a person decides.
-    Ordinals follow the topics in alphabetical order, from 1."""
+    are one sitting when same_sitting() says so for any two of them ("Senate Session 01/06/2027",
+    its "- Continued" and its "Pt. 2" are one floor sitting; the Senate's and the Assembly's videos
+    of one joint hearing are one sitting). A title with no topic words joins only other such
+    titles; when that day also has sittings with a topic, it could be any of them, so it is
+    unexportable and a person decides.
+    Ordinals are stable: a sitting keeps the ordinal it was first given (`ordinals`, kept in
+    <out>/sittings.json and updated here); a new sitting takes the next free one, new sittings of
+    one run in alphabetical order of their topics."""
+    ordinals = {} if ordinals is None else ordinals
     groups = {}
     for sid, rec in records.items():
         k = rec["data_key"]
         groups.setdefault((k["chamber"], k["event_date"], k["kind"], k["session_type"]), []).append(sid)
     for (chamber, day, kind, stype), sids in groups.items():
-        by_topic = {}
-        for sid in sorted(sids):
-            by_topic.setdefault(topic(records[sid]["media"]["title"]), []).append(sid)
-        if frozenset() in by_topic and len(by_topic) > 1:
+        title = {sid: records[sid]["media"]["title"] for sid in sids}
+        bare = [sid for sid in sorted(sids) if not topic(title[sid])]
+        if bare and len(bare) < len(sids):
             unexportable.extend((sid, "its title names no topic and other sittings that day do; a person decides which")
-                                for sid in by_topic.pop(frozenset()))
-        found = sorted(by_topic.items(), key=lambda g: (" ".join(sorted(g[0])), min(g[1])))
-        if len(found) > 99:
-            for _, members in found[99:]:
-                unexportable.extend((sid, "more than 99 sittings that day") for sid in members)
-            found = found[:99]
-        for n, (_, members) in enumerate(found, 1):
-            for sid in members:
-                records[sid]["sitting_id"] = f"{chamber}:{day}:{kind}:{stype}:{n}"
+                                for sid in bare)
+            sids = [sid for sid in sids if sid not in bare]
+        # one sitting = the recordings joined by same_sitting(), directly or through another
+        clusters = []
+        for sid in sorted(sids):
+            hit = [c for c in clusters if any(same_sitting(title[sid], title[o]) for o in c)]
+            merged = [sid] + [o for c in hit for o in c]
+            clusters = [c for c in clusters if c not in hit] + [merged]
+        key = f"{chamber}:{day}:{kind}:{stype}"
+        slots = ordinals.setdefault(key, [])
+        placed, new = [], []
+        for c in clusters:
+            known = [n for n, seen in enumerate(slots) if any(same_sitting(title[sid], t) for sid in c for t in seen)]
+            (placed if known else new).append((min(known) if known else None, c))
+        new.sort(key=lambda x: (" ".join(sorted(topic(title[min(x[1])]))), min(x[1])))
+        for _, c in new:
+            slots.append([])
+            placed.append((len(slots) - 1, c))
+        for n, c in placed:
+            if n >= 99:
+                unexportable.extend((sid, "more than 99 sittings that day") for sid in c)
+                continue
+            for sid in c:
+                records[sid]["sitting_id"] = f"{key}:{n + 1}"
+                if title[sid] not in slots[n]:
+                    slots[n].append(title[sid])
     for sid, _ in unexportable:
         records.pop(sid, None)
 
@@ -516,29 +649,73 @@ def generation_name(out, when: dt.datetime, commit):
     return name
 
 
-def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=None, log=print):
+class InputMissing(Exception):
+    """A folder is not set, missing, unreadable or empty: exit 2, nothing written (empty is not done)."""
+
+
+# A generation that would drop more than this many published records (or the share below) is not
+# written unless the operator says so (--allow-mass-retract); the manifest then says
+# "allow_mass_retract": true so the importer knows the drop is meant. One record dropping never
+# needs the flag; every record dropping always does.
+MASS_RETRACT_COUNT = 5
+MASS_RETRACT_SHARE = 0.20
+
+
+def is_mass_retract(dropped: int, before: int, after: int) -> bool:
+    """docs/machine-transcripts-transport.md, "Retraction": dropped >= 2 and (dropped > 5 or
+    dropped > 20% of the last generation), or a non-empty generation followed by an empty one."""
+    if before and not after:
+        return True
+    return dropped >= 2 and (dropped > MASS_RETRACT_COUNT or dropped > MASS_RETRACT_SHARE * before)
+
+
+def vid_of_source(sid):
+    return sid.split(":", 1)[1] if sid.startswith("yt:") else "asm-" + sid.split(":", 1)[1]
+
+
+def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=None, log=print, allow_mass_retract=False):
     """Export every finished, delivered video under <home>/out into a new generation in <out>.
-    Returns {"generation", "exported", "unchanged", "retracted", "pending", "unexportable"}.
-    The folders have no default: --home / SENATE_DIARIZE_HOME and --audio / SENATE_AUDIO_ROOT."""
+    Returns {"generation", "exported", "unchanged", "kept", "retracted", "pending", "unexportable",
+    "refused"}. The folders have no default: --home / SENATE_DIARIZE_HOME and --audio /
+    SENATE_AUDIO_ROOT. Raises InputMissing (exit 2) for a folder that is unset, missing, unreadable
+    or (out/) empty."""
     home = home or os.environ.get("SENATE_DIARIZE_HOME")
     audio = audio or os.environ.get("SENATE_AUDIO_ROOT")
     if not home:
-        raise FileNotFoundError("no pipeline folder: give --home or set SENATE_DIARIZE_HOME")
+        raise InputMissing("no pipeline folder: give --home or set SENATE_DIARIZE_HOME")
     if not audio:
-        raise FileNotFoundError("no Senate audio folder: give --audio or set SENATE_AUDIO_ROOT")
+        raise InputMissing("no Senate audio folder: give --audio or set SENATE_AUDIO_ROOT")
+    if not os.path.isdir(audio):
+        raise InputMissing(f"the Senate audio folder {audio} is missing (not mounted?)")
     roots = assembly if assembly is not None else [r for r in os.environ.get("ASSEMBLY", "").split(":") if r]
+    for r in roots:
+        if not os.path.isdir(r):
+            raise InputMissing(f"the Assembly archive root {r} is missing (not mounted?)")
     if pipeline_commit is not None and not re.fullmatch(r"[0-9a-f]{40}", pipeline_commit):
         pipeline_commit = None
     out_dir = os.path.join(home, "out")
     if not os.path.isdir(out_dir):
-        raise FileNotFoundError(f"no out folder at {out_dir}")
+        raise InputMissing(f"no out folder at {out_dir}")
+    try:
+        names = os.listdir(out_dir)
+    except OSError as e:
+        raise InputMissing(f"the out folder {out_dir} cannot be read ({e.strerror})") from None
+    ids = sorted(n[: -len(".meta.json")] for n in names if n.endswith(".meta.json") and not n.startswith("."))
+    if not ids:
+        raise InputMissing(f"the out folder {out_dir} is empty (no <id>.meta.json): empty is not done, nothing written")
     os.makedirs(out, exist_ok=True)
     when = now_ny(now)
 
-    ids = sorted(os.path.basename(p)[: -len(".meta.json")] for p in glob.glob(os.path.join(glob.escape(out_dir), "*.meta.json")))
-    pending, problems, records = [], [], {}
+    # transient: the video is not (or not yet again) whole on disk; its last published version stays.
+    # definite: the record itself says it must not be published (see the docstring at the top).
+    pending, transient, problems, records = [], set(), [], {}
     for vid in ids:
-        why = pending_reason(out_dir, vid) or date_hold(vid, read_json(os.path.join(out_dir, vid + ".meta.json")), when.date())
+        meta = read_json(os.path.join(out_dir, vid + ".meta.json"))
+        why = pending_reason(out_dir, vid)
+        if why:
+            transient.add(vid)
+        else:
+            why = date_hold(vid, meta, when.date()) or title_date_hold(vid, meta, audio)
         if why:
             pending.append({"id": vid, "reason": why})
             continue
@@ -551,46 +728,64 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
             problems.append((vid, f"{rec['source_id']} is exported from another id already"))
             continue
         records[rec["source_id"]] = rec
-    late = []
-    sittings(records, late)
-    vid_of = {session_clock.source_id_of(v): v for v in ids if _sid_ok(v)}
-    problems += [(vid_of.get(sid, sid), why) for sid, why in late]
-    unexportable = [{"id": v, "reason": why} for v, why in sorted(problems)]
 
     prev = latest_generation(out)
     prev_dir = os.path.join(out, prev) if prev else None
     prev_files = {}
     if prev_dir:
         man = read_json(os.path.join(prev_dir, "manifest.json")) or {}
-        prev_files = {f["name"]: f for f in man.get("files", []) if isinstance(f, dict) and isinstance(f.get("name"), str)}
-    exported, unchanged = [], []
-    staged = {}
+        prev_files = {f["name"]: f for f in man.get("files", []) if isinstance(f, dict) and isinstance(f.get("name"), str)
+                      and f["name"].endswith(SUFFIX) and os.path.isfile(os.path.join(prev_dir, f["name"]))}
+
+    ordinals = load_ordinals(out, prev_dir)
+    late = []
+    sittings(records, late, ordinals)
+    vid_of = {session_clock.source_id_of(v): v for v in ids if _sid_ok(v)}
+    problems += [(vid_of.get(sid, sid), why) for sid, why in late]
+    unexportable = [{"id": v, "reason": why} for v, why in sorted(problems)]
+
+    exported, unchanged, kept = [], [], []
+    staged = {}       # name -> bytes, or None for a file linked unchanged from the last generation
     for sid, rec in sorted(records.items()):
         body = encode(rec)
         name = file_name(sid)
         if name in prev_files and prev_files[name].get("sha256") == sha256_hex(body):
             unchanged.append(sid)
+            staged[name] = None
         else:
             exported.append(sid)
-        staged[name] = body
-    # Nothing is carried over: a record in the last generation that this run cannot vouch for
-    # (pending, unexportable, or no longer in out/) drops out, and is listed as retracted.
+            staged[name] = body
     why_of = {v["id"]: v["reason"] for v in pending}
     why_of.update({u["id"]: u["reason"] for u in unexportable})
     retracted = []
     for name in sorted(prev_files):
-        if name in staged or not name.endswith(SUFFIX):
+        if name in staged:
             continue
         sid = name[: -len(SUFFIX)].replace("_", ":", 1)
-        vid = sid.split(":", 1)[1] if sid.startswith("yt:") else "asm-" + sid.split(":", 1)[1]
-        retracted.append({"source_id": sid, "reason": why_of.get(vid, "no longer finished in out/")})
+        vid = vid_of_source(sid)
+        if vid in transient:
+            # still growing, being copied, not re-marked done: keep what was published
+            kept.append({"source_id": sid, "reason": why_of[vid]})
+            staged[name] = None
+        else:
+            retracted.append({"source_id": sid, "reason": why_of.get(vid, "no longer in out/ (its metadata is gone)")})
 
-    write_atomic(os.path.join(out, "unexportable.json"),
-                 encode({"at": ny_iso(when), "unexportable": unexportable, "pending": pending, "retracted": retracted}))
-    result = {"generation": None, "exported": exported, "unchanged": unchanged, "retracted": retracted,
-              "pending": pending, "unexportable": unexportable}
+    refused = is_mass_retract(len(retracted), len(prev_files), len(staged)) and not allow_mass_retract
+    report = {"at": ny_iso(when), "unexportable": unexportable, "pending": pending, "kept": kept, "retracted": retracted}
+    if refused:
+        report["refused"] = (f"this run would retract {len(retracted)} of the {len(prev_files)} published records "
+                             f"(generation {prev}); not written. Check the folders; if the drop is meant, "
+                             "run again with --allow-mass-retract")
+    write_atomic(os.path.join(out, "unexportable.json"), encode(report))
+    result = {"generation": None, "exported": exported, "unchanged": unchanged, "kept": kept, "retracted": retracted,
+              "pending": pending, "unexportable": unexportable, "refused": refused}
+    if refused:
+        log(f"export: WARN {report['refused']}")
+        return result
+    save_ordinals(out, ordinals)
     if not exported and not retracted:
-        log(f"export: nothing new ({len(unchanged)} unchanged, {len(pending)} pending, {len(unexportable)} unexportable)")
+        log(f"export: nothing new ({len(unchanged)} unchanged, {len(kept)} kept, {len(pending)} pending, "
+            f"{len(unexportable)} unexportable)")
         return result
 
     gen = generation_name(out, when, pipeline_commit)
@@ -601,7 +796,7 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
         for name in sorted(staged):
             dest = os.path.join(stage, name)
             body = staged[name]
-            if name in prev_files and prev_files[name].get("sha256") == sha256_hex(body):
+            if body is None:
                 src = os.path.join(prev_dir, name)
                 try:
                     os.link(src, dest)
@@ -615,6 +810,8 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
             files.append({"name": name, "sha256": sha256_hex(body), "bytes": len(body), "segments": segs})
         manifest = {"format": 1, "kind": "machine-transcript-export", "generation": gen, "created_at": ny_iso(when),
                     "files": files, "counts": {"files": len(files), "segments": sum(f["segments"] for f in files)}}
+        if allow_mass_retract and is_mass_retract(len(retracted), len(prev_files), len(staged)):
+            manifest["allow_mass_retract"] = True
         write_atomic(os.path.join(stage, "manifest.json"), (json.dumps(manifest, indent=2) + "\n").encode("utf-8"))
         os.rename(stage, os.path.join(out, gen))
     except BaseException:
@@ -624,8 +821,8 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
         raise
     write_atomic(os.path.join(out, "LATEST"), (gen + "\n").encode("utf-8"))
     result["generation"] = gen
-    log(f"export: generation {gen}: exported {len(exported)}, unchanged {len(unchanged)}, retracted {len(retracted)}, "
-        f"pending {len(pending)}, unexportable {len(unexportable)}")
+    log(f"export: generation {gen}: exported {len(exported)}, unchanged {len(unchanged)}, kept {len(kept)}, "
+        f"retracted {len(retracted)}, pending {len(pending)}, unexportable {len(unexportable)}")
     return result
 
 
@@ -644,18 +841,32 @@ def main(argv=None) -> int:
     ap.add_argument("--audio", help="the Senate audio root with <year>/<id>.info.json (default SENATE_AUDIO_ROOT)")
     ap.add_argument("--assembly", help="Assembly archive roots, colon-separated (default ASSEMBLY)")
     ap.add_argument("--pipeline-commit", default=os.environ.get("PIPELINE_COMMIT"), help="the 40-character commit these scripts came from")
+    ap.add_argument("--allow-mass-retract", action="store_true",
+                    help="write a generation even when it drops many published records (see the docstring)")
     a = ap.parse_args(argv)
     try:
         r = run(a.out, home=a.home, audio=a.audio,
-                assembly=[x for x in a.assembly.split(":") if x] if a.assembly else None, pipeline_commit=a.pipeline_commit)
-    except FileNotFoundError as e:
+                assembly=[x for x in a.assembly.split(":") if x] if a.assembly else None, pipeline_commit=a.pipeline_commit,
+                allow_mass_retract=a.allow_mass_retract)
+    except InputMissing as e:
         print(f"export: {e}", file=sys.stderr)
         return 2
     for u in r["unexportable"]:
         print(f"export: unexportable {u['id']}: {u['reason']}")
+    for x in r["kept"]:
+        print(f"export: kept {x['source_id']} (last published version): {x['reason']}")
     for x in r["retracted"]:
-        print(f"export: retracted {x['source_id']}: {x['reason']}")
-    return 1 if r["unexportable"] else 0
+        print(f"export: {'would retract' if r['refused'] else 'retracted'} {x['source_id']}: {x['reason']}")
+    if r["refused"]:
+        return 4
+    if r["retracted"]:
+        print(f"export: WARN {len(r['retracted'])} published record(s) retracted in generation {r['generation']}")
+    nothing = not r["exported"] and not r["unchanged"] and not r["unexportable"]
+    if nothing:
+        print(f"export: WARN every video in out/ is pending ({len(r['pending'])}); nothing could be exported")
+    if r["unexportable"]:
+        return 1
+    return 3 if r["retracted"] or nothing else 0
 
 
 if __name__ == "__main__":

@@ -40,8 +40,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `scripts/import-machine-transcripts.js` (no rejects, the same hashes). The scheduler rehearsal
   adds an export step: batch, export, import into a scratch database, and the built MCP's
   machine-transcript query for `find_video_by_date` answering for the day.
-  `launchd/machine-transcript-export.plist.example` runs it at 4:15 am New York time (example
-  only). The transport (#192) is not built. `datakey.py` stays, pinned to the session clock.
+  `launchd/machine-transcript-export.plist.example` runs it at 3:45 am New York time (example
+  only). Only a known event date (title or official) is exported; an upload-date guess, or a date
+  after today in New York, waits as pending with its reason. Nothing is carried over: a recording
+  the run cannot vouch for drops out and is listed as retracted. Sittings group by identical title
+  topics. The transport (#192) is not built. `datakey.py` stays, pinned to the session clock.
 - **`pipeline/audio/`: Senate video audio scripts** (#172). The batch scripts that download
   Senate YouTube audio, transcribe it locally (mlx-whisper), group voices (TitaNet via
   sherpa-onnx) and name speakers from cues, the official floor transcript and a voiceprint

@@ -274,14 +274,23 @@ and every file says so.
 - **Only finished work.** A video is exported only when `out/done/<id>` exists, its
   `out/<id>.manifest.json` lists files that are all there at the listed sizes, and its metadata,
   words and (Senate) named turns are whole. Anything else is "pending" and waits for a later run.
+- **Known dates only.** The event date must come from the title or an official list
+  (`date_source` `title` or `official`; an Assembly clip's date is the Granicus listing's). An
+  upload-date guess (`date_source` `upload`) or no stated source is pending, with the reason, and
+  is never published. A date after today in New York is pending too (never published early). The
+  session year is the session clock's; metadata that disagrees is unexportable.
 - **Listed, never guessed.** A finished video with no event date, an id that is not a YouTube id
   or a clip, no words, no Granicus view, or a private string in its metadata (a path, an email, a
   login word) is listed in `<folder>/unexportable.json` and on stdout with the reason (exit 1).
+  Pending videos are listed there too, each with its reason.
 - **Generations.** Each run that finds something new writes a whole new folder,
   `<folder>/mt-<New York date>-<commit sha7>` (`-2`, `-3` for a second one that day), in a hidden
-  staging folder renamed into place, then `<folder>/LATEST`. A generation is cumulative: an
-  unchanged file is linked from the last one, not written again; a video no longer in `out/` is
-  carried over. A run with nothing new writes no generation. Older generations are kept. Import:
+  staging folder renamed into place, then `<folder>/LATEST`. A generation holds every recording
+  this run can vouch for; an unchanged file is linked from the last one, not written again.
+  Nothing is carried over: a recording that is now pending, unexportable or gone from `out/` drops
+  out of the next generation and is listed under `retracted` (with the reason) in
+  `unexportable.json`. The importer does not yet delete a dropped recording from a database it
+  already loaded (#199 follow-up). A run with nothing new and nothing retracted writes no generation. Older generations are kept. Import:
   `node scripts/import-machine-transcripts.js --db=<build copy> --dir=<folder>/$(cat <folder>/LATEST)`.
   How a generation reaches the server is still open (#192); nothing here sends it anywhere.
 - **Fields.** Senate segments are the named turns in whole milliseconds, labeled
@@ -290,17 +299,22 @@ and every file says so.
   segments are the words grouped into sentences, with no speaker and never a name (#189). A turn
   over 20,000 characters is cut at spaces. `made_at` is when `asr.json` was written (New York
   time); `pipeline_commit` comes from `PIPELINE_COMMIT` (else null). Duration: the Senate
-  `info.json` or the clip's `media.json`, else the metadata's hours, never shorter than the last word.
+  `info.json` or the clip's `media.json`, else the metadata's hours; never shorter than the last
+  word or turn (speech past a listed length keeps its own speaker). `chunked` is true when
+  `asr.json` has `pieces` (`LONG_AUDIO=pieces`).
 - **Sittings.** Recordings with the same chamber, date, kind and session type are one sitting when
-  their title topics agree (one holds the other's words, or one has none), so the Senate's and the
-  Assembly's videos of one joint hearing share a `sitting_id`. Ordinals follow the topics in
-  alphabetical order. A recording that fits two sittings that day is listed for a person to decide.
+  their title topics are the same words, so the Senate's and the Assembly's videos of one joint
+  hearing share a `sitting_id`, and "Education" and "Higher Education" stay two hearings. A title
+  with no topic joins only other such titles; on a day whose other sittings have a topic it is
+  listed for a person to decide. Ordinals follow the topics in alphabetical order.
   `session_type` is the metadata's, else `regular`.
 - **Never exported:** the pipeline's id, `clip_dir`, `caption_status`, `date_source`,
   `meta_version`, the metadata's year fields, any path or machine name.
 
-Schedule: `launchd/machine-transcript-export.plist.example`, 4:15 am New York time on the main
-machine (after the night's batch, before the hosted refresh at 4:30). Copy
+Schedule: `launchd/machine-transcript-export.plist.example`, 3:45 am New York time on the main
+machine, 45 minutes before the hosted refresh at 4:30 (a late run does no harm: the refresh takes
+the last whole generation). `--home`/`SENATE_DIARIZE_HOME` and `--audio`/`SENATE_AUDIO_ROOT`
+have no default. Copy
 `export_transcripts.py` and `pipeline/common/session_clock.py` next to the other scripts.
 Tests: `python3 pipeline/audio/test_export_transcripts.py` (the cross-language test runs the Node
 importer on the Python export when `npm ci` has been run).

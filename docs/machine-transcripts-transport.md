@@ -16,8 +16,11 @@ The exporter on the main machine writes one generation per night: the export fil
 
 The importer refuses the whole generation (nothing written, exit 3) if a file is missing,
 extra, a different size or a different SHA-256, or the counts do not add up. Each good file is
-then checked on its own. A generation is cumulative (every recording to date), so a lost night
-is repaired by the next one, and an unchanged file costs nothing (no-op).
+then checked on its own. A generation is cumulative (every recording the exporter can vouch for
+that night), so a lost night is repaired by the next one, and an unchanged file costs nothing
+(no-op). A recording the exporter can no longer vouch for drops out and is listed as retracted in
+the exporter's `unexportable.json`; the importer does not yet remove it from a database it already
+loaded (open follow-up).
 
 ## Option A: a public, versioned machine-transcript data release (recommended)
 
@@ -66,7 +69,7 @@ generation folder for replay.
 
 Owner of the nightly export and publish: the main machine's pipeline
 (`pipeline/audio/export_transcripts.py`, scheduled by
-`pipeline/audio/launchd/machine-transcript-export.plist.example` at 4:15 am; it writes
+`pipeline/audio/launchd/machine-transcript-export.plist.example` at 3:45 am; it writes
 `<folder>/<generation>/` and `<folder>/LATEST`, and sends nothing). Owner of the import: the
 corpus build and the hosted refresh. Schedule: after the main machine's transcription finishes,
 before the hosted refresh at 04:30 New York time.

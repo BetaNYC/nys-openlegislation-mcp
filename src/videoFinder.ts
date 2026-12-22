@@ -158,7 +158,8 @@ const titleCase = (s: string) => s.toLowerCase().replace(/\b([a-z])/g, (c) => c.
 
 /** Words every hearing title has, which say nothing about which hearing it is. */
 const TITLE_FILLER = new Set(["joint", "legislative", "legislature", "public", "hearing", "hearings", "budget", "executive",
-  "proposal", "the", "and", "for", "state", "senate", "assembly", "committee", "committees", "fiscal", "year", "sfy"]);
+  "proposal", "the", "and", "for", "state", "senate", "assembly", "committee", "committees", "fiscal", "year", "sfy",
+  "standing", "new", "york", "regarding", "concerning", "with", "from"]);
 
 class Events {
   private map = new Map<string, VideoEvent>();
@@ -191,16 +192,17 @@ class Events {
     for (const [k, v] of this.map) if (v === e) this.map.delete(k);
   }
   /**
-   * The joint hearing that day a Senate hearing title belongs to (#200 H8; #177 review). The two
-   * chambers word one hearing's title differently ("Joint Legislative Budget Hearing:
-   * Transportation" and "JOINT LEGISLATIVE PUBLIC HEARING ON THE 2027-2028 EXECUTIVE BUDGET
-   * PROPOSAL: TRANSPORTATION"), so:
-   * - the same title (case, spacing and punctuation aside) joins;
-   * - a title with the word "joint" joins the day's only joint hearing (unless both name
-   *   subjects and share none: then it is possible), or of several the one sharing the most subject words when that
-   *   is one hearing;
-   * - otherwise joint hearings that day sharing a subject word are `possible`: shown as such,
-   *   never joined, and never let the answer claim no transcript exists.
+   * The joint hearing that day a Senate hearing title belongs to (#200 H8; #177 review, rounds 1
+   * and 2). The two chambers word one hearing's title differently ("Joint Legislative Budget
+   * Hearing: Transportation" and "JOINT LEGISLATIVE PUBLIC HEARING ON THE 2027-2028 EXECUTIVE
+   * BUDGET PROPOSAL: TRANSPORTATION"). Two levels of evidence:
+   * - confirmed (strong): the same title (case, spacing and punctuation aside); or the same date,
+   *   the word "joint" in the Senate's title, and subject words (generic words such as joint,
+   *   budget, hearing, public, senate, assembly, committee left out) that all appear in exactly one
+   *   of the day's joint hearings. A title that adds its own subject ("Joint Senate Task Force on
+   *   Transportation Safety") or has none ("Joint Budget Hearing") is not strong evidence.
+   * - possible (weak): every other same-day joint hearing. Shown as possible, never joined, and
+   *   never lets the answer say no transcript exists.
    */
   joint(date: string, title: string): { event?: VideoEvent; possible: VideoEvent[] } {
     const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -211,19 +213,11 @@ class Events {
     if (exact) return { event: exact, possible: [] };
     const words = (t: string) => new Set(norm(t).split(" ").filter((w) => w.length > 2 && !/^\d+$/.test(w) && !TITLE_FILLER.has(w)));
     const mine = words(title);
-    const scored = sameDay.map((e) => ({ e, n: [...words(e.title ?? "")].filter((w) => mine.has(w)).length }));
-    if (/\bjoint\b/.test(want)) {
-      // One joint hearing that day: joined unless both titles name subjects and share none (a
-      // "Joint Senate Task Force" hearing is not the joint budget hearing).
-      if (sameDay.length === 1 && (scored[0].n > 0 || mine.size === 0 || words(sameDay[0].title ?? "").size === 0)) {
-        return { event: sameDay[0], possible: [] };
-      }
-      const best = Math.max(0, ...scored.map((x) => x.n));
-      const top = scored.filter((x) => x.n === best);
-      if (best > 0 && top.length === 1) return { event: top[0].e, possible: [] };
-      return { possible: sameDay };
+    if (/\bjoint\b/.test(want) && mine.size > 0) {
+      const holds = sameDay.filter((e) => { const theirs = words(e.title ?? ""); return [...mine].every((w) => theirs.has(w)); });
+      if (holds.length === 1) return { event: holds[0], possible: [] };
     }
-    return { possible: scored.filter((x) => x.n > 0).map((x) => x.e) };
+    return { possible: sameDay };
   }
 }
 
@@ -718,8 +712,8 @@ export async function findVideoByDate(apiKey: ApiKey, date: string, chamber?: Ch
         const title = String(r.title ?? r.filename ?? "");
         const tool = { name: "get_hearing_transcript", arguments: { filename: String(r.filename ?? r.id) } };
         const { event: joint, possible } = ev.joint(date, title);
-        // A same-day joint hearing this title may be (worded differently, no "joint"): shown as
-        // possible on it, so it never reads as having no transcript (#177 review).
+        // A same-day joint hearing this title may be (weak evidence): shown as possible on it, so
+        // it never reads as having no transcript and is never confirmed (#177 review, round 2).
         for (const p of possible) {
           add(p.record, { what: `possible hearing transcript: the Senate's title differs ("${title}"), not confirmed as this hearing`, tool });
           add(p.missing, "A Senate hearing transcript that day may be this hearing's, but its title differs: check it before relying on it.");
@@ -730,7 +724,7 @@ export async function findVideoByDate(apiKey: ApiKey, date: string, chamber?: Ch
         e.place ??= typeof r.address === "string" ? r.address.replace(/^Location:\s*/i, "").replace(/\s+/g, " ").trim() : null;
         add(e.what_happened, "Senate public hearing (its transcript is out)");
         if (joint && joint.title && joint.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() !== title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()) {
-          add(e.what_happened, `The Senate titles this transcript "${title}" (joined by date and the word "joint")`);
+          add(e.what_happened, `The Senate titles this transcript "${title}" (joined by date, the word "joint" and its subject)`);
         }
         add(e.record, { what: "hearing transcript", tool });
       }

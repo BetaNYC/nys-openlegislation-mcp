@@ -295,15 +295,28 @@ and every file says so.
   (`date_source` `title` or `official`; an Assembly clip's date is the Granicus listing's, and a
   YouTube video can never be dated `granicus`). An upload-date guess (`date_source` `upload`) or
   no stated source is pending, with the reason, and is never published. A date after today in New
-  York is pending too (never published early), and so is a title date more than 30 days before the
-  YouTube upload (needs review: fix the title or set `date_source` `official`). The session year
-  is the session clock's; metadata that disagrees is unexportable.
+  York is pending too (never published early), and so is a title date with no upload time to check
+  it against (`info.json` or its `timestamp` missing: unknown is not OK), more than 30 days before
+  the YouTube upload, or more than 1 day after it (needs review). The session year is the session
+  clock's; metadata that disagrees is unexportable.
+- **A person's date decision.** It lives in its own file next to the metadata,
+  `out/<id>.date-review.json`, which `run_all.py` never writes, so the nightly reconcile cannot
+  undo it:
+
+      {"event_date": "2027-01-06", "decided_by_role": "maintainer", "note": "checked the Senate calendar"}
+
+  The exporter uses that date (as `official`, with the session clock's session year) in place of
+  the metadata's, which clears an upload guess, a needs-review hold or a missing date. A date after
+  today still waits. A file that is unreadable or misses a field holds the video, with the reason.
 - **Listed, never guessed.** A finished video with no event date, an id that is not a YouTube id
   or a clip, no words, no Granicus view, or a private string in its metadata (a path, an email, a
   login word) is listed in `<folder>/unexportable.json` and on stdout with the reason (exit 1).
   Pending videos are listed there too, each with its reason.
 - **Empty is not done.** An unset, missing or unreadable folder, an `out/` with no
   `<id>.meta.json` (an unmounted disk) or a missing Assembly root is exit 2 and writes nothing.
+  The audio folder and each Assembly root count only with their `.pipeline-folder` marker (the same
+  rule as the rest of the pipeline): `audio` in the audio folder, `assembly` in each Assembly root
+  (`echo assembly > <root>/.pipeline-folder` once, at install). An empty mount point has none.
 - **Generations.** Each run that finds something new writes a whole new folder,
   `<folder>/mt-<New York date>-<commit sha7>` (`-2`, `-3` for a second one that day), in a hidden
   staging folder renamed into place, then `<folder>/LATEST`. Its manifest lists the full set of
@@ -312,9 +325,16 @@ and every file says so.
   linked from the last generation, not written again. A recording drops out (`retracted`, with
   the reason, in `unexportable.json`) only for a definite reason: its metadata is gone, its date
   is now held, or it became unexportable. A transient state (not marked done, a file still
-  growing or copying) keeps the last published file (`kept`). Dropping at least 2 records and
-  more than 5 or 20% of the last generation, or all of them, is refused (exit 4, `WARN`) unless
-  `--allow-mass-retract`. A run with nothing new and nothing retracted writes no generation.
+  growing or copying, no upload time, a date-review file that cannot be used) keeps the last
+  published file (`kept`), and so does a record whose `published_at`, `sha256_audio` or duration
+  would change only because `info.json` or `media.json` is missing now: a published value is never
+  replaced from a missing source. The baseline is the generation `LATEST` names; if `LATEST` is
+  lost, the newest generation folder (by its manifest's `created_at`), and the run says so. If the
+  published set cannot be known (an unreadable manifest), nothing can be counted as retracted, so
+  the run is refused. Dropping at least 2 records and more than 5 or 20% of the last generation,
+  or all of them, is refused too (exit 4, `WARN`) unless `--allow-mass-retract`. A refused run
+  writes only `unexportable.json` (the reason under `refused`); no generation, `LATEST` and
+  `sittings.json` stay as they were. A run with nothing new and nothing retracted writes no generation.
   Older generations are kept. Import:
   `node scripts/import-machine-transcripts.js --db=<build copy> --dir=<folder>/$(cat <folder>/LATEST)`.
   How a generation reaches the server is still open (#192); nothing here sends it anywhere.
@@ -333,12 +353,18 @@ and every file says so.
   their title topics are the same words once continuation words and part numbers are dropped
   ("- Continued", "Pt. 2"), or when one's listed topics are among the other's ("Topic
   Health/Medicaid" and "- Health"), so the Senate's and the Assembly's videos of one joint
-  hearing share a `sitting_id`, and "Education" and "Higher Education" stay two hearings. A title
-  with no topic joins only other such titles; on a day whose other sittings have a topic it is
-  listed for a person to decide. An ordinal is kept once given (`<folder>/sittings.json`); a new
-  sitting that day takes the next one.
-- **Exit codes.** 0 done; 1 some finished videos unexportable; 2 a folder unset, missing or
-  empty; 3 records retracted, or every video pending (`WARN`); 4 mass retraction refused (`WARN`).
+  hearing share a `sitting_id`, and "Education" and "Higher Education", "Aging" and "Health and
+  Aging", "Cities 1" and "Cities 2" stay apart. A title with no topic joins only other such
+  titles; on a day whose other sittings have a topic it is listed for a person to decide.
+  Published ordinals never change (`<folder>/sittings.json`): a title seen before keeps its
+  sitting, a bridging title ("Health/Medicaid") joins one sitting (the closest, else the earliest)
+  and never merges two, and a new sitting that day takes the next ordinal. A `sittings.json` that
+  is unreadable, the wrong shape, missing a published sitting, or missing once generations exist
+  is exit 2; `--rebuild-sittings` builds it again from the last readable generation.
+- **Exit codes** (the first that applies). 2 a folder unset, missing, unmarked or empty, or a bad
+  `sittings.json`; 4 mass retraction or unknown baseline refused (`WARN`); 5 some finished videos
+  unexportable and records retracted (both `WARN` lines); 1 some finished videos unexportable; 3
+  records retracted, or every video pending (`WARN`); 0 done.
   `session_type` is the metadata's, else `regular`.
 - **Never exported:** the pipeline's id, `clip_dir`, `caption_status`, `date_source`,
   `meta_version`, the metadata's year fields, any path or machine name.

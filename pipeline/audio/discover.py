@@ -8,6 +8,11 @@ to the list for the current New York calendar year and is also written to undate
 "Known" means: in any year's urls.txt, done.txt or skip.txt, or in discovery.json from an earlier run.
 Videos filed by a run whose listing failed are kept, but do not count as the place to stop until a
 later listing gets past them (discovery.json "unconfirmed").
+First listing: with nothing confirmed known, a short or empty page proves nothing, so a first run
+never certifies the channel (exit 1). It files what it saw and records discovery.json
+"first_listing": {"state": "incomplete", "seen": <videos listed>, "last": <oldest id>}. Each later
+run walks past known videos (up to MAX_PAGES pages beyond that point) until it has seen that oldest
+video or as many videos; only a short page after that ends the listing and clears the state.
 
 No login: listing the channel needs none. Downloads are download.py's job.
 
@@ -122,6 +127,16 @@ def _run(root, lister, now, log, page_size, overlap, max_pages) -> int:
     # failed page 2 must not make page 1's new videos look like the old boundary next time.
     unconfirmed = set(state.get("unconfirmed", []))
     stop_at = known - unconfirmed
+    # First listing (maintainer decision, 2026-12-22): with nothing confirmed known, a short or empty
+    # page proves nothing, so a first run never certifies the channel. It records "first listing
+    # incomplete", how many videos it saw and the oldest one; the next run walks past known videos
+    # until it has reached that point (seen the same oldest video, or at least as many videos), and
+    # only a short page after that ends the listing.
+    fl = state.get("first_listing") if isinstance(state.get("first_listing"), dict) else None
+    backfill = not stop_at or (fl or {}).get("state") == "incomplete"
+    prev_seen = int((fl or {}).get("seen") or 0) if backfill else 0
+    prev_last = (fl or {}).get("last") if backfill else None
+    page_limit = max_pages + (-(-prev_seen // page_size) if backfill else 0)
     rows, code, why, pages = [], OK, "", 0
     start = 1
     while True:
@@ -131,16 +146,34 @@ def _run(root, lister, now, log, page_size, overlap, max_pages) -> int:
         if not ok:
             code, why = (BOT if BOT_RE.search(err or "") else FAILED), err
             break
+        if backfill:
+            if len(got) < page_size:
+                if not rows:
+                    code, why = FAILED, "the listing came back empty (exit 0); nothing proves the channel is empty"
+                elif not prev_seen:
+                    code = FAILED
+                    why = (f"first listing on this folder ended with a short page ({len(got)} of {page_size}) after"
+                           f" {len(rows)} videos; a first run never proves the end. The next run walks past it")
+                elif len(rows) < prev_seen and prev_last not in {r[0] for r in rows}:
+                    code = FAILED
+                    why = (f"first listing still incomplete: page {pages} came back short after {len(rows)} videos,"
+                           f" before the previous run's {prev_seen} (oldest {prev_last})")
+                break
+            if pages >= page_limit:
+                code = FAILED
+                why = f"first listing still incomplete: read {len(rows)} videos in {pages} pages; the next run goes on"
+                break
+            start += page_size
+            continue
         first = next((i for i, r in enumerate(rows) if r[0] in stop_at), None)
         if first is not None and len(rows) >= first + 1 + overlap:
             break                                    # past the newest known video, plus overlap
         if len(got) < page_size:
-            # A short or empty page is the end of the channel only when it proves nothing was
-            # missed: a known video was reached, or (first run, nothing known) videos came back.
-            # Empty is unknown, never done.
+            # A short or empty page is the end of the channel only when a known video was reached.
+            # Empty is unknown, never done. (A first run is handled above.)
             if not rows:
                 code, why = FAILED, "the listing came back empty (exit 0); nothing proves the channel is empty"
-            elif stop_at and first is None:
+            elif first is None:
                 code = FAILED
                 why = (f"page {pages} came back with {len(got)} of {page_size} videos (exit 0) before reaching"
                        f" a known video; the rest of the channel was not seen")
@@ -148,8 +181,6 @@ def _run(root, lister, now, log, page_size, overlap, max_pages) -> int:
         if pages >= max_pages:
             code = FAILED
             why = f"read {len(rows)} videos in {pages} pages without reaching a known one"
-            if not stop_at:
-                why += " (nothing known yet: first run on this folder)"
             break
         start += page_size
 
@@ -181,8 +212,12 @@ def _run(root, lister, now, log, page_size, overlap, max_pages) -> int:
         # a complete listing: everything it saw becomes the boundary for next time
         order = [r[0] for r in rows] + [v for v in state.get("known", []) if v not in {r[0] for r in rows}]
         state.update(known=order[:KEEP_KNOWN], unconfirmed=[], last_ok=state["last_run"])
+        state.pop("first_listing", None)
     else:
         state["unconfirmed"] = sorted(unconfirmed | set(new_ids))
+        if backfill:
+            seen, last = (len(rows), rows[-1][0]) if rows and len(rows) >= prev_seen else (prev_seen, prev_last)
+            state["first_listing"] = {"state": "incomplete", "seen": seen, "last": last}
     _write_json(state_path, state)
 
     summary = ", ".join(f"{y}: {len(v)}" for y, v in sorted(added.items())) or "none"

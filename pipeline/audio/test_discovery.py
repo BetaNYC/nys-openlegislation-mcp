@@ -52,8 +52,9 @@ class Discovery(unittest.TestCase):
             return ""
 
     def test_discovery_oldID(self):
-        # a Dec 31 video first listed on Jan 1 is kept, filed under its own date's calendar year
-        self.assertEqual(self.go(Lister(THREE)), 0)
+        # a Dec 31 video first listed on Jan 1 is kept, filed under its own date's calendar year.
+        # Review round 2: a first run (nothing known) never certifies the channel, so it exits 1.
+        self.assertEqual(self.go(Lister(THREE)), discover.FAILED)
         self.assertIn("oldID", self.urls(2026))
 
     def test_discovery_shortID(self):
@@ -234,6 +235,44 @@ class Discovery(unittest.TestCase):
         self.assertIn("--playlist-start", argv)
         self.assertIn("--playlist-end", argv)
         self.s.check_calls()
+
+
+    # --- review round 2: a first run never certifies the channel from a short or empty page ---------
+    def test_first_run_short_listing_is_not_the_end(self):
+        # 9 videos; the first run sees 3, then an empty page (exit 0). Not proof of the end: the next,
+        # complete listing must walk past those 3 and file the other 6.
+        rows = [(f"v{i}", f"Senate Session 01/0{1 + i}/2027") for i in range(9)]
+
+        class EmptyAfter3(Lister):
+            def __call__(self, start, end):
+                if start > 3:
+                    self.calls.append((start, end))
+                    return [], True, ""
+                return super().__call__(start, end)
+        self.assertEqual(self.go(EmptyAfter3(rows), page_size=3, overlap=0), discover.FAILED)
+        self.assertFalse(any(m.startswith("discovery: ok") for m in self.logs), self.logs)
+        state = json.load(open(os.path.join(self.s.audio, "discovery.json")))
+        self.assertEqual(state["first_listing"]["state"], "incomplete")
+        self.assertIsNone(state.get("last_ok"))
+        self.assertEqual(self.go(Lister(rows), page_size=3, overlap=0), 0)
+        got = self.urls(2027)
+        self.assertEqual(sum(f"=v{i}\n" in got for i in range(9)), 9)
+        state = json.load(open(os.path.join(self.s.audio, "discovery.json")))
+        self.assertNotIn("first_listing", state)
+
+    def test_first_run_never_ok_second_run_confirms(self):
+        # a small channel that really ends: the first run files it and stays incomplete; a second run
+        # that reaches the same end certifies it
+        self.assertEqual(self.go(Lister(THREE)), discover.FAILED)
+        self.assertTrue(any("first listing" in m for m in self.logs), self.logs)
+        self.assertEqual(self.go(Lister(THREE)), 0)
+
+    def test_second_run_short_before_previous_end_stays_incomplete(self):
+        rows = [(f"v{i}", "Senate Session 01/06/2027") for i in range(9)]
+        self.go(Lister(rows), page_size=3, overlap=0)                 # first run: reach 12
+        self.assertEqual(self.go(Lister(rows[:4]), page_size=3, overlap=0), discover.FAILED)
+        state = json.load(open(os.path.join(self.s.audio, "discovery.json")))
+        self.assertEqual(state["first_listing"]["state"], "incomplete")
 
 
 if __name__ == "__main__":

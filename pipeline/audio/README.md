@@ -197,6 +197,12 @@ video is still found. Known means: in any year's `urls.txt`, `done.txt` or `skip
   listed is still filed; those videos do not count as the place to stop until a later listing
   gets past them, so a failed page 2 is listed again next time); 2 the audio folder is missing (it is never created, it may be an
   unmounted disk); 3 bot check; 10 another discovery is running.
+- First listing on a folder (nothing known yet): a short or empty page proves nothing, so the
+  first run files what it saw and exits 1, recording `first_listing` (`incomplete`, how many videos
+  it saw, the oldest one) in `discovery.json`. Each later run walks past known videos until it has
+  seen that oldest video or as many videos; only a short page after that ends the listing (exit 0)
+  and clears the record. If a video was deleted from the channel in between, a run can stay
+  incomplete; remove `first_listing` from `discovery.json` by hand after checking.
 
 ## Downloads: retries, the shared lock and the cooldown
 

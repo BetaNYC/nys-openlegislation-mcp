@@ -175,7 +175,7 @@ function mentionsIn(text: string, chamber: "S" | "A", number: string, session?: 
     // A year after the number or right before the mention (#177 review): either one outside the
     // bill's Legislature means another session's bill.
     // A year attached to the mention in its clause blocks confirmation too (#177 review, round 3).
-    const years = [explicitYearAfter(text.slice(m.index + m[0].length)), explicitYearBefore(text.slice(0, m.index)), ...yearsNear(text, m.index, m.index + m[0].length)].filter((y): y is number => y !== null);
+    const years = [explicitYearAfter(text.slice(m.index + m[0].length)), ...yearsNear(text, m.index, m.index + m[0].length)].filter((y): y is number => y !== null);
     const year = years[0] ?? null;
     const yearOk = years.every((y) => session !== undefined && sessionOf(y) === sessionOf(session));
     out.push({ index: m.index, end: m.index + m[0].length, named: named !== null, year, confirmed: named !== null && yearOk });

@@ -37,11 +37,28 @@ export function nyOffset(date: string): string {
   return tz.replace("GMT", "") || "+00:00";
 }
 
-/** The search.list request for one New York day (the key is added by the caller). */
+/** The instant of midnight starting a New York day (YYYY-MM-DD), whatever the host's time zone.
+ * Midnight is never inside a clock change (New York changes at 2 a.m.), so the one offset of the
+ * two New York uses that gives that day's 00:00 on New York's clock is the right one. */
+export function nyMidnight(date: string): Date {
+  const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  for (const off of ["-05:00", "-04:00"]) {
+    const d = new Date(`${date}T00:00:00${off}`);
+    const p = Object.fromEntries(fmt.formatToParts(d).map((x) => [x.type, x.value]));
+    if (`${p.year}-${p.month}-${p.day}` === date && p.hour === "00" && p.minute === "00") return d;
+  }
+  return new Date(`${date}T00:00:00${nyOffset(date)}`);
+}
+
+/** The next calendar day, YYYY-MM-DD. */
+const nextDay = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) + 24 * 3600 * 1000).toISOString().slice(0, 10);
+
+/** The search.list request for one New York day (the key is added by the caller): from that
+ * day's midnight to the next day's, each computed on its own, so the day the clocks change is 23
+ * or 25 hours long, as it is in New York (#202, M3). */
 export function searchUrl(date: string, channelId: string): URL {
-  const off = nyOffset(date);
-  const start = new Date(`${date}T00:00:00${off}`);
-  const end = new Date(start.getTime() + 24 * 3600 * 1000);
+  const start = nyMidnight(date);
+  const end = nyMidnight(nextDay(date));
   const u = new URL("https://www.googleapis.com/youtube/v3/search");
   u.searchParams.set("part", "snippet");
   u.searchParams.set("channelId", channelId);

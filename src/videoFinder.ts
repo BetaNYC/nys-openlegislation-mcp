@@ -199,8 +199,10 @@ class Events {
    * - confirmed (strong): the same title (case, spacing and punctuation aside); or the same date,
    *   the word "joint" in the Senate's title, and subject words (generic words such as joint,
    *   budget, hearing, public, senate, assembly, committee left out) that all appear in exactly one
-   *   of the day's joint hearings. A title that adds its own subject ("Joint Senate Task Force on
-   *   Transportation Safety") or has none ("Joint Budget Hearing") is not strong evidence.
+   *   of the day's joint hearings, and that cover more than half of that hearing's own subject
+   *   words. A title that adds its own subject ("Joint Senate Task Force on Transportation
+   *   Safety"), names only part of it ("Joint Hearing: Housing" for "Housing Discrimination in
+   *   Insurance") or has none ("Joint Budget Hearing") is not strong evidence.
    * - possible (weak): every other same-day joint hearing. Shown as possible, never joined, and
    *   never lets the answer say no transcript exists.
    */
@@ -214,7 +216,14 @@ class Events {
     const words = (t: string) => new Set(norm(t).split(" ").filter((w) => w.length > 2 && !/^\d+$/.test(w) && !TITLE_FILLER.has(w)));
     const mine = words(title);
     if (/\bjoint\b/.test(want) && mine.size > 0) {
-      const holds = sameDay.filter((e) => { const theirs = words(e.title ?? ""); return [...mine].every((w) => theirs.has(w)); });
+      // Both ways: every one of the Senate title's subject words is in the joint title, and more
+      // than half of the joint title's subject words are in the Senate title ("Joint Hearing:
+      // Housing" is not "Housing Discrimination in Insurance"; #177 review, round 3).
+      const holds = sameDay.filter((e) => {
+        const theirs = words(e.title ?? "");
+        const covered = [...theirs].filter((w) => mine.has(w)).length;
+        return [...mine].every((w) => theirs.has(w)) && covered * 2 > theirs.size;
+      });
       if (holds.length === 1) return { event: holds[0], possible: [] };
     }
     return { possible: sameDay };

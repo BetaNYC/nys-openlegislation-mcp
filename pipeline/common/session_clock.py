@@ -180,9 +180,16 @@ def data_key(record: dict) -> dict:
         # year (action after the term ended). A 2027 date is never session 2029 or 1999.
         # Both exceptions are for bill actions (kind "event") only: a floor session, committee
         # meeting or hearing always sits in its own date's session (#177 review, round 2).
+        # Month bounds (same as src/sessionClock.ts): a prefile only Nov 1 - Dec 31 of the even
+        # year (fetch-data.js's prefile window); a late action only in January of the new term
+        # (NY Const. art. IV sec. 7: 30 days after final adjournment, so Jan 30; Jan 31 is one
+        # day of slack, an assumption) (#177 review, round 3).
+        month = int(event_date[5:7])
         even = cal % 2 == 0
         bill_action = record.get("kind") in BILL_ACTION_KINDS
-        if not (given == from_date or (bill_action and even and given == from_date + 2) or (bill_action and not even and given == from_date - 2)):
+        prefile = bill_action and even and month >= 11 and given == from_date + 2
+        late_action = bill_action and not even and month == 1 and given == from_date - 2
+        if not (given == from_date or prefile or late_action):
             raise ValueError(f"session_year {given} cannot hold an event on {event_date} (its session is {from_date})")
         session_year = given
     chamber = _one_of("chamber", record.get("chamber"), CHAMBERS)

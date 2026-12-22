@@ -61,6 +61,11 @@ if (Database) {
     committees: ["Senate Finance Committee", "Assembly Standing Committee on Ways and Means"],
     chairs: [], joint: true, title: JOINT_TITLE, noticeUrl: "https://nyassembly.gov/comm/?id=1&sec=story&story=900001",
     storyId: 900001, place: "Hearing Room B, Legislative Office Building", time: "9:30 A.M.", invitationOnly: true,
+  }, {
+    id: "hrg-9002", dateLabel: "Jan. 27", date: "2027-01-27",
+    committees: ["Senate Committee on Insurance", "Assembly Standing Committee on Insurance"],
+    chairs: [], joint: true, title: "Joint Public Hearing: Housing Discrimination in Insurance", noticeUrl: "https://nyassembly.gov/comm/?id=2&sec=story&story=900002",
+    storyId: 900002, place: "Hearing Room A, Legislative Office Building", time: "10:00 A.M.", invitationOnly: false,
   }] }, { observedAt: AT, sourceUrl: "https://nyassembly.gov/leg/?sh=hear" });
   site.storeCommitteeHearings(db, "asm-comm-1", [{
     subject: JOINT_TITLE, date: "2027-01-26", dateText: "January 26, 2027",
@@ -130,6 +135,37 @@ test("historical_S1: a session range, a parenthesized year, or any other-session
     "Senate Bill 2025 and Senate Bill 1 are before us.",
     "In 2025 we tried. Today Senate Bill 1 is before us.",
   ]) assert.equal(passagesIn(t, "S", "1", { session: 2027 }).length, 1, t);
+});
+
+// #177 review round 3 (D, MED): only a year that attaches to the mention blocks it; any other
+// year in the clause (a law cited, an effective date, a count) does not.
+test("a year blocks only when it attaches to the mention, not when it is elsewhere in the clause", () => {
+  for (const t of [
+    "Senate Print 1234, by Senator Krueger, an act to amend Chapter 56 of the Laws of 2019.",
+    "Senate Print 1234 takes effect in 2029.",
+    "Senate Print 1234 extends the program through 2030.",
+    "Since 1999 the state has waited, and Senate Print 1234 is before us.",
+    "Senate Print 1234 funds 2025 units of housing.",
+    "The budget in 2025 was late, and Senate Print 1234 is before the house.",
+  ]) assert.equal(passagesIn(t, "S", "1234", { session: 2027 }).length, 1, t);
+  for (const t of [
+    "The 2025 Senate Bill 1234 was signed.",
+    "Senate Bill 1234 of 2025 was signed.",
+    "Senate Bill 1234 from 2025 was signed.",
+    "Senate Bill 1234 (from 2025) was signed.",
+    "2025-26 Senate Bill 1234 was signed.",
+    "Senate Print 1234, 2025 version, was signed.",
+    "Senate Bill 1234, which we passed in June 2025, was signed.",
+    "Back in 2025 Senator Smith carried Senate Bill 1234 too.",
+  ]) assert.deepEqual(passagesIn(t, "S", "1234", { session: 2027 }), [], t);
+});
+
+// #177 review round 3 (D, MED): an initial or a one-letter word before S is not "U.S.".
+test("an S after a one-letter sentence end or an initial is a Senate bill; U.S. 1 is not", () => {
+  for (const [t, n] of [["The bill by Senator A. S. 1234 is before us.", "1234"], ["Sponsored by Liz K. S. 1234 today.", "1234"], ["We have Plan B. S1234 is next.", "1234"], ["A bill, e.g. S1234, is next.", "1234"]]) {
+    assert.equal(passagesIn(t, "S", n, { session: 2027 }).length, 1, t);
+  }
+  assert.deepEqual(passagesIn("U.S. 1 is a highway.", "S", "1", { session: 2027 }), []);
 });
 
 // #177 review round 2 (D, LOW): a quoted bill is a bill; "U.S. 1" is a highway.
@@ -287,11 +323,11 @@ test("H8, Assembly side with a key: the Senate's transcript of the joint hearing
 // #177 review (D, MED): the Senate words a joint hearing's title its own way. A differently worded
 // title that day is joined by date and the word "joint", or shown as a possible match; never a
 // false "No transcript found".
-function senateHearingsAnswer(titles) {
+function senateHearingsAnswer(titles, date = "2027-01-26") {
   const f = fixture("hearings-2025-search-date-2025-11-18");
   const body = structuredClone(f.body);
   const one = body.result.items[0];
-  body.result.items = titles.map((title, i) => ({ ...one, result: { ...one.result, title, date: "2027-01-26", filename: `01-26-27 Hearing ${i}.txt` } }));
+  body.result.items = titles.map((title, i) => ({ ...one, result: { ...one.result, title, date, filename: `${date.slice(5)}-${date.slice(2, 4)} Hearing ${i}.txt` } }));
   body.total = titles.length;
   mock.method(globalThis, "fetch", async (u) => {
     const url = new URL(String(u));
@@ -357,6 +393,21 @@ test("joint_hearing: weak title evidence never confirms; it is a possible match"
     assert.ok(e.record.some((r) => /possible/i.test(r.what) && r.tool?.name === "get_hearing_transcript"), title);
     assert.doesNotMatch(e.missing.join(" "), /No transcript found/, title);
   }
+});
+
+// #177 review round 3 (D, LOW): a short Senate title that names one subject word of a longer
+// joint title is not the same hearing; the joint title's own subject words must be mostly covered.
+test("joint_hearing: a Senate title covering only part of the joint title's subject is possible, not confirmed", { skip }, async () => {
+  senateHearingsAnswer(["JOINT HEARING: HOUSING"], "2027-01-27");
+  const p = payload(await callTool(KEY, "find_video_by_date", { date: "2027-01-27", chamber: "assembly", kind: "public_hearing" }));
+  const e = p.events.find((x) => x.chamber === "joint");
+  assert.ok(e, JSON.stringify(p.events));
+  assert.equal(e.record.some((r) => r.what === "hearing transcript"), false, "confirmed on a subset title");
+  assert.ok(e.record.some((r) => /possible/i.test(r.what) && r.tool?.name === "get_hearing_transcript"));
+  mock.restoreAll();
+  senateHearingsAnswer(["JOINT LEGISLATIVE HEARING ON HOUSING DISCRIMINATION IN INSURANCE"], "2027-01-27");
+  const q = payload(await callTool(KEY, "find_video_by_date", { date: "2027-01-27", chamber: "assembly", kind: "public_hearing" }));
+  assert.ok(q.events.find((x) => x.chamber === "joint").record.some((r) => r.what === "hearing transcript"), "a title covering the joint subject still confirms");
 });
 
 test("joint_hearing: a same-day hearing in other words (no shared subject word) is possible, never 'No transcript found'", { skip }, async () => {

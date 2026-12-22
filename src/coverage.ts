@@ -19,6 +19,8 @@ export type YearSource =
   | "local copy (partial)"
   | "local copy and Open Legislation API search"
   | "Open Legislation API search"
+  | "local copy and Open Legislation API search (partial)"
+  | "Open Legislation API search (partial)"
   | "not searched"
   | "search failed";
 
@@ -54,7 +56,7 @@ export function yearSource(p: YearPlan, liveFailed: boolean): YearSource {
 export function overallSource(sources: YearSource[]): string {
   const usedLocal = sources.some((s) => s.startsWith("local copy"));
   const usedLive = sources.some((s) => s.includes("Open Legislation API search"));
-  const missing = sources.some((s) => s === "local copy (partial)" || s === "not searched" || s === "search failed");
+  const missing = sources.some((s) => s.endsWith("(partial)") || s === "not searched" || s === "search failed");
   if (!usedLocal && !usedLive) return "not available";
   const base = usedLocal && usedLive ? "local copy and Open Legislation API search" : usedLocal ? "local copy" : "Open Legislation API search";
   return missing ? `${base} (partial)` : base;

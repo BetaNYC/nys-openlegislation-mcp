@@ -200,11 +200,22 @@ export async function findRemarks(apiKey: ApiKey, o: {
       const cands: Obj[] = [];
       for (const year of [...liveYears].reverse()) {
         try {
-          const res = await search(apiKey, term, kind === "floor" ? "transcripts" : "hearings", year, 25, 0);
-          for (const it of (res.items ?? []) as Array<{ result?: Obj }>) {
-            if (it.result && !seen.has(String(kind === "floor" ? it.result.dateTime : it.result.filename ?? it.result.id))) cands.push(it.result);
+          // Past pages filled with transcripts the copy already holds (at most three pages).
+          let offset = 0;
+          for (let pageNo = 0; pageNo < 3; pageNo++) {
+            const res = await search(apiKey, term, kind === "floor" ? "transcripts" : "hearings", year, 25, offset);
+            const items = (res.items ?? []) as Array<{ result?: Obj }>;
+            let dropped = 0;
+            for (const it of items) {
+              if (!it.result) continue;
+              if (seen.has(String(kind === "floor" ? it.result.dateTime : it.result.filename ?? it.result.id))) { dropped++; continue; }
+              cands.push(it.result);
+            }
+            offset += items.length;
+            const more = typeof res.total === "number" && res.total > offset;
+            if (more) out.more = true;
+            if (!dropped || !more || !items.length) break;
           }
-          if (typeof res.total === "number" && res.total > (res.items?.length ?? 0)) out.more = true;
         } catch (err) {
           failed.set(year, failure(err));
         }
@@ -245,7 +256,9 @@ export async function findRemarks(apiKey: ApiKey, o: {
     const sources = plan.map((p) => {
       const src = yearSource(p, failed.has(p.year));
       // A matching transcript that could not be read leaves its year partial.
-      return readFailed.has(p.year) && src === "Open Legislation API search" ? "search failed" : readFailed.has(p.year) && src === "local copy and Open Legislation API search" ? "local copy (partial)" : src;
+      if (!readFailed.has(p.year)) return src;
+      return src === "Open Legislation API search" ? "Open Legislation API search (partial)"
+        : src === "local copy and Open Legislation API search" ? "local copy and Open Legislation API search (partial)" : src;
     });
     const overall = overallSource(sources);
     if (overall === "not available") {

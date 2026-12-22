@@ -92,3 +92,11 @@ test("link_session: a date that does not exist (February 30) is quarantined", { 
   assert.equal(r.quarantined, 1);
   assert.match(quarantine(db)[0].reason, /not a real date/);
 });
+
+test("link_session: a file name with extra text (1-6-27.html.bak) is unreadable, never a replacement", { skip }, () => {
+  const db = new Database(":memory:");
+  storeAssemblyTranscriptLinks(db, "A1", 2027, [{ htmlUrl: URL_OF(2027, "1-6-27") }], READ);
+  const r = storeAssemblyTranscriptLinks(db, "A1", 2027, [{ htmlUrl: URL_OF(2027, "1-6-27") + ".bak" }], READ);
+  assert.equal(r.quarantined, 1);
+  assert.deepEqual(links(db).map((l) => l.file_name), ["1-6-27"]);
+});

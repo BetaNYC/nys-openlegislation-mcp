@@ -73,6 +73,12 @@ export function plainPassage(s: string): string {
  * "Senate Bill 1 of 2025"). */
 const EXPLICIT_YEAR = /^(?:\s*[-/\u2010-\u2015]\s*|,?\s+of\s+|\s*\(\s*)((?:19|20)\d\d)\b/i;
 
+/** The year a citation gives right after a print number ("-2025", " of 2025", " (2025)"), or null. */
+export function explicitYearAfter(rest: string): number | null {
+  const y = EXPLICIT_YEAR.exec(rest);
+  return y ? Number(y[1]) : null;
+}
+
 type Mention = { index: number; end: number; named: boolean; year: number | null; confirmed: boolean };
 
 /**
@@ -93,12 +99,11 @@ function mentionsIn(text: string, chamber: "S" | "A", number: string, session?: 
   while ((m = re.exec(text))) {
     // "A 1" (a letter, a space, a number) is as likely English ("a 1 percent increase") as a bill:
     // never confirmation on its own, and never the other chamber's bill either.
-    const spaced = m[2] !== undefined && m[3] !== undefined;
+    const spaced = m[2] !== undefined && m[3] !== undefined && m[2].toUpperCase() === "A";
     const word = spaced ? undefined : m[1] ?? m[2];
     const named = word ? word[0].toUpperCase() : null;
     if (named && named !== chamber) continue; // the other chamber's bill with the same number
-    const y = EXPLICIT_YEAR.exec(text.slice(m.index + m[0].length));
-    const year = y ? Number(y[1]) : null;
+    const year = explicitYearAfter(text.slice(m.index + m[0].length));
     const yearOk = year === null || (session !== undefined && sessionOf(year) === sessionOf(session));
     out.push({ index: m.index, end: m.index + m[0].length, named: named !== null, year, confirmed: named !== null && yearOk });
   }
@@ -123,18 +128,21 @@ export function passagesIn(text: string, chamber: "S" | "A", number: string, opt
   const plain = plainPassage(text);
   const before = opts.before ?? 200;
   const after = opts.after ?? 300;
-  const spans: Array<[number, number]> = [];
   const all = mentionsIn(plain, chamber, number, opts.session);
   if (!all.some((m) => m.confirmed)) return [];
+  const spans: Array<[number, number, boolean]> = [];
   for (const m of all) {
     if (!context(m)) continue;
     const s = Math.max(0, m.index - before);
     const e = Math.min(plain.length, m.end + after);
     const last = spans[spans.length - 1];
-    if (last && s <= last[1]) last[1] = Math.max(last[1], e);
-    else spans.push([s, e]);
+    if (last && s <= last[1]) { last[1] = Math.max(last[1], e); last[2] ||= m.confirmed; }
+    else spans.push([s, e, m.confirmed]);
   }
-  return spans.slice(0, opts.max ?? 3).map(([s, e]) => `${s > 0 ? "…" : ""}${plain.slice(s, e).trim()}${e < plain.length ? "…" : ""}`);
+  // Passages around a confirmed mention first, so a cut answer never shows only context.
+  const max = opts.max ?? 3;
+  const chosen = [...spans.filter((x) => x[2]), ...spans.filter((x) => !x[2])].slice(0, max).sort((a, b) => a[0] - b[0]);
+  return chosen.map(([s, e]) => `${s > 0 ? "…" : ""}${plain.slice(s, e).trim()}${e < plain.length ? "…" : ""}`);
 }
 
 /** The API's highlight fragments that name this bill (plain text), at most `max`: none unless
@@ -145,7 +153,8 @@ export function confirmedHighlights(fragments: unknown, chamber: "S" | "A", numb
     .filter((f): f is string => typeof f === "string")
     .map((f) => { const p = plainPassage(f); return { p, ms: mentionsIn(p, chamber, number, session) }; });
   if (!frags.some((f) => f.ms.some((m) => m.confirmed))) return [];
-  return frags.filter((f) => f.ms.some(context)).map((f) => f.p).slice(0, max);
+  const keep = [...frags.filter((f) => f.ms.some((m) => m.confirmed)), ...frags.filter((f) => !f.ms.some((m) => m.confirmed) && f.ms.some(context))].slice(0, max);
+  return frags.filter((f) => keep.includes(f)).map((f) => f.p);
 }
 
 type Obj = Record<string, unknown>;
@@ -244,8 +253,8 @@ export async function findSenate(apiKey: ApiKey, printNo: string, session: numbe
             }
             offset += items.length;
             const more = typeof res.total === "number" && res.total > offset;
+            if (more && (!dropped || pageNo === 2 || !items.length)) leftOver.push(p.year);
             if (!dropped || !more || !items.length) break;
-            if (pageNo === 2) leftOver.push(p.year);
           }
         } catch (err) {
           failed = failure(err);
@@ -266,7 +275,7 @@ export async function findSenate(apiKey: ApiKey, printNo: string, session: numbe
     if (!apiKey && plan.every((p) => !p.local)) {
       note = `${k.words}: the local copy holds no ${k.words} transcript text for ${years.join(" and ")}, and without NYS_LEGISLATION_API_KEY the Senate's search cannot be asked.`;
     } else if (!apiKey && plan.some((p) => !p.local || p.gap)) note += " Without NYS_LEGISLATION_API_KEY the Senate's search cannot be asked.";
-    out[kind] = { from: overallSource(Object.values(coverage)), coverage, hits, unconfirmed, note, truncated: Boolean(local?.truncated) };
+    out[kind] = { from: overallSource(Object.values(coverage)), coverage, hits, unconfirmed, note, truncated: Boolean(local?.truncated) || leftOver.length > 0 };
   }
   return out;
 }

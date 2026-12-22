@@ -394,11 +394,11 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
   const names = (h: { text?: string; highlights?: unknown }) => h.text !== undefined
     ? passagesIn(h.text, bill.chamber, bill.number, { max: 1, session }).length > 0
     : confirmedHighlights(h.highlights, bill.chamber, bill.number, 1, session).length > 0;
-  const namedAt = new Set<string>();
+  const namedAt = new Map<string, string | null>();
   for (const h of found.floor.hits.filter(names)) {
     const dt = String(h.record.dateTime ?? "");
     if (!dt) continue;
-    namedAt.add(dt);
+    namedAt.set(dt, typeof h.record.sessionType === "string" ? h.record.sessionType : null);
     const e = ev.get({ date: dt.slice(0, 10), chamber: "senate", kind: "floor_session" });
     add(e.what_happened, "Named in the floor transcript");
   }
@@ -426,6 +426,10 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
     if (fr.missingDays.length && !apiKey) {
       notes.push(`Senate floor: the local copy lists no floor transcript for ${fr.missingDays.join(", ")}, and without NYS_LEGISLATION_API_KEY the Senate's list cannot be asked: the copy may be behind.`);
     }
+    // A transcript that names the bill is a sitting even when no list had it (a live search hit at
+    // a time the copy does not list): merged by its exact time before the day is split.
+    for (const [dt, type] of namedAt) if (!fr.rows.some((r) => r.dateTime === dt)) fr.rows.push({ dateTime: dt, sessionType: type });
+    fr.rows.sort((a, b) => a.dateTime.localeCompare(b.dateTime));
     const byDay = new Map<string, typeof fr.rows>();
     for (const t of fr.rows) byDay.set(t.dateTime.slice(0, 10), [...(byDay.get(t.dateTime.slice(0, 10)) ?? []), t]);
     for (const [day, ts] of byDay) {
@@ -483,7 +487,7 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
         } else if (apiKey) unread.push(dt);
         if (text) read++;
         if (!text || !numbers.some((n) => text!.includes(n))) continue;
-        for (const m of blocksFor(text, prints)) moments.push(dts.length > 1 ? { ...m, transcript: dt } : m);
+        for (const m of blocksFor(text, prints, session)) moments.push(dts.length > 1 ? { ...m, transcript: dt } : m);
       }
       if (moments.length) e.moments = moments;
     }

@@ -843,7 +843,8 @@ export function localTranscriptsContaining(
   opts: { confirm?: (rec: Record<string, any>) => boolean | "unconfirmed"; limit?: number } = {}
 ): Promise<{ withText: number; perYear: Record<number, number>; coverage: Record<number, YearCoverage>; rows: Record<string, unknown>[]; unconfirmed: Record<string, unknown>[]; scanned: number; truncated: boolean } | null> {
   const table = kind === "floor" ? "floor_transcripts" : "hearing_transcripts";
-  const order = kind === "floor" ? "date_time, rowid" : "year, filename, rowid";
+  // The primary key alone (unique, indexed): no sort of whole transcripts before the first row.
+  const order = kind === "floor" ? "date_time" : "filename";
   const limit = opts.limit ?? 200;
   const confirm = opts.confirm ?? (() => true);
   return query((db) => {

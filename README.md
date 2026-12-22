@@ -544,7 +544,8 @@ new doc type in a browser before adding it.
 answered per kind and per calendar year of the bill's Legislature: from the local copy's transcript
 text for a year whose listed transcripts all have text, and, with an API key, from the API's
 year-scoped transcript and hearing searches for each year the copy does not cover, whole or in part
-(four requests at most). One year's local text never stops the search for the other year;
+(one request per kind and year, up to three when the first pages are transcripts the copy already
+holds: twelve at most; unread matches are said). One year's local text never stops the search for the other year;
 `answered_from` says `local copy`, `Open Legislation API search`, `local copy and Open Legislation
 API search`, any of those with ` (partial)` when a year or part of one was not searched or the
 search failed, or `not available`, and the notes say which year is missing and why. A hit must name

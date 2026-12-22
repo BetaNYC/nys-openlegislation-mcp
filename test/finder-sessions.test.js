@@ -72,7 +72,8 @@ if (Database) {
 }
 
 const { callTool } = await import("../dist/handlers.js");
-const { passagesIn } = await import("../dist/billDiscussion.js");
+const vfBill = await import("../dist/billDiscussion.js");
+const { passagesIn } = vfBill;
 const KEY = "test-key";
 const text = (r) => r.content[0].text;
 const payload = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
@@ -243,4 +244,23 @@ test("floor moments: a Secretary's reading that gives a year is a citation, not 
   const t = (item) => ` 1                 THE SECRETARY:   Calendar Number 12, ${item}, by Senator Krueger.\n 2                 ACTING PRESIDENT MAYER:   Read the last section.`;
   assert.equal(blocksFor(t("Senate Print 1-2025"), ["S1"]).length, 0);
   assert.equal(blocksFor(t("Senate Print 1"), ["S1"]).length, 1);
+});
+
+// ── Review round 2 ────────────────────────────────────────────────────────────
+
+test("floor moments: a chamberless reading needs a sponsor; a year must be in the session", async () => {
+  const { blocksFor } = await import("../dist/floorBlocks.js");
+  const t = (item, by = "by Senator Krueger") => ` 1                 THE SECRETARY:   Calendar Number 12, ${item}, ${by}.\n 2                 ACTING PRESIDENT MAYER:   Read the last section.`;
+  assert.equal(blocksFor(t("Bill Number 1", "an act"), ["S1"], 2027).length, 0, "no chamber, no sponsor");
+  assert.equal(blocksFor(t("Print 1"), ["S1"], 2027).length, 1, "no chamber, a senator sponsors it");
+  assert.equal(blocksFor(t("Senate Bill 1 of 2025"), ["S1"], 2027).length, 0);
+  assert.equal(blocksFor(t("Senate Print 1-2027"), ["S1"], 2027).length, 1, "this session's year");
+});
+
+test("H6: a confirmed passage comes first, and spaced Senate numbers count", () => {
+  const { confirmedHighlights } = vfBill;
+  assert.deepEqual(confirmedHighlights(["A 1 percent increase", "Senate Print 1"], "S", "1", 1), ["Senate Print 1"]);
+  assert.match(passagesIn("A 1 percent increase. " + "x".repeat(900) + " Senate Print 1 today.", "S", "1", { max: 1, before: 10, after: 10 })[0], /Senate Print 1/);
+  assert.equal(passagesIn("We support S 8583 this year.", "S", "8583").length, 1);
+  assert.deepEqual(passagesIn("A 1 percent increase.", "A", "1"), []);
 });

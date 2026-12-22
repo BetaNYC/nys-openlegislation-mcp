@@ -33,6 +33,8 @@
  * - Five-digit numbers written with a comma ("10,571", seen in machine transcripts) are read
  *   without it, and page numbers may have five digits.
  */
+import { explicitYearAfter } from "./billDiscussion.js";
+import { sessionOf } from "./db.js";
 
 export type BlockStatus = "laid aside" | "debated" | "voted" | "read" | "substituted";
 
@@ -109,7 +111,7 @@ type Read = { calendar_no: number; print_no: string; substitutes_for?: string };
 
 /** The bills the Secretary reads in the turn that opens a block: [{ 1787, "A11560" }]. Empty when
  * the Secretary was cut off ("Calendar Number 256, Senate Print -- SENATOR LANZA: Lay it aside"). */
-function readsIn(body: string): Read[] {
+function readsIn(body: string, session?: number): Read[] {
   LABEL.lastIndex = "THE SECRETARY:".length;
   const end = LABEL.exec(body)?.index ?? body.length;
   const turn = body.slice(0, end);
@@ -119,8 +121,14 @@ function readsIn(body: string): Read[] {
     const rest = turn.slice(m.index! + m[0].length);
     // "Senate Print 1-2025": a print number with a year is a citation of another session's bill,
     // never this day's reading (#200, H6).
-    if (/^\s*(?:[-/\u2010-\u2015]\s*|\(\s*)(?:19|20)\d\d\b/.test(rest)) continue;
-    const chamber = m[2] ? m[2][0].toUpperCase() : /^[^.]*?\bby\s+Assembly\s*member/i.test(rest) ? "A" : "S";
+    // "Senate Print 1-2025", "Senate Bill 1 of 2025": a print number with a year is a citation; it
+    // is this day's reading only when the year is in the transcript's session (#200, H6).
+    const year = explicitYearAfter(rest);
+    if (year !== null && (session === undefined || sessionOf(year) !== sessionOf(session))) continue;
+    // No chamber word ("Print 4574B"): the sponsor says which; with no sponsor, it is not read as a bill.
+    const sponsor = /^[^.]*?\bby\s+(Assembly\s*(?:member|woman|man)|Senators?\b|the\s+Committee\b)/i.exec(rest);
+    if (!m[2] && !sponsor) continue;
+    const chamber = m[2] ? m[2][0].toUpperCase() : /^Assembly/i.test(sponsor![1]) ? "A" : "S";
     out.push({ calendar_no: Number(m[1]), print_no: `${chamber}${m[5].toUpperCase().replace(/^0+/, "")}` });
   }
   return out;
@@ -152,7 +160,7 @@ function resultOf(body: string): { result: string; end: number } | undefined {
 }
 
 /** Every block in a transcript, whatever bill it reads. */
-export function allBlocks(text: string): Array<FloorBlock & { reads: Read[] }> {
+export function allBlocks(text: string, session?: number): Array<FloorBlock & { reads: Read[] }> {
   const lines = numberedLines(text);
   const flat = lines.map((l) => l.text).join(" ");
   const offs: number[] = [];
@@ -181,7 +189,7 @@ export function allBlocks(text: string): Array<FloorBlock & { reads: Read[] }> {
     const s = r.index!;
     const e = i + 1 < starts.length ? starts[i + 1].index! : flat.length;
     const body = flat.slice(s, e);
-    const reads = readsIn(body);
+    const reads = readsIn(body, session);
     const printNo = reads[0]?.print_no ?? null;
     const calendarNo = Number(r[1]);
     const first = lineAt(s);
@@ -212,11 +220,11 @@ export function allBlocks(text: string): Array<FloorBlock & { reads: Read[] }> {
 }
 
 /** The blocks where one of `prints` is read (same chamber and number, any amendment letter). */
-export function blocksFor(text: string, prints: string[]): FloorBlock[] {
+export function blocksFor(text: string, prints: string[], session?: number): FloorBlock[] {
   const want = new Set(prints.map(keyOf).filter((k): k is string => k !== null));
   if (!want.size) return [];
   const out: FloorBlock[] = [];
-  for (const { reads, status, pages, result, speakers } of allBlocks(text)) {
+  for (const { reads, status, pages, result, speakers } of allBlocks(text, session)) {
     // The bill's own reading, when the Secretary read several bills in one turn.
     const r = reads.find((x) => want.has(keyOf(x.print_no)!));
     if (!r) continue;

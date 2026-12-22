@@ -268,3 +268,56 @@ test("discussion, mixed year: when the API's first matches are all transcripts t
   const found = await findSenate(KEY, "S1", 2027);
   assert.ok(found.hearings.hits.some((h) => h.record.filename === "h-2027-b.txt"), `asked offsets ${asked.join(",")}`);
 });
+
+// ── Review round 2 (these change the copy: they run last) ─────────────────────
+
+const ok = (body) => ({ ok: true, status: 200, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
+function searchBody(items, total) {
+  const body = structuredClone(fixture("transcripts-2025-search-s6953").body);
+  body.result.items = items.map(([dateTime, hl]) => ({ result: { dateTime, sessionType: "Regular Session" }, rank: 1, highlights: { text: [hl] } }));
+  body.result.size = items.length;
+  body.total = total;
+  return ok(body);
+}
+function transcriptBody(dateTime, text) {
+  const body = structuredClone(fixture("transcript-2025-06-12T13:38").body);
+  body.result = { ...body.result, dateTime, text };
+  return ok(body);
+}
+
+test("bill video, a live mention at a sitting the copy does not list: it gets its own sitting, and unread matches are said", { skip }, async () => {
+  const db = new Database(CORPUS);
+  db.prepare("INSERT INTO floor_transcripts VALUES ('2027-02-01T11:00', 2027, 0, ?)").run(JSON.stringify({ dateTime: "2027-02-01T11:00", sessionType: "Regular Session" }));
+  db.close();
+  serve((u) => {
+    if (u.pathname === "/api/3/transcripts/2027/search") return searchBody([["2027-01-05T18:00", "Calendar Number 3, Senate Print <em>1</em>"]], 15);
+    if (/\/search$/.test(u.pathname)) return "transcripts-2026-search-empty";
+    return failed();
+  });
+  const p = payload(await callTool(KEY, "find_bill_video", { print_no: "S1", session_year: 2027 }));
+  const day = p.events.filter((e) => e.chamber === "senate" && e.kind === "floor_session" && e.date === "2027-01-05");
+  const evening = day.find((e) => e.sitting?.date_time === "2027-01-05T18:00");
+  assert.ok(evening, JSON.stringify(day.map((e) => e.sitting)));
+  assert.ok(evening.what_happened.includes("Named in the floor transcript"));
+  assert.match(p.notes.join(" "), /more matches were left unread/);
+});
+
+test("remarks, mixed year: past a page of matches the copy holds, and a partial read keeps both sources named", { skip }, async () => {
+  const pages = [];
+  serve((u) => {
+    if (u.pathname === "/api/3/transcripts/2027/search") {
+      const off = u.searchParams.get("offset") ?? "1";
+      pages.push(off);
+      return off === "1"
+        ? searchBody([["2027-01-05T15:00", "SENATOR KRUEGER"]], 3)
+        : searchBody([["2027-02-01T11:00", "SENATOR KRUEGER"], ["2027-02-02T11:00", "SENATOR KRUEGER"]], 3);
+    }
+    if (decodeURIComponent(u.pathname).startsWith("/api/3/transcripts/2027-02-01T11:00")) return transcriptBody("2027-02-01T11:00", "1  SENATOR KRUEGER:  On the budget, thank you.");
+    if (/\/search$/.test(u.pathname)) return "transcripts-2026-search-empty";
+    return failed();
+  });
+  const found = await findRemarks(KEY, { chamber: "senate", shortName: "KRUEGER", session: 2027, kinds: ["floor"] });
+  assert.ok(pages.length >= 2, `pages: ${pages.join(",")}`);
+  assert.ok(found.remarks.some((r) => r.date === "2027-02-01T11:00"));
+  assert.match(found.answered_from.senate_floor, /^local copy and Open Legislation API.*\(partial\)$/);
+});

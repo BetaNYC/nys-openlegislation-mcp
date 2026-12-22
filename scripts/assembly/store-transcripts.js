@@ -171,7 +171,8 @@ export function storeAssemblyTranscriptLinks(db, printNo, session, transcripts, 
     for (const t of transcripts ?? []) {
       const given = [t?.htmlUrl, t?.pdfUrl].filter((u) => typeof u === "string" && u.trim());
       if (given.length === 0) continue; // a row with no transcript links at all
-      const infos = given.map((u) => transcriptFileInfo(u));
+      // The whole path must be a transcript file ("/transcripts/2027/1-6-27.html"), nothing after it.
+      const infos = given.map((u) => (/\/transcripts\/\d{4}\/\d{1,2}-\d{1,2}-\d{2}\.(?:html?|pdf)$/i.test(bare(u) ?? "") ? transcriptFileInfo(u) : null));
       const info = infos.find(Boolean) ?? null;
       let reason = null;
       if (infos.some((i) => !i)) reason = "unreadable link: names no transcript file (M-D-YY in a session folder)";

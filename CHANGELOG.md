@@ -50,6 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   number with no chamber ("Bill Number 1", which could be S1 or A1) are no longer confirmed hits:
   `find_bill_discussion` lists such transcripts under `not_confirmed`, and `find_bill_video` makes
   no event from them. A chamberless mention is still shown as a passage beside a confirmed one.
+  Floor moments follow the same rule: a Secretary's reading with no chamber word counts only
+  with a sponsor ("by Senator", "by Assemblymember", "by the Committee"), and a print number
+  with a year counts only when the year is in the bill's session.
 - **Joint hearings are one record for either chamber** (#200, H8). A hearing that lists both
   chambers was filed under the Assembly, so `find_video_by_date` with `chamber: "senate"` lost its
   notice and video. It is now one event with `chamber: "joint"` and `chambers: ["senate",

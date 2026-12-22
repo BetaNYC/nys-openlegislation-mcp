@@ -12,7 +12,7 @@ Official lists:
 
 Usage:
   verify_guests.py <id> [--date YYYY-MM-DD] [--days 14] [--thr 0.6]
-Reads  out/<id>.named.thr<thr>.json, ~/senate-audio/<year>/<id>.info.json (for the date),
+Reads  out/<id>.named.thr<thr>.json, <SENATE_AUDIO_ROOT>/<year>/<id>.info.json (for the date),
        work/steno/steno_<date>.txt, work/hearings/hearing_<date>__*.txt
 Writes out/<id>.guests.json. Never changes the named file. A guest with no single official
 match stays "verified": false, and the MCP should not show that name.
@@ -20,8 +20,10 @@ match stays "verified": false, and the MCP should not show that name.
 import argparse
 import sys, collections, datetime, difflib, glob, json, os, re
 
-H = os.environ.get("SENATE_DIARIZE_HOME") or os.path.expanduser("~/senate-diarize")
-AUDIO = os.environ.get("SENATE_AUDIO_ROOT") or os.path.expanduser("~/senate-audio")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import folders
+H = folders.diarize_home()
+AUDIO = folders.audio_root()
 
 
 def norm(s):

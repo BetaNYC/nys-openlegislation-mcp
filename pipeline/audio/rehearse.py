@@ -34,7 +34,7 @@ sys.path.insert(0, HERE)
 from testkit import SANDBOXED, Scratch
 
 REAL = ["nightly.sh", "discover.py", "download.py", "download_retry_v2.sh", "run_all.py", "youtube_lock.py",
-        "dictionary_pr.sh", "titles.py", "datakey.py", "assembly.py", "shared_state.py",
+        "dictionary_pr.sh", "titles.py", "datakey.py", "assembly.py", "shared_state.py", "folders.py", "folders.sh",
         "../common/session_clock.py"]   # datakey.py's shared clock, copied next to it as on a machine
 
 STEP = r'''import json, os, sys
@@ -46,7 +46,9 @@ if step == "asr.py":
     json.dump({"id": vid, "words": [{"s": 0, "e": 1, "w": "fixture", "p": 1}]}, open(out(".asr.json"), "w"))
 elif step == "embed_sentences.py":
     open(out(".titanetsent.emb.npy"), "wb").write(b"\x93NUMPY fixture")
-    json.dump([], open(out(".titanetsent.seg.json"), "w"))
+    # the shape embed_sentences.py writes: an object with one window per voiceprint
+    json.dump({"id": vid, "emb": "titanetsent", "audio_min": 1.0, "seg_seconds": 0, "total_seconds": 1.0,
+               "sherpa_speakers": None, "windows": [[0.0, 1.0, 0]]}, open(out(".titanetsent.seg.json"), "w"))
 elif step == "name.py":
     json.dump({"result": {}, "turns": []}, open(out(".named.thr0.6.json"), "w"))
 elif step == "verify_guests.py":

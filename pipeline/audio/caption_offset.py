@@ -30,7 +30,9 @@ import subprocess
 import sys
 import tempfile
 
-H = os.path.expanduser("~/senate-diarize")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import folders
+H = folders.diarize_home()
 CUE = re.compile(r"(\d+):(\d\d):(\d\d)\.(\d+)\s*-->\s*(\d+):(\d\d):(\d\d)\.(\d+)")
 
 

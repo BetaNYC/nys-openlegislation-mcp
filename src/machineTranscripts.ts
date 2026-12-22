@@ -123,9 +123,12 @@ export const MACHINE_MAX_PASSAGES = 3;
  * "10571A". The importer indexes text through the same function (scripts/lib/machine-transcripts.js
  * normalizeBillNumbers; a test keeps the two equal), and matches read normalized text, so a
  * number is never S10 followed by 571.
+ * A thousands group is exactly 3 digits after the comma; a comma after it that does not start
+ * another such group ends the number ("Senate Print 10,571, by Senator Smith" is S10571;
+ * #177 review, round 3).
  */
 export function normalizeBillNumbers(text: string): string {
-  return String(text).replace(/(?<![\d,])(\d{1,2}),(\d{3})(?![\d,])/g, "$1$2");
+  return String(text).replace(/(?<![\d,])(\d{1,2}),(\d{3})(?!\d|,\d{3}(?!\d))/g, "$1$2");
 }
 
 /**

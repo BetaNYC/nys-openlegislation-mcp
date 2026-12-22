@@ -120,6 +120,20 @@ test("the query and the index normalize bill numbers the same way", async () => 
   assert.equal(js("S1, 234 others"), "S1, 234 others", "a comma and a space is a list");
 });
 
+// #177 review round 3 (G, HIGH): a comma after the thousands group ends the number.
+test("a number followed by a comma is still joined: 'Senate Print 10,571, by Senator Smith' is S10571", async () => {
+  const { normalizeBillNumbers: ts } = await import("../dist/machineTranscripts.js");
+  const { normalizeBillNumbers: js } = await import("../scripts/lib/machine-transcripts.js");
+  for (const f of [ts, js]) {
+    assert.equal(f("Senate Print 10,571, by Senator Smith"), "Senate Print 10571, by Senator Smith");
+    assert.equal(f("Senate Print 1,234, by Senator Smith"), "Senate Print 1234, by Senator Smith");
+    assert.equal(f("S10,571,A"), "S10571,A", "a comma then a letter ends the number");
+    assert.equal(f("S10,571,12 more"), "S10571,12 more", "a comma then two digits is not a thousands group");
+    assert.equal(f("1,234,567 dollars"), "1,234,567 dollars", "two thousands groups: not a bill");
+    assert.equal(f("1,234,5678"), "1234,5678", "four digits after the second comma are not a thousands group");
+  }
+});
+
 test("more than ten recordings: the newest ten first, and the answer says how many more exist", { skip }, async () => {
   const m = await machineBillMentions("S", "11", 2027);
   assert.equal(m.items.length, 10);

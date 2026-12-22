@@ -346,9 +346,12 @@ export function writeGenerationManifest(dir, { generation, now = new Date(), ove
  * two separators (1,234,567) or a comma and a space (a list) is left alone. The amendment letter
  * stays on the number ("10571a" in the index; the query asks for the number as a prefix).
  * src/machineTranscripts.ts has the same function for the query side (a test keeps them equal).
+ * A thousands group is exactly 3 digits after the comma; a comma after it that does not start
+ * another such group ends the number ("Senate Print 10,571, by Senator Smith" is S10571;
+ * #177 review, round 3).
  */
 export function normalizeBillNumbers(text) {
-  return String(text).replace(/(?<![\d,])(\d{1,2}),(\d{3})(?![\d,])/g, "$1$2");
+  return String(text).replace(/(?<![\d,])(\d{1,2}),(\d{3})(?!\d|,\d{3}(?!\d))/g, "$1$2");
 }
 
 // ─── Tables ───────────────────────────────────────────────────────────────────

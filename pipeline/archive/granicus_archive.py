@@ -33,21 +33,29 @@ can wait before trying again.
 import asyncio, hashlib, html as H, json, os, random, re, shutil, subprocess, sys, time
 from datetime import datetime, timezone
 from pathlib import Path
-from playwright.async_api import async_playwright
 
 SITE = "https://nystateassembly.granicus.com"
 KINDS = {"6": "sessions", "8": "hearings", "7": "events"}
-ROOT = Path(os.environ.get("ARCHIVE_ROOT") or sys.exit("set ARCHIVE_ROOT"))
-VIEWS = [v.strip() for v in os.environ.get("VIEWS", "6,8,7").split(",") if v.strip()]
-MEDIA = {m.strip() for m in os.environ.get("MEDIA", "mp3").split(",") if m.strip()}
-LIMIT = int(os.environ.get("LIMIT") or 0)
-STATE = Path(os.environ.get("STATE_DIR") or "~/.granicus-archive").expanduser()
-STAGE, LOG, STOP = STATE / "staging", STATE / "archive.log", STATE / "STOP"
-# Ledger of saved clips, kept beside the log (not in ARCHIVE_ROOT), one JSON line per saved clip.
-# With LEDGER_SKIP=1 a clip the ledger already has is skipped without looking in ARCHIVE_ROOT,
-# so a run pointed at a holding folder does not fetch again what the main archive has.
-LEDGER, LEDGER_SKIP = STATE / "ledger.jsonl", os.environ.get("LEDGER_SKIP") == "1"
-MIN_FREE_GB = float(os.environ.get("MIN_FREE_GB") or 25)
+
+
+def configure(env=None):
+    """Read the settings from the environment (or a dict, for tests) into module globals."""
+    global ROOT, VIEWS, MEDIA, LIMIT, STATE, STAGE, LOG, STOP, LEDGER, LEDGER_SKIP, MIN_FREE_GB
+    env = os.environ if env is None else env
+    ROOT = Path(env["ARCHIVE_ROOT"]) if env.get("ARCHIVE_ROOT") else None
+    VIEWS = [v.strip() for v in env.get("VIEWS", "6,8,7").split(",") if v.strip()]
+    MEDIA = {m.strip() for m in env.get("MEDIA", "mp3").split(",") if m.strip()}
+    LIMIT = int(env.get("LIMIT") or 0)
+    STATE = Path(env.get("STATE_DIR") or "~/.granicus-archive").expanduser()
+    STAGE, LOG, STOP = STATE / "staging", STATE / "archive.log", STATE / "STOP"
+    # Ledger of saved clips, kept beside the log (not in ARCHIVE_ROOT), one JSON line per saved clip.
+    # With LEDGER_SKIP=1 a clip the ledger already has is skipped without looking in ARCHIVE_ROOT,
+    # so a run pointed at a holding folder does not fetch again what the main archive has.
+    LEDGER, LEDGER_SKIP = STATE / "ledger.jsonl", env.get("LEDGER_SKIP") == "1"
+    MIN_FREE_GB = float(env.get("MIN_FREE_GB") or 25)
+
+
+configure()
 
 
 def ledger_media():
@@ -99,12 +107,17 @@ GONE_RUN = [0]
 LEDGER_HAVE = {}
 
 
+def clock():
+    """The current time, aware. Tests replace this to freeze the clock."""
+    return datetime.now(timezone.utc)
+
+
 def now():
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return clock().astimezone(timezone.utc).isoformat(timespec="seconds")
 
 
 def log(msg):
-    line = f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}"
+    line = f"{clock().astimezone():%Y-%m-%d %H:%M:%S} {msg}"
     print(line, flush=True)
     with LOG.open("a") as f:
         f.write(line + "\n")
@@ -259,6 +272,8 @@ class Chrome:
 
     async def close(self):
         await self.ctx.close()
+        if getattr(self, "playwright", None):
+            await self.playwright.stop()
 
 
 def parse_player(src):
@@ -336,7 +351,25 @@ async def archive_clip(ch, view, row):
     return True
 
 
-async def main():
+async def playwright_chrome():
+    """The real browser: one Chrome window driven by Playwright."""
+    from playwright.async_api import async_playwright
+    p = await async_playwright().start()
+    ch = Chrome()
+    try:
+        await ch.start(p)
+    except BaseException:
+        await p.stop()
+        raise
+    ch.playwright = p
+    return ch
+
+
+async def main(open_browser=None):
+    """open_browser: async function returning an object with page/fetch_text/download/close
+    (tests pass a stub; the default is the real Chrome)."""
+    if ROOT is None:
+        sys.exit("set ARCHIVE_ROOT")
     if not ROOT.is_dir():  # never create the root: an unmounted share would fill the local disk
         sys.exit(f"ARCHIVE_ROOT {ROOT} does not exist (is the share mounted?)")
     STATE.mkdir(parents=True, exist_ok=True)
@@ -344,42 +377,40 @@ async def main():
     LEDGER_HAVE.update(ledger_media())
     log(f"start views={','.join(VIEWS)} media={','.join(sorted(MEDIA))} root={ROOT}")
     done = 0
-    async with async_playwright() as p:
-        ch = Chrome()
-        await ch.start(p)
-        try:
-            for view in VIEWS:
-                src = await ch.page(f"{SITE}/ViewPublisher.php?view_id={view}")
-                rows = parse_listing(src)
-                stamp = datetime.now().strftime("%Y-%m-%d")
-                (ROOT / "_index" / f"view{view}-{KINDS.get(view, view)}-{stamp}.json").write_text(json.dumps(rows, indent=1))
-                log(f"view {view}: {len(rows)} clips listed")
-                for row in rows:  # newest first, as listed
-                    if STOP.exists():
-                        STOP.rename(STATE / f"STOP.used-{int(time.time())}")
-                        log("stopped (STOP file)")
-                        return 0
-                    try:
-                        if await archive_clip(ch, view, row):
-                            done += 1
-                            await asyncio.sleep(random.uniform(3, 8))
-                    except (Blocked, LowDisk):
-                        raise
-                    except Exception as e:
-                        log(f"FAIL c{row['clip']} {row['name'][:60]}: {' '.join(str(e).split())[:300]}")
-                    if LIMIT and done >= LIMIT:
-                        log(f"limit {LIMIT} reached")
-                        return 0
-            log(f"all done ({done} clips this run)")
-            return 0
-        except Blocked as e:
-            log(f"BLOCKED: {e}. Stopping; try again later.")
-            return 3
-        except LowDisk as e:
-            log(f"LOW DISK: {e}. Stopping.")
-            return 4
-        finally:
-            await ch.close()
+    ch = await (open_browser or playwright_chrome)()
+    try:
+        for view in VIEWS:
+            src = await ch.page(f"{SITE}/ViewPublisher.php?view_id={view}")
+            rows = parse_listing(src)
+            stamp = clock().astimezone().strftime("%Y-%m-%d")
+            (ROOT / "_index" / f"view{view}-{KINDS.get(view, view)}-{stamp}.json").write_text(json.dumps(rows, indent=1))
+            log(f"view {view}: {len(rows)} clips listed")
+            for row in rows:  # newest first, as listed
+                if STOP.exists():
+                    STOP.rename(STATE / f"STOP.used-{int(time.time())}")
+                    log("stopped (STOP file)")
+                    return 0
+                try:
+                    if await archive_clip(ch, view, row):
+                        done += 1
+                        await asyncio.sleep(random.uniform(3, 8))
+                except (Blocked, LowDisk):
+                    raise
+                except Exception as e:
+                    log(f"FAIL c{row['clip']} {row['name'][:60]}: {' '.join(str(e).split())[:300]}")
+                if LIMIT and done >= LIMIT:
+                    log(f"limit {LIMIT} reached")
+                    return 0
+        log(f"all done ({done} clips this run)")
+        return 0
+    except Blocked as e:
+        log(f"BLOCKED: {e}. Stopping; try again later.")
+        return 3
+    except LowDisk as e:
+        log(f"LOW DISK: {e}. Stopping.")
+        return 4
+    finally:
+        await ch.close()
 
 
 if __name__ == "__main__":

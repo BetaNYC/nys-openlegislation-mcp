@@ -10,9 +10,13 @@ groundwork for #155 step 2 (video times for each floor-transcript moment).
 
 Machine names and the cookie file come from environment settings (see each script's header).
 The two folders do too, read through `folders.py` (and `folders.sh` for the shell scripts):
-`SENATE_AUDIO_ROOT` (downloaded audio, one folder per calendar year; neutral default
-`~/legislature-audio`) and `SENATE_DIARIZE_HOME` (the scripts, `out/`, `work/` and logs; neutral
-default `~/legislature-pipeline`). Set both in the scheduled job. YouTube sign-in is used only when
+`SENATE_AUDIO_ROOT` (downloaded audio, one folder per calendar year) and `SENATE_DIARIZE_HOME`
+(the scripts, `out/`, `work/` and logs). Set both in the scheduled job: the shell scripts have no
+default (since 2026-12-22) and stop with exit 2, saying why on stderr (and in `nightly.log` when
+that folder is usable), when a folder is unset, missing or empty. `preflight.py` checks the job's
+settings the same way (`folders`). An older job that relied on a default must add both. In Python
+(`folders.py`) an unset folder falls back to a neutral placeholder (`~/legislature-audio`,
+`~/legislature-pipeline`) only so that modules import; each step then reports the folder missing. YouTube sign-in is used only when
 `COOKIES` names a cookie file; there is no default, and without it the log says "COOKIES not set:
 downloading without sign-in". The scripts
 are tested offline (see "Tests and the rehearsal"), not yet in CI. Nothing here is in the npm

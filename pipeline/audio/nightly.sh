@@ -12,13 +12,22 @@
 # when this script exits (preflight.py checks it). A second nightly run that finds discovery
 # running stops at once (exit 10); a second downloader or batch exits at once and says so.
 #
-# Settings (environment): SENATE_DIARIZE_HOME and SENATE_AUDIO_ROOT (folders.sh; set both in the
-# job), PIPELINE_PYTHON (default .venv/bin/python in SENATE_DIARIZE_HOME),
+# Settings (environment): SENATE_DIARIZE_HOME and SENATE_AUDIO_ROOT (folders.sh; required, no
+# default: unset, missing or empty stops the job with exit 2 and the reason on stderr and in
+# nightly.log when that folder is usable), PIPELINE_PYTHON (default .venv/bin/python in SENATE_DIARIZE_HOME),
 # plus each script's own (YTDLP, COOKIES, CHANNEL_URL, YOUTUBE_LOCK, ...).
 # Log: <SENATE_DIARIZE_HOME>/nightly.log. Exit code: 0, or the first failure (1 discovery failed,
 # 2 a folder is missing, 3 bot check, 5 the dictionary step failed).
 set -u
-source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME
+source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME, folders_problem
+if ! why=$(folders_problem); then
+  # Say why where someone will look: stderr (the job's launchd log) and, if the pipeline folder is
+  # usable, nightly.log. An old-style job without the folder settings lands here.
+  msg="$(date '+%F %T') nightly: FAIL $why; nothing run"
+  print -r -- "$msg" >&2
+  [[ -n $SENATE_DIARIZE_HOME && -d $SENATE_DIARIZE_HOME && -w $SENATE_DIARIZE_HOME ]] && print -r -- "$msg" >> "$SENATE_DIARIZE_HOME/nightly.log"
+  exit 2
+fi
 DIAR=$SENATE_DIARIZE_HOME
 AUDIO=$SENATE_AUDIO_ROOT
 PY=${PIPELINE_PYTHON:-$DIAR/.venv/bin/python}

@@ -12,7 +12,8 @@
 set -u
 : ${MAIN:?set MAIN to the main machine ssh host}
 : ${YEARS:?set YEARS, e.g. 2025}
-source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME
+source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME, folders_problem
+why=$(folders_problem SENATE_DIARIZE_HOME SENATE_AUDIO_ROOT:any) || { print -r -- "$(date '+%F %T') FAIL $why" >&2; exit 2; }
 MAIN_AUDIO_ROOT=${MAIN_AUDIO_ROOT:-$SENATE_AUDIO_ROOT}
 MAIN_DIARIZE_HOME=${MAIN_DIARIZE_HOME:-$SENATE_DIARIZE_HOME}
 cd "$SENATE_DIARIZE_HOME" || exit 1

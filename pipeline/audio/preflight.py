@@ -25,6 +25,9 @@ Checks (PASS or FAIL, one line each; exit 1 if any FAIL):
                      Jan 1 until the first session day of the year is archived; that is expected
   hearing_view       the archive job's VIEWS includes 8 (hearings); unset means the default 6,8,7
   fake_clock         no job sets PIPELINE_FAKE_NOW (a test-only clock)
+  folders            the nightly job and any separate batch job set SENATE_AUDIO_ROOT and
+                     SENATE_DIARIZE_HOME, each to a folder that exists and is not empty. There is no
+                     default since 2026-12-22: an older job without them would stop every night
 """
 from __future__ import annotations
 
@@ -45,7 +48,8 @@ def job_env(path):
         return plistlib.load(f).get("EnvironmentVariables", {}) or {}
 
 
-def readable(path, seconds=10):
+def readable(path, seconds=10, nonempty=False):
+    """True if path can be listed within `seconds` (and, with nonempty, holds something)."""
     box = []
 
     def look():
@@ -56,7 +60,7 @@ def readable(path, seconds=10):
     t = threading.Thread(target=look, daemon=True)
     t.start()
     t.join(seconds)
-    return bool(box)
+    return bool(box) and (bool(box[0]) or not nonempty)
 
 
 class Checks:
@@ -162,6 +166,22 @@ def run(a, now=datakey.now_ny) -> int:
         aenv = job_env(a.archive_job)
         views = [v.strip() for v in (aenv.get("VIEWS") or "6,8,7").split(",")]
         c.add("hearing_view", "8" in views, f"VIEWS={','.join(views)}" + ("" if "8" in views else "; add 8 (hearings)"))
+
+    # folders: the job's own settings, as nightly.sh and the batch will see them
+    if not envs:
+        c.add("folders", False, "no nightly job and no batch job found")
+    else:
+        problems = []
+        for n, e in envs:
+            for v in ("SENATE_DIARIZE_HOME", "SENATE_AUDIO_ROOT"):
+                p = e.get(v)
+                if not p:
+                    problems.append(f"{n}: {v} is not set (no default since 2026-12-22; add it to the job)")
+                elif not os.path.isdir(p):
+                    problems.append(f"{n}: {v}={p} is missing (not mounted, or the wrong folder)")
+                elif not readable(p, nonempty=True):
+                    problems.append(f"{n}: {v}={p} is empty or cannot be read (a disk that is not mounted?)")
+        c.add("folders", not problems, "; ".join(problems) or "both folders set, present and not empty in every job")
 
     # fake_clock
     bad = [n for n, e in envs + [("archive job", aenv)] if e.get("PIPELINE_FAKE_NOW")]

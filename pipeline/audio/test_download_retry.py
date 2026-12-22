@@ -38,10 +38,18 @@ class Cookies(unittest.TestCase):
         self.assertIn(ck, self.s.calls("yt-dlp")[0]["argv"])
 
     def test_no_default_cookie_path_in_scripts(self):
+        # generic shapes, never a literal file name: any cookie-file path, or any default for COOKIES
+        import re
+        shapes = [re.compile(r"[\w./~-]*cookie[\w.-]*\.(?:txt|json|sqlite)\b", re.I),
+                  re.compile(r"\$\{COOKIES:-[^}]"),
+                  re.compile(r"""environ\.get\(\s*["']COOKIES["']\s*,\s*["'][^"']""")]
         for f in ("download_retry_v2.sh", "download.py", "nightly.sh"):
             src = open(os.path.join(HERE, f)).read()
-            self.assertNotIn("cookies.txt", src, f)
-            self.assertNotIn("${COOKIES:-$", src, f)
+            for rx in shapes:
+                self.assertIsNone(rx.search(src), f"{f}: {rx.pattern}")
+        # the guard itself catches the shapes it is meant to
+        for bad in ('COOKIES=${COOKIES:-$HOME/x/c.txt}', 'os.environ.get("COOKIES", "/a/b")', "~/cfg/yt-cookies.txt"):
+            self.assertTrue(any(rx.search(bad) for rx in shapes), bad)
 
 
 if __name__ == "__main__":

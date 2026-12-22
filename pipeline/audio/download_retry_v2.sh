@@ -6,7 +6,8 @@
 # COOKIES: a cookie file to download signed in; no default (unset: no sign-in, and the log says so).
 set -u
 here=${0:A:h}
-source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME
+source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME, folders_problem
+why=$(folders_problem SENATE_AUDIO_ROOT) || { print -r -- "$(date '+%F %T') FAIL $why" >&2; exit 2; }
 DIAR=$SENATE_DIARIZE_HOME
 PY=${PIPELINE_PYTHON:-$DIAR/.venv/bin/python}
 [[ -x $PY ]] || PY=python3

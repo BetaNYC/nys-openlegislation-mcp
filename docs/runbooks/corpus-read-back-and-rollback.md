@@ -1,0 +1,67 @@
+# Read back and roll back a corpus release on a host
+
+Issue #191 (Tier 0). Use this after an **approved** deploy of a new server version, a new corpus
+release, or both, on a host that serves the MCP from a local corpus (`NYS_CORPUS_DB`). It never
+starts a deploy by itself: deploying, restarting a hosted server and publishing need the
+operator's approval first.
+
+`scripts/rehearse-local-mcp.js` (`npm run rehearse`) runs every step below offline, in a scratch
+folder, against generated data. Run it before the real thing; it must print "all checks passed".
+
+Words: the **generation** is the corpus release's `build_id` (`corpus-YYYY-MM-DD-<sha7>[-N]`),
+stored in the corpus's `sync_state` and shown by `about_data` as "release corpus-…". The
+**code/data pair** is the server version and the generation it serves; they ship and roll back
+together. **Pending ids** are source ids (bills, videos, machine transcripts) that arrived after
+the generation being replaced and are waiting to be loaded.
+
+## Before the deploy: write down what you expect
+
+1. The server version going live (from `package.json`, or the commit) and the one it replaces.
+2. The generation going live (`build_id` in the release's `manifest.json`) and the one in place
+   now (`readlink <data dir>/corpus.db`, or `about_data`).
+3. One **known new** record that only the new generation has, with the answer you expect. For
+   example, a bill of the newest session: `get_bill` with its print number and `session_year`,
+   and its title. After a machine-transcript import (#199), one machine transcript's `source_id`.
+4. One **historical** record both generations have, with its expected answer. Pick one with a
+   bill number reused across sessions (for example S1 of the previous session), so a mix-up of
+   sessions shows.
+5. The list of pending ids, saved to a file outside the data folder. Nothing in this runbook
+   deletes it.
+
+## After the deploy: read back
+
+Ask the running server, the way a client does (an MCP client over its normal transport):
+
+1. `about_data`: its local copy line says `release <expected generation>`.
+2. The known new record: the answer matches what you wrote down.
+3. The historical record: the answer matches, and it is the right session's bill.
+
+All three match: done. Keep the previous corpus file in the data folder until the next release
+(`pull-corpus.sh` keeps one previous file and moves older ones to `.trash/`; nothing empties
+`.trash/` for you).
+
+## On any mismatch: stop, revert the pair, read again
+
+1. **Stop new writes.** Pause whatever writes to the data folder or imports into the corpus (the
+   nightly sync or refresh job, a machine-transcript import). Do not start another
+   `pull-corpus.sh`. Leave the pending ids file as it is.
+2. **Revert the code/data pair together.**
+   - Data: point `corpus.db` back at the previous generation's file, in one rename:
+     `node scripts/lib/corpus-release.js swap <data dir>/corpus.db corpus-<previous build_id>.db`.
+     The file is in the data folder (or in `<data dir>/.trash/` if it is older; move it back
+     first, never copy over another file).
+   - Code: install the previous server version (the one you wrote down) the same way it was
+     deployed.
+   - Restart the server so it opens the previous file. A server that is not restarted keeps the
+     file it opened.
+3. **Read again.** `about_data` names the previous generation; the historical record matches.
+   The known new record is expected to be missing or older now.
+4. **Keep the pending ids** for replay. They are loaded again after the fault is fixed and a new
+   generation passes the rehearsal and this read-back.
+5. Write down what did not match, with both answers, in the issue for the deploy.
+
+## What the offline rehearsal cannot show
+
+It cannot show that a provider is up, that a login still works, that a scheduler job is loaded,
+or that the host's disk and permissions allow the swap. Those are checked on the host, by the
+operator, after approval.

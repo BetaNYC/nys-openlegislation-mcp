@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and one checked data key per video record (`session_year`, `event_date`, `calendar_year`,
   `chamber`, `kind`, `session_type`, `source_id`, `term_year`, `fiscal_year`). All three read
   one shared fixture, `test/fixtures/session-clock.json`, under UTC and New York hosts.
+- **Local release rehearsal, `npm run rehearse`** (#191, Tier 0). One offline command that
+  imports generated data into an explicit scratch database (a repeat import must change no
+  row), packages and installs it with `build-release.js` and `pull-corpus.sh --from-dir`, asks
+  the built server over stdio on frozen clocks (Dec 31 and Jan 1 of 2027, 2028 and 2029, under
+  UTC and New York), refuses a corrupt generation while the previous one keeps answering, and
+  reads back and rolls back by `build_id`. `npm test` runs a quick form. A frozen-clock preload
+  for child processes, `scripts/lib/frozen-clock.js`, replaces the clock from outside, so no
+  script gained a `--now` flag.
+- **Read-back and rollback runbook** for after an approved deploy:
+  `docs/runbooks/corpus-read-back-and-rollback.md`.
 
 ### Fixed
 

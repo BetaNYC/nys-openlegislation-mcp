@@ -28,6 +28,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from granicus_archive import append_line  # noqa: E402
+
 
 def verify(folder):
     """(clip, media that check out, problems) for one clip folder."""
@@ -50,8 +53,9 @@ def verify(folder):
             problems.append(f"{medium}: {f.name} is {f.stat().st_size} bytes, media.json says {info['bytes']}")
         else:
             good[medium] = info.get("bytes")
-    if m.get("captions") == "yes" and not (folder / "captions.vtt").is_file():
-        problems.append("captions marked yes but captions.vtt is missing")
+    caps = folder / "captions.vtt"
+    if m.get("captions") == "yes" and not (caps.is_file() and caps.stat().st_size > 20):
+        problems.append("captions marked yes but captions.vtt is missing or empty")
     return clip, good, problems
 
 
@@ -101,9 +105,8 @@ def seed(root, ledger, apply=False):
             corrected.append({"clip": clip, "media": [], "bytes": {}, "root": str(root), "path": None,
                               "at": f"corrected {stamp}", "problems": ["no clip folder in the archive"]})
     if apply and (seeded or corrected):
-        with ledger.open("a") as f:
-            for e in seeded + corrected:
-                f.write(json.dumps(e) + "\n")
+        for e in seeded + corrected:
+            append_line(ledger, json.dumps(e))
     return seeded, bad, corrected
 
 

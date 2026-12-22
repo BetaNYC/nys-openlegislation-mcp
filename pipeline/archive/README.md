@@ -52,8 +52,8 @@ can't fill the local disk.
 
 Settings: `ARCHIVE_ROOT` (required), `VIEWS` (default `6,8,7`), `MEDIA` (`mp3`, `mp4` or both),
 `LIMIT` (clips per run), `STATE_DIR` (default `~/.granicus-archive`), `LEDGER_SKIP` and
-`LEDGER_ROOT` (holding runs, below), `MIN_FREE_GB` (default 25) and `STAGE_MIN_FREE_GB` (default
-10). Runner only: `PHASES`, `MAX_TRIES` (default 3), `RETRY_WAIT` (600 s), `MAX_BLOCKS` (4) and
+`LEDGER_ROOT` (holding runs, below), `MIN_FREE_GB` (default 25), `STAGE_MIN_FREE_GB` (default
+10) and `WATCHDOG_SECS` (default 3600; 0 turns the stall check off). Runner only: `PHASES`, `MAX_TRIES` (default 3), `RETRY_WAIT` (600 s), `MAX_BLOCKS` (4) and
 `BLOCK_WAIT` (6 h). Stop: `touch ~/.granicus-archive/STOP` finishes the current clip and exits.
 
 ### Views
@@ -76,7 +76,7 @@ A job setting such as `VIEWS=6` leaves out hearings and events. Check the instal
 | 4 | Low disk (below) | Exits 4 at once |
 | 5 | A listing failed to load, or was empty for a view known to have clips (6, 8, 7, or any view with an earlier non-empty listing), or under half as long as the last good one. That view is skipped and its listing is saved as `….rejected.json`, never as the snapshot | Retries `MAX_TRIES` times, then exits 5 |
 | 6 | Some clips failed; the others were saved | Retries `MAX_TRIES` times, then goes on to the video pass and ends with 6 |
-| 7 | `ARCHIVE_ROOT` did not answer within 5 minutes (a share gone quiet after the scheduler's check) | Exits 7 at once |
+| 7 | `ARCHIVE_ROOT` did not answer within 5 minutes (a share gone quiet after the scheduler's check), or the run stalled: no log line and no download progress for `WATCHDOG_SECS` (default 3600) | Exits 7 at once |
 | other | A crash | Retries `MAX_TRIES` times, then exits with that code |
 
 A STOP file ends the run after the current clip (or before the first listing) and keeps its
@@ -99,7 +99,8 @@ it starts the download, and again with the file's real size before it moves a fi
 from staging into the archive. A zero listed length counts as unknown. Nothing is written,
 not even the listing snapshot, when there is no room. Free space is read with `df`, since
 Python's own reading wraps on a large network share; a `df` that hangs for 30 seconds (an
-unreachable share) reads as no free space. When staging and the archive are on the same disk
+unreachable share) reads as no free space. A download whose announced size turns out bigger than the room left is cancelled at once (exit 4).
+When staging and the archive are on the same disk
 the file is counted once (the move is a rename) against the higher floor. Moving to another disk
 copies to a hidden temporary name, checks the size, then renames, so a cut-short file never sits
 under its real name; `media.json`, pages and captions are written the same way.
@@ -121,8 +122,8 @@ its folder name, whose listed files are all there at the recorded size, and whos
 marked `yes` exist. Dry run first:
 
 ```bash
-python3 seed_ledger.py /path/to/archive/nys-assembly --ledger ~/.granicus-archive/ledger.jsonl
-python3 seed_ledger.py /path/to/archive/nys-assembly --ledger ~/.granicus-archive/ledger.jsonl --apply
+python3 seed_ledger.py /path/to/archive/nys-assembly --ledger "$STATE_DIR/ledger.jsonl"
+python3 seed_ledger.py /path/to/archive/nys-assembly --ledger "$STATE_DIR/ledger.jsonl" --apply
 ```
 
 Pass the same path the scheduler uses as `NAS_ROOT`, or the lines won't count. The archive
@@ -152,7 +153,7 @@ It copies in the files the main archive lacks (to a temporary name, checked agai
 and deletes nothing: held files stay in the holding folder. A folder is reported and its
 `media.json` is not merged when a file is short on either side, when a `media.json` names a
 different clip than its folder, or when the merged `media.json` would list a file (or captions)
-that is not there. Exit 0 clean, 1 some folders had problems, 4 stopped for low disk. A legacy `media.json` in the main
+that is not there. Two held folders for one clip go into the same main folder. Exit 0 clean, 1 some folders had problems, 4 stopped for low disk. A legacy `media.json` in the main
 archive is not given the data key. A clip is matched by its id, so one whose title changed goes into the folder the main archive already has.
 The archive itself does the same: a renamed clip keeps its folder. After a merge, run `seed_ledger.py` on
 the main archive, so the merged clips count in the next holding run.
@@ -185,7 +186,9 @@ New `media.json` files also carry the data key shared with the rest of the pipel
 | `record_kind` | `floor`, `hearing`, `event` | The same, in the plan's words |
 | `source_id` | `granicus:7408` | Stable id from the source |
 
-Older `media.json` files are not rewritten. `build_index.py` reads every folder and computes the
+A file that has the data key keeps it current: if Granicus corrects a clip's date, the key moves
+with it (the folder stays; the index reports the folder year that no longer matches). Older
+`media.json` files are not rewritten. `build_index.py` reads every folder and computes the
 same fields (a value already in the file wins), into one index:
 
 ```bash

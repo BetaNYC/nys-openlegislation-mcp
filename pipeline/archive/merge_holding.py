@@ -153,6 +153,8 @@ def merge(nas, hold, apply=False):
         out["files"] = files_out
         if n.get("captions") == "pending" and h.get("captions") == "yes":
             out["captions"] = "yes"
+        if cid:
+            existing[cid] = ndir  # a second held folder for this clip goes into the same place
         if apply:
             tmp = nm.with_name(".media.json.merging")
             tmp.write_text(json.dumps(out, indent=1))

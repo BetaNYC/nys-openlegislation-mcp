@@ -48,6 +48,8 @@ def build(root):
                 if m.get(k) is not None:
                     key[k] = m[k]
         key["kind"] = m.get("kind") or folder.parts[-3]
+        if m.get("event_date") and m.get("date") and m["event_date"] != m["date"]:
+            problems.append(f"{rel}: event_date {m['event_date']} disagrees with date {m['date']} (a corrected listing?)")
         if key["calendar_year"] is None:
             problems.append(f"{rel}: no date, so no session year")
         elif str(key["calendar_year"]) != folder.parts[-2]:

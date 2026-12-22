@@ -106,7 +106,7 @@ class Scratch(unittest.TestCase):
         return None
 
     def configure(self, **env):
-        base = {"ARCHIVE_ROOT": str(self.root), "STATE_DIR": str(self.state), "VIEWS": "6,8,7"}
+        base = {"ARCHIVE_ROOT": str(self.root), "STATE_DIR": str(self.state), "VIEWS": "6,8,7", "WATCHDOG_SECS": "0"}
         base.update(env)
         ga.configure(base)
         ga.LEDGER_HAVE.clear()
@@ -188,7 +188,7 @@ class Listings(Scratch):
                 self.assertEqual(self.summary()["views"][view]["saved"], len(rows))
 
     def test_default_views_are_6_8_7(self):
-        ga.configure({"ARCHIVE_ROOT": str(self.root), "STATE_DIR": str(self.state)})
+        ga.configure({"ARCHIVE_ROOT": str(self.root), "STATE_DIR": str(self.state), "WATCHDOG_SECS": "0"})
         self.assertEqual(ga.VIEWS, ["6", "8", "7"])
         rc = self.run_main(FakeBrowser(all_views()))
         self.assertEqual(rc, 0)
@@ -453,6 +453,79 @@ class RoundTwo(Scratch):
         self.assertEqual([(e["clip"], e["media"]) for e in corrected], [("101", [])])
 
 
+class RoundThree(Scratch):
+    def test_failed_repair_withdraws_the_claim(self):
+        self.configure(VIEWS="6", MEDIA="mp3")
+        self.run_main(FakeBrowser({"6": listing(ROWS6[:1])}))
+        folder = next(self.root.glob("sessions/2027/*-c101"))
+        (folder / "audio.mp3").rename(self.tmp / "gone.mp3")
+        self.run_main(FakeBrowser({"6": listing(ROWS6[:1])}, fail={"101": RuntimeError("net")}))
+        self.configure(LEDGER_SKIP="1", LEDGER_ROOT=str(self.root))
+        self.assertEqual(ga.ledger_media().get("101"), set())
+
+    def test_mismatched_clip_id_is_left_alone(self):
+        self.configure(VIEWS="6", MEDIA="mp3,mp4")
+        d = make_clip(self.root, "sessions", "2027", "s", 101, date="2027-01-06")
+        m = json.loads((d / "media.json").read_text())
+        m["clip_id"] = "999"
+        (d / "media.json").write_text(json.dumps(m))
+        before = (d / "media.json").read_text()
+        b = FakeBrowser({"6": listing(ROWS6[:1])})
+        self.assertEqual(self.run_main(b), 6)
+        self.assertEqual(b.downloads, [])
+        self.assertEqual((d / "media.json").read_text(), before)
+
+    def test_truncated_ledger_line_does_not_swallow_the_next(self):
+        self.configure(LEDGER_SKIP="1", LEDGER_ROOT=str(self.root))
+        self.state.mkdir(parents=True, exist_ok=True)
+        ga.LEDGER.write_text(json.dumps({"clip": "1", "media": ["mp3"], "root": str(self.root)}) + "\n" + '{"clip": "2", "med')
+        d = make_clip(self.root, "sessions", "2027", "s", 3, date="2027-01-06")
+        ga.ledger_add("3", json.loads((d / "media.json").read_text())["files"], self.root, d)
+        self.assertEqual(ga.ledger_media(), {"1": {"mp3"}, "3": {"mp3"}})
+
+    def test_seed_rejects_empty_captions(self):
+        d = make_clip(self.root, "sessions", "2027", "s", 3, date="2027-01-06")
+        (d / "captions.vtt").write_text("")
+        ok, bad, _ = seed_ledger.seed(self.root, self.tmp / "l.jsonl")
+        self.assertEqual((ok, [c for c, _ in bad]), ([], ["3"]))
+
+    def test_merge_two_held_copies_of_one_clip_land_in_one_folder(self):
+        nas, hold = self.tmp / "nas", self.tmp / "hold"
+        nas.mkdir()
+        make_clip(hold, "sessions", "2026", "title-a", 9, files=("mp3",))
+        make_clip(hold, "sessions", "2026", "title-b", 9, files=("mp4",), captions="no")
+        with mock.patch("builtins.print"), mock.patch.object(merge_holding, "free_bytes", lambda p: 10 ** 15):
+            merge_holding.merge(nas, hold, apply=True)
+        self.assertEqual(len(list(nas.glob("sessions/2026/*-c9"))), 1)
+
+    def test_corrected_date_moves_the_key(self):
+        self.configure(VIEWS="6")
+        self.run_main(FakeBrowser({"6": listing([("101", "Session", "Dec 31, 2026", "01h 00m")])}))
+        self.state.mkdir(parents=True, exist_ok=True)
+        folder = next(self.root.glob("sessions/2026/*-c101"))
+        m = json.loads((folder / "media.json").read_text())
+        m["captions"] = "pending"
+        (folder / "media.json").write_text(json.dumps(m))
+        self.run_main(FakeBrowser({"6": listing([("101", "Session", "Jan 06, 2027", "01h 00m")])}))
+        m = json.loads((folder / "media.json").read_text())
+        self.assertEqual((m["date"], m["event_date"], m["session_year"]), ("2027-01-06", "2027-01-06", 2027))
+        rows, problems = build_index.build(self.root)
+        self.assertTrue(any("filed under 2026" in p for p in problems))
+
+    def test_watchdog_fires_on_a_stall(self):
+        fired = []
+        ga.HEARTBEAT[0] = ga.time.monotonic() - 100
+        t = ga.watchdog(0.2, on_stall=fired.append)
+        t.join(5)
+        self.assertTrue(fired and fired[0] > 0.2)
+
+    def test_download_bigger_than_room_is_cancelled(self):
+        self.configure(MIN_FREE_GB="25", STAGE_MIN_FREE_GB="10")
+        with mock.patch.object(ga, "free_bytes", lambda p: 30 * 10 ** 9):
+            self.assertIsNone(ga.room_short(4 * 10 ** 9))
+            self.assertIn("staging", ga.room_short(6 * 10 ** 9))
+
+
 class SessionKey(unittest.TestCase):
     def test_new_york_controls(self):
         for date, year in (("2026-12-31", 2025), ("2027-01-01", 2027), ("2027-01-06", 2027), ("2028-12-31", 2027)):
@@ -479,7 +552,7 @@ def make_clip(root, kind, year, name, clip, files=("mp3",), captions="yes", date
         (d / fn).write_bytes(b"abc")
         meta["files"][m] = {"file": fn, "bytes": 3}
     if captions == "yes":
-        (d / "captions.vtt").write_text("WEBVTT\n")
+        (d / "captions.vtt").write_text("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello.\n")
     meta.update(extra or {})
     (d / "media.json").write_text(json.dumps(meta))
     return d
@@ -727,8 +800,8 @@ class Runner(unittest.TestCase):
     def test_stop_during_a_wait(self):
         (self.tmp / "state").mkdir(exist_ok=True)
         (self.tmp / "state" / "STOP").touch()
-        rc, calls = self.run_with([1, 1, 1], MAX_TRIES="3", RETRY_WAIT="1")
-        self.assertEqual(len(calls), 1)
+        rc, calls = self.run_with([6, 6, 6], MAX_TRIES="3", RETRY_WAIT="1")
+        self.assertEqual((rc, len(calls)), (6, 1))
         self.assertFalse((self.tmp / "state" / "STOP").exists())
 
     def test_share_not_responding_stops_at_once(self):

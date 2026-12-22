@@ -20,14 +20,21 @@ phases=(${=PHASES:-mp3 mp3,mp4})
 note() { echo "$(date '+%F %T') runner: $*" >> $STATE/archive.log; }
 # The worst status so far wins at the end: a stop or a later good phase never hides a failure.
 worst() { (( $1 > final )) && final=$1; }
-# A STOP file seen while waiting ends the runner before the next run.
+# A STOP file seen while waiting ends the runner before the next run, keeping the failure
+# that made it wait.
+stop_now() {
+  mv $STATE/STOP $STATE/STOP.used-$(date +%s)
+  worst $rc
+  note "stopped by the STOP file while waiting (exit $final)"
+  exit $final
+}
 wait_or_stop() {
   local i
   for (( i = 0; i < $1; i += 5 )); do
-    [[ -e $STATE/STOP ]] && { mv $STATE/STOP $STATE/STOP.used-$(date +%s); note "stopped by the STOP file while waiting"; exit $final; }
+    [[ -e $STATE/STOP ]] && stop_now
     sleep $(( $1 - i < 5 ? $1 - i : 5 ))
   done
-  [[ -e $STATE/STOP ]] && { mv $STATE/STOP $STATE/STOP.used-$(date +%s); note "stopped by the STOP file while waiting"; exit $final; }
+  [[ -e $STATE/STOP ]] && stop_now
   return 0
 }
 final=0

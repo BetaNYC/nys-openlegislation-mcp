@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- On-demand transcription batch (run_all.py) on a helper machine. The main machine's batch job
+     sets neither YEARS nor SEND_TO: it takes every year and keeps its results. It never starts by itself:
+     no RunAtLoad, no KeepAlive, no schedule. Copy to ~/Library/LaunchAgents/<label>.plist, replace
+     org.example.transcribe with your own label, PIPELINE_DIR with the folder holding the scripts
+     (SENATE_DIARIZE_HOME), AUDIO_DIR with the audio folder (SENATE_AUDIO_ROOT), YEARS with the
+     years this machine takes, MAIN_HOST with the main machine's ssh name and MAIN_PIPELINE_DIR with
+     the scripts folder on the main machine, then load it once:
+       launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist
+     Start:  launchctl kickstart gui/$(id -u)/<label>
+     Stop:   touch PIPELINE_DIR/STOP   (finishes the current video, then exits)
+     Run it this way rather than with nohup from a terminal or agent shell, which can end with
+     that shell. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>org.example.transcribe</string>
+  <key>ProgramArguments</key>
+  <array><string>PIPELINE_DIR/.venv/bin/python</string><string>run_all.py</string></array>
+  <key>WorkingDirectory</key><string>PIPELINE_DIR</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>SENATE_DIARIZE_HOME</key><string>PIPELINE_DIR</string>
+    <key>SENATE_AUDIO_ROOT</key><string>AUDIO_DIR</string>
+    <key>YEARS</key><string>YEARS</string>
+    <key>SEND_TO</key><string>MAIN_HOST:MAIN_PIPELINE_DIR/out/</string>
+    <!-- Required on a helper: the finished list and claims both machines share (shared_state.py). -->
+    <key>SHARED</key><string>SHARED_FOLDER</string>
+    <!-- On a 16 GB Mac, leave hearings over 8 hours to another machine. They are listed in
+         LONG_BACKLOG, never dropped silently; preflight.py fails MAX_HOURS without it. -->
+    <key>MAX_HOURS</key><string>8</string>
+    <key>LONG_BACKLOG</key><string>PIPELINE_DIR/out/long-backlog.txt</string>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key><false/>
+  <key>StandardOutPath</key><string>PIPELINE_DIR/run_all.log</string>
+  <key>StandardErrorPath</key><string>PIPELINE_DIR/run_all.log</string>
+</dict>
+</plist>

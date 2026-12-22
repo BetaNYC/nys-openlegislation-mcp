@@ -13,7 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Senate YouTube audio, transcribe it locally (mlx-whisper), group voices (TitaNet via
   sherpa-onnx) and name speakers from cues, the official floor transcript and a voiceprint
   library. Runs outside the server; not in the npm package. Saved as they ran on 2026-12-18;
-  machine names and the cookie file path come from environment settings. `run_all.py` can split
+  machine names, the two folders (`SENATE_AUDIO_ROOT`, `SENATE_DIARIZE_HOME`, read through
+  `folders.py` / `folders.sh`) and the cookie file (`COOKIES`, no default) come from environment
+  settings. `run_all.py` can split
   the work by year with a second machine (`YEARS`, `years.txt`, `SEND_TO`), lets a smaller machine
   skip very long hearings (`MAX_HOURS`), caps the memory each step may use (`MAX_RSS_GB`, which
   stops the step and leaves the video for a bigger machine), logs each failed step's exit code, and stops cleanly on a

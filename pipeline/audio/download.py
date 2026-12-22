@@ -19,9 +19,10 @@ while YOUTUBE_COOLDOWN says to wait (see youtube_lock.py).
 
 Usage: download.py [--year YYYY ...]     (default: every year folder with pending videos)
 Settings (environment):
-  SENATE_AUDIO_ROOT  the audio folder (default ~/senate-audio)
+  SENATE_AUDIO_ROOT  the audio folder (folders.py)
   YTDLP              yt-dlp to run (default: yt-dlp on PATH)
-  COOKIES            a cookie file to download signed in (optional; never commit one)
+  COOKIES            a cookie file to download signed in (optional, no default; unset means no
+                     sign-in, and the log says so; never commit one)
   MAX_ATTEMPTS       tries per video for transient errors (default 5)
   MIN_FREE_GB        stop before a download when the disk has less free space (default 5)
   PACE_SECONDS       fixed gap between videos (default: random 300-600)
@@ -44,6 +45,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import folders
 import youtube_lock
 
 OK, PENDING, MISSING, BOT, LOW_DISK, INTERRUPTED = 0, 1, 2, 3, 4, 130
@@ -179,8 +181,10 @@ def download_all(root, years, ytdlp="yt-dlp", cookies="", max_attempts=5, min_fr
         years = sorted((d for d in os.listdir(root) if d.isdigit() and len(d) == 4
                         and os.path.isdir(os.path.join(root, d))), reverse=True)
     ck = ["--cookies", cookies] if cookies and os.path.isfile(cookies) else []
-    if cookies and not ck:
-        log(f"cookie file not found; downloading signed out")
+    if not cookies:
+        log("COOKIES not set: downloading without sign-in")
+    elif not ck:
+        log("COOKIES file not found: downloading without sign-in")
     code = OK
     first = True
     for y in years:
@@ -234,7 +238,7 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Download pending Senate audio.")
     p.add_argument("--year", action="append", default=[])
     a = p.parse_args(argv)
-    root = os.environ.get("SENATE_AUDIO_ROOT") or os.path.expanduser("~/senate-audio")
+    root = folders.audio_root()
     pace = os.environ.get("PACE_SECONDS")
     gap = float(os.environ.get("YOUTUBE_GAP_SECONDS") or youtube_lock.GAP_SECONDS)
     if not os.path.isdir(root):

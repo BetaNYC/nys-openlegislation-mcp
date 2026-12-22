@@ -2,8 +2,8 @@
 
 Every test runs in a scratch folder that stands in for a machine's home:
 
-  <scratch>/home/senate-audio/<calendar year>/   audio, urls.txt, done.txt   (SENATE_AUDIO_ROOT)
-  <scratch>/home/senate-diarize/                 scripts, out/, logs          (SENATE_DIARIZE_HOME)
+  <scratch>/home/audio/<calendar year>/          audio, urls.txt, done.txt   (SENATE_AUDIO_ROOT)
+  <scratch>/home/pipeline/                       scripts, out/, logs          (SENATE_DIARIZE_HOME)
   <scratch>/bin/                                 recording stubs, first on PATH
   <scratch>/calls.jsonl                          one line per stub call: tool, argv, cwd
   <scratch>/scenario.json                        what each stub does (listing rows, failures)
@@ -127,8 +127,8 @@ class Scratch:
         self._tmp = tempfile.TemporaryDirectory(prefix="audio-testkit-")
         self.root = os.path.realpath(self._tmp.name)
         self.home = os.path.join(self.root, "home")
-        self.audio = os.path.join(self.home, "senate-audio")
-        self.diar = os.path.join(self.home, "senate-diarize")
+        self.audio = os.path.join(self.home, "audio")
+        self.diar = os.path.join(self.home, "pipeline")
         self.bin = os.path.join(self.root, "bin")
         self.calls_file = os.path.join(self.root, "calls.jsonl")
         self.scenario_file = os.path.join(self.root, "scenario.json")

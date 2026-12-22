@@ -14,7 +14,10 @@ import argparse, collections, difflib, json, os, re
 import numpy as np
 from scipy.cluster.hierarchy import linkage, fcluster
 
-H = os.environ.get("SENATE_DIARIZE_HOME") or os.path.expanduser("~/senate-diarize")
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import folders
+H = folders.diarize_home()
 ap = argparse.ArgumentParser()
 ap.add_argument("id"); ap.add_argument("--thr", type=float, default=0.6); ap.add_argument("--emb", default="titanet")
 ap.add_argument("--steno"); ap.add_argument("--save-lib"); ap.add_argument("--use-lib"); ap.add_argument("--deepgram", action="store_true")
@@ -261,7 +264,7 @@ if truth:
     for c, cc in agg.items(): oracle[c] = cc.most_common(1)[0][0]
     res["oracle_naming_upper_bound"] = score_names(oracle)
     if A.deepgram:
-        p = os.path.join(os.environ.get("SENATE_AUDIO_ROOT") or os.path.expanduser("~/senate-audio"), "transcripts", f"{A.id}.json")
+        p = os.path.join(folders.audio_root(), "transcripts", f"{A.id}.json")
         if os.path.exists(p):
             U = json.load(open(p))["results"]["utterances"]; us = np.array([u["start"] for u in U])
             def dg(w):

@@ -8,7 +8,7 @@ Every path comes from an argument or the environment; none is built in:
   --transcribe-job   PREFLIGHT_TRANSCRIBE_JOB   a separate batch job (run_all.py), if there is one
   --jobs-dir         PREFLIGHT_JOBS_DIR         the folder of job definitions to search for nightly.sh
   --archive-job      PREFLIGHT_ARCHIVE_JOB      the Assembly archive job definition
-  --audio-root       SENATE_AUDIO_ROOT          the Senate audio folder (default ~/senate-audio)
+  --audio-root       SENATE_AUDIO_ROOT          the Senate audio folder (folders.py)
   --assembly-mirror  PREFLIGHT_ASSEMBLY_MIRROR  Assembly archive roots, colon list (default: the
                                                 batch job's ASSEMBLY setting)
   --role             main (default) or helper
@@ -37,6 +37,7 @@ import threading
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import datakey
+import folders
 
 
 def job_env(path):
@@ -177,7 +178,7 @@ def main(argv=None) -> int:
     p.add_argument("--transcribe-job", default=e.get("PREFLIGHT_TRANSCRIBE_JOB"))
     p.add_argument("--jobs-dir", default=e.get("PREFLIGHT_JOBS_DIR"))
     p.add_argument("--archive-job", default=e.get("PREFLIGHT_ARCHIVE_JOB"))
-    p.add_argument("--audio-root", default=e.get("SENATE_AUDIO_ROOT") or os.path.expanduser("~/senate-audio"))
+    p.add_argument("--audio-root", default=folders.audio_root(e))
     p.add_argument("--assembly-mirror", default=e.get("PREFLIGHT_ASSEMBLY_MIRROR"))
     p.add_argument("--role", choices=("main", "helper"), default="main")
     return run(p.parse_args(argv))

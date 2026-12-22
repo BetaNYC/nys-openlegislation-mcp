@@ -12,7 +12,7 @@ later listing gets past them (discovery.json "unconfirmed").
 No login: listing the channel needs none. Downloads are download.py's job.
 
 Settings (environment):
-  SENATE_AUDIO_ROOT  the audio folder (default ~/senate-audio). It must exist; year folders are
+  SENATE_AUDIO_ROOT  the audio folder (folders.py). It must exist; year folders are
                      made as needed.
   YTDLP              yt-dlp to run (default: yt-dlp on PATH)
   CHANNEL_URL        default https://www.youtube.com/@NYSenate/videos
@@ -36,6 +36,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import datakey
+import folders
 import titles
 
 OK, FAILED, MISSING, BOT, BUSY = 0, 1, 2, 3, 10
@@ -183,7 +184,7 @@ def _run(root, lister, now, log, page_size, overlap, max_pages) -> int:
 
 
 def main() -> int:
-    root = os.environ.get("SENATE_AUDIO_ROOT") or os.path.expanduser("~/senate-audio")
+    root = folders.audio_root()
     lister = ytdlp_lister(os.environ.get("YTDLP") or "yt-dlp", os.environ.get("CHANNEL_URL") or CHANNEL)
     return run(root, lister, log=lambda m: print(time.strftime("%F %T"), m, flush=True),
                page_size=int(os.environ.get("PAGE_SIZE") or 60), overlap=int(os.environ.get("OVERLAP") or 20),

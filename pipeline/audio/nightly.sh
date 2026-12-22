@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Nightly Senate audio job, for the main machine. Run it once a night (launchd:
-# launchd/senate-audio-nightly.plist.example).
+# launchd/audio-nightly.plist.example).
 #   1. discover.py: list the Senate's YouTube channel (no login) back past the last video we know,
 #      and put each new video on its calendar year's urls.txt (the date in its title decides).
 #   2. download.py: download what is waiting in every year folder, paced, one YouTube job at a time
@@ -12,14 +12,15 @@
 # when this script exits (preflight.py checks it). A second nightly run that finds discovery
 # running stops at once (exit 10); a second downloader or batch exits at once and says so.
 #
-# Settings (environment): SENATE_DIARIZE_HOME (default ~/senate-diarize), SENATE_AUDIO_ROOT
-# (default ~/senate-audio), PIPELINE_PYTHON (default .venv/bin/python in SENATE_DIARIZE_HOME),
+# Settings (environment): SENATE_DIARIZE_HOME and SENATE_AUDIO_ROOT (folders.sh; set both in the
+# job), PIPELINE_PYTHON (default .venv/bin/python in SENATE_DIARIZE_HOME),
 # plus each script's own (YTDLP, COOKIES, CHANNEL_URL, YOUTUBE_LOCK, ...).
 # Log: <SENATE_DIARIZE_HOME>/nightly.log. Exit code: 0, or the first failure (1 discovery failed,
 # 2 a folder is missing, 3 bot check, 5 the dictionary step failed).
 set -u
-DIAR=${SENATE_DIARIZE_HOME:-$HOME/senate-diarize}
-AUDIO=${SENATE_AUDIO_ROOT:-$HOME/senate-audio}
+source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME
+DIAR=$SENATE_DIARIZE_HOME
+AUDIO=$SENATE_AUDIO_ROOT
 PY=${PIPELINE_PYTHON:-$DIAR/.venv/bin/python}
 export SENATE_DIARIZE_HOME=$DIAR SENATE_AUDIO_ROOT=$AUDIO PIPELINE_PYTHON=$PY
 LOG=$DIAR/nightly.log

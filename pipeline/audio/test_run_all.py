@@ -303,7 +303,7 @@ class Batch(unittest.TestCase):
 
     def test_missing_senate_root_is_reported_not_created(self):
         # M9
-        root = os.path.join(self.s.root, "senate-audio-not-mounted")
+        root = os.path.join(self.s.root, "audio-not-mounted")
         with self.s.guard():
             self.start(SENATE_AUDIO_ROOT=root, YOUTUBE_LOCK=os.path.join(root, ".youtube.lock"))
             self.assertEqual(run_all.main(), 2)

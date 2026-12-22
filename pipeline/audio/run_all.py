@@ -25,8 +25,8 @@ videos too big for this machine, unsent results, years left out and roots it cou
 It is written even when there is nothing to do.
 
 Settings (environment):
-  SENATE_DIARIZE_HOME  this folder (default ~/senate-diarize)
-  SENATE_AUDIO_ROOT    the downloaded audio, one folder per calendar year (default ~/senate-audio)
+  SENATE_DIARIZE_HOME  this folder (folders.py; set it in the job)
+  SENATE_AUDIO_ROOT    the downloaded audio, one folder per calendar year (folders.py; set it in the job)
   YEARS     helper machines only: comma list of calendar years this helper takes. Falls back to a
             one-line years.txt next to this script. The main machine (no SEND_TO) takes every year
             folder it finds and says in the log that it ignored YEARS, so a stale setting can never
@@ -78,6 +78,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import assembly
 import datakey
+import folders
 import shared_state
 import titles
 import youtube_lock
@@ -104,9 +105,8 @@ def configure(env=None, read_files=True):
     global H, A, PY, YEARS, YEARS_IGNORED, SEND_TO, MAX_HOURS, MAX_RSS_GB, MAX_ATTEMPTS, STOP
     global ASM_ROOTS, ASM_CAPTIONS, LONG_BACKLOG, WAIT_SECONDS, YT_LOCK, SHARED, MAX_DELIVERY
     env = os.environ if env is None else env
-    home = env.get("HOME") or os.path.expanduser("~")
-    H = env.get("SENATE_DIARIZE_HOME") or os.path.join(home, "senate-diarize")
-    A = env.get("SENATE_AUDIO_ROOT") or os.path.join(home, "senate-audio")
+    H = folders.diarize_home(env)
+    A = folders.audio_root(env)
     PY = env.get("PIPELINE_PYTHON") or f"{H}/.venv/bin/python"
     SEND_TO = env.get("SEND_TO", "")
     years_file = f"{H}/years.txt"

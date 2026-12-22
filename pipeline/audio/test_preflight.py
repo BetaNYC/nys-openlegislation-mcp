@@ -116,7 +116,7 @@ class Preflight(unittest.TestCase):
 
     def test_no_machine_paths_built_in(self):
         src = open(preflight.__file__).read()
-        for bad in ("/Users/", "/Volumes/", "LaunchAgents/nyc.", "senate-diarize/out"):
+        for bad in ("/Users/", "/home/", "/Volumes/", "~/", "LaunchAgents/"):
             self.assertNotIn(bad, src)
 
 

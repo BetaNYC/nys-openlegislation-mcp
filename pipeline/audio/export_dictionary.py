@@ -33,7 +33,10 @@ import io
 import json
 import os
 
-H = os.environ.get("SENATE_DIARIZE_HOME") or os.path.expanduser("~/senate-diarize")
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import folders
+H = folders.diarize_home()
 STATE = f"{H}/out/dictionary-exported.json"
 FIELDS = ["heard", "correct", "note", "added_by", "added"]
 ADDED_BY = ("AI assistant (Senate audio pipeline); checked against the Senate's official "

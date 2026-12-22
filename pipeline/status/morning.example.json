@@ -22,9 +22,10 @@
     {"name": "Assembly archive", "path": "ARCHIVE_ROOT", "min_free_gb": 60}
   ],
   "session_days": {
-    "path": "HOME_DIR/senate-diarize/session-days.txt",
-    "lookback_days": 14,
-    "senate": {"audio_root": "HOME_DIR/senate-audio", "out": "HOME_DIR/senate-diarize/out"},
-    "assembly": {"archive_root": "ARCHIVE_ROOT"}
+    "acknowledged": "HOME_DIR/senate-diarize/session-days-acknowledged.txt",
+    "senate": {"days": "HOME_DIR/senate-diarize/senate-session-days.txt",
+               "audio_root": "HOME_DIR/senate-audio", "out": "HOME_DIR/senate-diarize/out"},
+    "assembly": {"days": "HOME_DIR/senate-diarize/assembly-session-days.txt",
+                 "archive_root": "ARCHIVE_ROOT", "out": "HOME_DIR/senate-diarize/out"}
   }
 }

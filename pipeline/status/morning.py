@@ -464,59 +464,127 @@ def read_days(path) -> list[dt.date]:
     return sorted({dt.date.fromisoformat(str(x)[:10]) for x in items if x})
 
 
-def senate_floor_days(cfg) -> set:
+CHAMBERS = ("senate", "assembly")
+
+
+def floor_transcripts(out) -> dict:
+    """{chamber: {date}} of the floor transcripts the batch finished (out/<id>.meta.json, written
+    only once every step's output is whole). A joint session counts for both chambers."""
+    found = {c: set() for c in CHAMBERS}
+    for f in glob.glob(os.path.join(out, "*.meta.json")):
+        m = read_json(f)
+        if not isinstance(m, dict) or m.get("kind") != "floor":
+            continue
+        try:
+            day = dt.date.fromisoformat(str(m.get("event_date")))
+        except ValueError:
+            continue
+        for c in (CHAMBERS if m.get("chamber") == "joint" else (m.get("chamber"),)):
+            if c in found:
+                found[c].add(day)
+    return found
+
+
+def senate_floor_videos(cfg) -> set:
+    """Dates of downloaded Senate videos whose title reads as a floor session (for the message)."""
     days = set()
-    root = cfg.get("audio_root")
-    if root:
-        for f in glob.glob(os.path.join(root, "[0-9][0-9][0-9][0-9]", "*.info.json")):
+    if cfg.get("audio_root"):
+        for f in glob.glob(os.path.join(cfg["audio_root"], "[0-9][0-9][0-9][0-9]", "*.info.json")):
             info = read_json(f) or {}
-            day = titles.title_date(info.get("title", ""))
-            if day and titles.title_kind(info.get("title", "")) == "floor":
+            title = info.get("title", "") if isinstance(info, dict) else ""
+            day = titles.title_date(title)
+            if day and titles.title_kind(title) == "floor":
                 days.add(day)
-    if cfg.get("out"):
-        for f in glob.glob(os.path.join(cfg["out"], "*.meta.json")):
-            m = read_json(f) or {}
-            if m.get("chamber") == "senate" and m.get("kind") == "floor" and m.get("event_date"):
-                try:
-                    days.add(dt.date.fromisoformat(m["event_date"]))
-                except ValueError:
-                    pass
     return days
 
 
-def assembly_has_floor(cfg, day) -> bool | None:
-    d = os.path.join(cfg["archive_root"], "sessions", str(day.year))
-    names = bounded(lambda: os.listdir(d) if os.path.isdir(d) else [], default=None)
-    if names is None:
+def assembly_floor_videos(cfg) -> set | None:
+    """Dates with a clip folder sessions/<year>/<date>-... in the archive; None if it is not set."""
+    root = cfg.get("archive_root")
+    if not root:
         return None
-    return any(n.startswith(f"{day.isoformat()}-") for n in names)
+    days = set()
+    for d in glob.glob(os.path.join(root, "sessions", "[0-9][0-9][0-9][0-9]", "*")):
+        try:
+            days.add(dt.date.fromisoformat(os.path.basename(d)[:10]))
+        except ValueError:
+            pass
+    return days
+
+
+def read_acknowledged(path) -> tuple[set, list[str]]:
+    """'YYYY-MM-DD senate|assembly|both reason' per line ('#' comments): days a person has
+    looked at and accepted as missed. Returns ({(date, chamber)}, problems)."""
+    acks, problems = set(), []
+    for n, line in enumerate(read_text(path).splitlines(), 1):
+        words = line.split("#")[0].split()
+        if not words:
+            continue
+        try:
+            day = dt.date.fromisoformat(words[0])
+            who = words[1]
+            if who not in CHAMBERS + ("both",):
+                raise ValueError
+        except (ValueError, IndexError):
+            problems.append(f"line {n} not understood (use: YYYY-MM-DD senate|assembly|both reason)")
+            continue
+        for c in (CHAMBERS if who == "both" else (who,)):
+            acks.add((day, c))
+    return acks, problems
 
 
 def check_session_days(cfg, now) -> list[tuple[str, str]]:
-    try:
-        days = read_days(cfg["path"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return [("FAIL", "Session days: the list of session days could not be read")]
+    """Every listed session day, per chamber, from two mornings after it: a FAILURE until the
+    chamber's floor transcript exists or the day is acknowledged. Missed days never age out."""
+    if not isinstance(cfg, dict):
+        raise ConfigError("'session_days' must be an object")
+    if "path" in cfg or "lookback_days" in cfg:
+        raise ConfigError("session_days: give each chamber its own list ('senate': {'days': ...},"
+                          " 'assembly': {'days': ...}); 'path' and 'lookback_days' are gone"
+                          " (missed days no longer age out)")
+    chambers = [c for c in CHAMBERS if cfg.get(c)]
+    if not chambers:
+        raise ConfigError("session_days needs 'senate' and/or 'assembly'")
+    for c in chambers:
+        if not isinstance(cfg[c], dict) or not cfg[c].get("days") or not cfg[c].get("out"):
+            raise ConfigError(f"session_days.{c} needs 'days' (its own list) and 'out' (the batch's out/)")
+    first = None
+    if cfg.get("first_day"):
+        try:
+            first = dt.date.fromisoformat(str(cfg["first_day"]))
+        except ValueError:
+            raise ConfigError(f"session_days.first_day {cfg['first_day']!r} is not YYYY-MM-DD") from None
+    lines, acks = [], set()
+    if cfg.get("acknowledged") and os.path.exists(cfg["acknowledged"]):
+        try:
+            acks, problems = read_acknowledged(cfg["acknowledged"])
+        except (OSError, UnicodeDecodeError):
+            problems = ["could not be read"]
+        lines += [("FAIL", f"Session days acknowledged file: {p}") for p in problems]
     today = now.astimezone(NY).date()
-    back = int(cfg.get("lookback_days", 14))
-    due = [d for d in days if today - dt.timedelta(days=back) <= d <= today - dt.timedelta(days=2)]
-    if not due:
-        return []
-    senate = senate_floor_days(cfg["senate"]) if cfg.get("senate") else None
-    lines = []
-    for d in due:
-        missing = []
-        if senate is not None and d not in senate:
-            missing.append("senate")
-        if cfg.get("assembly"):
-            has = assembly_has_floor(cfg["assembly"], d)
-            if has is None:
-                missing.append("assembly (archive not answering)")
-            elif not has:
-                missing.append("assembly")
-        if missing:
-            lines.append(("WARN", f"Session day {d.isoformat()}: no floor video saved by the next night"
-                                  f" for {' and '.join(missing)}"))
+    deadline = today - dt.timedelta(days=2)       # the night after a session day is the deadline
+    transcripts = {}
+    for c in chambers:
+        try:
+            days = read_days(cfg[c]["days"])
+        except (OSError, ValueError, TypeError, AttributeError, UnicodeDecodeError):
+            lines.append(("FAIL", f"Session days: the {c} list of session days could not be read"))
+            continue
+        due = [d for d in days if d <= deadline and (first is None or d >= first) and (d, c) not in acks]
+        if not due:
+            continue
+        out = cfg[c]["out"]
+        if out not in transcripts:
+            transcripts[out] = floor_transcripts(out)
+        done = transcripts[out][c]
+        videos = senate_floor_videos(cfg[c]) if c == "senate" else assembly_floor_videos(cfg[c])
+        for d in due:
+            if d in done:
+                continue
+            what = ("floor video saved, no transcript yet" if videos and d in videos
+                    else "no floor video saved and no transcript")
+            lines.append(("FAIL", f"Session day {d.isoformat()} {c}: {what}"
+                                  " (clears with a transcript or a line in the acknowledged file)"))
     return lines
 
 

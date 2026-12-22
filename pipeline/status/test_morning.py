@@ -100,8 +100,11 @@ class Base(unittest.TestCase):
         self.write(os.path.join(self.s.diar, "run_all.log"), "x\n", mtime="2027-01-07T02:10:00-05:00")
         self.archive_record("done", {"6": (3, 1, 2, 0), "8": (1, 0, 1, 0), "7": (2, 0, 2, 0)},
                             finished=utc("2027-01-06T21:40:00-05:00"))
-        self.session_days = self.write(os.path.join(self.s.root, "session-days.txt"),
-                                       "# 2027 session days\n2027-01-06\n2027-01-07\n2027-01-11\n")
+        self.session_days = self.write(os.path.join(self.s.root, "senate-session-days.txt"),
+                                       "# 2027 Senate session days\n2027-01-06\n2027-01-07\n2027-01-11\n")
+        self.assembly_days = self.write(os.path.join(self.s.root, "assembly-session-days.txt"),
+                                        "# 2027 Assembly session days\n2027-01-06\n2027-01-07\n2027-01-11\n")
+        self.ack = os.path.join(self.s.root, "session-days-acknowledged.txt")
 
     def archive_record(self, result, views, finished, failed_clips=()):
         self.write(os.path.join(self.archive_state, "last-run.json"), json.dumps({
@@ -125,9 +128,11 @@ class Base(unittest.TestCase):
                  "path": os.path.join(self.archive_state, "last-run.json"), "schedule": "daily 21:00"},
             ],
             "disks": [{"name": "Senate audio", "path": self.s.audio, "min_free_gb": 0}],
-            "session_days": {"path": self.session_days, "lookback_days": 14,
-                             "senate": {"audio_root": self.s.audio, "out": os.path.join(self.s.diar, "out")},
-                             "assembly": {"archive_root": self.archive_root}},
+            "session_days": {"acknowledged": self.ack,
+                             "senate": {"days": self.session_days, "audio_root": self.s.audio,
+                                        "out": os.path.join(self.s.diar, "out")},
+                             "assembly": {"days": self.assembly_days, "archive_root": self.archive_root,
+                                          "out": os.path.join(self.s.diar, "out")}},
         }
         cfg.update(over)
         path = os.path.join(self.s.root, "morning.json")
@@ -400,37 +405,97 @@ class Stalled(Base):
 
 
 class SessionDays(Base):
+    """A session day missed by a chamber is a FAILURE until a transcript exists or a person
+    acknowledges it in the acknowledged file. It never ages out."""
+    LATER = "2027-01-08T05:00:00-05:00"
+
+    def day_lines(self, lines):
+        return [l for l in lines if "Session day" in l]
+
+    def asm_clip(self):
+        os.makedirs(os.path.join(self.archive_root, "sessions", "2027", f"{NIGHT}-session-c9701"))
+
+    def asm_transcript(self, day=NIGHT, chamber="assembly"):
+        self.write(os.path.join(self.s.diar, "out", "asm-9701.meta.json"), json.dumps(
+            {"meta_version": 2, "chamber": chamber, "kind": "floor", "event_date": day}))
+
     def test_not_due_the_next_morning(self):
         code, lines = self.report()
-        self.assertFalse([l for l in lines if l.startswith("WARN Session day")], lines)
+        self.assertFalse(self.day_lines(lines), lines)
 
-    def test_missing_floor_video_after_the_next_night(self):
-        code, lines = self.report(now="2027-01-08T05:00:00-05:00")
-        warn = [l for l in lines if l.startswith("WARN Session day")]
-        self.assertEqual(len(warn), 1, lines)
-        self.assertIn("2027-01-06", warn[0])
-        self.assertIn("assembly", warn[0])
-        self.assertNotIn("senate", warn[0])          # the Senate floor video was saved
+    def test_missed_day_is_a_failure(self):
+        code, lines = self.report(now=self.LATER)
+        days = self.day_lines(lines)
+        self.assertEqual(len(days), 1, lines)
+        self.assertTrue(days[0].startswith("FAIL"), days[0])
+        self.assertIn("2027-01-06", days[0])
+        self.assertIn("assembly", days[0])
+        self.assertNotIn("senate", days[0])          # the Senate floor video was transcribed
+        self.assertEqual(code, 1)
 
-    def test_assembly_clip_counts(self):
-        os.makedirs(os.path.join(self.archive_root, "sessions", "2027", f"{NIGHT}-session-c9701"))
-        code, lines = self.report(now="2027-01-08T05:00:00-05:00")
-        self.assertFalse([l for l in lines if l.startswith("WARN Session day")], lines)
+    def test_missed_day_never_ages_out(self):
+        code, lines = self.report(now="2027-03-01T05:00:00-05:00")
+        days = [l for l in self.day_lines(lines) if "2027-01-06" in l]
+        self.assertTrue(days and days[0].startswith("FAIL"), lines)
+
+    def test_video_without_transcript_still_fails(self):
+        self.asm_clip()
+        code, lines = self.report(now=self.LATER)
+        l = self.line(lines, "Session day 2027-01-06")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("no transcript", l)
+        self.asm_transcript()
+        code, lines = self.report(now=self.LATER)
+        self.assertFalse(self.day_lines(lines), lines)
+
+    def test_joint_session_transcript_counts_for_both(self):
+        self.asm_transcript(chamber="joint")
+        code, lines = self.report(now=self.LATER)
+        self.assertFalse(self.day_lines(lines), lines)
+
+    def test_acknowledged_day_is_quiet(self):
+        self.write(self.ack, "# day chamber reason\n2027-01-06 assembly no session video posted (clerk)\n")
+        code, lines = self.report(now=self.LATER)
+        self.assertFalse(self.day_lines(lines), lines)
+        self.write(self.ack, "2027-01-06 senate wrong chamber\n")
+        code, lines = self.report(now=self.LATER)
+        self.assertTrue(self.line(lines, "Session day 2027-01-06").startswith("FAIL"))
+
+    def test_bad_acknowledgment_line_is_a_failure(self):
+        self.write(self.ack, "2027-01-06 assmbly typo\n")
+        code, lines = self.report(now=self.LATER)
+        self.assertTrue(self.line(lines, "acknowledged").startswith("FAIL"), lines)
 
     def test_senate_from_metadata_only(self):
         y = self.s.year_dir(2027)
         os.remove(os.path.join(y, "aaaaaaaaaaa.info.json"))
-        os.makedirs(os.path.join(self.archive_root, "sessions", "2027", f"{NIGHT}-session-c9701"))
-        code, lines = self.report(now="2027-01-08T05:00:00-05:00")
-        self.assertFalse([l for l in lines if l.startswith("WARN Session day")], lines)   # meta.json says senate floor
+        self.asm_transcript()
+        code, lines = self.report(now=self.LATER)
+        self.assertFalse(self.day_lines(lines), lines)    # meta.json says senate floor
         os.remove(os.path.join(self.s.diar, "out", "aaaaaaaaaaa.meta.json"))
-        code, lines = self.report(now="2027-01-08T05:00:00-05:00")
-        self.assertIn("senate", self.line(lines, "WARN Session day"))
+        code, lines = self.report(now=self.LATER)
+        self.assertIn("senate", self.line(lines, "Session day 2027-01-06"))
 
-    def test_warning_does_not_fail_the_run(self):
-        code, lines = self.report(now="2027-01-08T05:00:00-05:00")
-        # Jan 7's records are stale on Jan 8, so jobs fail; the session day itself is only a warning
-        self.assertTrue(self.line(lines, "Session day").startswith("WARN"))
+    def test_each_chamber_has_its_own_days(self):
+        """The Senate sat Jan 6, the Assembly only Jan 7: no Assembly line for Jan 6."""
+        self.write(self.session_days, "2027-01-06\n")
+        self.write(self.assembly_days, "2027-01-07\n")
+        code, lines = self.report(now="2027-01-09T05:00:00-05:00")
+        days = self.day_lines(lines)
+        self.assertEqual(len(days), 1, lines)
+        self.assertIn("2027-01-07", days[0])
+        self.assertIn("assembly", days[0])
+
+    def test_one_shared_list_or_lookback_is_a_config_error(self):
+        cfg = self.load_config()
+        cfg["session_days"]["path"] = self.session_days
+        self.assertEqual(self.report(cfg)[0], 2)
+        cfg = self.load_config()
+        cfg["session_days"]["lookback_days"] = 14
+        self.assertEqual(self.report(cfg)[0], 2)
+        cfg = self.load_config()
+        del cfg["session_days"]["assembly"]["days"]
+        self.assertEqual(self.report(cfg)[0], 2)
 
     def test_missing_session_days_file_is_a_failure(self):
         os.remove(self.session_days)
@@ -447,7 +512,9 @@ class Example(Base):
         text = (text.replace("HOME_DIR", self.s.home).replace("ARCHIVE_STATE_DIR", self.archive_state)
                 .replace("ARCHIVE_ROOT", self.archive_root))
         cfg = json.loads(text)
-        cfg["session_days"]["path"] = self.session_days
+        cfg["session_days"]["senate"]["days"] = self.session_days
+        cfg["session_days"]["assembly"]["days"] = self.assembly_days
+        cfg["session_days"]["acknowledged"] = self.ack
         for d in cfg["disks"]:
             d["min_free_gb"] = 0
         code, lines = self.report(cfg)

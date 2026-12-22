@@ -18,7 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `chamber`, `kind`, `session_type`, `source_id`, `term_year`, `fiscal_year`). All three read
   one shared fixture, `test/fixtures/session-clock.json`, under UTC and New York hosts. The
   JavaScript copy is generated from the TypeScript (`scripts/gen-session-clock-js.mjs`; a test
-  fails when it is stale).
+  fails when it is stale). The clock also knows the Legislature's first meeting each year, the
+  first Wednesday after the first Monday in January (NY Constitution, article XIII, section 4;
+  2027: January 6), so an empty answer for the default year before that day says the session
+  has not started yet. It claims no "off-season": the regular session's end is the
+  Legislature's own calendar. A data key's `session_year` must be the date's own session, the
+  next one only from an even year (a prefile), or the one before only from an odd year.
 - **Local release rehearsal, `npm run rehearse`** (#191, Tier 0). One offline command that
   imports generated data into an explicit scratch database (a repeat import must change no
   row), packages and installs it with `build-release.js` and `pull-corpus.sh --from-dir`, asks
@@ -32,6 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A full bill fetch in an even year also fetches the next session's prefiled bills**, as the
+  member fetch already did (#177 review). In Nov-Dec 2026 bills prefiled for 2027 are filed
+  under session 2027; the default session stays 2025.
 - **`fetch-data.js --start-year` with an even year no longer skips the 2027 session** (#197,
   M1). `--start-year=2026` stepped through 2026, 2028... and never fetched session 2027. The
   session loop now starts at the year's session (2025); agendas, calendars and transcripts,

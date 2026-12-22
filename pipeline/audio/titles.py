@@ -59,7 +59,7 @@ def title_kind(title: str) -> str:
 
 
 def upload_date(info: dict) -> dt.date | None:
-    """yt-dlp's upload_date (YYYYMMDD), used only when the title has no date."""
+    """yt-dlp's upload_date (YYYYMMDD): a guess, labeled as one; never the event date."""
     s = str(info.get("upload_date") or "")
     try:
         return dt.date(int(s[:4]), int(s[4:6]), int(s[6:8])) if len(s) == 8 else None

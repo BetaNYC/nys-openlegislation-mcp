@@ -30,7 +30,7 @@ class Legacy(unittest.TestCase):
     def test_get_2025_needs_an_explicit_year_to_change(self):
         src = open(os.path.join(HERE, "get_2025.sh")).read()
         # every place the year appears goes through one setting
-        self.assertNotIn("senate-audio/2025/", src)
+        self.assertNotIn("/2025/", src)
         with Scratch() as s:
             r = subprocess.run(s.sandboxed(["/bin/zsh", "-f", os.path.join(HERE, "get_2025.sh")]), env=s.env(),
                                capture_output=True, text=True, timeout=20)

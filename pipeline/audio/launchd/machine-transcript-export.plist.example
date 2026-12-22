@@ -17,7 +17,9 @@
                          the files then say null)
      then load it with launchctl bootstrap. It only writes a new generation folder under
      PIPELINE_HOME/machine-transcripts/; moving it to the server or the public corpus is the
-     transport's job (#192), not this one's. -->
+     transport's job (#192), not this one's. Exit codes (see export_transcripts.py): 2 a folder
+     unset, missing or empty (an unmounted disk: nothing written); 4 a mass retraction refused;
+     3 records retracted or every video pending; each prints a WARN line in the job's log. -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>org.example.machine-transcript-export</string>

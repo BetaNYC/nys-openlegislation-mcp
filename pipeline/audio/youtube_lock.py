@@ -42,14 +42,20 @@ class Cooling(Exception):
     code = COOLING
 
 
+def _audio_root() -> str:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import folders
+    return folders.audio_root()
+
+
 def default_lock() -> str:
     return os.environ.get("YOUTUBE_LOCK") or os.path.join(
-        os.environ.get("SENATE_AUDIO_ROOT") or os.path.expanduser("~/senate-audio"), ".youtube.lock")
+        _audio_root(), ".youtube.lock")
 
 
 def default_cooldown() -> str:
     return os.environ.get("YOUTUBE_COOLDOWN") or os.path.join(
-        os.environ.get("SENATE_AUDIO_ROOT") or os.path.expanduser("~/senate-audio"), ".youtube.cooldown")
+        _audio_root(), ".youtube.cooldown")
 
 
 def read_cooldown(path: str) -> dict:

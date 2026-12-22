@@ -157,10 +157,105 @@ class Downloader(unittest.TestCase):
         self.assertFalse(youtube_lock.is_held(lock))
         self.assertFalse(os.path.exists(os.path.dirname(lock)))
 
+    def test_every_stuck_video_is_listed(self):
+        # #177 review (Lane A HIGH): only the last stuck video reached unresolved.txt
+        d = self.queue(2027, "stuck1", "stuck2")
+        self.s.scenario(download={"stuck1": "timeout", "stuck2": "timeout"})
+        self.dl(MAX_ATTEMPTS="1")
+        r = self.dl(MAX_ATTEMPTS="1")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        rows = open(os.path.join(d, "unresolved.txt")).read().splitlines()
+        self.assertEqual(sorted(l.split("\t")[0] for l in rows), ["stuck1", "stuck2"])
+
+    def test_old_unresolved_file_and_nothing_stuck(self):
+        # #177 review (Lane A HIGH): the file exists, the stuck list is empty -> no traceback,
+        # the file is emptied, and the year still finishes
+        d = self.queue(2027, "fine1")
+        open(os.path.join(d, "unresolved.txt"), "w").write("gone\t5 tries\t\told\n")
+        r = self.dl()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(open(os.path.join(d, "unresolved.txt")).read(), "")
+        self.assertIn("2027 list finished", r.stdout)
+
+    def test_try_again_later_is_retried_not_skipped(self):
+        # #177 review (Lane A HIGH): YouTube's "Video unavailable ... try again later" is a rate
+        # limit, and a bare "Video unavailable" proves nothing: both are retried, never skip.txt
+        d = self.queue(2027, "later1", "bare1")
+        self.s.scenario(download={"later1": "later", "bare1": "unavailable"})
+        r = self.dl()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(d, "skip.txt")))
+        att = json.load(open(os.path.join(d, "attempts.json")))
+        self.assertEqual((att["later1"]["n"], att["bare1"]["n"]), (1, 1))
+
+    def test_removed_video_is_skipped_for_good(self):
+        d = self.queue(2027, "gone1")
+        self.s.scenario(download={"gone1": "removed"})
+        self.assertEqual(self.dl().returncode, 0)
+        self.assertIn("gone1\t", open(os.path.join(d, "skip.txt")).read())
+
     def test_year_finished_line_for_helpers(self):
         d = self.queue(2027, "e1")
         self.dl()
         self.assertIn("2027 list finished", open(os.path.join(d, "retry.log")).read())
+
+
+    # --- review round 2 ---------------------------------------------------------------------------
+    def test_stored_skip_reasons_are_reclassified(self):
+        # an older version wrote "try again later" (and a bare "Video unavailable") to skip.txt with a
+        # reason; read now, the current classifier sends them back to retry
+        d = self.queue(2026, "later1", "bare1", "gone1")
+        open(os.path.join(d, "skip.txt"), "w").write(
+            "later1\tERROR: [youtube] later1: Video unavailable. This content isn't available, try again later.\n"
+            "bare1\tERROR: [youtube] bare1: Video unavailable\n"
+            "gone1\tERROR: [youtube] gone1: Private video. Sign in if you've been granted access to this video\n")
+        self.assertEqual(self.dl().returncode, 0)
+        done = self.done(2026)
+        self.assertIn("youtube later1", done)
+        self.assertIn("youtube bare1", done)
+        self.assertNotIn("gone1", done)                    # still a real permanent skip
+
+    def test_permanent_phrases_are_youtubes_exact_errors(self):
+        import download
+        yes = ["ERROR: [youtube] a1: Private video. Sign in if you've been granted access to this video",
+               "ERROR: [youtube] a1: Video unavailable. This video has been removed by the uploader",
+               "ERROR: [youtube] a1: Video unavailable. This video is no longer available due to a copyright claim by X",
+               "ERROR: [youtube] a1: Video unavailable. This video is no longer available because the YouTube"
+               " account associated with this video has been terminated.",
+               "ERROR: [youtube] a1: Join this channel to get access to members-only content like this video"]
+        no = ["ERROR: unable to write data: [Errno 28] No space left: 'Copyright hearing.m4a'",
+              "ERROR: [youtube] a1: Video unavailable",
+              "ERROR: [youtube] a1: Video unavailable. This content isn't available, try again later.",
+              "ERROR: Postprocessing: file 'Senate Copyright hearing no longer available.m4a' not found",
+              "ERROR: [youtube] a1: Unable to download webpage: copyright notice page timed out"]
+        for e in yes:
+            self.assertTrue(download.is_permanent(e), e)
+        for e in no:
+            self.assertFalse(download.is_permanent(e), e)
+
+    def test_missing_or_empty_list_is_not_finished(self):
+        for content in (None, "", "\n"):
+            with self.subTest(content=content):
+                d = self.s.year_dir(2031 if content is None else 2032 + len(content))
+                y = os.path.basename(d)
+                if content is not None:
+                    open(os.path.join(d, "urls.txt"), "w").write(content)
+                r = self.dl("--year", y)
+                self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertNotIn("list finished", r.stdout)
+                self.assertIn("FAIL", r.stdout)
+                log = os.path.join(d, "retry.log")
+                self.assertFalse(os.path.exists(log) and "list finished" in open(log).read())
+
+    def test_zero_byte_audio_is_not_done(self):
+        d = self.queue(2027, "zero1")
+        open(os.path.join(d, "done.txt"), "w").write("youtube zero1\n")
+        open(os.path.join(d, "zero1.m4a"), "wb").close()
+        r = self.dl()
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("zero1", open(os.path.join(d, "unresolved.txt")).read())
+        self.assertNotIn("list finished", r.stdout)
 
 
 if __name__ == "__main__":

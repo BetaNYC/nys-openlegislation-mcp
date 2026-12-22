@@ -42,14 +42,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   machine-transcript query for `find_video_by_date` answering for the day.
   `launchd/machine-transcript-export.plist.example` runs it at 3:45 am New York time (example
   only). Only a known event date (title or official) is exported; an upload-date guess, or a date
-  after today in New York, waits as pending with its reason. Nothing is carried over: a recording
-  the run cannot vouch for drops out and is listed as retracted. Sittings group by identical title
-  topics. The transport (#192) is not built. `datakey.py` stays, pinned to the session clock.
+  after today in New York, waits as pending with its reason; so does a YouTube video dated by a
+  source that cannot date it, or a title date more than 30 days before the upload (needs review).
+  The newest manifest is the full published set (the importer deletes what is not in it): a
+  recording drops out only for a definite reason (metadata gone, date held, now unexportable) and
+  is listed as retracted; a transient state (still growing, not re-marked done) keeps the last
+  published file. An empty or unreadable `out/`, or a missing folder, is exit 2 with nothing
+  written; a mass drop (at least 2 and more than 5 or 20%, or every record) is refused (exit 4)
+  unless `--allow-mass-retract`, which the manifest then records. Retractions and an all-pending
+  run exit 3 with a `WARN` line. Sittings join across "- Continued" / "Pt. 2" and a joint
+  hearing's topic list; ordinals are kept once given (`sittings.json`). One bad turn end no longer
+  stretches the duration (unexportable past 60 s or 2%); one ASR piece is not `chunked`. The
+  transport (#192) is not built. `datakey.py` stays, pinned to the session clock.
 - **`pipeline/audio/`: Senate video audio scripts** (#172). The batch scripts that download
   Senate YouTube audio, transcribe it locally (mlx-whisper), group voices (TitaNet via
   sherpa-onnx) and name speakers from cues, the official floor transcript and a voiceprint
   library. Runs outside the server; not in the npm package. Saved as they ran on 2026-12-18;
-  machine names and the cookie file path come from environment settings. `run_all.py` can split
+  machine names, the two folders (`SENATE_AUDIO_ROOT`, `SENATE_DIARIZE_HOME`, read through
+  `folders.py` / `folders.sh`) and the cookie file (`COOKIES`, no default) come from environment
+  settings. `run_all.py` can split
   the work by year with a second machine (`YEARS`, `years.txt`, `SEND_TO`), lets a smaller machine
   skip very long hearings (`MAX_HOURS`), caps the memory each step may use (`MAX_RSS_GB`, which
   stops the step and leaves the video for a bigger machine), logs each failed step's exit code, and stops cleanly on a

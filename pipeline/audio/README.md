@@ -8,9 +8,17 @@ audio, writes a local transcript with word times, groups the voices, and puts na
 them. The MCP server will only read its output (a later PR). Part of #153; this is the
 groundwork for #155 step 2 (video times for each floor-transcript moment).
 
-Machine names and the cookie file path come from environment settings (see each script's header).
-The two folders do too: `SENATE_AUDIO_ROOT` (default `~/senate-audio`, one folder per calendar
-year) and `SENATE_DIARIZE_HOME` (default `~/senate-diarize`, the scripts and `out/`). The scripts
+Machine names and the cookie file come from environment settings (see each script's header).
+The two folders do too, read through `folders.py` (and `folders.sh` for the shell scripts):
+`SENATE_AUDIO_ROOT` (downloaded audio, one folder per calendar year) and `SENATE_DIARIZE_HOME`
+(the scripts, `out/`, `work/` and logs). Set both in the scheduled job: the shell scripts have no
+default (since 2026-12-22) and stop with exit 2, saying why on stderr (and in `nightly.log` when
+that folder is usable), when a folder is unset, missing or empty. `preflight.py` checks the job's
+settings the same way (`folders`). An older job that relied on a default must add both. In Python
+(`folders.py`) an unset folder falls back to a neutral placeholder (`~/legislature-audio`,
+`~/legislature-pipeline`) only so that modules import; each step then reports the folder missing. YouTube sign-in is used only when
+`COOKIES` names a cookie file; there is no default, and without it the log says "COOKIES not set:
+downloading without sign-in". The scripts
 are tested offline (see "Tests and the rehearsal"), not yet in CI. Nothing here is in the npm
 package.
 
@@ -34,7 +42,7 @@ meetings have no transcript at all. Local transcription gives both.
 | 6. Dictionary candidates | `dictionary_candidates.py`, `export_dictionary.py`, `dictionary_pr.sh` | floor sessions: where Whisper's words differ from the official transcript, lists "heard X, record says Y" pairs; new repeated pairs go to a pull request on [hearings-transcripts](https://github.com/BetaNYC/hearings-transcripts) |
 | 7. Machine-transcript export | `export_transcripts.py` + `launchd/machine-transcript-export.plist.example` | each finished, delivered video becomes one export-format-1 file in a generation folder with its manifest, for the MCP and the public corpus (see "Machine transcripts: the export") |
 | Batch | `run_all.py` | runs 2-5 on every downloaded video: floor sessions first, newest first; uses the floor transcript when one exists for that date |
-| Nightly | `nightly.sh` + `launchd/senate-audio-nightly.plist.example` | each night on the main machine: discovery, then the downloader and the batch (each skipped if already running). Log: `nightly.log`, one line per step with its result |
+| Nightly | `nightly.sh` + `launchd/audio-nightly.plist.example` | each night on the main machine: discovery, then the downloader and the batch (each skipped if already running). Log: `nightly.log`, one line per step with its result |
 | Check | `preflight.py` | run by hand: does this machine's job setup cover every year, long videos, the nightly job, the Assembly mirror and hearings? Never in CI |
 | Optional | `transcribe.sh` | sends audio to Deepgram Nova-3 (paid). Kept for rush jobs only; reads the key from a mode-600 header file, never the command line |
 | Kept for comparison | `diarize.py` | pyannote-segmentation variant; not used |
@@ -183,7 +191,10 @@ video is still found. Known means: in any year's `urls.txt`, `done.txt` or `skip
   (`titles.py`: `MM/DD/YYYY` or `MM/DD/YY`, or a month name). A video from Dec 31 first seen on
   Jan 1 is filed under the old year, not dropped.
 - A title with no date is kept: it goes on the current New York calendar year's list and is also
-  written to `undated.txt`. Its date in the metadata then comes from YouTube's upload date.
+  written to `undated.txt`. Its metadata has no date (`event_date` and the year fields are null);
+  YouTube's upload date is written as `upload_date_guess` only, and never picks an official
+  transcript. Metadata from an older version that lacks fields is upgraded in place at start,
+  keeping its known values.
 - Kind, from the title: "hearing" wins over "session" ("Joint Legislative Budget Hearing – 2027
   Session 01/06/27" is a hearing), then committee or meeting, then session (floor), else event.
   The batch's `video_meta` uses the same parser.
@@ -191,6 +202,12 @@ video is still found. Known means: in any year's `urls.txt`, `done.txt` or `skip
   listed is still filed; those videos do not count as the place to stop until a later listing
   gets past them, so a failed page 2 is listed again next time); 2 the audio folder is missing (it is never created, it may be an
   unmounted disk); 3 bot check; 10 another discovery is running.
+- First listing on a folder (nothing known yet): a short or empty page proves nothing, so the
+  first run files what it saw and exits 1, recording `first_listing` (`incomplete`, how many videos
+  it saw, the oldest one) in `discovery.json`. Each later run walks past known videos until it has
+  seen that oldest video or as many videos; only a short page after that ends the listing (exit 0)
+  and clears the record. If a video was deleted from the channel in between, a run can stay
+  incomplete; remove `first_listing` from `discovery.json` by hand after checking.
 
 ## Downloads: retries, the shared lock and the cooldown
 
@@ -275,22 +292,30 @@ and every file says so.
   `out/<id>.manifest.json` lists files that are all there at the listed sizes, and its metadata,
   words and (Senate) named turns are whole. Anything else is "pending" and waits for a later run.
 - **Known dates only.** The event date must come from the title or an official list
-  (`date_source` `title` or `official`; an Assembly clip's date is the Granicus listing's). An
-  upload-date guess (`date_source` `upload`) or no stated source is pending, with the reason, and
-  is never published. A date after today in New York is pending too (never published early). The
-  session year is the session clock's; metadata that disagrees is unexportable.
+  (`date_source` `title` or `official`; an Assembly clip's date is the Granicus listing's, and a
+  YouTube video can never be dated `granicus`). An upload-date guess (`date_source` `upload`) or
+  no stated source is pending, with the reason, and is never published. A date after today in New
+  York is pending too (never published early), and so is a title date more than 30 days before the
+  YouTube upload (needs review: fix the title or set `date_source` `official`). The session year
+  is the session clock's; metadata that disagrees is unexportable.
 - **Listed, never guessed.** A finished video with no event date, an id that is not a YouTube id
   or a clip, no words, no Granicus view, or a private string in its metadata (a path, an email, a
   login word) is listed in `<folder>/unexportable.json` and on stdout with the reason (exit 1).
   Pending videos are listed there too, each with its reason.
+- **Empty is not done.** An unset, missing or unreadable folder, an `out/` with no
+  `<id>.meta.json` (an unmounted disk) or a missing Assembly root is exit 2 and writes nothing.
 - **Generations.** Each run that finds something new writes a whole new folder,
   `<folder>/mt-<New York date>-<commit sha7>` (`-2`, `-3` for a second one that day), in a hidden
-  staging folder renamed into place, then `<folder>/LATEST`. A generation holds every recording
-  this run can vouch for; an unchanged file is linked from the last one, not written again.
-  Nothing is carried over: a recording that is now pending, unexportable or gone from `out/` drops
-  out of the next generation and is listed under `retracted` (with the reason) in
-  `unexportable.json`. The importer does not yet delete a dropped recording from a database it
-  already loaded (#199 follow-up). A run with nothing new and nothing retracted writes no generation. Older generations are kept. Import:
+  staging folder renamed into place, then `<folder>/LATEST`. Its manifest lists the full set of
+  published recordings; the importer deletes what is not in it (contract:
+  [transport, "Retraction"](../../docs/machine-transcripts-transport.md)). An unchanged file is
+  linked from the last generation, not written again. A recording drops out (`retracted`, with
+  the reason, in `unexportable.json`) only for a definite reason: its metadata is gone, its date
+  is now held, or it became unexportable. A transient state (not marked done, a file still
+  growing or copying) keeps the last published file (`kept`). Dropping at least 2 records and
+  more than 5 or 20% of the last generation, or all of them, is refused (exit 4, `WARN`) unless
+  `--allow-mass-retract`. A run with nothing new and nothing retracted writes no generation.
+  Older generations are kept. Import:
   `node scripts/import-machine-transcripts.js --db=<build copy> --dir=<folder>/$(cat <folder>/LATEST)`.
   How a generation reaches the server is still open (#192); nothing here sends it anywhere.
 - **Fields.** Senate segments are the named turns in whole milliseconds, labeled
@@ -301,12 +326,19 @@ and every file says so.
   time); `pipeline_commit` comes from `PIPELINE_COMMIT` (else null). Duration: the Senate
   `info.json` or the clip's `media.json`, else the metadata's hours; never shorter than the last
   word or turn (speech past a listed length keeps its own speaker). `chunked` is true when
-  `asr.json` has `pieces` (`LONG_AUDIO=pieces`).
+  `asr.json`'s `pieces` count is more than 1 (`LONG_AUDIO=pieces`). A word or turn ending more
+  than 60 s (or 2%) past the known length makes the video unexportable (bad times, not a short
+  length).
 - **Sittings.** Recordings with the same chamber, date, kind and session type are one sitting when
-  their title topics are the same words, so the Senate's and the Assembly's videos of one joint
+  their title topics are the same words once continuation words and part numbers are dropped
+  ("- Continued", "Pt. 2"), or when one's listed topics are among the other's ("Topic
+  Health/Medicaid" and "- Health"), so the Senate's and the Assembly's videos of one joint
   hearing share a `sitting_id`, and "Education" and "Higher Education" stay two hearings. A title
   with no topic joins only other such titles; on a day whose other sittings have a topic it is
-  listed for a person to decide. Ordinals follow the topics in alphabetical order.
+  listed for a person to decide. An ordinal is kept once given (`<folder>/sittings.json`); a new
+  sitting that day takes the next one.
+- **Exit codes.** 0 done; 1 some finished videos unexportable; 2 a folder unset, missing or
+  empty; 3 records retracted, or every video pending (`WARN`); 4 mass retraction refused (`WARN`).
   `session_type` is the metadata's, else `regular`.
 - **Never exported:** the pipeline's id, `clip_dir`, `caption_status`, `date_source`,
   `meta_version`, the metadata's year fields, any path or machine name.
@@ -317,7 +349,7 @@ the last whole generation). `--home`/`SENATE_DIARIZE_HOME` and `--audio`/`SENATE
 have no default. Copy
 `export_transcripts.py` and `pipeline/common/session_clock.py` next to the other scripts.
 Tests: `python3 pipeline/audio/test_export_transcripts.py` (the cross-language test runs the Node
-importer on the Python export when `npm ci` has been run).
+importer on the Python export; without `npm ci` it fails, `ALLOW_MISSING_TOOLS=1` skips it).
 
 ## Tests and the rehearsal (offline)
 
@@ -345,7 +377,8 @@ second is a no-op), and the built MCP's machine-transcript query for `find_video
 day opening YouTube at the second, the joint hearing from either side, the Assembly clip with its
 Granicus link. That query is asked of the built module, not over the MCP protocol, because the full
 tool also asks the live API (only `scripts/rehearse-local-mcp.js` fakes it). Without node,
-better-sqlite3 or `dist/` (`npm ci && npm run build`) those checks are skipped and say so. It prints
+better-sqlite3 or `dist/` (`npm ci && npm run build`) the rehearsal fails; `ALLOW_MISSING_TOOLS=1`
+skips those checks and says so (a laptop only, never CI). It prints
 PASS or FAIL for each check.
 
 `rehearse_rollover.py` (`npm run rehearse:rollover`, #198) runs the same night job on frozen clocks
@@ -368,21 +401,24 @@ pipeline/audio/installed-files.txt [--record]` prints PASS or FAIL per file, and
 The main machine runs it: discovery, the Senate download (the YouTube login stays there) and
 transcription. A helper machine never downloads from YouTube.
 
-1. Copy the scripts to `~/senate-diarize/` on the main machine.
+1. Pick the two folders and copy the scripts (with `folders.py` and `folders.sh`) into the scripts
+   folder on the main machine.
    nightly.sh starts the batch with the nightly job's own environment, so the batch settings
    (`ASSEMBLY`, and never `YEARS` or `SEND_TO` here) go in that job.
-2. Copy `launchd/senate-audio-nightly.plist.example` to
-   `~/Library/LaunchAgents/nyc.betanyc.senate-audio-nightly.plist`, replace `HOME_DIR` with
-   your home folder, and load it. Keep `AbandonProcessGroup` set: without it launchd stops the
+2. Copy `launchd/audio-nightly.plist.example` to `~/Library/LaunchAgents/<label>.plist`, using
+   your own label in place of `org.example.audio-nightly`. In the job, set both folders:
+   `SENATE_DIARIZE_HOME` (replace `PIPELINE_DIR`, the scripts folder) and `SENATE_AUDIO_ROOT`
+   (replace `AUDIO_DIR`). To download signed in, set `COOKIES` to a cookie file kept outside the
+   repo (mode 600); otherwise delete that key. Load it. Keep `AbandonProcessGroup` set: without it launchd stops the
    downloader and the batch when `nightly.sh` exits.
-   `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/nyc.betanyc.senate-audio-nightly.plist`
+   `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist`
 3. Check the setup: `python3 preflight.py --transcribe-job <batch job> --jobs-dir <launchd
    folder> --archive-job <archive job>`. Every line should say PASS.
-4. Test it now: `launchctl kickstart gui/$(id -u)/nyc.betanyc.senate-audio-nightly`, then
-   read `~/senate-diarize/nightly.log`: one line per step, each with its result.
+4. Test it now: `launchctl kickstart gui/$(id -u)/<label>`, then
+   read `<SENATE_DIARIZE_HOME>/nightly.log`: one line per step, each with its result.
 
 The dictionary step needs `gh` signed in on that machine. It clones hearings-transcripts to
-`~/senate-diarize/hearings-transcripts` on its first run (`HEARINGS_REPO` changes the place).
+`<SENATE_DIARIZE_HOME>/hearings-transcripts` on its first run (`HEARINGS_REPO` changes the place).
 
 If YouTube shows a bot check while listing videos, that night's downloads are skipped and the
 job exits 3. A listing failure exits 1 and logs `discovery: FAIL`; videos already queued still
@@ -395,10 +431,10 @@ guest-name check uses the floor and hearing transcripts already in `work/steno/`
 A second Mac can take some years so the batch goes faster. Nothing stays loaded: each step is its
 own process, so the models leave memory between videos, and the batch holds nothing once it exits.
 
-1. On the helper, make `~/senate-diarize/` with `out/`, `work/` and `models/`, copy the models,
+1. On the helper, make the scripts folder (`SENATE_DIARIZE_HOME`) with `out/`, `work/` and `models/`, copy the models,
    `work/steno/`, `work/members.json` and `out/lib_floor.npz` from the main machine, and build the
    Python environment (`mlx-whisper sherpa-onnx soundfile scipy numpy scikit-learn`). The audio
-   must be at `~/senate-audio/<year>/`.
+   must be at `<SENATE_AUDIO_ROOT>/<year>/`.
 2. Copy the main machine's `out/*.named.thr0.6.json` and `out/*.failed` to the helper, so it skips
    videos already done.
 3. Set `SHARED` on both machines (the same folder): the main machine takes every year, and only
@@ -406,17 +442,19 @@ own process, so the models leave memory between videos, and the batch holds noth
    without it. The main machine takes every year folder. It ignores `YEARS` and `years.txt` and says so in
    its log, so a stale setting can never hide a new year. Only a helper (with `SEND_TO`) uses
    `YEARS`; the years it leaves out are counted in its `unresolved:` line.
-4. Install the on-demand job: copy `launchd/senate-transcribe.plist.example` to
-   `~/Library/LaunchAgents/nyc.betanyc.senate-transcribe.plist`, fill in `HOME_DIR`, `YEARS` and
-   `MAIN_HOST`, and load it once with `launchctl bootstrap gui/$(id -u) <that file>`. It never
+4. Install the on-demand job: copy `launchd/transcribe.plist.example` to
+   `~/Library/LaunchAgents/<label>.plist` (your own label in place of `org.example.transcribe`),
+   set both folders (`PIPELINE_DIR`, `AUDIO_DIR`), fill in `YEARS`, `MAIN_HOST`,
+   `MAIN_PIPELINE_DIR` and `SHARED_FOLDER`, and load it once with `launchctl bootstrap gui/$(id -u) <that file>`. It never
    starts by itself.
-5. Start it: `launchctl kickstart gui/$(id -u)/nyc.betanyc.senate-transcribe`. It copies each
+5. Start it: `launchctl kickstart gui/$(id -u)/<label>`. It copies each
    finished video's `out/<id>.*` files to the main machine, which runs the guest and dictionary
    steps, and exits when its years are done.
-6. Stop it early: `touch ~/senate-diarize/STOP` finishes the current video and exits.
+6. Stop it early: `touch <SENATE_DIARIZE_HOME>/STOP` finishes the current video and exits.
 
 If the main machine is still downloading those years, run `helper_loop.sh` instead of
-`run_all.py` (point the job's `ProgramArguments` at `/bin/zsh helper_loop.sh` and add `MAIN`).
+`run_all.py` (point the job's `ProgramArguments` at `/bin/zsh helper_loop.sh` and add `MAIN`; `MAIN_AUDIO_ROOT` and `MAIN_DIARIZE_HOME` name the main machine's folders
+when they differ from the helper's).
 Every 15 minutes it copies new audio and the main machine's finished-video markers to the helper,
 runs `run_all.py`, and stops once nothing is left and each year's `retry.log` on the main machine
 says "<year> list finished". The same `STOP` file stops it.

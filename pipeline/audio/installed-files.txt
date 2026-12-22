@@ -17,6 +17,8 @@ pipeline/audio/download_retry_v2.sh
 pipeline/audio/embed_sentences.py
 pipeline/audio/export_dictionary.py
 pipeline/audio/export_transcripts.py
+pipeline/audio/folders.py
+pipeline/audio/folders.sh
 pipeline/audio/helper_loop.sh
 pipeline/audio/name.py
 pipeline/audio/nightly.sh

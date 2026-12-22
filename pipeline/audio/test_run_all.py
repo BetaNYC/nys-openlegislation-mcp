@@ -18,6 +18,12 @@ import shared_state
 import youtube_lock
 
 
+def real_seg(vid):
+    """The object embed_sentences.py and diarize.py write next to the .emb.npy (not a bare list)."""
+    return {"id": vid, "emb": "titanetsent", "audio_min": 1.0, "seg_seconds": 0, "total_seconds": 1.0,
+            "sherpa_speakers": None, "windows": [[0.0, 1.0, 0]]}
+
+
 class FakeSteps:
     """Stands in for run_all.run: each step writes the file the real step writes."""
 
@@ -34,7 +40,7 @@ class FakeSteps:
             json.dump({"id": vid, "words": []}, open(o(".asr.json"), "w"))
         elif step == "embed":
             open(o(".titanetsent.emb.npy"), "wb").write(b"\x93NUMPY")
-            json.dump([], open(o(".titanetsent.seg.json"), "w"))
+            json.dump(real_seg(vid), open(o(".titanetsent.seg.json"), "w"))
         elif step == "name":
             json.dump({"result": {}, "turns": []}, open(o(".named.thr0.6.json"), "w"))
         elif step == "guests":
@@ -111,11 +117,46 @@ class Batch(unittest.TestCase):
         self.assertNotEqual(kind, 0)
         self.assertEqual(date, "2027-01-06")
 
-    def test_video_meta_undated_falls_back_to_upload_date(self):
+    def test_video_meta_undated_has_no_date(self):
+        # #177 review (Lane A MED): the upload date is a guess; it never stands in for the date
         self.s.add_video(2027, "u", "Senate press event", upload_date="20270107")
         with self.s.guard():
             self.start()
-            self.assertEqual(run_all.video_meta("2027", "u")[1], "2027-01-07")
+            self.assertEqual(run_all.video_meta("2027", "u")[1], "0000-00-00")
+
+    def test_undated_title_never_picks_an_official_transcript(self):
+        # #177 review (Lane A MED): an undated floor video uploaded the next day must not be named
+        # from that day's official transcript
+        self.s.add_video(2027, "u", "Senate Session", upload_date="20270107")
+        steno = os.path.join(self.s.diar, "work", "steno")
+        os.makedirs(steno)
+        open(os.path.join(steno, "steno_2027-01-07.txt"), "w").write("fixture\n")
+        cmds = []
+        with self.s.guard():
+            self.start()
+            fake = run_all.run
+            run_all.run = lambda cmd, vid, step: (cmds.append(cmd), fake(cmd, vid, step))[1]
+            run_all.main()
+            run_all.dictionary_missing()
+        self.assertTrue(cmds)
+        self.assertFalse(any("--steno" in c for c in cmds), cmds)
+        m = json.load(open(os.path.join(self.out, "u.meta.json")))
+        self.assertIsNone(m["event_date"])
+        self.assertIsNone(m["session_year"])
+        self.assertEqual(m["upload_date_guess"], "2027-01-07")
+
+    def test_dated_floor_session_uses_its_official_transcript(self):
+        self.s.add_video(2027, "d", "Senate Session 01/06/2027")
+        steno = os.path.join(self.s.diar, "work", "steno")
+        os.makedirs(steno)
+        open(os.path.join(steno, "steno_2027-01-06.txt"), "w").write("fixture\n")
+        cmds = []
+        with self.s.guard():
+            self.start()
+            fake = run_all.run
+            run_all.run = lambda cmd, vid, step: (cmds.append(cmd), fake(cmd, vid, step))[1]
+            run_all.main()
+        self.assertTrue(any("--steno" in c for c in cmds), cmds)
 
     # --- delivery (H1) ---------------------------------------------------------------------------
     def test_delivery_error(self):
@@ -253,6 +294,28 @@ class Batch(unittest.TestCase):
         self.assertNotIn(("asm-9602", "asr"), self.steps.calls)   # finished words are kept
         self.assertTrue(os.path.exists(os.path.join(self.out, "asm-9602.meta.json")))
 
+    def test_real_embedding_output_counts_as_whole(self):
+        # review round 2: both embedding scripts write an object with "windows", never a bare list
+        with self.s.guard():
+            self.start()
+            open(os.path.join(self.out, "e.titanetsent.emb.npy"), "wb").write(b"\x93NUMPY")
+            seg = os.path.join(self.out, "e.titanetsent.seg.json")
+            json.dump(real_seg("e"), open(seg, "w"))
+            self.assertTrue(run_all.emb_ok("e"))
+            json.dump({"id": "e"}, open(seg, "w"))             # no windows: not whole
+            self.assertFalse(run_all.emb_ok("e"))
+            json.dump([], open(seg, "w"))                      # not the shape either script writes
+            self.assertFalse(run_all.emb_ok("e"))
+
+    def test_zero_byte_audio_is_no_audio(self):
+        # review round 2: a zero-byte audio file is a failed download, not audio to transcribe
+        self.s.add_video(2027, "z", "Senate Session 01/06/2027")
+        open(os.path.join(self.s.audio, "2027", "z.m4a"), "wb").close()
+        with self.s.guard():
+            self.start()
+            self.assertEqual(self.ids(), [])
+            self.assertIn("z", run_all.NO_AUDIO)
+
     def test_half_written_words_are_redone(self):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027")
         open(os.path.join(self.out, "a.asr.json"), "w").write('{"words": [{"s": 1')
@@ -268,12 +331,81 @@ class Batch(unittest.TestCase):
         self.s.add_clip(root, "sessions", "2027-01-06", 9603)
         json.dump({"words": []}, open(os.path.join(self.out, "asm-9603.asr.json"), "w"))
         open(os.path.join(self.out, "asm-9603.titanetsent.emb.npy"), "wb").write(b"\x93NUMPY")
-        json.dump([], open(os.path.join(self.out, "asm-9603.titanetsent.seg.json"), "w"))
+        json.dump(real_seg("asm-9603"), open(os.path.join(self.out, "asm-9603.titanetsent.seg.json"), "w"))
         with self.s.guard():
             self.start(ASSEMBLY=root)
             run_all.SH.mark_done("asm-9603")
             run_all.main()
         self.assertTrue(os.path.exists(os.path.join(self.out, "asm-9603.meta.json")))
+
+    def old_assembly_clip(self, clip_id):
+        root = os.path.join(self.s.root, "archive")
+        self.s.add_clip(root, "sessions", "2027-01-06", clip_id)
+        vid = f"asm-{clip_id}"
+        json.dump({"words": []}, open(os.path.join(self.out, f"{vid}.asr.json"), "w"))
+        open(os.path.join(self.out, f"{vid}.titanetsent.emb.npy"), "wb").write(b"\x93NUMPY")
+        json.dump(real_seg(vid), open(os.path.join(self.out, f"{vid}.titanetsent.seg.json"), "w"))
+        # what the old batch wrote: no data key, a numeric kind, bare "year"
+        json.dump({"id": vid, "kind": 0, "year": "2027", "date": "2027-01-06", "title": "Old title",
+                   "hours": 1.0, "caption_status": "none", "chamber": "assembly", "clip_dir": "sessions/2027/x"},
+                  open(os.path.join(self.out, f"{vid}.meta.json"), "w"))
+        return root, vid
+
+    def test_old_assembly_metadata_is_upgraded(self):
+        # #177 review (Lane A MED): old metadata without event_date stayed unexportable
+        for with_clips in (True, False):
+            with self.subTest(with_clips=with_clips):
+                root, vid = self.old_assembly_clip(9610 + with_clips)
+                with self.s.guard():
+                    self.start(**({"ASSEMBLY": root} if with_clips else {}))
+                    run_all.SH.mark_done(vid)
+                    run_all.reconcile()
+                m = json.load(open(os.path.join(self.out, f"{vid}.meta.json")))
+                self.assertEqual((m["event_date"], m["session_year"], m["calendar_year"], m["term_year"]),
+                                 ("2027-01-06", 2027, 2027, 1))
+                self.assertEqual((m["chamber"], m["source_id"]), ("assembly", f"granicus:{9610 + with_clips}"))
+                self.assertEqual(m["title"], "Old title")           # known values are kept
+                self.assertEqual(m["clip_dir"], "sessions/2027/x")
+                self.assertNotIn("year", m)
+                self.assertEqual(m["legacy"]["year"], "2027")
+                self.assertIsInstance(m["kind"], str)
+
+    def guessed_meta(self, vid, source):
+        m = {"meta_version": run_all.META_VERSION, "id": vid, "title": "Senate press event", "hours": 1.0,
+             "chamber": "senate", "kind": "event", "source_id": f"youtube:{vid}", "event_date": "2027-01-07",
+             "calendar_year": 2027, "session_year": 2027, "term_year": 1}
+        if source != "missing":
+            m["date_source"] = source
+        json.dump(m, open(os.path.join(self.out, f"{vid}.meta.json"), "w"))
+
+    def test_guessed_or_unsourced_metadata_is_undated(self):
+        # review round 2: a helper's copy whose date came from the upload day (or says nowhere where it
+        # came from) is not known; with or without the info.json here, it is rewritten undated
+        for source in ("upload", "missing"):
+            for with_info in (False, True):
+                with self.subTest(source=source, with_info=with_info):
+                    vid = f"g{source[0]}{int(with_info)}"
+                    if with_info:
+                        self.s.add_video(2027, vid, "Senate press event", upload_date="20270107")
+                    self.guessed_meta(vid, source)
+                    with self.s.guard():
+                        self.start()
+                        self.assertTrue(run_all.write_meta(vid))
+                    m = json.load(open(os.path.join(self.out, f"{vid}.meta.json")))
+                    self.assertIsNone(m["event_date"])
+                    self.assertEqual((m["calendar_year"], m["session_year"], m["term_year"]), (None, None, None))
+                    self.assertEqual(m["upload_date_guess"], "2027-01-07")
+                    self.assertTrue(run_all.meta_current(m))
+
+    def test_current_metadata_is_not_rewritten(self):
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        with self.s.guard():
+            self.start()
+            run_all.main()
+            p = os.path.join(self.out, "a.meta.json")
+            before = os.stat(p).st_mtime_ns, open(p).read()
+            run_all.reconcile()
+            self.assertEqual((os.stat(p).st_mtime_ns, open(p).read()), before)
 
     def test_old_done_marker_with_half_outputs_is_queued(self):
         root = os.path.join(self.s.root, "archive")
@@ -319,7 +451,7 @@ class Batch(unittest.TestCase):
 
     def test_missing_senate_root_is_reported_not_created(self):
         # M9
-        root = os.path.join(self.s.root, "senate-audio-not-mounted")
+        root = os.path.join(self.s.root, "audio-not-mounted")
         with self.s.guard():
             self.start(SENATE_AUDIO_ROOT=root, YOUTUBE_LOCK=os.path.join(root, ".youtube.lock"))
             self.assertEqual(run_all.main(), 2)

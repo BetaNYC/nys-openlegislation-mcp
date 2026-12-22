@@ -1,7 +1,7 @@
 # Senate video audio: download, transcribe, name the speakers
 
 Report generated 2026-12-18. Last revised 2026-12-22 (nightly discovery in Python, delivery that
-cannot lie, offline tests; #176, #191, #194).
+cannot lie, offline tests, the machine-transcript export; #176, #191, #194, #199).
 
 A batch job that runs **outside** the MCP server. It downloads NY State Senate YouTube
 audio, writes a local transcript with word times, groups the voices, and puts names on
@@ -32,6 +32,7 @@ meetings have no transcript at all. Local transcription gives both.
 | 4. Names | `name.py` | groups voices, then names them from (a) cues like "Thank you, Senator X", (b) the official floor transcript, aligned word by word, (c) a voiceprint library |
 | 5. Guest names | `verify_guests.py` | checks each guest name (nominee, witness) against official lists; keeps the official spelling and its page and line, or marks the name unverified |
 | 6. Dictionary candidates | `dictionary_candidates.py`, `export_dictionary.py`, `dictionary_pr.sh` | floor sessions: where Whisper's words differ from the official transcript, lists "heard X, record says Y" pairs; new repeated pairs go to a pull request on [hearings-transcripts](https://github.com/BetaNYC/hearings-transcripts) |
+| 7. Machine-transcript export | `export_transcripts.py` + `launchd/machine-transcript-export.plist.example` | each finished, delivered video becomes one export-format-1 file in a generation folder with its manifest, for the MCP and the public corpus (see "Machine transcripts: the export") |
 | Batch | `run_all.py` | runs 2-5 on every downloaded video: floor sessions first, newest first; uses the floor transcript when one exists for that date |
 | Nightly | `nightly.sh` + `launchd/senate-audio-nightly.plist.example` | each night on the main machine: discovery, then the downloader and the batch (each skipped if already running). Log: `nightly.log`, one line per step with its result |
 | Check | `preflight.py` | run by hand: does this machine's job setup cover every year, long videos, the nightly job, the Assembly mirror and hearings? Never in CI |
@@ -250,8 +251,59 @@ and Dec 31, 2028 are 2027), `event_date` (New York date), `calendar_year` (the y
 never called bare `year`), `chamber` (`senate`, `assembly`, or `joint` for a joint legislative
 hearing), `kind` (`floor`, `committee`, `hearing`, `event`), `source_id` (`yt:<id>` or
 `granicus:<clip>`) and `term_year` (1 or 2). An unknown date gives null year fields, never a
-guess. `datakey.py` is a small local version; it passes the same four dates as the shared
-session-clock helper and can be swapped for it. Older metadata files are not rewritten.
+guess. Older metadata files are not rewritten.
+
+`datakey.py` is a small local version of the shared session clock
+(`pipeline/common/session_clock.py`) and stays, because the clock is not a drop-in for it: the
+clock's `source_id_of` refuses ids that are not an 11-character YouTube id or a clip (the batch
+and its rehearsal accept any id), and its `data_key` refuses a record with no date, where
+`meta_version` 2 needs null year fields. Making `run_all.py` import the clock would also make the
+nightly batch depend on one more copied file. `test_export_transcripts.py` pins the two to the same
+answers on the shared fixture's dates (`test/fixtures/session-clock.json`), so they cannot drift.
+The exporter uses the clock itself.
+
+## Machine transcripts: the export (#199)
+
+`export_transcripts.py --out <folder>` turns every finished, delivered video into one file of
+export format 1 ([docs/machine-transcripts.md](../../docs/machine-transcripts.md)): the words with
+their times, the machine's speaker labels and (Senate only) checked name guesses, the shared data
+key and the public video link. The Node importer (`scripts/import-machine-transcripts.js`) checks
+every file again before anything reaches the MCP. A machine transcript is never the official record,
+and every file says so.
+
+- **Only finished work.** A video is exported only when `out/done/<id>` exists, its
+  `out/<id>.manifest.json` lists files that are all there at the listed sizes, and its metadata,
+  words and (Senate) named turns are whole. Anything else is "pending" and waits for a later run.
+- **Listed, never guessed.** A finished video with no event date, an id that is not a YouTube id
+  or a clip, no words, no Granicus view, or a private string in its metadata (a path, an email, a
+  login word) is listed in `<folder>/unexportable.json` and on stdout with the reason (exit 1).
+- **Generations.** Each run that finds something new writes a whole new folder,
+  `<folder>/mt-<New York date>-<commit sha7>` (`-2`, `-3` for a second one that day), in a hidden
+  staging folder renamed into place, then `<folder>/LATEST`. A generation is cumulative: an
+  unchanged file is linked from the last one, not written again; a video no longer in `out/` is
+  carried over. A run with nothing new writes no generation. Older generations are kept. Import:
+  `node scripts/import-machine-transcripts.js --db=<build copy> --dir=<folder>/$(cat <folder>/LATEST)`.
+  How a generation reaches the server is still open (#192); nothing here sends it anywhere.
+- **Fields.** Senate segments are the named turns in whole milliseconds, labeled
+  `SPEAKER_<voice>`; a name only when it is set, is not a role (PRESIDING, SECRETARY, CHAIR,
+  CLERK), and, for a guest, only the official spelling `verify_guests.py` verified. Assembly
+  segments are the words grouped into sentences, with no speaker and never a name (#189). A turn
+  over 20,000 characters is cut at spaces. `made_at` is when `asr.json` was written (New York
+  time); `pipeline_commit` comes from `PIPELINE_COMMIT` (else null). Duration: the Senate
+  `info.json` or the clip's `media.json`, else the metadata's hours, never shorter than the last word.
+- **Sittings.** Recordings with the same chamber, date, kind and session type are one sitting when
+  their title topics agree (one holds the other's words, or one has none), so the Senate's and the
+  Assembly's videos of one joint hearing share a `sitting_id`. Ordinals follow the topics in
+  alphabetical order. A recording that fits two sittings that day is listed for a person to decide.
+  `session_type` is the metadata's, else `regular`.
+- **Never exported:** the pipeline's id, `clip_dir`, `caption_status`, `date_source`,
+  `meta_version`, the metadata's year fields, any path or machine name.
+
+Schedule: `launchd/machine-transcript-export.plist.example`, 4:15 am New York time on the main
+machine (after the night's batch, before the hosted refresh at 4:30). Copy
+`export_transcripts.py` and `pipeline/common/session_clock.py` next to the other scripts.
+Tests: `python3 pipeline/audio/test_export_transcripts.py` (the cross-language test runs the Node
+importer on the Python export when `npm ci` has been run).
 
 ## Tests and the rehearsal (offline)
 
@@ -272,7 +324,15 @@ between steps, and two starts at once.
 `rehearse.py` copies the real wrappers (`nightly.sh`, `discover.py`, `download.py`, `run_all.py`,
 `dictionary_pr.sh`, ...) into a scratch home with stubbed model steps and runs `nightly.sh` end to
 end on a pretend Jan 6, 2027: a first night, the same night again (no duplicates), a listing
-timeout, a bot check, and two starts at once. It prints PASS or FAIL for each check.
+timeout, a bot check, and two starts at once. Then the export: the night's videos go through
+`export_transcripts.py`, the Node importer takes the generation into a scratch database (twice; the
+second is a no-op), and the built MCP's machine-transcript query for `find_video_by_date`
+(`dist/machineTranscripts.js`) answers for Jan 6 with "machine transcript" items: the Senate floor
+day opening YouTube at the second, the joint hearing from either side, the Assembly clip with its
+Granicus link. That query is asked of the built module, not over the MCP protocol, because the full
+tool also asks the live API (only `scripts/rehearse-local-mcp.js` fakes it). Without node,
+better-sqlite3 or `dist/` (`npm ci && npm run build`) those checks are skipped and say so. It prints
+PASS or FAIL for each check.
 
 `preflight.py` is the other half: checks that can only read one machine's own job settings. It
 takes every path as an argument and runs by hand, never in CI (see its header).

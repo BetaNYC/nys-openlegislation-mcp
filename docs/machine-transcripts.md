@@ -8,7 +8,8 @@ Legislature. It is never the official record. Every file, row and answer says "m
 
 ## The export (format 1)
 
-One JSON file per recording, written by the video pipeline, named
+One JSON file per recording, written by the video pipeline (`pipeline/audio/export_transcripts.py`,
+see its README section "Machine transcripts: the export"), named
 `<source_id with ":" replaced by "_">.machine-transcript.json` (`yt_AbCdEfGhIjK.machine-transcript.json`,
 `granicus_9648.machine-transcript.json`), UTF-8, written to a temporary name and renamed.
 
@@ -130,5 +131,8 @@ and a smaller segment count (a re-transcribed recording) as a note.
 ## Open questions (BetaNYC to decide)
 
 - Should the public corpus carry `name_guess` (plan risk 7)? Today it does, labeled as a guess.
-- The sitting ordinal when two floor sittings share a day (M4): today the exporter sets it.
+- The sitting ordinal when two sittings share a chamber, day and kind (M4): today the exporter groups
+  recordings by their title topics, numbers the sittings in alphabetical order of topic, and lists
+  a recording that fits two sittings for a person to decide. An ordinal can change when a new
+  sitting appears that day (the importer moves the recording).
 - Transport (#192): a public versioned data release, or a copy to the server.

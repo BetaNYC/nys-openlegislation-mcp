@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Machine-transcript export (export_transcripts.py, #199) at 4:15 am New York time, on the main
+     machine only, after the night's transcription and before the hosted refresh at 4:30.
+     StartCalendarInterval uses this machine's own clock: the machine must be set to New York time.
+     Copy export_transcripts.py and pipeline/common/session_clock.py next to the other scripts,
+     copy this file to ~/Library/LaunchAgents/, replace HOME_DIR with your home folder,
+     ASSEMBLY_ROOTS with the batch job's ASSEMBLY setting and PIPELINE_COMMIT with the 40-character
+     commit the scripts were copied from (or delete that key: the files then say null), then:
+       launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/nyc.betanyc.machine-transcript-export.plist
+     It only writes a new generation folder under machine-transcripts/; moving it to the server or
+     the public corpus is the transport's job (#192), not this one's. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>nyc.betanyc.machine-transcript-export</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>HOME_DIR/senate-diarize/export_transcripts.py</string>
+    <string>--out</string><string>HOME_DIR/senate-diarize/machine-transcripts</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/usr/bin:/bin</string>
+    <key>SENATE_DIARIZE_HOME</key><string>HOME_DIR/senate-diarize</string>
+    <key>SENATE_AUDIO_ROOT</key><string>HOME_DIR/senate-audio</string>
+    <key>ASSEMBLY</key><string>ASSEMBLY_ROOTS</string>
+    <key>PIPELINE_COMMIT</key><string>PIPELINE_COMMIT</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>4</integer><key>Minute</key><integer>15</integer></dict>
+  <key>StandardOutPath</key><string>HOME_DIR/senate-diarize/export.launchd.log</string>
+  <key>StandardErrorPath</key><string>HOME_DIR/senate-diarize/export.launchd.log</string>
+</dict>
+</plist>

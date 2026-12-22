@@ -64,6 +64,9 @@ generation folder for replay.
 
 ## Owner and schedule (to fill in with the decision)
 
-Owner of the nightly export and publish: the main machine's pipeline (lane A's exporter, not yet
-written). Owner of the import: the corpus build and the hosted refresh. Schedule: after the main
-machine's transcription finishes, before the hosted refresh at 04:30 New York time.
+Owner of the nightly export and publish: the main machine's pipeline
+(`pipeline/audio/export_transcripts.py`, scheduled by
+`pipeline/audio/launchd/machine-transcript-export.plist.example` at 4:15 am; it writes
+`<folder>/<generation>/` and `<folder>/LATEST`, and sends nothing). Owner of the import: the
+corpus build and the hosted refresh. Schedule: after the main machine's transcription finishes,
+before the hosted refresh at 04:30 New York time.

@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`pipeline/audio/export_transcripts.py`: the machine-transcript exporter** (#199). Each
+  finished, delivered video (done marker, a manifest whose files are all there, whole outputs)
+  becomes one export-format-1 file, checked the way the Node importer checks it; finished videos
+  that cannot be exported (no event date, an id that is not a YouTube id or a clip, a private
+  string) are listed with the reason, never guessed. Each run with something new writes a whole,
+  cumulative generation folder (`mt-<date>-<sha7>`) with its `manifest.json`, built in a staging
+  folder and renamed into place; unchanged files are linked, not written again. Senate name
+  guesses only for set, non-role names and verified guests; Assembly never. The recordings of one
+  joint hearing share a `sitting_id`. A cross-language test imports the Python export with
+  `scripts/import-machine-transcripts.js` (no rejects, the same hashes). The scheduler rehearsal
+  adds an export step: batch, export, import into a scratch database, and the built MCP's
+  machine-transcript query for `find_video_by_date` answering for the day.
+  `launchd/machine-transcript-export.plist.example` runs it at 4:15 am New York time (example
+  only). The transport (#192) is not built. `datakey.py` stays, pinned to the session clock.
 - **`pipeline/audio/`: Senate video audio scripts** (#172). The batch scripts that download
   Senate YouTube audio, transcribe it locally (mlx-whisper), group voices (TitaNet via
   sherpa-onnx) and name speakers from cues, the official floor transcript and a voiceprint

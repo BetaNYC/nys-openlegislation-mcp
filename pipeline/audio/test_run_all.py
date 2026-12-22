@@ -291,6 +291,15 @@ class Batch(unittest.TestCase):
             json.dump([], open(seg, "w"))                      # not the shape either script writes
             self.assertFalse(run_all.emb_ok("e"))
 
+    def test_zero_byte_audio_is_no_audio(self):
+        # review round 2: a zero-byte audio file is a failed download, not audio to transcribe
+        self.s.add_video(2027, "z", "Senate Session 01/06/2027")
+        open(os.path.join(self.s.audio, "2027", "z.m4a"), "wb").close()
+        with self.s.guard():
+            self.start()
+            self.assertEqual(self.ids(), [])
+            self.assertIn("z", run_all.NO_AUDIO)
+
     def test_half_written_words_are_redone(self):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027")
         open(os.path.join(self.out, "a.asr.json"), "w").write('{"words": [{"s": 1')

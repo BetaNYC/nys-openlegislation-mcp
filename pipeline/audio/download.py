@@ -12,7 +12,10 @@ A failed video is not skipped for good:
   * a permanent error (private, removed, members-only video; never "try again later") goes to <year>/skip.txt with the reason
     ("<id><TAB><reason>"). A bare id there is from the old downloader, which skipped timeouts too:
     it goes back to bounded retries;
-  * a video on done.txt with no audio file (m4a, webm, opus, ...) is listed in unresolved.txt.
+  * a video on done.txt with no audio file (m4a, webm, opus, ...), or only an empty one, is listed
+    in unresolved.txt.
+Stored skip reasons are classified again on every read, so a reason an older version treated as
+permanent ("try again later") goes back to retries.
 
 Only one YouTube job runs at a time on one login: this holds YOUTUBE_LOCK, and it does not start
 while YOUTUBE_COOLDOWN says to wait (see youtube_lock.py).
@@ -28,7 +31,8 @@ Settings (environment):
   PACE_SECONDS       fixed gap between videos (default: random 300-600)
   YOUTUBE_LOCK, YOUTUBE_COOLDOWN, YOUTUBE_GAP_SECONDS   see youtube_lock.py
 
-Exit codes: 0 every list finished; 1 some videos still pending or unresolved; 2 a folder is missing;
+Exit codes: 0 every list finished; 1 some videos still pending or unresolved, or a year's urls.txt is
+missing or empty (unknown, never "finished"); 2 a folder is missing;
 3 bot check (cooldown set); 4 low disk; 10 another YouTube job holds the lock; 11 cooling down;
 130 interrupted.
 """
@@ -51,17 +55,30 @@ import youtube_lock
 OK, PENDING, MISSING, BOT, LOW_DISK, INTERRUPTED = 0, 1, 2, 3, 4, 130
 AUDIO_EXTS = ("m4a", "webm", "opus", "mp3", "ogg", "aac", "mka")   # what bestaudio can save
 BOT_RE = re.compile(r"not a bot|Sign in to confirm|HTTP Error 429")
-# Permanent only on a phrase that means it. A bare "Video unavailable" proves nothing (YouTube's
-# rate limit says "Video unavailable. This content isn't available, try again later"), so it, and
-# anything matching RETRYABLE_RE, gets bounded retries instead of skip.txt.
-PERMANENT_RE = re.compile(r"Private video|This video is private|has been removed"
-                          r"|account associated with this video has been terminated"
-                          r"|members-only|Join this channel|no longer available|copyright", re.I)
+# Permanent only on YouTube's own wording for it, read from the message yt-dlp prints after
+# "ERROR: [youtube] <id>: ". A word like "copyright" anywhere else (a file name, a page title) proves
+# nothing. A bare "Video unavailable" proves nothing either (YouTube's rate limit says "Video
+# unavailable. This content isn't available, try again later"): it, anything matching
+# RETRYABLE_RE, and anything unknown get bounded retries instead of skip.txt.
+YT_ERROR_RE = re.compile(r"ERROR: \[youtube(?::[\w]+)?\] [\w-]+: (.*)")
+PERMANENT_RE = re.compile(
+    r"(?:Video unavailable\. )?(?:"
+    r"Private video\. Sign in if you've been granted access"
+    r"|This video is private"
+    r"|This video has been removed by the uploader"
+    r"|This video has been removed for violating YouTube's"
+    r"|This video is no longer available because the YouTube account associated with this video has been terminated"
+    r"|This video is no longer available due to a copyright claim"
+    r"|This video contains content from .{1,200}, who has blocked it (?:in your country )?on copyright grounds"
+    r"|Join this channel to get access to members-only content"
+    r"|This video is available to this channel's members"
+    r")")
 RETRYABLE_RE = re.compile(r"try again later|temporarily|rate.?limit|too many requests|timed out", re.I)
 
 
 def is_permanent(err: str) -> bool:
-    return bool(PERMANENT_RE.search(err)) and not RETRYABLE_RE.search(err)
+    m = YT_ERROR_RE.search(err or "")
+    return bool(m and PERMANENT_RE.match(m.group(1))) and not RETRYABLE_RE.search(err)
 
 
 def log(m):
@@ -81,17 +98,27 @@ def read_ids(path, last_word=False):
 
 
 def read_skips(path):
-    """Ids skipped for good. Lines are "<id><TAB><reason>". A bare id is from the old downloader,
-    which skipped timeouts too: it is not trusted, and goes back to bounded retries."""
+    """Ids skipped for good. Lines are "<id><TAB><reason>". Every stored reason is classified again
+    with today's is_permanent: an older version skipped "try again later" and other retryable
+    errors, and those go back to bounded retries. A bare id is from the old downloader, which
+    skipped timeouts too: it is not trusted either."""
     try:
         with open(path) as f:
-            return {l.split("\t", 1)[0].strip() for l in f if "\t" in l}
+            rows = [l.rstrip("\n").split("\t", 1) for l in f if "\t" in l]
     except FileNotFoundError:
         return set()
+    return {r[0].strip() for r in rows if is_permanent(r[1])}
 
 
 def has_audio(d, vid):
-    return any(os.path.exists(os.path.join(d, f"{vid}.{e}")) for e in AUDIO_EXTS)
+    """A usable audio file: present and not empty (a zero-byte file is a failed download)."""
+    for e in AUDIO_EXTS:
+        try:
+            if os.path.getsize(os.path.join(d, f"{vid}.{e}")) > 0:
+                return True
+        except OSError:
+            pass
+    return False
 
 
 def read_json(path):
@@ -115,11 +142,12 @@ class Year:
         self.attempts_file = os.path.join(self.dir, "attempts.json")
 
     def urls(self):
+        """The year's list, or None when urls.txt is missing or unreadable (unknown, not empty)."""
         try:
             with open(os.path.join(self.dir, "urls.txt")) as f:
                 lines = [l.strip() for l in f if l.strip()]
-        except FileNotFoundError:
-            return []
+        except OSError:
+            return None
         seen, out = set(), []
         for l in lines:
             if vid_of(l) not in seen:
@@ -137,7 +165,7 @@ class Year:
         skip = read_skips(os.path.join(self.dir, "skip.txt"))
         att = self.attempts()
         todo, stuck = [], []
-        for url in self.urls():
+        for url in self.urls() or []:
             vid = vid_of(url)
             if vid in done and not has_audio(self.dir, vid):
                 stuck.append(url)                   # archived, but the audio is missing
@@ -163,7 +191,8 @@ class Year:
         with open(f"{path}.tmp", "w") as f:
             for vid in stuck:
                 a = att.get(vid, {})
-                why = f"{a.get('n', 0)} tries\t{a.get('last', '')}\t{a.get('error', '')}" if a else "on done.txt but no audio file"
+                why = (f"{a.get('n', 0)} tries\t{a.get('last', '')}\t{a.get('error', '')}" if a
+                       else "on done.txt but no audio file (missing or empty)")
                 f.write(f"{vid}\t{why}\n")
         os.replace(f"{path}.tmp", path)
 
@@ -198,6 +227,13 @@ def download_all(root, years, ytdlp="yt-dlp", cookies="", max_attempts=5, min_fr
     first = True
     for y in years:
         yr = Year(root, y, max_attempts)
+        listed = yr.urls()
+        if not listed:
+            # empty is unknown, not done: a missing or empty list never reads as "finished"
+            what = "missing or unreadable" if listed is None else "empty"
+            log(f"FAIL {y}: {yr.dir}/urls.txt is {what}; nothing to download, and not finished")
+            code = PENDING if code == OK else code
+            continue
         todo, stuck = yr.pending()
         for url in todo:
             vid = vid_of(url)

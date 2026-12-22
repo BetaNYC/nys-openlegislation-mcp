@@ -257,8 +257,11 @@ def bundle_complete(vid):
 def audio_file(year, vid):
     for e in AUDIO_EXTS:
         p = f"{A}/{year}/{vid}.{e}"
-        if os.path.exists(p):
-            return p
+        try:
+            if os.path.getsize(p) > 0:            # a zero-byte file is a failed download
+                return p
+        except OSError:
+            pass
     return None
 
 

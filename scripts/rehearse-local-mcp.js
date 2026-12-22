@@ -19,8 +19,9 @@
  *   3. Ask. The built server (dist/index.js) is started over stdio with NYS_CORPUS_DB pointing
  *      at that corpus, no API key, and a preload that refuses every network request. It is
  *      asked search_bills, get_bill, find_video_by_date, find_bill_video and about_data, on a
- *      frozen clock on Dec 31 and Jan 1 for 2027, 2028 and 2029, under TZ=UTC and
- *      TZ=America/New_York. The machine transcripts are asked for the Senate day, the Assembly
+ *      frozen clock on Dec 31 and Jan 1 for 2027, 2028 and 2029 (a minute and half an hour either
+ *      side of New York midnight) and on Jan 6, 2027 21:00 and Jan 7, 2027 05:00, under TZ=UTC
+ *      and TZ=America/New_York. The machine transcripts are asked for the Senate day, the Assembly
  *      clip and the joint hearing from both chambers: labeled "machine transcript", apart from
  *      the official events, with links that open YouTube at the second and give the Granicus
  *      clip with its offset.
@@ -405,6 +406,13 @@ const CLOCKS = QUICK
       ["2026-12-31T23:59:00-05:00", 2025], ["2027-01-01T00:01:00-05:00", 2027],
       ["2027-12-31T23:59:00-05:00", 2027], ["2028-01-01T00:01:00-05:00", 2027],
       ["2028-12-31T23:59:00-05:00", 2027], ["2029-01-01T00:01:00-05:00", 2029],
+      // The rollover rehearsal's clocks (#198, pipeline/audio/rehearse_rollover.py): the night run
+      // half an hour either side of New York midnight (UTC already reads Jan 1 at 23:30 Dec 31), the
+      // first session day's night run and the next morning.
+      ["2026-12-31T23:30:00-05:00", 2025], ["2027-01-01T00:30:00-05:00", 2027],
+      ["2027-01-06T21:00:00-05:00", 2027], ["2027-01-07T05:00:00-05:00", 2027],
+      ["2027-12-31T23:30:00-05:00", 2027], ["2028-01-01T00:30:00-05:00", 2027],
+      ["2028-12-31T23:30:00-05:00", 2027], ["2029-01-01T00:30:00-05:00", 2029],
     ];
 const TITLE_OF = { 2025: OLD_BILL.title, 2027: NEW_TITLE, 2029: BILL_2029_TITLE };
 

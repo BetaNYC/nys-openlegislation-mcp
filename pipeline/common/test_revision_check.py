@@ -182,6 +182,15 @@ class RecordAndStamp(Scratch):
         lines = rc.stamp(self.install, ["gone.py"], job="nightly")
         self.assertIn("gone.py missing", lines[1])
 
+    def test_stamp_with_no_names_lists_every_recorded_file(self):
+        self.run_main(["check", "--repo", self.repo, "--rev", self.rev, "--install", self.install, "--record", *self.specs])
+        code, out = self.run_main(["stamp", "--install", self.install, "--job", "nightly"])
+        self.assertEqual(code, 0)
+        lines = out.strip().splitlines()
+        self.assertEqual(lines[0], f"revision: nightly runs {self.rev}")
+        self.assertEqual(sorted(l.split()[1] for l in lines[1:]), ["nightly.sh", "run_all.py", "session_clock.py"])
+        self.assertTrue(all(l.endswith("matches") for l in lines[1:]), lines)
+
     def test_stamp_cli_exits_zero_even_when_unchecked(self):
         code, out = self.run_main(["stamp", "--install", self.install, "--job", "nightly", "nightly.sh"])
         self.assertEqual(code, 0)

@@ -14,11 +14,11 @@ tree, and prints PASS or FAIL per file and the full revision.
       file passes; the jobs' stamp lines read it. Exit 0 all pass, 1 any FAIL, 2 usage error
       (unknown revision, no files, a name outside the install folder).
 
-  python3 revision_check.py stamp --install <folder> --job <name> <installed name> ...
+  python3 revision_check.py stamp --install <folder> --job <name> [<installed name> ...]
 
       For a job to call at its start: one line naming the recorded revision (or UNCHECKED), then
-      one line per file with its hash and whether it still matches the record. Never fails the
-      job: exit 0 whatever it finds.
+      one line per file (every recorded file when none are named) with its hash and whether it
+      still matches the record. Never fails the job: exit 0 whatever it finds.
 
 From Python: compare(repo, rev, install, parse_specs([...])) gives the rows; stamp(install, names,
 job) gives the lines. Standard library only. Writes nothing except REVISION.json with --record.
@@ -132,13 +132,14 @@ def read_record(install: str) -> dict | None:
         return None
 
 
-def stamp(install: str, names: list[str], job: str = "job") -> list[str]:
-    """Lines for a job's log at its start. Never raises for a missing file or record."""
+def stamp(install: str, names: list[str] | None = None, job: str = "job") -> list[str]:
+    """Lines for a job's log at its start (every recorded file when names is empty). Never raises
+    for a missing file or record."""
     rec = read_record(install)
     lines = [f"revision: {job} runs {rec['revision']}" if rec and rec.get("revision")
              else f"revision: {job} runs UNCHECKED (no revision record; run revision_check.py check --record)"]
     known = (rec or {}).get("files", {})
-    for name in names:
+    for name in names or sorted(known):
         have = sha256_file(os.path.join(install, name))
         if have is None:
             lines.append(f"revision: {name} missing")
@@ -170,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("stamp")
     s.add_argument("--install", required=True)
     s.add_argument("--job", default="job")
-    s.add_argument("names", nargs="+")
+    s.add_argument("names", nargs="*")
     try:
         a = ap.parse_args(argv)
     except SystemExit as e:

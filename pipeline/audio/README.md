@@ -116,6 +116,12 @@ the queue as `asm-<clip_id>`. `assembly.py` reads each clip's `media.json` and `
 - Each clip also gets `out/asm-<clip>.meta.json`: kind, date, title, caption status and the clip's
   folder in the archive.
 
+**macOS and network shares.** A job started by launchd can hang, silently, the first time it
+reads a network share (the NAS): macOS waits for someone at the screen to allow it. `run_all.py`
+now tries each `ASSEMBLY` folder for 20 seconds at start and logs it if it cannot read it. Until
+the permission is granted on that machine, point `ASSEMBLY` at a local copy of the clips (only
+`audio.mp3`, `media.json` and `captions.vtt` are needed).
+
 ### Captions versus audio: the offset
 
 Granicus captions look like live captions: upper case, typed during the session, a few seconds
@@ -143,6 +149,23 @@ Every video `run_all.py` finishes, fails or caps adds one line: id, chamber, kin
 audio, minutes taken, result (`ok`, `failed`, `toobig`) and, on a failure, the step and the reason.
 It is the record to learn from: which kinds of video fail, how long each kind takes per hour of
 audio, and what to fix next.
+
+## One finished list for every machine (`SHARED`)
+
+On 2026-12-21 one machine re-transcribed about 61 videos another had already finished: each knew
+only its own `out/` folder. Now `run_all.py` can share two lists through a folder every machine
+reaches, such as the NAS (`SHARED=host:/path`, or a local path):
+
+- `done/<id>`: finished on some machine. Each machine keeps a copy in `out/done/` and swaps new
+  entries both ways before each video, so it skips anything finished anywhere. At start it adds
+  everything it has already finished.
+- `claims/<id>/<machine>`: a machine is working on it. The folder is made with `mkdir`, which only
+  one machine can win. A machine that restarts picks its own claim back up; a claim older than
+  24 hours (a machine that crashed or was turned off) can be taken over.
+
+If the shared folder cannot be reached, the machine says so once in the log and keeps working
+from its own copy. It uses plain `ssh` and `sh`, not `rsync`: a NAS's rsync service may refuse
+connections. Tests: `python3 pipeline/audio/test_shared_state.py`.
 
 ## Running it every night
 

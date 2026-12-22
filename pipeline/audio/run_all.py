@@ -24,6 +24,10 @@ Two machines can share the work, split by year:
             Output: out/asm-<clip>.asr.json, .titanetsent.*, .meta.json.
   ASSEMBLY_CAPTIONS  "missing" (default): only clips without usable captions (none, pending or
             thin; see assembly.py); "all": every clip.
+  SHARED    the finished list every machine shares (shared_state.py): host:/path or a local path,
+            for example on the NAS. A video finished on any machine is skipped on all of them, and
+            a video one machine is working on is left alone by the others. Unset: this machine's
+            list only.
   STOP      touch ~/senate-diarize/STOP to finish the current video and exit (the file is removed).
 Each step runs as its own process, so the models leave memory between videos and the batch holds
 nothing once it exits.
@@ -35,6 +39,7 @@ import glob, json, os, re, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import assembly
+import shared_state
 
 H = os.path.expanduser("~/senate-diarize")
 A = os.path.expanduser("~/senate-audio")
@@ -84,7 +89,7 @@ def queue():
             vid = os.path.basename(f)[: -len(".info.json")]
             if vid not in ok or not os.path.exists(f"{A}/{year}/{vid}.m4a"):
                 continue
-            if os.path.exists(f"{H}/out/{vid}.named.thr0.6.json") or os.path.exists(f"{H}/out/{vid}.failed") \
+            if SH.is_done(vid) or os.path.exists(f"{H}/out/{vid}.named.thr0.6.json") or os.path.exists(f"{H}/out/{vid}.failed") \
                     or os.path.exists(f"{H}/out/{vid}.toobig"):
                 continue
             kind, date, t, hours = video_meta(year, vid)
@@ -93,7 +98,7 @@ def queue():
             items.append((kind, year, date, vid, t))
     for c in assembly.clips(ASM_ROOTS, YEARS, ASM_CAPTIONS) if ASM_ROOTS else []:
         vid = c["id"]
-        if any(os.path.exists(f"{H}/out/{vid}{x}") for x in (".titanetsent.emb.npy", ".failed", ".toobig")):
+        if SH.is_done(vid) or any(os.path.exists(f"{H}/out/{vid}{x}") for x in (".titanetsent.emb.npy", ".failed", ".toobig")):
             continue
         if MAX_HOURS and c["hours"] > MAX_HOURS:
             continue
@@ -177,6 +182,29 @@ def record(vid, chamber, kind, date, hours, minutes, result):
         f.write(json.dumps(row) + "\n")
 
 
+def readable(path, seconds=20):
+    """True if path can be listed within `seconds`. A job started by launchd can hang forever on a
+    network share macOS has not allowed it to read (found 2026-12-21), with nothing in the log."""
+    import threading
+    box = []
+    t = threading.Thread(target=lambda: box.append(os.listdir(path)), daemon=True)
+    t.start()
+    t.join(seconds)
+    return bool(box)
+
+
+def backfill_done():
+    """Put every video this machine has already finished on its done list."""
+    for f in glob.glob(f"{H}/out/*.named.thr0.6.json"):
+        vid = os.path.basename(f)[: -len(".named.thr0.6.json")]
+        if not SH.is_done(vid):
+            SH.mark_done(vid)
+    for f in glob.glob(f"{H}/out/{assembly.PREFIX}*.meta.json"):
+        vid = os.path.basename(f)[: -len(".meta.json")]
+        if not SH.is_done(vid):
+            SH.mark_done(vid)
+
+
 def send(vid):
     """Helper machine: copy this video's results to the main machine."""
     files = glob.glob(f"{H}/out/{glob.escape(vid)}.*")
@@ -185,7 +213,17 @@ def send(vid):
         log(f"FAIL {vid} send: {r.stderr[-300:]}")
 
 
-log(f"run_all start (years: {','.join(sorted(YEARS)) or 'all'}{', helper' if SEND_TO else ''})")
+SH = shared_state.Shared(os.environ.get("SHARED", ""), f"{H}/out/done", log)
+log(f"run_all start (years: {','.join(sorted(YEARS)) or 'all'}{', helper' if SEND_TO else ''}"
+    f"{', shared list' if SH.shared else ''})")
+for r in list(ASM_ROOTS):
+    if not readable(r):
+        log(f"cannot read Assembly folder {r} within 20 s (a macOS permission for network volumes, or"
+            f" the share is down); Assembly clips skipped this run")
+        ASM_ROOTS.remove(r)
+backfill_done()
+SH.sync()
+waiting = False
 while True:
     if os.path.exists(STOP):
         os.remove(STOP)
@@ -194,14 +232,23 @@ while True:
     if not SEND_TO:
         verify_missing()
         dictionary_missing()
-    q = queue()
+    SH.sync()
+    q = [x for x in queue()]
+    pick = next((x for x in q if SH.claim(x[3])), None)
+    if q and pick is None:
+        log(f"all {len(q)} queued videos are finished or being worked on elsewhere")
+        q = []
     if not q:
         if not downloads_running():
             log("all done")
             break
+        if not waiting:
+            log("queue empty; waiting for downloads to finish")
+            waiting = True
         time.sleep(300)
         continue
-    kind, year, date, vid, title = q[0]
+    waiting = False
+    kind, year, date, vid, title = pick
     t0 = time.time()
     log(f"start {vid} [{title}]")
     if assembly.is_assembly(vid):
@@ -212,6 +259,7 @@ while True:
             and run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed")
         )
         if ok:
+            SH.mark_done(vid)
             json.dump({k: c[k] for k in ("id", "kind", "year", "date", "title", "hours", "caption_status")}
                       | {"chamber": "assembly", "clip_dir": os.path.relpath(c["dir"], os.path.dirname(os.path.dirname(os.path.dirname(c["dir"]))))},
                       open(f"{H}/out/{vid}.meta.json", "w"))
@@ -244,6 +292,8 @@ while True:
     if SEND_TO and not toobig:
         send(vid)
     note = " (steno)" if used_steno else ""
+    if ok:
+        SH.mark_done(vid)
     record(vid, "senate", kind, date, video_meta(year, vid)[3], round((time.time() - t0) / 60, 1),
            "ok" if ok else "toobig" if toobig else "failed")
     log(f"{'ok' if ok else 'failed'} {vid} {round((time.time() - t0) / 60, 1)} min{note}")

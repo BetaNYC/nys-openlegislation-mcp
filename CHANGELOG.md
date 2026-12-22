@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or thin are queued. `caption_offset.py` measures how far captions sit behind the audio and
   whether the gap drifts. Every video adds a line to `out/runs.jsonl` (result, time, failure step
   and reason).
+- **`pipeline/audio/shared_state.py`: one finished list for every machine** (#189). With
+  `SHARED` set, `run_all.py` skips videos finished on any machine and never starts one another
+  machine is working on (atomic `mkdir` claims; a claim older than 24 hours can be taken over).
+  Works over `ssh` or a local path, and falls back to the machine's own list when unreachable.
 - **`pipeline/audio/verify_guests.py`: guest names checked against official lists** (#172).
   Nominee and witness names heard in committee video are matched to the floor transcript's
   nomination list and to public hearing speaker labels, by spelling and sound. A match keeps

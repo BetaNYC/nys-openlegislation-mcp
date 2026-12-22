@@ -1,0 +1,111 @@
+"""preflight.py against fixture job files in a scratch folder (never a real machine's settings).
+Run: python3 pipeline/audio/test_preflight.py
+Ported setting checks from the 2026-12-22 review: office_years, long_session (setting half),
+nightly_installed, mirror_year, hearing_view."""
+import contextlib
+import io
+import os
+import plistlib
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from testkit import Scratch
+import preflight
+
+
+class Preflight(unittest.TestCase):
+    def setUp(self):
+        self.s = Scratch(now="2027-01-07T09:00:00-05:00")
+        self.jobs = os.path.join(self.s.root, "jobs")
+        os.makedirs(self.jobs)
+        self.mirror = os.path.join(self.s.root, "mirror")
+        os.makedirs(os.path.join(self.mirror, "sessions", "2027"))
+        self.s.year_dir(2026)
+        self.s.year_dir(2027)
+        nightly = os.path.join(self.s.diar, "nightly.sh")
+        open(nightly, "w").write("#!/bin/zsh\n")
+        self.job("transcribe", {"ASSEMBLY": self.mirror})
+        self.job("archive", {})
+        self.job("nightly", {}, args=["/bin/zsh", nightly], schedule=True)
+
+    def tearDown(self):
+        self.s.close()
+
+    def job(self, name, env, args=None, schedule=False):
+        d = {"Label": f"test.{name}", "ProgramArguments": args or ["python3", f"{name}.py"],
+             "EnvironmentVariables": env}
+        if schedule:
+            d["StartCalendarInterval"] = {"Hour": 21, "Minute": 0}
+        with open(os.path.join(self.jobs, f"{name}.plist"), "wb") as f:
+            plistlib.dump(d, f)
+
+    def go(self, *extra):
+        buf = io.StringIO()
+        with self.s.guard(), contextlib.redirect_stdout(buf):
+            code = preflight.main(["--transcribe-job", os.path.join(self.jobs, "transcribe.plist"),
+                                   "--jobs-dir", self.jobs, "--archive-job", os.path.join(self.jobs, "archive.plist"),
+                                   "--audio-root", self.s.audio, *extra])
+        lines = {l.split()[1].rstrip(":"): l.split()[0] for l in buf.getvalue().splitlines() if l[:4] in ("PASS", "FAIL")}
+        return code, lines, buf.getvalue()
+
+    def test_all_pass(self):
+        code, lines, text = self.go()
+        self.assertEqual(code, 0, text)
+        self.assertEqual(set(lines), {"office_years", "long_session", "nightly_installed", "mirror_year",
+                                      "hearing_view", "fake_clock"})
+
+    def test_office_years(self):
+        self.job("transcribe", {"YEARS": "2025", "ASSEMBLY": self.mirror})
+        code, lines, _ = self.go()
+        self.assertEqual((code, lines["office_years"]), (1, "FAIL"))
+        self.job("transcribe", {"SEND_TO": "host:out/", "ASSEMBLY": self.mirror})
+        self.assertEqual(self.go()[1]["office_years"], "FAIL")
+        self.assertEqual(self.go("--role", "helper")[1]["office_years"], "PASS")
+
+    def test_long_session(self):
+        self.job("transcribe", {"MAX_HOURS": "4", "ASSEMBLY": self.mirror})
+        self.assertEqual(self.go()[1]["long_session"], "FAIL")
+        self.job("transcribe", {"MAX_HOURS": "4", "LONG_BACKLOG": "/shared/long.txt", "ASSEMBLY": self.mirror})
+        self.assertEqual(self.go()[1]["long_session"], "PASS")
+
+    def test_nightly_installed(self):
+        os.rename(os.path.join(self.jobs, "nightly.plist"), os.path.join(self.s.root, "nightly.plist.off"))
+        self.assertEqual(self.go()[1]["nightly_installed"], "FAIL")
+        self.job("nightly", {}, args=["/bin/zsh", "/no/such/nightly.sh"], schedule=True)
+        self.assertEqual(self.go()[1]["nightly_installed"], "FAIL")
+
+    def test_mirror_year(self):
+        os.rename(os.path.join(self.mirror, "sessions", "2027"), os.path.join(self.mirror, "sessions", "2025"))
+        self.assertEqual(self.go()[1]["mirror_year"], "FAIL")
+        os.rename(os.path.join(self.mirror, "sessions", "2025"), os.path.join(self.mirror, "sessions", "2026"))
+        self.assertEqual(self.go()[1]["mirror_year"], "PASS")       # Jan 7: last year's folder is enough
+        self.s.now = "2027-02-01T09:00:00-05:00"
+        self.assertEqual(self.go()[1]["mirror_year"], "FAIL")
+        self.assertEqual(self.go("--assembly-mirror", os.path.join(self.s.root, "gone"))[1]["mirror_year"], "FAIL")
+
+    def test_hearing_view(self):
+        self.job("archive", {"VIEWS": "6"})
+        self.assertEqual(self.go()[1]["hearing_view"], "FAIL")
+        self.job("archive", {"VIEWS": "6,8,7"})
+        self.assertEqual(self.go()[1]["hearing_view"], "PASS")
+
+    def test_fake_clock(self):
+        self.job("archive", {"PIPELINE_FAKE_NOW": "2027-01-01T00:00:00"})
+        self.assertEqual(self.go()[1]["fake_clock"], "FAIL")
+
+    def test_missing_inputs_fail_not_pass(self):
+        buf = io.StringIO()
+        with self.s.guard(), contextlib.redirect_stdout(buf):
+            code = preflight.main(["--audio-root", self.s.audio])
+        self.assertEqual(code, 1)
+        self.assertNotIn("PASS office_years", buf.getvalue())
+
+    def test_no_machine_paths_built_in(self):
+        src = open(preflight.__file__).read()
+        for bad in ("/Users/", "/Volumes/", "LaunchAgents/nyc.", "senate-diarize/out"):
+            self.assertNotIn(bad, src)
+
+
+if __name__ == "__main__":
+    unittest.main()

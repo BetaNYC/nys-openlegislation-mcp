@@ -25,6 +25,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or thin are queued. `caption_offset.py` measures how far captions sit behind the audio and
   whether the gap drifts. Every video adds a line to `out/runs.jsonl` (result, time, failure step
   and reason).
+- **`pipeline/audio/`: nightly capture for the 2027-2028 Legislature** (#176, #194, #191).
+  `discover.py` replaces the shell discovery in `nightly.sh`: it lists the Senate channel back
+  past the last known video (bounded overlap), files each new video under its title's calendar
+  year with one shared date parser (`titles.py`; 4- and 2-digit years, "hearing" wins over
+  "session"), keeps undated videos and exits non-zero on a failed listing or a missing folder.
+  `download.py` (old name `download_retry_v2.sh`) drains every year with pending videos, retries
+  transient errors a bounded number of times instead of skipping them for good, and shares one
+  lock and cooldown with any other YouTube job on the same login (`youtube_lock.py`).
+  `run_all.py` now marks a video done only after its metadata, an atomic manifest and, on a
+  helper, a successful copy; retries failed videos a bounded number of times; ends every run with
+  an `unresolved:` line and `out/unresolved.json`; takes every year folder on the main machine;
+  lists videos over `MAX_HOURS` in `LONG_BACKLOG`; and writes the data key (`session_year`,
+  `event_date`, `calendar_year`, `chamber`, `kind`, `source_id`) into each new metadata file
+  (`datakey.py`). `asr.py` no longer assumes a year. Offline test kit (`testkit.py`), scheduler
+  rehearsal (`rehearse.py`) and a local preflight of a machine's job settings (`preflight.py`).
 - **`pipeline/audio/shared_state.py`: one finished list for every machine** (#189). With
   `SHARED` set, `run_all.py` skips videos finished on any machine and never starts one another
   machine is working on (atomic `mkdir` claims; a claim older than 24 hours can be taken over).

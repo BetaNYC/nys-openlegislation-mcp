@@ -14,8 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `runs.jsonl`, the Assembly archive's `last-run.json`, or a small generic record) and prints one
   line per job: found / downloaded / transcribed / imported / failed / capped / still waiting /
   unsent. A job that did not run in its window is a failure (the missing-run alarm), a running job
-  that has gone quiet is flagged as stalled, each destination disk is checked against its floor,
-  and a session day with no floor video by the next night is a warning, per chamber. Exits 1 on
+  that has gone quiet or whose lock is free is a failure, each destination disk is checked against
+  its floor (and its mount point), and a session day from each chamber's own list stays a failure
+  until its floor transcript exists or a person acknowledges it. Missing, empty, unreadable or
+  future-dated records and hung shares give a failure line, never OK or a traceback. Exits 1 on
   any failure. It prints and appends to a local log only; it never posts. Offline tests on a
   frozen clock; launchd file as an example only. The weekly count and the searchable column wait
   for #199.

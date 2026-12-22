@@ -1,10 +1,10 @@
 # Morning status: one line per night job
 
-Report generated 2026-12-22. Last revised 2026-12-22 (first part of #201, ships with installation).
+Report generated 2026-12-22. Last revised 2026-12-22 (#177 review fixes; first part of #201).
 
 `morning.py` runs at 05:00 New York time on the main machine, after the night's jobs. It reads the
 run records those jobs already write and prints one summary line, then one line per job, per disk
-and per late session day. Nothing fails silently: a job that did not run is a failure, not a
+and per missed session day. Nothing fails silently: a job that did not run is a failure, not a
 missing line.
 
     NYS capture 2027-01-07 05:00 New York: 0 failing, 1 warning, 4 ok
@@ -15,8 +15,8 @@ missing line.
     OK   Disk Assembly archive: 3100 GB free (floor 60 GB)
 
 It writes to stdout and appends the same lines to a local log (`"log"` in the config, or `--log`).
-**It never posts anything.** Posting the lines to a chat channel needs Noel's approval and is a
-later step. The lines hold no paths, only the names given in the config, so they can be posted as
+**It never posts anything.** Posting the lines to a chat channel needs the maintainer's approval
+and is a later step. The lines hold no paths, only the names given in the config, so they can be posted as
 they are once that is approved.
 
 Stdlib Python only. It uses `datakey.py` (the New York clock) and `titles.py` (the plan's kinds)
@@ -24,15 +24,18 @@ from `pipeline/audio/`: run it from the repo, or copy it next to the audio scrip
 
 ## What counts as what
 
+OK needs evidence: a record that proves success for the window reported. A missing, empty,
+unreadable, stale or future-dated input is a failure line, never OK and never a traceback.
+
 | Line | OK | WARN | FAIL |
 |---|---|---|---|
-| Any job | ran in its window | | **did not run in its window** (the missing-run alarm); no run record at all; still running but nothing written for `stall_hours` (**stalled**) |
-| Senate nightly | | YouTube bot check; downloader not started (lock or cooldown); downloads that need a person (`unresolved.txt`) | discovery failed; download failed or was interrupted; batch failed; dictionary step failed; the audio folder missing |
-| Transcription | | videos that failed tonight and will be retried; results not yet sent by a helper; a video on `done.txt` with no audio | videos that failed every try; a folder the batch could not read |
-| Assembly archive | | | any result but `done` (blocked, low disk, a listing failed, clips failed) |
+| Any job | ran in its window | | **did not run in its window** (the missing-run alarm); no run record at all; a record dated in the future; still running but nothing written for `stall_hours` (**stalled**); a step with no end line whose lock is free (**not running**); its files did not answer within `read_timeout_seconds`; the check itself broke |
+| Senate nightly | | YouTube bot check; downloader not started (lock or cooldown); downloads that need a person (`unresolved.txt`) | a start line with no `nightly: steps started` after it (**hung or killed**); no discovery result; discovery failed; download failed or was interrupted; batch failed; dictionary step failed; a log line with an unreadable time; the audio folder not mounted, not readable or holding no year folder |
+| Transcription | | videos that failed tonight and will be retried; results not yet sent by a helper; a video on `done.txt` with no audio | videos that failed every try; a folder the batch could not read; `runs.jsonl` rows dated in the future; the audio folder not mounted |
+| Assembly archive | | | any result but `done` (blocked, low disk, a listing failed, clips failed); a view that is empty or not counted |
 | Generic record | `result` `ok` or `done` | `result` `warn` | any other result |
-| Disk | free space above the floor | | below the floor, or the path did not answer `df` within 30 s |
-| Session day | | no floor video saved by the next night, per chamber | the session-day list could not be read |
+| Disk | free space above the floor | | below the floor; the path did not answer `df` within 30 s; with `mount_point`, the volume is not mounted (an empty mount-point folder would report the boot disk) |
+| Session day | | | a listed day, per chamber, with no floor transcript two mornings later, until a transcript exists or a person acknowledges it; a list or the acknowledged file that cannot be read |
 
 When a job did not run, its line starts with the alarm and labels the old numbers as the last
 run's counts, so nobody reads them as tonight's.
@@ -60,6 +63,13 @@ Each job has a `schedule`, in New York time:
 - `every 30m` / `every 2h`: the record must be newer than the interval plus `grace_minutes`.
 
 `stall_hours` (default 6): a job still running whose log has not moved for this long is stalled.
+A lock says sooner: `batch_lock` (`run_all.lock`) and `download_lock` (the YouTube lock) on
+`senate-nightly`, `batch_lock` on `audio-batch` and `lock` on `record`. A step with no end line
+whose lock is free has stopped, so it fails at once. The probe takes the lock for an instant and
+gives it back.
+
+`read_timeout_seconds` (top level, default 60): each job, disk and the session-day check must
+answer within this time, or it is one FAIL line (a network share that has gone quiet).
 Every comparison is done in UTC, so the night clocks change (March, November) do not shift it.
 Times inside the jobs' own logs carry no zone; `clock_zone` (default `America/New_York`) says
 which zone the machine writes them in, whatever the zone of the host running the report.
@@ -92,33 +102,40 @@ chamber and kind, events and recordings counted separately) and the `searchable`
 
 ## Session days
 
-`session_days.path` is a list of session days: one `YYYY-MM-DD` per line (`#` comments), or a JSON
-list. The MCP corpus already holds them (`legislature_session_days`, 62 days for 2027). One way to
-write the file, on a machine with the corpus:
+Each chamber has its own list of the days it sat: `session_days.senate.days` and
+`session_days.assembly.days`, one `YYYY-MM-DD` per line (`#` comments), or a JSON list. The two
+chambers do not sit on the same days, so one shared list would fail a chamber for days it never
+sat. Write each list from the chamber's own floor calendar (for the Assembly, the dates of its
+floor calendars in the MCP corpus; for the Senate, its floor calendars on Open Legislation).
 
-    sqlite3 data/corpus.db "SELECT date FROM legislature_session_days t
-      WHERE year = 2027 AND version = (SELECT MAX(version) FROM legislature_session_days u WHERE u.year = t.year)
-      ORDER BY date" > session-days.txt
+Every listed day is checked from the morning two days after it (the night after the session day
+is the deadline), with no look-back limit: a missed day stays a **failure** every morning until
+one of these exists:
 
-A session day is checked from the morning two days after it (the night after the session day is
-the deadline), back `lookback_days` (default 14). Each chamber is checked on its own:
+- the chamber's **floor transcript**: a batch metadata file `out/<id>.meta.json` (written only
+  once every step's output is whole) with `kind` floor, that `event_date`, and `chamber` the
+  chamber or `joint` (a joint session counts for both). `out` is set per chamber.
+- a line in the **acknowledged** file (`session_days.acknowledged`), written by a person who has
+  looked: `YYYY-MM-DD senate|assembly|both reason`. A line it cannot read is itself a failure.
 
-- **Senate** (`senate.audio_root`, `senate.out`): a downloaded video whose title gives that date
-  and reads as a floor session, or a batch metadata file with `chamber` senate, `kind` floor and
-  that `event_date`.
-- **Assembly** (`assembly.archive_root`): a clip folder `sessions/<calendar year>/<date>-...` in
-  the archive (Granicus view 6). A share that does not answer in 20 s is named in the warning.
+The line says whether a floor video was saved (Senate: a downloaded video whose title gives that
+date and reads as a floor session, from `senate.audio_root`; Assembly: a clip folder
+`sessions/<calendar year>/<date>-...` under `assembly.archive_root`) or not. `first_day`
+(optional, `YYYY-MM-DD`) skips listed days before it. The old shared `path` and `lookback_days`
+are refused (exit 2).
 
 ## Install (main machine)
 
 1. Copy `morning.py`, `datakey.py` and `titles.py` next to each other (for example into the
-   audio scripts folder), and `morning.example.json` to `morning.json`. Replace `HOME_DIR`,
-   `ARCHIVE_ROOT` and `ARCHIVE_STATE_DIR`; set each `schedule` to the job's real start time.
-2. Write the session-day list (above).
+   audio scripts folder, `PIPELINE_HOME`), and `morning.example.json` to `morning.json`. Replace
+   `PIPELINE_HOME`, `AUDIO_ROOT`, `ARCHIVE_ROOT`, `ARCHIVE_MOUNT` (the share's mount point) and
+   `ARCHIVE_STATE_DIR`; set each `schedule` to the job's real start time.
+2. Write each chamber's session-day list (above).
 3. Run it by hand: `python3 morning.py --config morning.json`. Read every line.
-4. Only with the operator's OK: copy `launchd/morning-status.plist.example` to
-   `~/Library/LaunchAgents/nyc.betanyc.morning-status.plist`, replace `HOME_DIR`, and load it. It
-   runs at 05:00 machine time; the machine must be set to New York time.
+4. Only with the operator's OK: copy `launchd/morning-status.plist.example` into your user
+   LaunchAgents folder under a label of your own (`org.example.morning-status` is a placeholder),
+   replace `PIPELINE_HOME`, and load it. It runs at 05:00 machine time; the machine must be set to
+   New York time.
 
 ## Tests (offline)
 
@@ -130,4 +147,8 @@ real script run once inside the macOS sandbox on a host set to UTC. They cover a
 job that did not run, a missing record, a stale archive record, every-30-minutes windows, a
 duplicate start, each failing step, a bot check, unresolved downloads, unsent and given-up
 videos, low and missing disks, the generic record, bad configs, stalled and still-running jobs,
-session days per chamber, and the March clock change. The tests check that nothing is posted.
+session days per chamber, and the March clock change. They also cover the #177 review: a log
+with only its start line, missed session days that never age out and clear only with a
+transcript or an acknowledgment, an audio folder not mounted, a dead batch with its lock free, an
+empty mount point, future-dated records, null views and bad log times, a hung share, and no
+private paths or launchd labels in this folder. The tests check that nothing is posted.

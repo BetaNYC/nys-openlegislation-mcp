@@ -644,8 +644,12 @@ class Example(Base):
         """morning.example.json, its placeholders pointed at the scratch fixtures, runs (no exit 2)."""
         with open(os.path.join(HERE, "morning.example.json")) as f:
             text = f.read()
-        text = (text.replace("HOME_DIR", self.s.home).replace("ARCHIVE_STATE_DIR", self.archive_state)
+        text = (text.replace("PIPELINE_HOME", self.s.diar).replace("AUDIO_ROOT", self.s.audio)
+                .replace("ARCHIVE_STATE_DIR", self.archive_state).replace("ARCHIVE_MOUNT", self.archive_root)
                 .replace("ARCHIVE_ROOT", self.archive_root))
+        real = morning.is_mount
+        morning.is_mount = lambda p: os.path.abspath(p) == os.path.abspath(self.archive_root)
+        self.addCleanup(setattr, morning, "is_mount", real)
         cfg = json.loads(text)
         cfg["session_days"]["senate"]["days"] = self.session_days
         cfg["session_days"]["assembly"]["days"] = self.assembly_days
@@ -655,6 +659,36 @@ class Example(Base):
         code, lines = self.report(cfg)
         self.assertEqual(code, 0, "\n".join(lines))
         self.assertEqual(len(lines), 1 + 3 + 2)
+
+
+class PublicHygiene(unittest.TestCase):
+    """This folder ships in a public repo: no absolute or home-relative paths, no real launchd
+    label (only org.example.*)."""
+    SHAPES = (r"/Users/[^/\s]+/", r"/home/[^/\s]+/", r"/Volumes/", r"~/",
+              r"\b(?:nyc|com|net|io|edu|gov)\.[a-z0-9-]+\.[a-z]", r"\borg\.(?!example\.)[a-z0-9-]+\.[a-z]")
+
+    def files(self):
+        for d, _, names in os.walk(HERE):
+            if "__pycache__" in d:
+                continue
+            for n in names:
+                if n != "test_morning.py" and not n.endswith(".pyc"):
+                    yield os.path.join(d, n)
+
+    def test_no_private_paths_or_labels(self):
+        import re
+        hits = []
+        for f in self.files():
+            with open(f) as fh:
+                for i, line in enumerate(fh, 1):
+                    for s in self.SHAPES:
+                        if re.search(s, line):
+                            hits.append(f"{os.path.relpath(f, HERE)}:{i}: {line.strip()}")
+        self.assertEqual(hits, [])
+
+    def test_launchd_label_is_a_placeholder(self):
+        with open(os.path.join(HERE, "launchd", "morning-status.plist.example")) as f:
+            self.assertIn("<key>Label</key><string>org.example.", f.read())
 
 
 class Clock(Base):

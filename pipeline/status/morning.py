@@ -9,17 +9,21 @@ and prints one summary line, then one line per job, per disk and per late sessio
   OK   Assembly archive: found 6, downloaded 1 (floor 1), failed 0
   OK   Disk Senate audio: 812 GB free (floor 60 GB)
 
-It writes to stdout and appends the same lines to a local log. It never posts anything: posting to
-a chat channel needs Noel's approval and is a later step. No paths appear in the lines, only the
-names given in the config, so the text can be posted later as is.
+It writes to stdout and appends the same lines to a local log. It never posts anything: posting
+to a chat channel needs the maintainer's approval and is a later step. No paths appear in the
+lines, only the names given in the config, so the text can be posted later as is.
 
 Rules:
   * A job that did not run in its window is a FAILURE (the missing-run alarm). The window comes
     from the job's "schedule": "daily HH:MM" (New York time) or "every 30m" / "every 2h".
-  * A job that is still running but has written nothing for "stall_hours" is a FAILURE (stalled).
-  * A disk below its floor, or a disk that does not answer, is a FAILURE.
-  * A session day (from the list passed in) with no floor video saved by the next night is a
-    WARNING, per chamber.
+  * OK needs evidence. A missing, empty, unreadable, stale or future-dated record is a FAILURE
+    line, never OK and never a traceback; a check that hangs past "read_timeout_seconds" is one.
+  * A job that is still running but has written nothing for "stall_hours" is a FAILURE (stalled);
+    a step with no end line whose lock file is free is a FAILURE at once (not running).
+  * A disk below its floor, a disk that does not answer, or a "mount_point" not mounted is a
+    FAILURE.
+  * A session day from a chamber's own list with no floor transcript two mornings later is a
+    FAILURE, every morning, until the transcript exists or the day is in the acknowledged file.
   * Videos that failed tonight and will be retried, a bot check, and results not yet sent are
     WARNINGS. Videos that failed every try, a failed step, an unreadable folder are FAILURES.
 

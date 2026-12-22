@@ -1,118 +1,272 @@
 """Overnight batch: local words + voiceprints + names for every downloaded Senate video.
-Order: floor sessions (newest year first), then committees, then hearings/other. Newest first.
+Order: floor sessions (newest year first), then committees and hearings, then the rest. Newest first.
 Skips videos already named. Loops until the downloads finish and nothing is left.
 Then checks guest names against official lists (verify_guests.py) and, for floor sessions with an
 official transcript, lists civic dictionary candidates (dictionary_candidates.py).
-Output per video: out/<id>.named.thr0.6.json, out/<id>.guests.json and, for floor sessions,
-out/<id>.dict.json. Log: run_all.log.
+Output per video: out/<id>.named.thr0.6.json, out/<id>.meta.json, out/<id>.manifest.json,
+out/<id>.guests.json and, for floor sessions, out/<id>.dict.json. Log: run_all.log.
 
-Two machines can share the work, split by year:
-  YEARS     comma list of years this machine takes (default: every year). Falls back to a one-line
-            years.txt next to this script, so a restart by nightly.sh keeps the split.
-  SEND_TO   rsync target (host:path to the other machine's out/). Set it on a helper machine: after
+"Done" means delivered (#194):
+  1. the steps finish;
+  2. out/<id>.meta.json is written (the data key: session_year, event_date, calendar_year, chamber,
+     kind, source_id), then out/<id>.manifest.json (every output file and its size). Both are
+     written to a temporary name and renamed, so a reader never sees half a file;
+  3. on a helper (SEND_TO set) the files are copied to the main machine, the manifest last, and
+     out/<id>.delivery.json records whether that worked;
+  4. only then is the video marked done, here and on the shared list.
+A failed copy is retried at the next start, without transcribing again. At start the batch also
+reconciles results from older versions: a finished video with no metadata or manifest gets them,
+and an Assembly clip with voiceprints but no metadata is queued again.
+
+A failed video is retried at later runs, MAX_ATTEMPTS times in all (default 3; out/<id>.failed
+holds the count, the step and the reason), then it stays on the unresolved list. Every run ends
+with one "unresolved:" log line and out/unresolved.json: failed videos, videos over MAX_HOURS,
+videos too big for this machine, unsent results, years left out and roots it could not read.
+It is written even when there is nothing to do.
+
+Settings (environment):
+  SENATE_DIARIZE_HOME  this folder (default ~/senate-diarize)
+  SENATE_AUDIO_ROOT    the downloaded audio, one folder per calendar year (default ~/senate-audio)
+  YEARS     helper machines only: comma list of calendar years this helper takes. Falls back to a
+            one-line years.txt next to this script. The main machine (no SEND_TO) takes every year
+            folder it finds and says in the log that it ignored YEARS, so a stale setting can never
+            hide a new year.
+  SEND_TO   rsync target (host:path to the main machine's out/). Set it on a helper machine: after
             each video its out/<id>.* files are copied there, and the guest and dictionary steps are
             left to that machine.
-  MAX_HOURS skip videos longer than this many hours (default: no limit). Set it on a smaller helper
-            machine: a 10-hour hearing needs more memory than a 16 GB Mac can spare, so leave those
-            to the bigger machine. Skipped videos are not marked failed.
+  MAX_HOURS skip videos longer than this many hours (default: no limit). Skipped videos are written
+            to LONG_BACKLOG (default out/long-backlog.txt), one line each, for a machine that can
+            take them, and counted in the unresolved line. Not marked failed.
   MAX_RSS_GB  hard memory cap per step (default: none). A step whose processes together use more
             than this many GB is stopped, and the video gets out/<id>.toobig so this machine skips it
             and a bigger machine takes it. Not marked failed.
+  MAX_ATTEMPTS  tries per video before it stays on the unresolved list (default 3).
   ASSEMBLY  colon list of Granicus archive roots (folders holding sessions/, hearings/, events/).
             Adds Assembly clips to the queue, ids "asm-<clip_id>" (see assembly.py). They get words and
             voiceprints (asr, embed); naming waits for an Assembly voiceprint library.
-            Output: out/asm-<clip>.asr.json, .titanetsent.*, .meta.json.
+            Output: out/asm-<clip>.asr.json, .titanetsent.*, .meta.json, .manifest.json.
   ASSEMBLY_CAPTIONS  "missing" (default): only clips without usable captions (none, pending or
             thin; see assembly.py); "all": every clip.
   SHARED    the finished list every machine shares (shared_state.py): host:/path or a local path,
             for example on the NAS. A video finished on any machine is skipped on all of them, and
             a video one machine is working on is left alone by the others. Unset: this machine's
             list only.
-  STOP      touch ~/senate-diarize/STOP to finish the current video and exit (the file is removed).
+  YOUTUBE_LOCK  the downloader's lock file (youtube_lock.py). While a downloader holds it, an empty
+            queue means "wait for downloads", not "all done".
+  WAIT_SECONDS  how long to wait between looks while downloads run (default 300).
+  PIPELINE_PYTHON  the Python that runs each step (default .venv/bin/python in this folder).
+  STOP      touch <SENATE_DIARIZE_HOME>/STOP to finish the current video and exit (the file is removed).
+Only one batch runs at a time on a machine (run_all.lock); a second start exits with code 10.
 Each step runs as its own process, so the models leave memory between videos and the batch holds
 nothing once it exits.
 
-Every finished, failed or capped video adds one line to out/runs.jsonl: id, chamber, kind, date,
-hours of audio, minutes taken, result and, for a failure, the step and the reason. It is the record
-the pipeline learns from: which kinds of video fail, how long each kind takes, what to fix next."""
-import glob, json, os, re, subprocess, sys, time
+Every finished, failed, unsent or capped video adds one line to out/runs.jsonl: id, chamber, kind,
+date, hours of audio, minutes taken, result and, for a failure, the step and the reason. It is the
+record the pipeline learns from: which kinds of video fail, how long each kind takes, what to fix
+next."""
+import datetime as dt
+import fcntl
+import glob
+import json
+import os
+import subprocess
+import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import assembly
+import datakey
 import shared_state
+import titles
+import youtube_lock
 
-H = os.path.expanduser("~/senate-diarize")
-A = os.path.expanduser("~/senate-audio")
-PY = f"{H}/.venv/bin/python"
-_y = os.environ.get("YEARS") or (open(f"{H}/years.txt").read().strip() if os.path.exists(f"{H}/years.txt") else "")
-YEARS = {y.strip() for y in _y.split(",") if y.strip()}
-SEND_TO = os.environ.get("SEND_TO", "")
-MAX_HOURS = float(os.environ.get("MAX_HOURS") or 0)
-MAX_RSS_GB = float(os.environ.get("MAX_RSS_GB") or 0)
-STOP = f"{H}/STOP"
-ASM_ROOTS = [r for r in os.environ.get("ASSEMBLY", "").split(":") if r]
-ASM_CAPTIONS = os.environ.get("ASSEMBLY_CAPTIONS", "missing")
+BUSY = 10
+NAMED = ".named.thr0.6.json"
+MARKERS = (".failed", ".toobig", ".delivery.json", ".manifest.json", ".tmp")   # never in a bundle
 ASM = {}            # id -> Assembly work item (assembly.clips)
 LAST_FAIL = {}      # id -> (step, reason) of its last failed step
+TRIED = set()       # ids that failed in this run: not picked again until the next run
+OVER_CAP = {}       # id -> {"id", "chamber", "hours", "source"} skipped for MAX_HOURS this run
+LEFT_OUT = {}       # calendar year -> count left out by a helper's YEARS
+UNREADABLE = []     # roots that could not be read this run
+SH = None           # shared_state.Shared, made in main()
 
 
 def log(m):
     print(time.strftime("%F %T"), m, flush=True)
 
 
+def configure(env=None):
+    """Read the settings. Called at import with os.environ; tests call it again with a scratch env."""
+    global H, A, PY, YEARS, YEARS_IGNORED, SEND_TO, MAX_HOURS, MAX_RSS_GB, MAX_ATTEMPTS, STOP
+    global ASM_ROOTS, ASM_CAPTIONS, LONG_BACKLOG, WAIT_SECONDS, YT_LOCK, SHARED
+    env = os.environ if env is None else env
+    home = env.get("HOME") or os.path.expanduser("~")
+    H = env.get("SENATE_DIARIZE_HOME") or os.path.join(home, "senate-diarize")
+    A = env.get("SENATE_AUDIO_ROOT") or os.path.join(home, "senate-audio")
+    PY = env.get("PIPELINE_PYTHON") or f"{H}/.venv/bin/python"
+    SEND_TO = env.get("SEND_TO", "")
+    years_file = f"{H}/years.txt"
+    y = env.get("YEARS") or (open(years_file).read().strip() if os.path.exists(years_file) else "")
+    setting = {s.strip() for s in y.split(",") if s.strip()}
+    YEARS = setting if SEND_TO else set()
+    YEARS_IGNORED = setting if not SEND_TO else set()
+    MAX_HOURS = float(env.get("MAX_HOURS") or 0)
+    MAX_RSS_GB = float(env.get("MAX_RSS_GB") or 0)
+    MAX_ATTEMPTS = int(env.get("MAX_ATTEMPTS") or 3)
+    STOP = f"{H}/STOP"
+    ASM_ROOTS = [r for r in env.get("ASSEMBLY", "").split(":") if r]
+    ASM_CAPTIONS = env.get("ASSEMBLY_CAPTIONS", "missing")
+    LONG_BACKLOG = env.get("LONG_BACKLOG") or f"{H}/out/long-backlog.txt"
+    WAIT_SECONDS = float(env.get("WAIT_SECONDS") or 300)
+    YT_LOCK = env.get("YOUTUBE_LOCK") or os.path.join(A, ".youtube.lock")
+    SHARED = env.get("SHARED", "")
+
+
+configure()
+
+
+# --- small file helpers ---------------------------------------------------------------------------
+def out(vid, ext):
+    return f"{H}/out/{vid}{ext}"
+
+
+def write_json_atomic(path, data):
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def read_json(path, default=None):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def complete_json(path):
+    """True if the file exists and parses: a step killed mid-write leaves half a file."""
+    return read_json(path) is not None
+
+
+# --- what is on disk ------------------------------------------------------------------------------
+def year_dirs():
+    return sorted((os.path.basename(d) for d in glob.glob(f"{A}/[12][0-9][0-9][0-9]") if os.path.isdir(d)),
+                  reverse=True)
+
+
 def done_ids(year):
     try:
-        return {l.split()[-1] for l in open(f"{A}/{year}/done.txt") if l.strip()}
+        with open(f"{A}/{year}/done.txt") as f:
+            return {l.split()[-1] for l in f if l.strip()}
     except FileNotFoundError:
         return set()
 
 
-def video_meta(year, vid):
-    """(kind, date, title): kind 0 = floor session, 1 = committee or meeting, 2 = other."""
-    info = json.load(open(f"{A}/{year}/{vid}.info.json"))
+def video_info(year, vid):
+    """(kind name, date or None, date source, title, hours) from the video's info.json."""
+    info = read_json(f"{A}/{year}/{vid}.info.json", {})
     t = info.get("title", "")
-    m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", t)
-    date = f"{m[3]}-{int(m[1]):02d}-{int(m[2]):02d}" if m else "0000-00-00"
-    tl = t.lower()
-    kind = 0 if "session" in tl else 1 if ("committee" in tl or "meeting" in tl) else 2
-    return kind, date, t, (info.get("duration") or 0) / 3600
+    day, src = titles.title_date(t), "title"
+    if day is None:
+        day, src = titles.upload_date(info), "upload"
+    return titles.title_kind(t), day, (src if day else None), t, (info.get("duration") or 0) / 3600
 
 
+def video_meta(year, vid):
+    """(kind, date, title, hours): kind is the queue order, 0 floor, 1 committee or hearing, 2 other."""
+    kind, day, _, t, hours = video_info(year, vid)
+    return titles.QUEUE_ORDER[kind], day.isoformat() if day else "0000-00-00", t, hours
+
+
+def find_year(vid):
+    for year in year_dirs():
+        if os.path.exists(f"{A}/{year}/{vid}.info.json"):
+            return year
+    return None
+
+
+def attempts(vid):
+    """How many times this video has failed. An old marker (a bare timestamp) counts as one."""
+    if not os.path.exists(out(vid, ".failed")):
+        return 0
+    data = read_json(out(vid, ".failed"))
+    return int(data.get("attempts", 1)) if isinstance(data, dict) else 1
+
+
+def give_up(vid):
+    return vid in TRIED or attempts(vid) >= MAX_ATTEMPTS
+
+
+def bundle_files(vid):
+    return sorted(f for f in glob.glob(f"{H}/out/{glob.escape(vid)}.*")
+                  if not f.endswith(MARKERS) and ".tmp" not in os.path.basename(f))
+
+
+def bundle_complete(vid):
+    """Every output this kind of video must have, each a whole file."""
+    need = [".asr.json", ".titanetsent.emb.npy", ".meta.json"]
+    if not assembly.is_assembly(vid):
+        need.append(NAMED)
+    return all(os.path.exists(out(vid, x)) for x in need) and complete_json(out(vid, ".meta.json"))
+
+
+def delivered(vid):
+    """On a helper: the main machine has it. On the main machine: always."""
+    return not SEND_TO or bool((read_json(out(vid, ".delivery.json")) or {}).get("sent"))
+
+
+# --- the queue ------------------------------------------------------------------------------------
 def queue():
     items = []
-    years = sorted((os.path.basename(d) for d in glob.glob(f"{A}/[12][0-9][0-9][0-9]")), reverse=True)
-    for year in years:
-        if YEARS and year not in YEARS:
-            continue
+    OVER_CAP.clear()
+    LEFT_OUT.clear()
+    for year in year_dirs():
         ok = done_ids(year)
         for f in glob.glob(f"{A}/{year}/*.info.json"):
             vid = os.path.basename(f)[: -len(".info.json")]
             if vid not in ok or not os.path.exists(f"{A}/{year}/{vid}.m4a"):
                 continue
-            if SH.is_done(vid) or os.path.exists(f"{H}/out/{vid}.named.thr0.6.json") or os.path.exists(f"{H}/out/{vid}.failed") \
-                    or os.path.exists(f"{H}/out/{vid}.toobig"):
+            if SH.is_done(vid) or os.path.exists(out(vid, NAMED)) or give_up(vid) \
+                    or os.path.exists(out(vid, ".toobig")):
+                continue
+            if YEARS and year not in YEARS:
+                LEFT_OUT[year] = LEFT_OUT.get(year, 0) + 1
                 continue
             kind, date, t, hours = video_meta(year, vid)
             if MAX_HOURS and hours > MAX_HOURS:
+                OVER_CAP[vid] = {"id": vid, "chamber": "senate", "hours": round(hours, 2),
+                                 "source": f"{A}/{year}/{vid}.m4a"}
                 continue
             items.append((kind, year, date, vid, t))
-    for c in assembly.clips(ASM_ROOTS, YEARS, ASM_CAPTIONS) if ASM_ROOTS else []:
+    for c in assembly.clips(ASM_ROOTS, None, ASM_CAPTIONS) if ASM_ROOTS else []:
         vid = c["id"]
-        if SH.is_done(vid) or any(os.path.exists(f"{H}/out/{vid}{x}") for x in (".titanetsent.emb.npy", ".failed", ".toobig")):
+        # done only with metadata: voiceprints alone (an interrupted run) do not block a retry
+        if SH.is_done(vid) or os.path.exists(out(vid, ".meta.json")) or give_up(vid) \
+                or os.path.exists(out(vid, ".toobig")):
+            continue
+        if YEARS and c["year"] not in YEARS:
+            LEFT_OUT[c["year"]] = LEFT_OUT.get(c["year"], 0) + 1
             continue
         if MAX_HOURS and c["hours"] > MAX_HOURS:
+            OVER_CAP[vid] = {"id": vid, "chamber": "assembly", "hours": round(c["hours"], 2), "source": c["audio"]}
             continue
         ASM[vid] = c
         items.append((c["kind"], c["year"], c["date"], vid, c["title"]))
     # floor first, newest year first, newest date first
-    items.sort(key=lambda x: (x[0], -int(x[1]), -int(x[2].replace("-", ""))))
+    items.sort(key=lambda x: (x[0], -int(x[1] or 0), -int((x[2] or "0").replace("-", "") or 0)))
     return items
 
 
+# --- running one step -----------------------------------------------------------------------------
 def group_rss_gb(pgid):
     """Memory in use (resident) by every process in one process group, in GB."""
-    out = subprocess.run(["ps", "-o", "rss=", "-g", str(pgid)], capture_output=True, text=True).stdout
-    return sum(int(x) for x in out.split() if x.isdigit()) / 1024 / 1024
+    o = subprocess.run(["ps", "-o", "rss=", "-g", str(pgid)], capture_output=True, text=True).stdout
+    return sum(int(x) for x in o.split() if x.isdigit()) / 1024 / 1024
 
 
 def run(cmd, vid, step):
@@ -122,23 +276,22 @@ def run(cmd, vid, step):
         # own process group, so the cap counts helpers (ffmpeg) and stops them all together
         p = subprocess.Popen(["nice", "-n", "10"] + cmd, cwd=H, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, start_new_session=True)
-        out, peak = [], 0.0
+        buf = []
         import threading
-        t = threading.Thread(target=lambda: out.append(p.stdout.read()), daemon=True)
+        t = threading.Thread(target=lambda: buf.append(p.stdout.read()), daemon=True)
         t.start()
         while p.poll() is None:
             gb = group_rss_gb(p.pid)
-            peak = max(peak, gb)
             if gb > MAX_RSS_GB:
                 os.killpg(p.pid, 9)
                 p.wait()
                 LAST_FAIL[vid] = (step, f"memory cap {gb:.1f} GB")
-                open(f"{H}/out/{vid}.toobig", "w").write(f"{step} {gb:.1f} GB > {MAX_RSS_GB:g} GB\n")
+                open(out(vid, ".toobig"), "w").write(f"{step} {gb:.1f} GB > {MAX_RSS_GB:g} GB\n")
                 log(f"memory cap {vid} {step}: {gb:.1f} GB > {MAX_RSS_GB:g} GB; left for a bigger machine")
                 return False
             time.sleep(2)
         t.join(5)
-        r = subprocess.CompletedProcess(p.args, p.returncode, "".join(out), "")
+        r = subprocess.CompletedProcess(p.args, p.returncode, "".join(buf), "")
     if r.returncode:
         # a negative code is a signal: -9 is usually the system killing the process for memory
         why = f"killed by signal {-r.returncode}" if r.returncode < 0 else f"exit {r.returncode}"
@@ -147,15 +300,19 @@ def run(cmd, vid, step):
     return r.returncode == 0
 
 
-def downloads_running():
-    return subprocess.run(["pgrep", "-f", "yt-dlp -a urls.txt|download_retry|get_20"], capture_output=True).returncode == 0
+def _downloads_running():
+    """True while a downloader holds the YouTube lock (youtube_lock.py) on this machine."""
+    return youtube_lock.is_held(YT_LOCK)
+
+
+downloads_running = _downloads_running
 
 
 def verify_missing():
     """Run the guest-name check for every named video that does not have one yet. Cheap: seconds each."""
-    for f in sorted(glob.glob(f"{H}/out/*.named.thr0.6.json")):
-        vid = os.path.basename(f)[: -len(".named.thr0.6.json")]
-        if not os.path.exists(f"{H}/out/{vid}.guests.json"):
+    for f in sorted(glob.glob(f"{H}/out/*{NAMED}")):
+        vid = os.path.basename(f)[: -len(NAMED)]
+        if not os.path.exists(out(vid, ".guests.json")):
             run([PY, "verify_guests.py", "--", vid], vid, "guests")   # "--": ids can start with "-"
 
 
@@ -164,7 +321,7 @@ def dictionary_missing():
     out/<id>.dict.json yet. Cheap: seconds each."""
     for info in sorted(glob.glob(f"{A}/[12][0-9][0-9][0-9]/*.info.json")):
         year, vid = info.split("/")[-2], os.path.basename(info)[: -len(".info.json")]
-        if not os.path.exists(f"{H}/out/{vid}.named.thr0.6.json") or os.path.exists(f"{H}/out/{vid}.dict.json"):
+        if not os.path.exists(out(vid, NAMED)) or os.path.exists(out(vid, ".dict.json")):
             continue
         kind, date, _, _ = video_meta(year, vid)
         steno = f"work/steno/steno_{date}.txt"
@@ -176,7 +333,7 @@ def record(vid, chamber, kind, date, hours, minutes, result):
     """One line per video in out/runs.jsonl (see the module docstring)."""
     row = {"at": time.strftime("%FT%T"), "id": vid, "chamber": chamber, "kind": kind, "date": date,
            "hours": round(hours, 2), "minutes": minutes, "result": result}
-    if result != "ok" and vid in LAST_FAIL:
+    if result not in ("ok", "unsent") and vid in LAST_FAIL:
         row["step"], row["reason"] = LAST_FAIL[vid]
     with open(f"{H}/out/runs.jsonl", "a") as f:
         f.write(json.dumps(row) + "\n")
@@ -187,113 +344,271 @@ def readable(path, seconds=20):
     network share macOS has not allowed it to read (found 2026-12-21), with nothing in the log."""
     import threading
     box = []
-    t = threading.Thread(target=lambda: box.append(os.listdir(path)), daemon=True)
+
+    def look():
+        try:
+            box.append(os.listdir(path))
+        except OSError:
+            pass
+    t = threading.Thread(target=look, daemon=True)
     t.start()
     t.join(seconds)
     return bool(box)
 
 
-def backfill_done():
-    """Put every video this machine has already finished on its done list."""
-    for f in glob.glob(f"{H}/out/*.named.thr0.6.json"):
-        vid = os.path.basename(f)[: -len(".named.thr0.6.json")]
-        if not SH.is_done(vid):
-            SH.mark_done(vid)
-    for f in glob.glob(f"{H}/out/{assembly.PREFIX}*.meta.json"):
-        vid = os.path.basename(f)[: -len(".meta.json")]
-        if not SH.is_done(vid):
-            SH.mark_done(vid)
+# --- metadata, manifest, delivery ----------------------------------------------------------------
+def write_meta(vid):
+    """out/<id>.meta.json with the data key (datakey.py). Never rewrites an existing one."""
+    path = out(vid, ".meta.json")
+    if complete_json(path):
+        return True
+    if assembly.is_assembly(vid):
+        c = ASM.get(vid)
+        if not c:
+            return False
+        try:
+            day = dt.date.fromisoformat(c["date"])
+        except ValueError:
+            day = None
+        meta = {"meta_version": 2, "id": vid, "title": c["title"], "hours": c["hours"],
+                "caption_status": c["caption_status"],
+                "clip_dir": os.path.relpath(c["dir"], os.path.dirname(os.path.dirname(os.path.dirname(c["dir"])))),
+                **datakey.record_key(chamber=titles.chamber_of(c["title"], "assembly"), kind=c["kind_name"],
+                                     event_date=day, vid=vid)}
+    else:
+        year = find_year(vid)
+        if not year:
+            return False
+        kind, day, src, t, hours = video_info(year, vid)
+        meta = {"meta_version": 2, "id": vid, "title": t, "hours": round(hours, 2), "date_source": src,
+                **datakey.record_key(chamber=titles.chamber_of(t, "senate"), kind=kind, event_date=day, vid=vid)}
+    write_json_atomic(path, meta)
+    return True
+
+
+def write_manifest(vid):
+    files = [{"name": os.path.basename(f), "bytes": os.path.getsize(f)} for f in bundle_files(vid)]
+    cur = read_json(out(vid, ".manifest.json"))
+    if cur and cur.get("files") == files:
+        return                       # unchanged: a second reconcile writes nothing
+    write_json_atomic(out(vid, ".manifest.json"), {"id": vid, "files": files})
 
 
 def send(vid):
-    """Helper machine: copy this video's results to the main machine."""
-    files = glob.glob(f"{H}/out/{glob.escape(vid)}.*")
-    r = subprocess.run(["rsync", "-a"] + files + [SEND_TO], capture_output=True, text=True)
-    if r.returncode:
-        log(f"FAIL {vid} send: {r.stderr[-300:]}")
+    """Helper machine: copy this video's results to the main machine, the manifest last.
+    True only if both copies worked."""
+    files = bundle_files(vid)
+    for batch in (files, [out(vid, ".manifest.json")]):
+        if not batch:
+            continue
+        r = subprocess.run(["rsync", "-a"] + batch + [SEND_TO], capture_output=True, text=True)
+        if r.returncode:
+            log(f"FAIL {vid} send: {(r.stderr or '')[-300:]}")
+            return False
+    return True
 
 
-SH = shared_state.Shared(os.environ.get("SHARED", ""), f"{H}/out/done", log)
-log(f"run_all start (years: {','.join(sorted(YEARS)) or 'all'}{', helper' if SEND_TO else ''}"
-    f"{', shared list' if SH.shared else ''})")
-for r in list(ASM_ROOTS):
-    if not readable(r):
-        log(f"cannot read Assembly folder {r} within 20 s (a macOS permission for network volumes, or"
-            f" the share is down); Assembly clips skipped this run")
-        ASM_ROOTS.remove(r)
-backfill_done()
-SH.sync()
-waiting = False
-while True:
-    if os.path.exists(STOP):
-        os.remove(STOP)
-        log("stopped (STOP file)")
-        break
-    if not SEND_TO:
-        verify_missing()
-        dictionary_missing()
-    SH.sync()
-    q = [x for x in queue()]
-    pick = next((x for x in q if SH.claim(x[3])), None)
-    if q and pick is None:
-        log(f"all {len(q)} queued videos are finished or being worked on elsewhere")
-        q = []
-    if not q:
-        if not downloads_running():
-            log("all done")
-            break
-        if not waiting:
-            log("queue empty; waiting for downloads to finish")
-            waiting = True
-        time.sleep(300)
-        continue
-    waiting = False
+def deliver(vid):
+    """Send if this is a helper, record the result, and mark done only once delivered."""
+    if SEND_TO:
+        prev = read_json(out(vid, ".delivery.json")) or {}
+        ok = send(vid)
+        write_json_atomic(out(vid, ".delivery.json"), {"sent": ok, "attempts": int(prev.get("attempts", 0)) + 1,
+                                                       "at": time.strftime("%FT%T"), "to": "SEND_TO"})
+        if not ok:
+            return False
+    SH.mark_done(vid)
+    return True
+
+
+def finish(vid):
+    """After the steps: metadata, then manifest, then delivery, then done."""
+    if not write_meta(vid):
+        LAST_FAIL[vid] = ("meta", "no info.json or clip folder for the metadata")
+        return "failed"
+    write_manifest(vid)
+    return "ok" if deliver(vid) else "unsent"
+
+
+def reconcile():
+    """At start: finish what older versions left half done, once. Never deletes anything."""
+    ids = {os.path.basename(f)[: -len(NAMED)] for f in glob.glob(f"{H}/out/*{NAMED}")}
+    ids |= {os.path.basename(f)[: -len(".meta.json")] for f in glob.glob(f"{H}/out/{assembly.PREFIX}*.meta.json")}
+    for vid in sorted(ids):
+        if not assembly.is_assembly(vid) and not write_meta(vid):
+            continue                     # no info.json here (a helper's copy): leave it
+        if not bundle_complete(vid):
+            continue
+        write_manifest(vid)
+        if SEND_TO and not os.path.exists(out(vid, ".delivery.json")):
+            write_json_atomic(out(vid, ".delivery.json"), {"sent": False, "attempts": 0,
+                                                           "at": time.strftime("%FT%T"), "to": "SEND_TO"})
+        if delivered(vid) and not SH.is_done(vid):
+            SH.mark_done(vid)
+
+
+backfill_done = reconcile   # the old name
+
+
+def deliver_pending():
+    """Helper: send results whose earlier copy failed. Returns how many are still unsent."""
+    left = 0
+    for f in sorted(glob.glob(f"{H}/out/*.delivery.json")):
+        vid = os.path.basename(f)[: -len(".delivery.json")]
+        if delivered(vid) or not bundle_complete(vid):
+            continue
+        if deliver(vid):
+            log(f"sent {vid} (retry)")
+        else:
+            left += 1
+    return left
+
+
+def report_unresolved():
+    """out/unresolved.json, LONG_BACKLOG and one log line. Written every run, even with no work."""
+    failed = []
+    for f in sorted(glob.glob(f"{H}/out/*.failed")):
+        vid = os.path.basename(f)[: -len(".failed")]
+        if attempts(vid) >= MAX_ATTEMPTS and not SH.is_done(vid):
+            d = read_json(f)
+            failed.append({"id": vid, "attempts": attempts(vid),
+                           **({k: d.get(k) for k in ("step", "reason", "at")} if isinstance(d, dict) else {})})
+    unsent = [os.path.basename(f)[: -len(".delivery.json")] for f in sorted(glob.glob(f"{H}/out/*.delivery.json"))
+              if SEND_TO and not delivered(os.path.basename(f)[: -len(".delivery.json")])]
+    toobig = [os.path.basename(f)[: -len(".toobig")] for f in sorted(glob.glob(f"{H}/out/*.toobig"))]
+    u = {"at": time.strftime("%FT%T"), "failed": failed, "over_max_hours": sorted(OVER_CAP.values(), key=lambda x: x["id"]),
+         "too_big": toobig, "unsent": unsent, "left_out_by_years": dict(sorted(LEFT_OUT.items())),
+         "years_ignored": sorted(YEARS_IGNORED), "unreadable_roots": list(UNREADABLE)}
+    os.makedirs(f"{H}/out", exist_ok=True)
+    write_json_atomic(f"{H}/out/unresolved.json", u)
+    if OVER_CAP or os.path.exists(LONG_BACKLOG):
+        tmp = f"{LONG_BACKLOG}.{os.getpid()}.tmp"
+        with open(tmp, "w") as fh:
+            for x in u["over_max_hours"]:
+                fh.write(f"{x['id']}\t{x['chamber']}\t{x['hours']}\t{x['source']}\n")
+        os.replace(tmp, LONG_BACKLOG)
+    log(f"unresolved: {len(failed)} failed after {MAX_ATTEMPTS} tries, {len(OVER_CAP)} over MAX_HOURS"
+        f"{' (listed in ' + LONG_BACKLOG + ')' if OVER_CAP else ''}, {len(toobig)} too big, {len(unsent)} unsent"
+        + (f", left out by YEARS: {u['left_out_by_years']}" if LEFT_OUT else "")
+        + (f", unreadable: {', '.join(UNREADABLE)}" if UNREADABLE else ""))
+    return u
+
+
+def mark_failed(vid):
+    step, reason = LAST_FAIL.get(vid, ("", ""))
+    write_json_atomic(out(vid, ".failed"), {"attempts": attempts(vid) + 1, "at": time.strftime("%F %T"),
+                                            "step": step, "reason": reason})
+    TRIED.add(vid)
+
+
+# --- one video ------------------------------------------------------------------------------------
+def process(pick):
     kind, year, date, vid, title = pick
     t0 = time.time()
     log(f"start {vid} [{title}]")
     if assembly.is_assembly(vid):
         c = ASM[vid]
+        chamber, hours = "assembly", c["hours"]
         ok = (
-            (os.path.exists(f"{H}/out/{vid}.asr.json")
+            (complete_json(out(vid, ".asr.json"))
              or run([PY, "asr.py", vid, year, "--src", c["audio"], "--chamber", "assembly"], vid, "asr"))
             and run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed")
         )
-        if ok:
-            SH.mark_done(vid)
-            json.dump({k: c[k] for k in ("id", "kind", "year", "date", "title", "hours", "caption_status")}
-                      | {"chamber": "assembly", "clip_dir": os.path.relpath(c["dir"], os.path.dirname(os.path.dirname(os.path.dirname(c["dir"]))))},
-                      open(f"{H}/out/{vid}.meta.json", "w"))
-        toobig = os.path.exists(f"{H}/out/{vid}.toobig")
-        if not ok and not toobig:
-            open(f"{H}/out/{vid}.failed", "w").write(time.strftime("%F %T"))
-        if SEND_TO and not toobig:
-            send(vid)
-        mins = round((time.time() - t0) / 60, 1)
-        record(vid, "assembly", kind, date, c["hours"], mins, "ok" if ok else "toobig" if toobig else "failed")
-        log(f"{'ok' if ok else 'failed'} {vid} {mins} min (assembly)")
-        continue
-    steno = f"work/steno/steno_{date}.txt"
-    args = ["name.py", "--emb", "titanetsent", "--thr", "0.6", "--use-lib", "out/lib_floor.npz", "--quiet"]
-    used_steno = kind == 0 and os.path.exists(f"{H}/{steno}")
-    if used_steno:
-        args += ["--steno", steno]
-    ok = (
-        (os.path.exists(f"{H}/out/{vid}.asr.json") or run([PY, "asr.py", vid, year], vid, "asr"))
-        and (os.path.exists(f"{H}/out/{vid}.titanetsent.emb.npy") or run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed"))
-        # "--" before the id: YouTube ids can start with "-", which argparse reads as an option
-        and run([PY] + args + ["--", vid], vid, "name")
-    )
-    if ok and not os.path.exists(f"{H}/out/{vid}.named.thr0.6.json"):
-        log(f"FAIL {vid} name: exited 0 but wrote no output")   # never loop on the same video
-        ok = False
-    toobig = os.path.exists(f"{H}/out/{vid}.toobig")   # memory cap: not a failure, not sent
-    if not ok and not toobig:
-        open(f"{H}/out/{vid}.failed", "w").write(time.strftime("%F %T"))
-    if SEND_TO and not toobig:
-        send(vid)
-    note = " (steno)" if used_steno else ""
-    if ok:
-        SH.mark_done(vid)
-    record(vid, "senate", kind, date, video_meta(year, vid)[3], round((time.time() - t0) / 60, 1),
-           "ok" if ok else "toobig" if toobig else "failed")
-    log(f"{'ok' if ok else 'failed'} {vid} {round((time.time() - t0) / 60, 1)} min{note}")
+        note = " (assembly)"
+    else:
+        chamber, hours = "senate", video_meta(year, vid)[3]
+        steno = f"work/steno/steno_{date}.txt"
+        args = ["name.py", "--emb", "titanetsent", "--thr", "0.6", "--use-lib", "out/lib_floor.npz", "--quiet"]
+        used_steno = kind == 0 and os.path.exists(f"{H}/{steno}")
+        if used_steno:
+            args += ["--steno", steno]
+        ok = (
+            (complete_json(out(vid, ".asr.json")) or run([PY, "asr.py", vid, year], vid, "asr"))
+            and (os.path.exists(out(vid, ".titanetsent.emb.npy")) or run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed"))
+            # "--" before the id: YouTube ids can start with "-", which argparse reads as an option
+            and run([PY] + args + ["--", vid], vid, "name")
+        )
+        if ok and not os.path.exists(out(vid, NAMED)):
+            log(f"FAIL {vid} name: exited 0 but wrote no output")   # never loop on the same video
+            LAST_FAIL[vid] = ("name", "exited 0 but wrote no output")
+            ok = False
+        note = " (steno)" if used_steno else ""
+    toobig = os.path.exists(out(vid, ".toobig"))   # memory cap: not a failure, not sent
+    result = finish(vid) if ok else "toobig" if toobig else "failed"
+    if result == "failed":
+        mark_failed(vid)
+    mins = round((time.time() - t0) / 60, 1)
+    record(vid, chamber, kind, date, hours, mins, result)
+    log(f"{result} {vid} {mins} min{note}")
+    return result
+
+
+# --- the run --------------------------------------------------------------------------------------
+def main():
+    os.makedirs(f"{H}/out", exist_ok=True)
+    with open(f"{H}/run_all.lock", "a") as lockf:
+        try:
+            fcntl.flock(lockf, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            log("another batch is already running on this machine (run_all.lock); exiting")
+            return BUSY
+        try:
+            return _main()
+        finally:
+            fcntl.flock(lockf, fcntl.LOCK_UN)
+
+
+def _main():
+    global SH
+    TRIED.clear()
+    UNREADABLE.clear()
+    if SH is None or getattr(SH, "done_dir", None) != f"{H}/out/done":
+        SH = shared_state.Shared(SHARED, f"{H}/out/done", log)
+    log(f"run_all start (years: {','.join(sorted(YEARS)) or 'all'}{', helper' if SEND_TO else ''}"
+        f"{', shared list' if SH.shared else ''})")
+    if YEARS_IGNORED:
+        log(f"YEARS={','.join(sorted(YEARS_IGNORED))} ignored: the main machine (no SEND_TO) takes every year")
+    for r in list(ASM_ROOTS):
+        if not readable(r):
+            log(f"cannot read Assembly folder {r} within 20 s (a macOS permission for network volumes, or"
+                f" the share is down); Assembly clips skipped this run")
+            ASM_ROOTS.remove(r)
+            UNREADABLE.append(r)
+    reconcile()
+    if SEND_TO:
+        deliver_pending()
+    SH.sync()
+    waiting = False
+    while True:
+        if os.path.exists(STOP):
+            os.remove(STOP)
+            log("stopped (STOP file)")
+            break
+        if not SEND_TO:
+            verify_missing()
+            dictionary_missing()
+        SH.sync()
+        q = queue()
+        pick = next((x for x in q if SH.claim(x[3])), None)
+        if q and pick is None:
+            log(f"all {len(q)} queued videos are finished or being worked on elsewhere")
+            q = []
+        if not q:
+            if not downloads_running():
+                log("all done")
+                break
+            if not waiting:
+                log("queue empty; waiting for downloads to finish")
+                waiting = True
+            time.sleep(WAIT_SECONDS)
+            continue
+        waiting = False
+        process(pick)
+    if SEND_TO:
+        deliver_pending()
+    report_unresolved()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -20,7 +20,7 @@ while true; do
   rsync -a --include="*.named.thr0.6.json" --include="*.failed" --exclude="*" \
     ${MAIN}:senate-diarize/out/ out/
   .venv/bin/python run_all.py
-  last=$(tail -1 run_all.log)
+  last=$(tail -2 run_all.log)   # run_all.py ends with its "unresolved:" line, after "all done"
   [[ $last == *"stopped (STOP file)"* ]] && { echo "$(date "+%F %T") helper loop stopped" >> run_all.log; break; }
   if [[ $last == *"all done"* ]]; then
     finished=1

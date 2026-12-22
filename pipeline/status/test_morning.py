@@ -467,6 +467,11 @@ class Failures(Base):
         code, lines = self.report(cfg)
         self.assertEqual(code, 1)
         self.assertIn("exit 3", self.line(lines, "MCP refresh"))
+        self.write(rec, json.dumps({"finished": "2027-01-07T04:41:00-05:00", "result": "ok", "exit": 1,
+                                    "counts": {"imported": 4}}))
+        code, lines = self.report(cfg)
+        self.assertEqual(code, 1, "an ok result with a nonzero exit is not evidence of success")
+        self.assertIn("exit 1", self.line(lines, "MCP refresh"))
 
     def test_bad_config_exits_2(self):
         cfg = self.load_config()

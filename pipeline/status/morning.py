@@ -767,6 +767,8 @@ def record(job, now, zone, start) -> Result:
     if not r.running:
         res = d.get("result")
         status = RECORD_RESULTS.get(res) if isinstance(res, str) else None
+        if status is not None and exit_code:          # "ok" with a nonzero exit is not evidence
+            status = None
         if status == "WARN":
             r.flag("WARN")
         elif status is None:

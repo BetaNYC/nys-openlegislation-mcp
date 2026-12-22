@@ -110,6 +110,39 @@ test("historical_S1: a year after a comma, after 'from', or before the mention i
   assert.equal(passagesIn("Calendar Number 2025 Senate Print 1, by Senator Smith.", "S", "1", { session: 2027 }).length, 1, "a calendar number is not a year");
 });
 
+// #177 review round 2 (D, MED): session ranges, parenthesized years, any other-session year near.
+test("historical_S1: a session range, a parenthesized year, or any other-session year near the mention blocks confirmation", () => {
+  for (const t of [
+    "The 2025-26 Senate Bill 1 was signed.",
+    "The 2025-2026 Senate Bill 1 was signed.",
+    "The 2025\u201326 session's Senate Bill 1 was signed.",
+    "Senate Bill 1 (from 2025) was signed.",
+    "Senate Bill 1 (2025-26) was signed.",
+    "Senate Bill 1 (the 2025 version) was signed.",
+    "Senate Bill 1, which we passed in June 2025, was signed.",
+    "Back in 2025 Senator Smith carried Senate Bill 1 too.",
+  ]) assert.deepEqual(passagesIn(t, "S", "1", { session: 2027 }), [], t);
+  for (const t of [
+    "The 2027-28 Senate Bill 1 is before us.",
+    "Senate Bill 1 (2027) is before us.",
+    "Senate Bill 1 (from 2028) is before us.",
+    "Calendar Number 2025 Senate Print 1, by Senator Smith.",
+    "Senate Bill 2025 and Senate Bill 1 are before us.",
+    "In 2025 we tried. Today Senate Bill 1 is before us.",
+  ]) assert.equal(passagesIn(t, "S", "1", { session: 2027 }).length, 1, t);
+});
+
+// #177 review round 2 (D, LOW): a quoted bill is a bill; "U.S. 1" is a highway.
+test("a quoted S1 is a mention; U.S. 1 is not", () => {
+  for (const t of ["We support 'S1' today.", "We support \u2018S1\u2019 today.", "We support \"S1\" today."]) {
+    assert.equal(passagesIn(t, "S", "1", { session: 2027 }).length, 1, t);
+  }
+  for (const t of ["U.S. 1 is a highway.", "U. S. 1 is a highway.", "Route U.S.1 north."]) {
+    assert.deepEqual(passagesIn(t, "S", "1", { session: 2027 }), [], t);
+    assert.equal(mentionsLoosely(t, "S", "1"), false, t);
+  }
+});
+
 // #177 review (D, MED): a letter, a space and a number is English as often as a bill ("it's 5").
 test("everyday English with an S before a number is never a Senate bill", () => {
   for (const [t, n] of [["It's 5 o'clock already.", "5"], ["there's 10 percent left", "10"], ["the Senator's 1 amendment", "1"], ["It\u2019s 5 o'clock.", "5"], ["that's 1 vote short", "1"]]) {
@@ -297,12 +330,41 @@ test("joint_hearing, Assembly side: a 'joint' Senate title on another subject is
   assert.ok(e.record.some((r) => /possible/i.test(r.what)));
 });
 
-test("joint_hearing, Assembly side: an unrelated Senate hearing that day is not joined", { skip }, async () => {
+// #177 review round 2 (D, MED): any Senate hearing transcript the same day as a joint hearing may
+// be its transcript under another name. It is never joined, and never lets the answer say "No
+// transcript found"; it is listed as possible. (Round 1 asserted the absence line here.)
+test("joint_hearing, Assembly side: an unrelated-looking Senate hearing that day is possible, never joined, never an absence", { skip }, async () => {
   senateHearingsAnswer(["PUBLIC HEARING: ELDER ABUSE PREVENTION"]);
   const p = payload(await callTool(KEY, "find_video_by_date", { date: "2027-01-26", chamber: "assembly", kind: "public_hearing" }));
   assert.equal(p.events.length, 1);
-  assert.equal(p.events[0].record.some((r) => r.tool?.name === "get_hearing_transcript"), false);
-  assert.match(p.events[0].missing.join(" "), /No transcript found among the Senate's hearing transcripts/);
+  assert.equal(p.events[0].record.some((r) => r.what === "hearing transcript"), false);
+  assert.ok(p.events[0].record.some((r) => /possible/i.test(r.what) && r.tool?.name === "get_hearing_transcript"));
+  assert.doesNotMatch(p.events[0].missing.join(" "), /No transcript found/);
+});
+
+test("joint_hearing: weak title evidence never confirms; it is a possible match", { skip }, async () => {
+  for (const title of [
+    "JOINT SENATE TASK FORCE ON TRANSPORTATION SAFETY", // shares "transportation", adds its own subject
+    "JOINT BUDGET HEARING", // generic words only
+    "JOINT LEGISLATIVE PUBLIC HEARING", // generic words only
+  ]) {
+    senateHearingsAnswer([title]);
+    const p = payload(await callTool(KEY, "find_video_by_date", { date: "2027-01-26", chamber: "assembly", kind: "public_hearing" }));
+    mock.restoreAll();
+    assert.equal(p.events.length, 1, title);
+    const e = p.events[0];
+    assert.equal(e.record.some((r) => r.what === "hearing transcript"), false, `${title}: confirmed on weak evidence`);
+    assert.ok(e.record.some((r) => /possible/i.test(r.what) && r.tool?.name === "get_hearing_transcript"), title);
+    assert.doesNotMatch(e.missing.join(" "), /No transcript found/, title);
+  }
+});
+
+test("joint_hearing: a same-day hearing in other words (no shared subject word) is possible, never 'No transcript found'", { skip }, async () => {
+  senateHearingsAnswer(["PUBLIC HEARING: TRANSIT AND HIGHWAYS"]);
+  const p = payload(await callTool(KEY, "find_video_by_date", { date: "2027-01-26", chamber: "assembly", kind: "public_hearing" }));
+  const e = p.events[0];
+  assert.ok(e.record.some((r) => /possible/i.test(r.what)));
+  assert.doesNotMatch(e.missing.join(" "), /No transcript found/);
 });
 
 test("H8, no key: a joint hearing says the Senate's transcripts were not searched, not that none exists", { skip }, async () => {

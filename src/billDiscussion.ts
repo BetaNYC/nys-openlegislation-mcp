@@ -71,7 +71,7 @@ export function plainPassage(s: string): string {
 
 /** A mention's explicit year, when the number is followed by one ("S1-2025", "S1/2025",
  * "Senate Bill 1 of 2025", "Senate Print 1, 2025 version", "S1 from the 2025 session"). */
-const EXPLICIT_YEAR = /^(?:\s*[-/\u2010-\u2015]\s*|,\s*|,?\s+(?:of|from|in)\s+(?:the\s+)?|\s*\(\s*)((?:19|20)\d\d)\b/i;
+const EXPLICIT_YEAR = /^(?:\s*[-/\u2010-\u2015]\s*|,\s*|,?\s+(?:of|from|in)\s+(?:the\s+)?|\s*\(\s*(?:(?:of|from|in)\s+)?(?:the\s+)?)((?:19|20)\d\d)\b/i;
 
 /** A year said right before the mention ("the 2025 Senate Bill 1", "2025's S1"); never a
  * calendar or bill number ("Calendar Number 2025 Senate Print 1"). */
@@ -90,6 +90,32 @@ export function explicitYearBefore(head: string): number | null {
   return y ? Number(y[1]) : null;
 }
 
+/** A year (or a session range, "2025-26", "2025-2026") said in a text; never a calendar, bill,
+ * chapter or section number ("Calendar Number 2025", "Senate Bill 2025", "S-2025"), and never the
+ * tail of another number or citation ("S1-2025" is that mention's own year). */
+const NEAR_YEAR = /(?<![\w$\u00a7.\-/])(?<!\b(?:Number|No\.?|Calendar|Print|Bill|Chapter|Section|Law|Laws)\s*)(?<!\b[SA][\s.-]?)((?:19|20)\d\d)(?:\s*[-\u2010-\u2015/]\s*(?:\d{4}|\d{2}))?(?!\d)/gi;
+/** A clause boundary: a sentence or clause end followed by a space. */
+const CLAUSE_END = /[.!?;]\s/g;
+const NEAR = 80;
+
+/**
+ * Every year said near a mention, in its own clause (#177 review, round 2): up to NEAR characters
+ * before it back to the last clause end, and after it up to the next one. "Senate Bill 1, which
+ * we passed in June 2025, was signed" names a 2025 bill; "In 2025 we tried. Today Senate Bill 1"
+ * does not.
+ */
+export function yearsNear(text: string, start: number, end: number): number[] {
+  const head = text.slice(Math.max(0, start - NEAR), start);
+  let cut = 0;
+  for (const c of head.matchAll(CLAUSE_END)) cut = (c.index ?? 0) + c[0].length;
+  const tail = text.slice(end, end + NEAR);
+  const stop = tail.search(/[.!?;](?:\s|$)/);
+  const after = stop >= 0 ? tail.slice(0, stop) : tail;
+  const out: number[] = [];
+  for (const piece of [head.slice(cut), after]) for (const y of piece.matchAll(NEAR_YEAR)) out.push(Number(y[1]));
+  return out;
+}
+
 type Mention = { index: number; end: number; named: boolean; year: number | null; confirmed: boolean };
 
 /**
@@ -102,7 +128,7 @@ type Mention = { index: number; end: number; named: boolean; year: number | null
  */
 function mentionsIn(text: string, chamber: "S" | "A", number: string, session?: number): Mention[] {
   const re = new RegExp(
-    String.raw`(?:\b(Senate|Assembly)\s+(?:Budget\s+)?(?:Bill|Print)(?:\s+\d{1,2}(?=\s+(?:Number|No)))?(?:\s+(?:Number|No\.?))?\s*|(?<![\w'\u2019])\b([SA])(?:\s*[.-]\s*|(\s+))?|(?<!Calendar\s)\b(?:Bill|Print|Number|No\.?)\s+)0*${number}[A-Z]?\b`,
+    String.raw`(?:\b(Senate|Assembly)\s+(?:Budget\s+)?(?:Bill|Print)(?:\s+\d{1,2}(?=\s+(?:Number|No)))?(?:\s+(?:Number|No\.?))?\s*|(?<!\w)(?<!\w['\u2019])(?<!\b[A-Za-z]\.\s?)\b([SA])(?:\s*[.-]\s*|(\s+))?|(?<!Calendar\s)\b(?:Bill|Print|Number|No\.?)\s+)0*${number}[A-Z]?\b`,
     "gi"
   );
   const out: Mention[] = [];
@@ -110,15 +136,17 @@ function mentionsIn(text: string, chamber: "S" | "A", number: string, session?: 
   while ((m = re.exec(text))) {
     // "A 1" (a letter, a space, a number) is as likely English ("a 1 percent increase") as a bill:
     // never confirmation on its own, and never the other chamber's bill either. An S or A right
-    // after a letter or an apostrophe ("it's 5", "Senator's 1") is never a chamber letter at all
-    // (the look-behind above; #177 review).
+    // after a letter's apostrophe ("it's 5", "Senator's 1") or a one-letter abbreviation ("U.S.
+    // 1", a highway) is never a chamber letter; one after an opening quote ('S1') is (the
+    // look-behinds above; #177 review, rounds 1 and 2).
     const spaced = m[2] !== undefined && m[3] !== undefined && m[2].toUpperCase() === "A";
     const word = spaced ? undefined : m[1] ?? m[2];
     const named = word ? word[0].toUpperCase() : null;
     if (named && named !== chamber) continue; // the other chamber's bill with the same number
     // A year after the number or right before the mention (#177 review): either one outside the
     // bill's Legislature means another session's bill.
-    const years = [explicitYearAfter(text.slice(m.index + m[0].length)), explicitYearBefore(text.slice(0, m.index))].filter((y): y is number => y !== null);
+    // Any other year said in the mention's clause blocks confirmation too (#177 review, round 2).
+    const years = [explicitYearAfter(text.slice(m.index + m[0].length)), explicitYearBefore(text.slice(0, m.index)), ...yearsNear(text, m.index, m.index + m[0].length)].filter((y): y is number => y !== null);
     const year = years[0] ?? null;
     const yearOk = years.every((y) => session !== undefined && sessionOf(y) === sessionOf(session));
     out.push({ index: m.index, end: m.index + m[0].length, named: named !== null, year, confirmed: named !== null && yearOk });

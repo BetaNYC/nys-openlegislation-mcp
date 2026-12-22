@@ -159,6 +159,25 @@ class Merge(unittest.TestCase):
         b = [{"s": 100.7 - o, "e": 101.0 - o, "w": "so"}]
         self.assertEqual([w["w"] for w in pieces.merge(pp, [a, b])], ["so"])
 
+    def test_touching_copies_of_a_shifted_word_are_kept_once(self):
+        # review round 2: piece 0 timed it 100.0-100.2, piece 1 99.8-100.0: they touch, not overlap
+        pp = pieces.plan(200, 100, 20)
+        o = pp[1]["start"]
+        a = [{"s": 99.0, "e": 99.5, "w": "the"}, {"s": 100.0, "e": 100.2, "w": "budget"}]
+        b = [{"s": 99.0 - o, "e": 99.5 - o, "w": "the"}, {"s": 99.8 - o, "e": 100.0 - o, "w": "budget"},
+             {"s": 100.6 - o, "e": 101.0 - o, "w": "is"}]
+        self.assertEqual([w["w"] for w in pieces.merge(pp, [a, b])], ["the", "budget", "is"])
+
+    def test_real_repeats_that_slightly_overlap_are_kept(self):
+        # review round 2: two real "Aye"s 0.02 s apart in time overlap; the second was kept by piece 1
+        pp = pieces.plan(200, 100, 20)
+        o = pp[1]["start"]
+        a = [{"s": 99.30, "e": 99.72, "w": "Aye."}]
+        b = [{"s": 99.31 - o, "e": 99.71 - o, "w": "Aye."}, {"s": 99.70 - o, "e": 100.40 - o, "w": "Aye."}]
+        words = pieces.merge(pp, [a, b])
+        self.assertEqual([(w["w"], w["s"]) for w in words], [("Aye.", 99.3), ("Aye.", 99.7)])
+
+
 class AsrInPieces(unittest.TestCase):
     """asr.py end to end, with a fake Whisper."""
 
@@ -228,6 +247,39 @@ class AsrInPieces(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(len(self.calls()), 1)
         self.assertNotIn("pieces", self.result())
+
+
+class SavedPieces(unittest.TestCase):
+    """review round 2: saved pieces are reused only for the same settings and the same audio."""
+
+    def setUp(self):
+        self.t = tempfile.TemporaryDirectory()
+        self.work = os.path.join(self.t.name, "vid.pieces")
+        self.calls = []
+
+    def tearDown(self):
+        self.t.cleanup()
+
+    def go(self, wav, piece, overlap):
+        fake = lambda path: (self.calls.append(path), [])[1]
+        return pieces.transcribe_in_pieces(wav, self.work, fake, log=lambda m: None, piece=piece, overlap=overlap)[1]
+
+    def test_fractional_settings_are_not_truncated(self):
+        wav = os.path.join(self.t.name, "a.wav")
+        numbered_wav(wav, 250, sr=200)
+        self.assertEqual(self.go(wav, 100, 20)["reused"], 0)
+        self.assertEqual(self.go(wav, 100.9, 20.9)["reused"], 0)          # 100.9/20.9 is not 100/20
+        self.assertEqual(self.go(wav, 100.9, 20.9)["reused"], len(pieces.plan(250, 100.9, 20.9)))
+
+    def test_replacement_audio_of_the_same_length_is_not_reused(self):
+        wav = os.path.join(self.t.name, "a.wav")
+        numbered_wav(wav, 250, sr=200)
+        self.go(wav, 100, 20)
+        with wave.open(wav, "wb") as w:                                    # same length, other sound
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(200)
+            for k in range(250):
+                w.writeframes(struct.pack("<h", 1000 + k) * 200)
+        self.assertEqual(self.go(wav, 100, 20)["reused"], 0)
 
 
 try:

@@ -15,17 +15,20 @@ Settings (environment):
 How pieces join:
   - Times: each piece's word times are shifted by the piece's start, so every time is from the start
     of the video.
-  - Overlap: a word belongs to the piece whose own stretch holds its midpoint. If both pieces still
-    kept the same word right at the cut (their times differ a little), the second copy is dropped.
+  - Overlap: a word belongs to the piece whose own stretch holds its midpoint. The words both pieces
+    heard in their shared audio are paired one to one by text and time (within MATCH_SECONDS), and
+    each pair is kept once; real repeats pair with their own copies, so none is lost.
   - Speakers: pieces never assign speakers. Voiceprints are made per sentence from the whole file
     (embed_sentences.py), and name.py clusters all of them together, so one person keeps one voice
     number across every cut. Each sentence is counted once.
-  - Resume: each finished piece is saved (work/<id>.pieces/<settings>/NNN.json, written to a temp name and
-    renamed). A run that stops or fails picks up at the first unsaved piece. Changed settings give a
-    new folder, so pieces cut another way are never mixed in.
+  - Resume: each finished piece is saved (work/<id>.pieces/<settings>-<audio hash>/NNN.json, written
+    to a temp name and renamed). A run that stops or fails picks up at the first unsaved piece.
+    Changed settings (exact, not rounded) or other audio (by content hash, not length) give a new
+    folder, so pieces cut another way are never mixed in.
   - Disk: the current piece is written to one reused file (current.wav), never one file per piece.
 
 Only the Python standard library here, so the tests run with plain python3."""
+import hashlib
 import json
 import math
 import os
@@ -88,6 +91,15 @@ def wav_seconds(path):
         return w.getnframes() / w.getframerate()
 
 
+def file_sha256(path, block=4 << 20):
+    """The content hash of a file, read a block at a time (memory stays small)."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(block), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def cut(src, start, end, dst, block_seconds=10):
     """Copy src[start:end] (seconds) to dst, a block at a time, so memory stays small whatever the
     length of src. Writes dst under a temp name first."""
@@ -115,60 +127,79 @@ def _norm(w):
     return re.sub(r"[^a-z0-9]", "", w.lower())
 
 
-def _same(a, b):
-    """The same word heard twice: same text, and the two times overlap. Real repeats ("Aye. Aye.")
-    follow one another and do not overlap."""
-    return _norm(a["w"]) == _norm(b["w"]) and a["s"] < b["e"] and b["s"] < a["e"]
+MATCH_SECONDS = 0.6   # two pieces' copies of one word: same text, midpoints at most this far apart
+
+
+def _mid(w):
+    return (w["s"] + w["e"]) / 2
+
+
+def _align(A, B, tol=MATCH_SECONDS):
+    """Pair the words two pieces both heard in their shared audio: one to one, in time order, same
+    text, midpoints within tol (the nearest such word). Two real repeats ("Aye. Aye.") are two words
+    in each piece's list, so each pairs with its own copy and neither is lost; a word only one piece
+    heard pairs with nothing."""
+    pairs, j0 = [], 0
+    for a, x in enumerate(A):
+        best = None
+        for b in range(j0, len(B)):
+            d = _mid(B[b]) - _mid(x)
+            if d > tol:
+                break
+            if abs(d) <= tol and _norm(B[b]["w"]) == _norm(x["w"]) and (best is None or abs(d) < best[0]):
+                best = (abs(d), b)
+        if best:
+            pairs.append((a, best[1]))
+            j0 = best[1] + 1
+    return pairs
 
 
 def merge(pieces_plan, piece_words):
     """Join the words of every piece. piece_words[i]: piece i's words, times from the piece's start.
     Returns one list, times from the start of the audio, each word once.
 
-    Each piece keeps the words whose midpoint is in its own stretch. At each cut, two repairs:
-      * a word both pieces heard but timed on the other side of the cut (so both dropped it) is
-        kept once, from the earlier piece;
-      * a word kept on both sides (times overlap) is kept once. A real repeated word is not
-        touched: its copies do not overlap in time."""
+    A word belongs to the piece whose own stretch holds its midpoint. At each cut, the words both
+    pieces heard in their shared audio are paired by text and time (_align, with a tolerance, so
+    copies timed a little apart, or touching across the cut, still pair). A pair is kept once: the
+    copy its own piece kept by the midpoint rule; if both kept it, the earlier piece's; if neither
+    (each timed it on the other side), the side of the cut its average midpoint falls. A word only
+    one piece heard keeps the midpoint rule (heard past its own stretch by one piece only: left out)."""
     last = len(pieces_plan) - 1
-    kept, before, after = [], [], []      # per piece: kept; dropped before keep_from; dropped from keep_to
-    for p, words in zip(pieces_plan, piece_words):
-        k, lo, hi = [], [], []
-        for w in words:
-            s, e = w["s"] + p["start"], w["e"] + p["start"]
-            x = dict(w, s=round(s, 3), e=round(e, 3))
-            mid = (s + e) / 2
-            if mid < p["keep_from"] and p["i"] > 0:
-                lo.append(x)
-            elif mid >= p["keep_to"] and p["i"] < last:
-                hi.append(x)
-            else:
-                k.append(x)
-        kept.append(k); before.append(lo); after.append(hi)
+    words, keep = [], []
+    for p, ws in zip(pieces_plan, piece_words):
+        xs = sorted((dict(w, s=round(w["s"] + p["start"], 3), e=round(w["e"] + p["start"], 3)) for w in ws),
+                    key=lambda w: w["s"])
+        words.append(xs)
+        keep.append([not ((_mid(x) < p["keep_from"] and p["i"] > 0) or (_mid(x) >= p["keep_to"] and p["i"] < last))
+                     for x in xs])
     for i in range(last):
-        A, B = kept[i], kept[i + 1]
-        for x in after[i]:
-            if any(_same(x, y) for y in B) or any(_same(x, y) for y in A):
-                continue
-            if any(_same(x, y) for y in before[i + 1]):
-                A.append(x)                      # dropped by both pieces: keep one copy
-        A.sort(key=lambda w: w["s"])
-        if A:
-            end = max(w["e"] for w in A)
-            near = [w for w in A if w["e"] > (B[0]["s"] if B else end) - 30]
-            kept[i + 1] = [y for y in B if not (y["s"] < end and any(_same(y, x) for x in near))]
-    return [w for k in kept for w in k]
+        cut, lo, hi = pieces_plan[i]["keep_to"], pieces_plan[i + 1]["start"], pieces_plan[i]["end"]
+        ai = [k for k, x in enumerate(words[i]) if x["e"] > lo]          # piece i in the shared audio
+        bi = [k for k, x in enumerate(words[i + 1]) if x["s"] < hi]      # piece i+1 in the shared audio
+        for a, b in _align([words[i][k] for k in ai], [words[i + 1][k] for k in bi]):
+            a, b = ai[a], bi[b]
+            if keep[i][a] != keep[i + 1][b]:
+                first = keep[i][a]                  # one piece kept it by its own stretch: that copy
+            elif keep[i][a]:
+                first = True                        # both kept it: the earlier piece's copy
+            else:                                   # both dropped it: the side of its average midpoint
+                first = (_mid(words[i][a]) + _mid(words[i + 1][b])) / 2 < cut
+            keep[i][a], keep[i + 1][b] = first, not first
+    out = [x for xs, ks in zip(words, keep) for x, k in zip(xs, ks) if k]
+    return sorted(out, key=lambda w: w["s"])
 
 
 class Store:
-    """Finished pieces of one audio, saved so a stopped run can resume. The folder name holds the
-    settings and the audio's length, so pieces cut another way are never mixed in."""
+    """Finished pieces of one audio, saved so a stopped run can resume. The folder name holds the exact
+    settings (never rounded: 100.9 is not 100) and a hash of the audio's content, so pieces cut
+    another way, or cut from other audio of the same length, are never mixed in."""
 
-    def __init__(self, root, pieces_plan, piece, overlap, total):
-        self.dir = os.path.join(root, f"p{int(piece)}-o{int(overlap)}-t{int(round(total * 1000))}")
+    def __init__(self, root, pieces_plan, piece, overlap, total, audio_hash=""):
+        self.dir = os.path.join(root, f"p{float(piece)!r}-o{float(overlap)!r}-{audio_hash[:20] or 'nohash'}")
         os.makedirs(self.dir, exist_ok=True)
         if not os.path.exists(os.path.join(self.dir, "plan.json")):
-            self._write(os.path.join(self.dir, "plan.json"), pieces_plan)
+            self._write(os.path.join(self.dir, "plan.json"),
+                        {"plan": pieces_plan, "total_seconds": total, "audio_sha256": audio_hash})
 
     def path(self, i):
         return os.path.join(self.dir, f"{i:03d}.json")
@@ -198,7 +229,7 @@ def transcribe_in_pieces(wav, workdir, transcribe, log=print, piece=None, overla
     overlap = overlap_seconds() if overlap is None else overlap
     total = wav_seconds(wav)
     pp = plan(total, piece, overlap)
-    store = Store(workdir, pp, piece, overlap, total)
+    store = Store(workdir, pp, piece, overlap, total, file_sha256(wav))
     current = os.path.join(store.dir, "current.wav")
     reused = 0
     for p in pp:

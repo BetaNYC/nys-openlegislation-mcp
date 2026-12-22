@@ -4,7 +4,8 @@
   python3 pipeline/audio/rehearse.py --keep     keep the scratch folders and print where they are
 
 What runs for real: nightly.sh, discover.py, download.py, download_retry_v2.sh, run_all.py,
-youtube_lock.py, dictionary_pr.sh, titles.py, datakey.py, assembly.py, shared_state.py, copied
+youtube_lock.py, dictionary_pr.sh, titles.py, datakey.py, assembly.py, shared_state.py,
+export_transcripts.py and pipeline/common/session_clock.py, copied
 into a scratch "home" the way they are copied onto a machine. What is stubbed: yt-dlp, rsync, git,
 gh, ssh and curl (testkit.py's recording stubs), and the heavy model steps (asr.py,
 embed_sentences.py, name.py, verify_guests.py, dictionary_candidates.py, export_dictionary.py),
@@ -19,22 +20,34 @@ Scenarios:
   listing_timeout  the channel listing times out: nightly exits non-zero, queued videos still download
   bot_check        YouTube asks for a bot check while listing: no downloads tonight
   two_at_once      two nightly runs start together: one downloader and one batch, each video once
+  export_import    the night's finished videos go through export_transcripts.py into a generation
+                   folder, the Node importer puts it in a scratch database (twice: the second is a
+                   no-op), and the built MCP's machine-transcript query for find_video_by_date
+                   (dist/machineTranscripts.js machineTranscriptsOn) answers for that day with a
+                   "machine transcript" item. The query is asked of the built module, not over the
+                   MCP protocol: the full find_video_by_date also asks the live API, which only the
+                   Node rehearsal (scripts/rehearse-local-mcp.js) fakes. Needs node, better-sqlite3
+                   and a built dist/ (npm ci && npm run build); without them those checks are
+                   skipped and say so.
 """
 from __future__ import annotations
 
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 from testkit import SANDBOXED, Scratch
 
 REAL = ["nightly.sh", "discover.py", "download.py", "download_retry_v2.sh", "run_all.py", "youtube_lock.py",
-        "dictionary_pr.sh", "titles.py", "datakey.py", "assembly.py", "shared_state.py"]
+        "dictionary_pr.sh", "titles.py", "datakey.py", "assembly.py", "shared_state.py", "export_transcripts.py"]
+COMMON = ["session_clock.py"]   # pipeline/common, copied next to the scripts the same way
 
 STEP = r'''import json, os, sys
 step = os.path.basename(sys.argv[0])
@@ -42,12 +55,14 @@ args = [a for a in sys.argv[1:] if not a.startswith("--")]
 vid = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else (args[0] if args else "")
 out = lambda ext: os.path.join("out", vid + ext)
 if step == "asr.py":
-    json.dump({"id": vid, "words": [{"s": 0, "e": 1, "w": "fixture", "p": 1}]}, open(out(".asr.json"), "w"))
+    json.dump({"id": vid, "model": "rehearsal-stub", "words": [{"s": 0.5, "e": 2.25, "w": "Fixture words.", "p": 1}]},
+              open(out(".asr.json"), "w"))
 elif step == "embed_sentences.py":
     open(out(".titanetsent.emb.npy"), "wb").write(b"\x93NUMPY fixture")
     json.dump([], open(out(".titanetsent.seg.json"), "w"))
 elif step == "name.py":
-    json.dump({"result": {}, "turns": []}, open(out(".named.thr0.6.json"), "w"))
+    json.dump({"result": {}, "turns": [{"s": 0.5, "e": 2.25, "voice": 0, "name": None, "name_source": None,
+                                        "text": "Fixture words."}]}, open(out(".named.thr0.6.json"), "w"))
 elif step == "verify_guests.py":
     json.dump([], open(out(".guests.json"), "w"))
 '''
@@ -69,6 +84,8 @@ class Machine:
         self.s = Scratch(now=now)
         for f in REAL:
             shutil.copy(os.path.join(HERE, f), os.path.join(self.s.diar, f))
+        for f in COMMON:
+            shutil.copy(os.path.join(ROOT, "pipeline", "common", f), os.path.join(self.s.diar, f))
         for f in STEPS:
             open(os.path.join(self.s.diar, f), "w").write(STEP)
         venv = os.path.join(self.s.diar, ".venv", "bin")
@@ -229,6 +246,105 @@ def two_at_once(r: Report):
     m.s.close()
 
 
+EXPORT_LISTING = [
+    ["rhJanFloor1", "Senate Session 01/06/2027"],
+    ["rhJanHear01", "Joint Legislative Budget Hearing – 2027 Session 01/06/27"],
+    ["known01", "Senate Session 12/15/2026"],
+] + [[f"old{i:02d}", "Senate Session 12/01/2026"] for i in range(25)]
+
+ASK_DAY = r'''
+const [dist, day, chamber] = process.argv.slice(1);
+const m = await import(dist + "/machineTranscripts.js");
+console.log(JSON.stringify(await m.machineTranscriptsOn(day, chamber || undefined)));
+'''
+
+
+def node_ready():
+    node = shutil.which("node")
+    ok = node and os.path.isdir(os.path.join(ROOT, "node_modules", "better-sqlite3")) and \
+        os.path.exists(os.path.join(ROOT, "dist", "machineTranscripts.js"))
+    return node if ok else None
+
+
+def export_import(r: Report):
+    m = Machine()
+    m.s.scenario(listing=EXPORT_LISTING, titles={x[0]: x[1] for x in EXPORT_LISTING} | {"decQueued": "Senate Session 12/30/2026"})
+    code = m.nightly()
+    m.wait_children()
+    r.check("export_import", "nightly exit 0", code == 0, m.log())
+    exports = os.path.join(m.s.root, "exports")
+
+    def export():
+        p = subprocess.run(m.s.sandboxed([sys.executable, os.path.join(m.s.diar, "export_transcripts.py"), "--out", exports]),
+                           env=m.env(), cwd=m.s.root, capture_output=True, text=True, timeout=60)
+        return p.returncode, p.stdout + p.stderr
+
+    code, text = export()
+    r.check("export_import", "export runs (exit 1: some finished videos are unexportable, listed)", code in (0, 1), text)
+    try:
+        with open(os.path.join(exports, "LATEST")) as f:
+            gen = os.path.join(exports, f.read().strip())
+        with open(os.path.join(gen, "manifest.json")) as f:
+            names = sorted(x["name"] for x in json.load(f)["files"])
+        with open(os.path.join(exports, "unexportable.json")) as f:
+            unexp = {u["id"]: u["reason"] for u in json.load(f)["unexportable"]}
+    except (OSError, ValueError, KeyError) as e:
+        r.check("export_import", "a generation folder with its manifest", False, f"{e}\n{text}")
+        m.s.close()
+        return
+    want = ["granicus_9700.machine-transcript.json", "yt_rhJanFloor1.machine-transcript.json", "yt_rhJanHear01.machine-transcript.json"]
+    r.check("export_import", "the Jan 6 floor day, the joint hearing and the Assembly clip are exported", names == want, str(names))
+    r.check("export_import", "a video whose id is not a YouTube id is listed, never exported",
+            "source id" in unexp.get("decQueued", ""), json.dumps(unexp))
+    code2, text2 = export()
+    r.check("export_import", "a second export makes no new generation", code2 in (0, 1) and "nothing new" in text2, text2)
+
+    node = node_ready()
+    if not node:
+        print("NOTE export_import: node, better-sqlite3 or dist/ missing (npm ci && npm run build): import and MCP checks skipped")
+        m.s.close()
+        return
+    db = os.path.join(m.s.root, "scratch-corpus.db")
+    sqlite3.connect(db).close()
+    nenv = {"PATH": f"{os.path.dirname(node)}:/usr/bin:/bin", "HOME": m.s.home, "TZ": "America/New_York"}
+
+    def node_run(argv):
+        p = subprocess.run(m.s.sandboxed([node, *argv]), env=nenv, cwd=ROOT, capture_output=True, text=True, timeout=120)
+        return p.returncode, p.stdout + p.stderr
+
+    imp = [os.path.join(ROOT, "scripts", "import-machine-transcripts.js"), f"--db={db}", f"--dir={gen}", "--now=2027-01-07T04:30:00-05:00"]
+    c1, t1 = node_run(imp)
+    r.check("export_import", "the Node importer takes the whole generation", c1 == 0 and "imported 3, unchanged 0, rejected 0" in t1, t1)
+    c2, t2 = node_run(imp)
+    r.check("export_import", "a repeat import is a no-op", c2 == 0 and "imported 0, unchanged 3, rejected 0" in t2, t2)
+    nenv["NYS_CORPUS_DB"] = db
+    asks = {}
+    for chamber in ("", "senate", "assembly"):
+        c, t = node_run(["--input-type=module", "-e", ASK_DAY, os.path.join(ROOT, "dist"), "2027-01-06", chamber])
+        try:
+            asks[chamber] = json.loads(t.strip().splitlines()[-1]) if c == 0 else None
+        except (ValueError, IndexError):
+            asks[chamber] = None
+        if asks[chamber] is None:
+            r.check("export_import", f"the built MCP answers for 2027-01-06 {chamber or 'all'}", False, t)
+    ids = lambda items: sorted(i["recording"]["source_id"] for i in items or [])  # noqa: E731
+    day = asks.get("") or []
+    r.check("export_import", "find_video_by_date 2027-01-06: three machine-transcript items, each labeled",
+            ids(day) == ["granicus:9700", "yt:rhJanFloor1", "yt:rhJanHear01"] and all(i["label"] == "machine transcript" for i in day),
+            json.dumps(day)[:600])
+    floor = next((i for i in day if i["recording"]["source_id"] == "yt:rhJanFloor1"), {})
+    r.check("export_import", "the Senate floor item opens YouTube at the second speech starts",
+            floor.get("opens_at", {}).get("url") == "https://www.youtube.com/watch?v=rhJanFloor1&t=0", json.dumps(floor)[:400])
+    r.check("export_import", "the joint hearing is found from the Senate side",
+            ids(asks.get("senate")) == ["yt:rhJanFloor1", "yt:rhJanHear01"], json.dumps(asks.get("senate"))[:400])
+    asm = (asks.get("assembly") or [{}])
+    r.check("export_import", "the Assembly clip gives the Granicus clip and says it cannot open at a second",
+            ids(asks.get("assembly")) == ["granicus:9700", "yt:rhJanHear01"]
+            and any(i["recording"]["url"] == "https://nystateassembly.granicus.com/MediaPlayer.php?view_id=6&clip_id=9700"
+                    and i.get("opens_at", {}).get("opens_at_second") is False for i in asm), json.dumps(asm)[:400])
+    m.s.close()
+
+
 def main(argv=None) -> int:
     keep = "--keep" in (argv if argv is not None else sys.argv[1:])
     r = Report()
@@ -243,6 +359,7 @@ def main(argv=None) -> int:
     listing_timeout(r)
     bot_check(r)
     two_at_once(r)
+    export_import(r)
     print(f"{len(r.rows) - len(r.failed)} passed, {len(r.failed)} failed")
     return 1 if r.failed else 0
 

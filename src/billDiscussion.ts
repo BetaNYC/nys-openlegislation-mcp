@@ -157,7 +157,7 @@ type Mention = { index: number; end: number; named: boolean; year: number | null
  */
 function mentionsIn(text: string, chamber: "S" | "A", number: string, session?: number): Mention[] {
   const re = new RegExp(
-    String.raw`(?:\b(Senate|Assembly)\s+(?:Budget\s+)?(?:Bill|Print)(?:\s+\d{1,2}(?=\s+(?:Number|No)))?(?:\s+(?:Number|No\.?))?\s*|(?<!\w)(?<!\w['\u2019])(?<!\bU\.\s?)\b([SA])(?:\s*[.-]\s*|(\s+))?|(?<!Calendar\s)\b(?:Bill|Print|Number|No\.?)\s+)0*${number}[A-Z]?\b`,
+    String.raw`(?:\b(Senate|Assembly)\s+(?:Budget\s+)?(?:Bill|Print)(?:\s+\d{1,2}(?=\s+(?:Number|No)))?(?:\s+(?:Number|No\.?))?\s*|(?<!\w)(?<!\w['\u2019])(?<!\bU\.\s?)(?<!\b[A-Za-z]\.)\b([SA])(?:\s*[.-]\s*|(\s+))?|(?<!Calendar\s)\b(?:Bill|Print|Number|No\.?)\s+)0*${number}[A-Z]?\b`,
     "gi"
   );
   const out: Mention[] = [];
@@ -165,8 +165,8 @@ function mentionsIn(text: string, chamber: "S" | "A", number: string, session?: 
   while ((m = re.exec(text))) {
     // "A 1" (a letter, a space, a number) is as likely English ("a 1 percent increase") as a bill:
     // never confirmation on its own, and never the other chamber's bill either. An S or A right
-    // after a letter's apostrophe ("it's 5", "Senator's 1") or after "U." ("U.S. 1", a highway) is
-    // never a chamber letter; one after an initial ("Senator A. S. 1234"), "e.g." or an opening
+    // after a letter's apostrophe ("it's 5", "Senator's 1") or after "U." ("U.S. 1", a highway) or glued to a dotted abbreviation ("P.S. 234", a school;
+    // "L.A. 2028") is never a chamber letter; one after an initial ("Senator A. S. 1234"), "e.g." or an opening
     // quote ('S1') is (the look-behinds above; #177 review, rounds 1 to 3).
     const spaced = m[2] !== undefined && m[3] !== undefined && m[2].toUpperCase() === "A";
     const word = spaced ? undefined : m[1] ?? m[2];

@@ -21,6 +21,8 @@ _NY = ZoneInfo(NY_TIME_ZONE)
 
 CHAMBERS = ("senate", "assembly", "joint")
 KINDS = ("floor", "committee", "hearing", "event")
+# Kinds that may carry another session than their date's: a prefile or a late bill action.
+BILL_ACTION_KINDS = ("event",)
 SESSION_TYPES = ("regular", "extraordinary")
 
 _ISO_DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
@@ -176,8 +178,11 @@ def data_key(record: dict) -> dict:
             raise ValueError(f"session_year must be an odd year: {given!r}")
         # Own session; next one only from an even year (prefile); previous one only from an odd
         # year (action after the term ended). A 2027 date is never session 2029 or 1999.
+        # Both exceptions are for bill actions (kind "event") only: a floor session, committee
+        # meeting or hearing always sits in its own date's session (#177 review, round 2).
         even = cal % 2 == 0
-        if not (given == from_date or (even and given == from_date + 2) or (not even and given == from_date - 2)):
+        bill_action = record.get("kind") in BILL_ACTION_KINDS
+        if not (given == from_date or (bill_action and even and given == from_date + 2) or (bill_action and not even and given == from_date - 2)):
             raise ValueError(f"session_year {given} cannot hold an event on {event_date} (its session is {from_date})")
         session_year = given
     chamber = _one_of("chamber", record.get("chamber"), CHAMBERS)

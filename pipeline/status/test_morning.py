@@ -355,6 +355,22 @@ class Failures(Base):
         self.assertTrue(gone.startswith("FAIL"), gone)
         self.assertIn("not reachable", gone)
 
+    def test_audio_folder_not_mounted_is_a_failure(self):
+        """Not 'OK downloaded 0, still waiting 0': a missing or empty audio folder proves nothing."""
+        gone = os.path.join(self.s.root, "not-mounted")
+        for path in (gone, self.write(os.path.join(self.s.root, "empty", "x.txt"), "x")[:-6]):
+            cfg = self.job("Senate nightly", audio_root=path)
+            for j in cfg["jobs"]:
+                if j["name"] == "Transcription":
+                    j["audio_root"] = path
+            code, lines = self.report(cfg)
+            self.assertEqual(code, 1, "\n".join(lines))
+            for name in ("Senate nightly", "Transcription"):
+                l = self.line(lines, name)
+                self.assertTrue(l.startswith("FAIL"), l)
+                self.assertIn("audio folder not mounted or not readable", l)
+                self.assertNotIn("still waiting 0", l)
+
     def test_generic_record_with_imported(self):
         rec = self.write(os.path.join(self.s.root, "refresh.json"), json.dumps(
             {"finished": "2027-01-07T04:41:00-05:00", "result": "ok", "exit": 0,

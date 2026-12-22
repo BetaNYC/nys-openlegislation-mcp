@@ -166,12 +166,19 @@ def ids_in(path, last_word=False) -> set:
     return out
 
 
-def year_dirs(root):
+def audio_years(root) -> dict | None:
+    """{year folder: its file names} under an audio root, or None when the root is missing, not
+    readable or holds no year folder at all (a share not mounted, or its empty mount point)."""
     try:
-        return sorted(d for d in os.listdir(root) if d.isdigit() and len(d) == 4
-                      and os.path.isdir(os.path.join(root, d)))
+        years = sorted(d for d in os.listdir(root) if d.isdigit() and len(d) == 4
+                       and os.path.isdir(os.path.join(root, d)))
+        found = {y: os.listdir(os.path.join(root, y)) for y in years}
     except OSError:
-        return []
+        return None
+    return found or None
+
+
+NOT_MOUNTED = "audio folder not mounted or not readable (no year folders)"
 
 
 # --- schedules -----------------------------------------------------------------------------------
@@ -270,9 +277,13 @@ def senate_nightly(job, now, zone, start) -> Result:
     root = job.get("audio_root")
     if root:
         downloaded = waiting = stuck = 0
-        for y in year_dirs(root):
+        years = audio_years(root)
+        if years is None:
+            r.flag("FAIL", NOT_MOUNTED)
+            return r
+        for y, names in years.items():
             d = os.path.join(root, y)
-            for f in os.listdir(d):
+            for f in names:
                 if f.endswith(AUDIO_EXT) and (mtime(os.path.join(d, f)) or r.last) >= r.last:
                     downloaded += 1
             have = ids_in(os.path.join(d, "done.txt"), last_word=True) | ids_in(os.path.join(d, "skip.txt"))
@@ -342,8 +353,12 @@ def audio_batch(job, now, zone, start) -> Result:
         skip = gave_up | set(u.get("too_big") or []) | {x.get("id") for x in u.get("over_max_hours") or []
                                                          if isinstance(x, dict)}
         waiting = 0
-        for y in year_dirs(root):
-            for f in os.listdir(os.path.join(root, y)):
+        years = audio_years(root)
+        if years is None:
+            r.flag("FAIL", NOT_MOUNTED)
+            return r
+        for y, names in years.items():
+            for f in names:
                 vid, ext = os.path.splitext(f)
                 if ext in AUDIO_EXT and vid not in skip and not os.path.exists(os.path.join(out, "done", vid)):
                     waiting += 1

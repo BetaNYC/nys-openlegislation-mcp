@@ -31,6 +31,10 @@ Settings (environment):
   PACE_SECONDS       fixed gap between videos (default: random 300-600)
   YOUTUBE_LOCK, YOUTUBE_COOLDOWN, YOUTUBE_GAP_SECONDS   see youtube_lock.py
 
+A past year folder with done.txt and no urls.txt (an archive, e.g. what get_2025.sh leaves) is
+skipped with a one-line note. The current calendar year (New York), or a year given with --year,
+without urls.txt is a failure.
+
 Exit codes: 0 every list finished; 1 some videos still pending or unresolved, or a year's urls.txt is
 missing or empty (unknown, never "finished"); 2 a folder is missing;
 3 bot check (cooldown set); 4 low disk; 10 another YouTube job holds the lock; 11 cooling down;
@@ -49,6 +53,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import datakey
 import folders
 import youtube_lock
 
@@ -210,6 +215,7 @@ def download_all(root, years, ytdlp="yt-dlp", cookies="", max_attempts=5, min_fr
     if not os.path.isdir(root):
         log(f"FAIL audio folder {root} is missing (not mounted?)")
         return MISSING
+    asked = bool(years)
     if years:
         missing = [y for y in years if not os.path.isdir(os.path.join(root, y))]
         if missing:
@@ -225,9 +231,15 @@ def download_all(root, years, ytdlp="yt-dlp", cookies="", max_attempts=5, min_fr
         log("COOKIES file not found: downloading without sign-in")
     code = OK
     first = True
+    this_year = datakey.now_ny().year
     for y in years:
         yr = Year(root, y, max_attempts)
         listed = yr.urls()
+        if listed is None and not asked and int(y) < this_year and os.path.exists(os.path.join(yr.dir, "done.txt")):
+            # a past year with a download archive and no list (what get_2025.sh leaves): an archive
+            # year, nothing to drain. The current year, or a year asked for, never gets this pass.
+            log(f"{y}: archive year (done.txt, no urls.txt); skipped")
+            continue
         if not listed:
             # empty is unknown, not done: a missing or empty list never reads as "finished"
             what = "missing or unreadable" if listed is None else "empty"
@@ -246,8 +258,9 @@ def download_all(root, years, ytdlp="yt-dlp", cookies="", max_attempts=5, min_fr
                 sleep(g)
             first = False
             log(f"get {vid} ({y})")
+            # --no-mtime: the file keeps tonight's time, not YouTube's (the morning status counts by it)
             r = runner([ytdlp, *ck, "-f", "bestaudio[ext=m4a]/bestaudio", "--download-archive", "done.txt",
-                        "--no-overwrites", "-o", "%(id)s.%(ext)s", "--write-info-json", url],
+                        "--no-overwrites", "--no-mtime", "-o", "%(id)s.%(ext)s", "--write-info-json", url],
                        cwd=yr.dir, capture_output=True, text=True)
             text = (r.stdout or "") + (r.stderr or "")
             if BOT_RE.search(text):
@@ -259,8 +272,10 @@ def download_all(root, years, ytdlp="yt-dlp", cookies="", max_attempts=5, min_fr
                 continue
             err = next((l for l in text.splitlines() if "ERROR" in l), text.strip()[-200:] or f"exit {r.returncode}")
             if is_permanent(err):
+                # the whole error line, never cut: read_skips classifies it again on every run, and a
+                # cut phrase would no longer match (one line: tabs and newlines become spaces)
                 with open(os.path.join(yr.dir, "skip.txt"), "a") as f:
-                    f.write(f"{vid}\t{err[:200]}\n")
+                    f.write(f"{vid}\t{' '.join(err.split())}\n")
                 yr.note(f"skip {vid}: {err[:200]}")
                 log(f"skip {vid} for good: {err[:200]}")
                 continue
@@ -283,6 +298,7 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Download pending Senate audio.")
     p.add_argument("--year", action="append", default=[])
     a = p.parse_args(argv)
+    folders.require(["SENATE_AUDIO_ROOT"])   # unset, missing or unmarked: exit 2, say which
     root = folders.audio_root()
     pace = os.environ.get("PACE_SECONDS")
     gap = float(os.environ.get("YOUTUBE_GAP_SECONDS") or youtube_lock.GAP_SECONDS)

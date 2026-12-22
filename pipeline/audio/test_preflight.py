@@ -70,7 +70,19 @@ class Preflight(unittest.TestCase):
                 self.job("nightly", {"ASSEMBLY": self.mirror, **env}, args=["/bin/zsh", self.nightly], schedule=True)
                 code, lines, text = self.go()
                 self.assertEqual((code, lines["folders"]), (1, "FAIL"), text)
-                self.assertIn({"unset": "not set", "missing": "missing", "empty": "empty"}[why], text)
+                self.assertIn({"unset": "not set", "missing": "missing", "empty": ".pipeline-folder"}[why], text)
+        # maintainer decision, 2026-12-22: a new, empty folder with its marker passes; a swapped one fails
+        new_audio = os.path.join(self.s.root, "new-audio")
+        os.makedirs(new_audio)
+        open(os.path.join(new_audio, ".pipeline-folder"), "w").write("audio\n")
+        self.job("nightly", {"ASSEMBLY": self.mirror, **self.folders, "SENATE_AUDIO_ROOT": new_audio},
+                 args=["/bin/zsh", self.nightly], schedule=True)
+        self.assertEqual(self.go()[1]["folders"], "PASS", self.go()[2])
+        self.job("nightly", {"ASSEMBLY": self.mirror, "SENATE_AUDIO_ROOT": self.s.diar, "SENATE_DIARIZE_HOME": self.s.audio},
+                 args=["/bin/zsh", self.nightly], schedule=True)
+        code, lines, text = self.go()
+        self.assertEqual(lines["folders"], "FAIL")
+        self.assertIn("not 'audio'", text)
         self.job("nightly", {"ASSEMBLY": self.mirror, **self.folders}, args=["/bin/zsh", self.nightly], schedule=True)
         self.job("transcribe", {"ASSEMBLY": self.mirror})                  # the separate batch job too
         self.assertEqual(self.go()[1]["folders"], "FAIL")

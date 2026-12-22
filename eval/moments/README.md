@@ -48,7 +48,7 @@ The rules, the server's documented changes:
   the prototype gives none.
 - A debated or voted moment ends at the line where its vote is announced, before the
   prototype's end (the next bill read), and its speakers are the senators with a turn up to
-  there (Noel's decision, 2026-12-18; the last two rows). S10642's debate is 7877:13-7938:9 with
+  there (maintainer decision, 2026-12-18; the last two rows). S10642's debate is 7877:13-7938:9 with
   13 speakers, where the prototype gives 7877:13-7977:2 and 22.
 
 Every other difference is in `adjudicated.json`, and in each the

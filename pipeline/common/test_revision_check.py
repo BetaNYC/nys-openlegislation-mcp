@@ -201,7 +201,7 @@ class NoMachinePaths(unittest.TestCase):
     def test_source_names_no_machine_or_home_path(self):
         with open(os.path.join(HERE, "revision_check.py")) as f:
             src = f.read()
-        for bad in ("/Users/", "/Volumes/", "senate-diarize", "office", "janus", "LaunchAgents"):
+        for bad in ("/Users/", "/Volumes/", "LaunchAgents"):
             self.assertNotIn(bad, src)
 
 

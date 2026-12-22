@@ -41,7 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   2027: January 6), so an empty answer for the default year before that day says the session
   has not started yet. It claims no "off-season": the regular session's end is the
   Legislature's own calendar. A data key's `session_year` must be the date's own session, the
-  next one only from an even year (a prefile), or the one before only from an odd year.
+  next one only for a bill action from Nov 1 to Dec 31 of an even year (a prefile), or the one
+  before only for a bill action in January of the next term (a late action; the governor has 30
+  days after final adjournment, NY Constitution, article IV, section 7).
 - **Local release rehearsal, `npm run rehearse`** (#191, Tier 0). One offline command that
   imports generated data into an explicit scratch database (a repeat import must change no
   row), packages and installs it with `build-release.js` and `pull-corpus.sh --from-dir`, asks

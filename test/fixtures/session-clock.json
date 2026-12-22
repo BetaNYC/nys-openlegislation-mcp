@@ -475,6 +475,78 @@
         "term_year": 1,
         "fiscal_year": null
       }
+    },
+    {
+      "about": "late action, last day of the bound: Jan 31, 2029 may carry session 2027",
+      "input": {
+        "event_date": "2029-01-31",
+        "chamber": "senate",
+        "kind": "event",
+        "source_id": "yt:AAAAAAAAAAA",
+        "session_year": 2027
+      },
+      "expect": {
+        "session_year": 2027,
+        "event_date": "2029-01-31",
+        "calendar_year": 2029,
+        "chamber": "senate",
+        "chambers": [
+          "senate"
+        ],
+        "kind": "event",
+        "session_type": "regular",
+        "source_id": "yt:AAAAAAAAAAA",
+        "term_year": null,
+        "fiscal_year": null
+      }
+    },
+    {
+      "about": "prefile, first day of the bound: Nov 1, 2028 may carry session 2029",
+      "input": {
+        "event_date": "2028-11-01",
+        "chamber": "senate",
+        "kind": "event",
+        "source_id": "yt:AAAAAAAAAAA",
+        "session_year": 2029
+      },
+      "expect": {
+        "session_year": 2029,
+        "event_date": "2028-11-01",
+        "calendar_year": 2028,
+        "chamber": "senate",
+        "chambers": [
+          "senate"
+        ],
+        "kind": "event",
+        "session_type": "regular",
+        "source_id": "yt:AAAAAAAAAAA",
+        "term_year": null,
+        "fiscal_year": null
+      }
+    },
+    {
+      "about": "prefile, last day of the term: Dec 31, 2028 may carry session 2029",
+      "input": {
+        "event_date": "2028-12-31",
+        "chamber": "senate",
+        "kind": "event",
+        "source_id": "yt:AAAAAAAAAAA",
+        "session_year": 2029
+      },
+      "expect": {
+        "session_year": 2029,
+        "event_date": "2028-12-31",
+        "calendar_year": 2028,
+        "chamber": "senate",
+        "chambers": [
+          "senate"
+        ],
+        "kind": "event",
+        "session_type": "regular",
+        "source_id": "yt:AAAAAAAAAAA",
+        "term_year": null,
+        "fiscal_year": null
+      }
     }
   ],
   "invalid_data_keys": [
@@ -666,6 +738,46 @@
         "chamber": "senate",
         "kind": "floor",
         "source_id": "yt:abcdefghijk",
+        "session_year": 2029
+      }
+    },
+    {
+      "about": "late action is bounded to January of the new term: a bill action on Dec 31, 2027 is never session 2025",
+      "input": {
+        "event_date": "2027-12-31",
+        "chamber": "senate",
+        "kind": "event",
+        "source_id": "yt:AAAAAAAAAAA",
+        "session_year": 2025
+      }
+    },
+    {
+      "about": "late action is bounded to January of the new term: Feb 1, 2029 is never session 2027",
+      "input": {
+        "event_date": "2029-02-01",
+        "chamber": "senate",
+        "kind": "event",
+        "source_id": "yt:AAAAAAAAAAA",
+        "session_year": 2027
+      }
+    },
+    {
+      "about": "a prefile is bounded to Nov-Dec of the even year: Jan 1, 2028 is never session 2029",
+      "input": {
+        "event_date": "2028-01-01",
+        "chamber": "senate",
+        "kind": "event",
+        "source_id": "yt:AAAAAAAAAAA",
+        "session_year": 2029
+      }
+    },
+    {
+      "about": "a prefile is bounded to Nov-Dec of the even year: Oct 31, 2028 is never session 2029",
+      "input": {
+        "event_date": "2028-10-31",
+        "chamber": "senate",
+        "kind": "event",
+        "source_id": "yt:AAAAAAAAAAA",
         "session_year": 2029
       }
     }

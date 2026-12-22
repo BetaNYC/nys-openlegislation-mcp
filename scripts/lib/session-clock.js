@@ -195,9 +195,17 @@ export function dataKey(input) {
         // passed bill after its term ended). Nothing else: a 2027 date is never session 2029 or 1999.
         // Both exceptions are for bill actions (kind "event") only: a floor session, committee
         // meeting or hearing always sits in its own date's session (#177 review, round 2).
+        // Each exception has a month bound. A prefile: Nov 1 to Dec 31 of the even year, the window
+        // fetch-data.js fetches the next session's prefiled bills for. A late action: January of the
+        // new term only. NY Const. art. IV sec. 7 gives the governor 30 days after final adjournment,
+        // and a term ends by Dec 31, so the last lawful day is Jan 30; Jan 31 is one day of slack for
+        // a late recording (assumption, not a sourced date) (#177 review, round 3).
+        const month = Number(input.event_date.slice(5, 7));
         const evenYear = calendarYear % 2 === 0;
         const billAction = BILL_ACTION_KINDS.includes(input.kind);
-        const ok = s === fromDate || (billAction && evenYear && s === fromDate + 2) || (billAction && !evenYear && s === fromDate - 2);
+        const prefile = billAction && evenYear && month >= 11 && s === fromDate + 2;
+        const lateAction = billAction && !evenYear && month === 1 && s === fromDate - 2;
+        const ok = s === fromDate || prefile || lateAction;
         if (!ok)
             throw new RangeError(`session_year ${s} cannot hold an event on ${input.event_date} (its session is ${fromDate})`);
         sessionYear = s;

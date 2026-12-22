@@ -134,7 +134,7 @@ import {
   type Limits,
 } from "./billDiscussion.js";
 import { findBillVideo, findVideoByDate, VIDEO_RULES_NOTE, type VideoEvent, type LocalType } from "./videoFinder.js";
-import { machineBillMentions, machineImportedAt, machineNote, machineSourceLine, machineTranscriptsOn, type MachineItem } from "./machineTranscripts.js";
+import { machineBillMentions, machineCountLine, machineImportedAt, machineNote, machinePossibleLine, machineSourceLine, machineTranscriptsOn, type MachineItem } from "./machineTranscripts.js";
 import { YOUTUBE_SOURCE_LINE } from "./senateVideo.js";
 import { findRemarks } from "./remarks.js";
 import { seatsIn, senateCommittees, billCounts, assemblyParts } from "./memberProfile.js";
@@ -1136,7 +1136,8 @@ async function callToolUncapped(
         const r = await findBillVideo(apiKey, print_no, session_year ?? currentSessionYear());
         const b = billNumber(print_no)!;
         const m = await machineBillMentions(b.chamber, b.number, r.session);
-        return videoAnswer({ printNo: r.printNo, session: r.session, events: r.events, notes: r.notes }, r.sources, m?.items ?? [], m?.more ?? 0);
+        return videoAnswer({ printNo: r.printNo, session: r.session, events: r.events, notes: r.notes }, r.sources, m?.items ?? [], m?.more ?? 0,
+          { kind: "bill", possible: m?.possible ?? [], possibleMore: m?.possibleMore ?? 0 });
       }
 
       case "find_video_by_date": {
@@ -1147,7 +1148,7 @@ async function callToolUncapped(
         }, args);
         const r = await findVideoByDate(apiKey, date, chamber, kind);
         const machine = (await machineTranscriptsOn(r.date, chamber, kind)) ?? [];
-        return videoAnswer({ date: r.date, inSession: r.inSession, events: r.events, notes: r.notes }, r.sources, machine);
+        return videoAnswer({ date: r.date, inSession: r.inSession, events: r.events, notes: r.notes }, r.sources, machine, 0, { kind: "date" });
       }
 
       // ── Updates ─────────────────────────────────────────────────────────────
@@ -1458,8 +1459,12 @@ async function videoAnswer(
   payload: { events: VideoEvent[]; notes: string[] } & Record<string, unknown>,
   src: { live: boolean; localCopy: boolean; localTypes?: LocalType[]; assemblySite: string | null; assemblyTranscripts?: string | null; youtube: boolean },
   machine: MachineItem[] = [],
-  machineMore = 0
+  machineMore = 0,
+  opts: { kind: "bill" | "date"; possible?: MachineItem[]; possibleMore?: number } = { kind: "bill" }
 ): Promise<CallToolResult> {
+  const kind = opts.kind;
+  const possible = opts.possible ?? [];
+  const possibleMore = opts.possibleMore ?? 0;
   const lines: string[] = [];
   if (src.live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: LIVE_CHANGES }).text);
   // Each kind of local evidence with its own copy's date: a hearing copy from February is never
@@ -1480,41 +1485,59 @@ async function videoAnswer(
   }
   if (src.youtube) lines.push(YOUTUBE_SOURCE_LINE);
   // Machine transcripts (#199): their own field and their own source line, never inside the events.
-  if (machine.length) lines.push(machineSourceLine(await machineImportedAt()));
+  if (machine.length || possible.length) lines.push(machineSourceLine(await machineImportedAt()));
   if (lines.length === 0) lines.push("Sources: none of this server's sources had anything for this question.");
-  if (!machine.length) {
+  if (!machine.length && !possible.length) {
     lines.push(CAVEAT);
     const body = { ...payload, betanyc: { video: VIDEO_RULES_NOTE } };
     return { content: [{ type: "text", text: `${JSON.stringify(body, null, 2)}${FOOTER_SEP}${lines.join("\n")}` }] };
   }
   // An absence sentence never sits beside machine-transcript matches (#177 review, round 2).
-  const notes = payload.notes.map(machineAwareNote);
+  const notes = payload.notes.map((n) => machineAwareNote(n, machine.length > 0));
   // Over the size budget, passages are cut first, then recordings (counted as "more"), so the
   // "N more recordings" note always survives (#177 review, round 2); it is in the footer too.
   const shrink = (items: MachineItem[], chars: number, per: number): MachineItem[] => items.map((it) => it.passages
     ? { ...it, passages: it.passages.slice(0, per).map((p) => (p.text.length > chars ? { ...p, text: `${p.text.slice(0, chars).trimEnd()}…` } : p)) }
     : it);
-  const build = (items: MachineItem[], more: number): string => {
-    const foot = more > 0 ? [...lines, `Machine transcripts: ${more} more recording${more === 1 ? "" : "s"} not listed in this answer.`, CAVEAT] : [...lines, CAVEAT];
-    const body = { ...payload, notes, machine_transcripts: items, betanyc: { video: VIDEO_RULES_NOTE, machine_transcripts: machineNote(items, more) } };
+  // The count lines are in the footer, which the size backstop (capAnswer) never cuts, so a cut
+  // body still says how many recordings there are (#177 review, round 3).
+  const build = (items: MachineItem[], more: number, maybe: MachineItem[], maybeMore: number): string => {
+    const counts = [
+      ...(items.length + more > 0 ? [machineCountLine(items.length, more, kind)] : []),
+      ...(maybe.length + maybeMore > 0 ? [machinePossibleLine(maybe.length, maybeMore)] : []),
+    ];
+    const foot = [...lines, ...counts, CAVEAT];
+    const body = {
+      ...payload, notes,
+      ...(items.length || more ? { machine_transcripts: items } : {}),
+      ...(maybe.length || maybeMore ? { machine_transcripts_possible: maybe } : {}),
+      betanyc: { video: VIDEO_RULES_NOTE, machine_transcripts: machineNote(items, more, kind) },
+    };
     return `${JSON.stringify(body, null, 2)}${FOOTER_SEP}${foot.join("\n")}`;
   };
-  let text = build(machine, machineMore);
+  let text = build(machine, machineMore, possible, possibleMore);
   for (const [chars, per] of [[400, 3], [400, 1], [200, 1], [100, 1]] as const) {
     if (byteLength(text) <= ANSWER_BUDGET) break;
-    text = build(shrink(machine, chars, per), machineMore);
+    text = build(shrink(machine, chars, per), machineMore, shrink(possible, chars, per), possibleMore);
+  }
+  // Possible matches go first, then confirmed recordings past the first (counted as "more").
+  for (let k = possible.length - 1; k >= 0 && byteLength(text) > ANSWER_BUDGET; k--) {
+    text = build(shrink(machine, 100, 1), machineMore, shrink(possible.slice(0, k), 100, 1), possibleMore + possible.length - k);
   }
   for (let k = machine.length - 1; k >= 1 && byteLength(text) > ANSWER_BUDGET; k--) {
-    text = build(shrink(machine.slice(0, k), 100, 1), machineMore + machine.length - k);
+    text = build(shrink(machine.slice(0, k), 100, 1), machineMore + machine.length - k, [], possibleMore + possible.length);
   }
   return { content: [{ type: "text", text }] };
 }
 
 /** The finder's "nothing found" sentences, said of the official records when machine
- * transcripts did match (they are not official records, and are listed below). */
-function machineAwareNote(n: string): string {
+ * transcripts did match (they are not official records, and are listed below). `confirmed`:
+ * whether any confirmed match exists; else only possible ones do (#177 review, round 3). */
+function machineAwareNote(n: string, confirmed: boolean): string {
   if (/^No committee meeting, floor session or hearing for this bill was found in any source this server has\.$/.test(n)) {
-    return "No committee meeting, floor session or hearing for this bill was found in the official records this server has; machine transcripts (speech recognition from video, not official records) name it: see machine_transcripts.";
+    return confirmed
+      ? "No committee meeting, floor session or hearing for this bill was found in the official records this server has; machine transcripts (speech recognition from video, not official records) name it: see machine_transcripts."
+      : "No committee meeting, floor session or hearing for this bill was found in the official records this server has; machine transcripts (speech recognition from video, not official records) may name it, as possible matches only (not confirmed): see machine_transcripts_possible.";
   }
   if (/^Nothing found for this day/.test(n)) {
     return n.replace(/^Nothing found for this day( in any source this server has)?/, "No official record of this day was found$1")

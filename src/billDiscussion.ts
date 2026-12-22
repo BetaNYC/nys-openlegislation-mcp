@@ -190,6 +190,28 @@ export function confirmedWithin(text: string, chamber: "S" | "A", number: string
   return mentionsIn(text, chamber, number, session).some((m) => m.confirmed && m.index >= from && m.index < to);
 }
 
+/**
+ * How one transcript segment names this bill (#177 review, round 3), read with the segments
+ * before and after it only where a year attaches across the boundary: the segment before ending
+ * right at a mention that opens this segment ("let us recall the 2025" + "Senate Bill 10571"), or
+ * the segment after continuing one that closes it (+ "of 2025"). "confirmed": a mention here
+ * names this chamber with no other Legislature's year attached. "possible": a mention here that
+ * is not confirmed (a chamberless number, or another session's year). Null: no mention here.
+ * All three texts plain.
+ */
+export function segmentMention(prev: string, cur: string, next: string, chamber: "S" | "A", number: string, session: number): "confirmed" | "possible" | null {
+  const ms = mentionsIn(cur, chamber, number, session);
+  if (!ms.length) return null;
+  for (const m of ms) {
+    if (!m.confirmed) continue;
+    const years: number[] = [];
+    if (!/[A-Za-z0-9]/.test(cur.slice(0, m.index))) years.push(...attachedYearsBefore(`${prev} `));
+    if (!/[A-Za-z0-9]/.test(cur.slice(m.end))) years.push(...attachedYearsAfter(`${cur.slice(m.end)} ${next}`));
+    if (years.every((y) => sessionOf(y) === sessionOf(session))) return "confirmed";
+  }
+  return "possible";
+}
+
 /** Whether `text` mentions this bill's number at all, confirmed or not (a chamberless number, or
  * one giving another Legislature's year): such a transcript is listed as not confirmed. */
 export function mentionsLoosely(text: string, chamber: "S" | "A", number: string): boolean {

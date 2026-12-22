@@ -34,6 +34,18 @@ const recordings = [
   // The year is said in the segment before: this is the 2025 bill, not S10571 of 2027.
   ["mtSearch007", "2027-02-07", "Senate Bill 10571 was vetoed.", "Let us recall the 2025"],
 ];
+// #177 review round 3 (G, MED): only a year attached to the mention blocks it, in the segment or
+// across the boundary right at the mention.
+recordings.push(
+  ["mtYear00001", "2027-02-08", "Senate Print 1234 is before the house.", "We closed the budget in 2025"],
+  ["mtYear00002", "2027-02-09", "Senate Print 2345, by Senator Krueger, an act to amend Chapter 56 of the Laws of 2019."],
+  ["mtYear00003", "2027-02-10", "Senate Print 3456 takes effect in 2029."],
+  // Possible, not confirmed: another session's year said with it, and a chamberless number.
+  ["mtPoss00001", "2027-02-11", "Senate Bill 4321 of 2025 was discussed again."],
+  ["mtPoss00002", "2027-02-12", "Bill Number 5432 was read."],
+);
+// Many recordings on one day: a by-date answer over the size budget (#177 review, round 3).
+for (let k = 1; k <= 60; k++) recordings.push([`mtDay${String(k).padStart(6, "0")}`, "2027-05-03", "The Senate is in session.", undefined, [], `Senate Session - 2027-05-03 part ${k} of a very long day, with a long descriptive title for the test`]);
 // Long turns naming S12 in many recordings: an answer over the size budget (#177 review, round 2).
 const LONG = (k) => `Turn ${k}. ` + "The sponsor spoke at length about the measure and its history. ".repeat(6) + "Senate Bill 12 is the subject. " + "Members asked about costs, the timeline and the agencies involved. ".repeat(6);
 for (let d = 1; d <= 14; d++) recordings.push([`mtBig${String(d).padStart(6, "0")}`, `2027-04-${String(d).padStart(2, "0")}`, LONG(1), LONG(0), [LONG(2), LONG(3), LONG(4)]]);
@@ -44,9 +56,9 @@ if (Database) {
   const lib = await import("../scripts/lib/machine-transcripts.js");
   const dir = join(tmp, "gen");
   mkdirSync(dir);
-  for (const [id, date, line, before, more = []] of recordings) {
+  for (const [id, date, line, before, more = [], longTitle] of recordings) {
     const source_id = `yt:${id}`;
-    const title = `Senate Session - ${date} (test)`;
+    const title = longTitle ?? `Senate Session - ${date} (test)`;
     const segments = [
       { i: 0, start_s: 0, end_s: 5, text: before ?? "The Senate will come to order.", speaker: { label: "SPEAKER_00", name_guess: null, name_source: null, confidence: null } },
       { i: 1, start_s: 5, end_s: 12, text: line, speaker: { label: "SPEAKER_01", name_guess: null, name_source: null, confidence: null } },
@@ -170,4 +182,48 @@ test("find_video_by_date with only a machine transcript that day never says noth
   assert.equal(body.machine_transcripts.length, 1);
   assert.doesNotMatch(body.notes.join(" "), /^Nothing found/m);
   assert.match(body.notes.join(" "), /machine transcripts/i);
+});
+
+// #177 review round 3 (G, MED): the year rule in the machine path is the finder's: attached only.
+test("machine path: a year in the segment before blocks only when it attaches to the mention", { skip }, async () => {
+  assert.deepEqual(idsOf(await machineBillMentions("S", "1234", 2027)), ["yt:mtYear00001"], "'...budget in 2025' then 'Senate Print 1234' is S1234");
+  assert.deepEqual(idsOf(await machineBillMentions("S", "2345", 2027)), ["yt:mtYear00002"], "the Laws of 2019 do not date the bill");
+  assert.deepEqual(idsOf(await machineBillMentions("S", "3456", 2027)), ["yt:mtYear00003"], "an effective date does not date the bill");
+  assert.deepEqual(idsOf(await machineBillMentions("S", "10571", 2027)).includes("yt:mtSearch007"), false, "'the 2025' then 'Senate Bill 10571' is the 2025 bill");
+});
+
+// #177 review round 3 (G, MED): unconfirmed machine hits are listed as possible, never dropped.
+test("machine path: an unconfirmed hit is a possible match, and the answer never says nothing was found", { skip }, async () => {
+  const m = await machineBillMentions("S", "4321", 2027);
+  assert.deepEqual(idsOf(m), []);
+  assert.deepEqual(m.possible.map((i) => i.recording.source_id), ["yt:mtPoss00001"]);
+  assert.match(m.possible[0].passages[0].text, /Senate Bill 4321 of 2025/);
+  const c = await machineBillMentions("S", "5432", 2027);
+  assert.deepEqual(c.possible.map((i) => i.recording.source_id), ["yt:mtPoss00002"]);
+  const { callTool } = await import("../dist/handlers.js");
+  const out = (await callTool(null, "find_bill_video", { print_no: "S4321", session_year: 2027 })).content[0].text;
+  const body = JSON.parse(out.split("\n\n---\n")[0]);
+  assert.equal(body.machine_transcripts_possible.length, 1);
+  assert.doesNotMatch(out, /was found in any source this server has/);
+  assert.match(body.notes.join(" "), /possible/i);
+  assert.match(out, /Possible machine-transcript matches/);
+});
+
+// #177 review round 3 (G, LOW): a by-date answer says "this day", never "name this bill"; the
+// count note is always there.
+test("find_video_by_date over the size budget: recordings of this day, with a count note, never 'name this bill'", { skip }, async () => {
+  const { callTool } = await import("../dist/handlers.js");
+  const { ANSWER_BUDGET } = await import("../dist/limits.js");
+  const out = (await callTool(null, "find_video_by_date", { date: "2027-05-03" })).content[0].text;
+  assert.ok(Buffer.byteLength(out, "utf8") <= ANSWER_BUDGET, `answer is ${Buffer.byteLength(out, "utf8")} bytes`);
+  assert.doesNotMatch(out, /name this bill/);
+  assert.match(out, /Machine transcripts: 60 recordings of this day; \d+ listed in machine_transcripts, \d+ more not listed in this answer\./);
+});
+
+test("every answer with machine transcripts carries their count in the footer", { skip }, async () => {
+  const { callTool } = await import("../dist/handlers.js");
+  const day = (await callTool(null, "find_video_by_date", { date: "2027-02-01" })).content[0].text;
+  assert.match(day.split("\n\n---\n")[1], /Machine transcripts: 1 recording of this day; 1 listed in machine_transcripts\./);
+  const bill = (await callTool(null, "find_bill_video", { print_no: "S6953", session_year: 2027 })).content[0].text;
+  assert.match(bill.split("\n\n---\n")[1], /Machine transcripts: 2 recordings name this bill; 2 listed in machine_transcripts\./);
 });

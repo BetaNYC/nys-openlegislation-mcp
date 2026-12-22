@@ -135,7 +135,14 @@ and a smaller segment count (a re-transcribed recording) as a note.
   `find_bill_discussion` confirms a mention (the chamber said; another Legislature's year never
   counts), with the segments around it as context. The search finds the number as speech
   recognition writes it ("S6953", "6953A", "10,571"); a passage shows "10,571" as "10571".
-  A mention split across two segments is missed.
+  A mention split across two segments is missed. A year in the segment before or after blocks a
+  mention only when it attaches right at it ("let us recall the 2025" + "Senate Bill 10571").
+- `find_bill_video` also lists `machine_transcripts_possible`: recordings whose mention is not
+  confirmed (a number without its chamber, or with another session's year), same limits. With
+  only possible matches, the answer never says nothing was found; it points to them.
+- The footer always has a count line for machine transcripts ("N recordings name this bill" or
+  "N recordings of this day", how many are listed, how many more are not), and one for possible
+  matches, so an answer cut to the size budget still says how many there are.
 - Links: YouTube opens at the second (`…watch?v=<id>&t=<s>`). The Assembly's Granicus player has
   no link to a second: its bill pages point at a bookmark (`meta_id`) and print the offset beside
   it ("(@ 04:14:02)"), and a machine-transcript moment has no bookmark. So a Granicus moment gives

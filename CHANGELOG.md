@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Machine transcripts in the local copy, the public corpus and the video tools** (#199). Export
+  format 1 (`schema/machine-transcript-export.v1.schema.json`, rules in
+  `docs/machine-transcripts.md`): one file per recording with the shared session clock's data key,
+  a sitting id separate from the source id (a joint hearing filmed by both chambers is one sitting,
+  two recordings), timed segments, the label "machine", and checks with a canonical hash the
+  pipeline can reproduce in Python. `scripts/import-machine-transcripts.js` imports a generation
+  folder into an explicit `--db` only: a manifest that does not verify refuses the whole
+  generation (nothing written); a bad file is rejected whole and reported while the others go on;
+  upsert by source id; an unchanged file is a no-op; official transcript tables are never touched.
+  Corpus schema 4: `video_sittings`, `video_recordings`, `machine_transcripts`,
+  `machine_transcript_segments` and the FTS5 index `machine_transcript_fts`, created empty by
+  `fetch-data.js` and `sync.js` so every release ships them (the same bump counts the Assembly
+  transcript link quarantine table, #202). `find_video_by_date` and `find_bill_video` list
+  matching machine transcripts in their own `machine_transcripts` field, labeled
+  "machine transcript", with links that open YouTube at the second and give the Granicus clip with
+  its offset; speaker names only as labeled machine guesses, none for the Assembly. `about_data`
+  has a new source, `machine-transcripts` (BetaNYC, not official). `npm run rehearse` imports,
+  asks, refuses a corrupt export generation and rolls back. How generations reach a host is a
+  design note pending a decision (`docs/machine-transcripts-transport.md`, #192).
 - **`find_bill_video`: floor moments for Senate floor sessions** (#155, step 1; epic #153). Each
   Senate floor event now carries `moments`: every block of that day's floor transcript where the
   bill, an amendment, its same-as bill or its substitute is read, from "THE SECRETARY: Calendar

@@ -1,0 +1,134 @@
+# Machine transcripts: export format 1, import, and how answers show them
+
+Issue #199 (WS7). Last revised 2026-12-22.
+
+A **machine transcript** is text made by BetaNYC's speech recognition from a video of the
+Legislature. It is never the official record. Every file, row and answer says "machine transcript"
+(never just "transcript"), and answers keep it apart from the official transcripts and records.
+
+## The export (format 1)
+
+One JSON file per recording, written by the video pipeline, named
+`<source_id with ":" replaced by "_">.machine-transcript.json` (`yt_AbCdEfGhIjK.machine-transcript.json`,
+`granicus_9648.machine-transcript.json`), UTF-8, written to a temporary name and renamed.
+
+The schema: [`schema/machine-transcript-export.v1.schema.json`](../schema/machine-transcript-export.v1.schema.json).
+Fixtures: [`test/fixtures/machine-transcripts/`](../test/fixtures/machine-transcripts/) (a Senate floor day on
+YouTube, an Assembly floor clip on Granicus, a joint budget hearing with two recordings of one sitting;
+`make-fixtures.mjs` makes them).
+
+| Field | What it holds |
+|---|---|
+| `format` | `1` |
+| `kind_of_text` | `"machine transcript"` |
+| `label` | `"machine"`; anything else is rejected |
+| `source_id` | `yt:<11-character id>` or `granicus:<clip id>`, the stable source id (`sourceIdOf`) |
+| `sitting_id` | `<chamber>:<event_date>:<kind>:<session_type>:<ordinal>`, e.g. `joint:2027-01-27:hearing:regular:1`. The sitting is separate from the recording: a joint hearing filmed by both chambers is one sitting with two recordings |
+| `data_key` | exactly what the shared session clock's `dataKey()` builds (`src/sessionClock.ts`, `scripts/lib/session-clock.js`, `pipeline/common/session_clock.py`) from its own fields and `media.title`: `session_year` (odd), `event_date` (New York date), `calendar_year`, `chamber`, `chambers`, `kind`, `session_type`, `source_id`, `term_year`, `fiscal_year` |
+| `media` | `url` (YouTube: `https://www.youtube.com/watch?v=<id>`; Granicus: `https://nystateassembly.granicus.com/MediaPlayer.php?view_id=<n>&clip_id=<clip>`, no `meta_id`), `duration_s`, `title`, `published_at` (ISO with offset, or null), `sha256_audio` (or null) |
+| `asr` | `engine`, `engine_version` (or null), `pipeline_commit` (40 hex, or null), `made_at` (ISO with offset), `language` (`"en"`), `chunked` |
+| `segments` | `[{ i, start_s, end_s, text, speaker: { label, name_guess, name_source, confidence } }]` |
+| `checks` | `segments` (count), `chars` (Unicode code points of all text), `content_sha256` |
+
+Rules the importer checks beyond the schema (`scripts/lib/machine-transcripts.js` `validateExport`):
+
+- `data_key` equals `dataKey()` of its own fields; `sitting_id` agrees with it (chamber, date, kind,
+  session type). A sitting two recordings share must have the same data key in both files.
+- Segments are numbered 0, 1, 2... in order; each ends after it starts; none starts before the one
+  before it ends (no overlap); none ends after `duration_s`.
+- Times, `duration_s` and `confidence` are whole milliseconds (multiples of 0.001).
+- `speaker.label` is `SPEAKER_<n>` or null. `name_guess` and `name_source` come together or not at
+  all; `name_source` is `cue`, `voiceprint` or `official-transcript-alignment`. An Assembly
+  recording (`granicus:`) carries no name guesses until an Assembly voiceprint library exists (#189).
+- No field the schema does not name, at any level. No field other than segment text may hold a
+  file path, an email address, a file URL or a login word: the corpus is public.
+- `checks` match the segments.
+
+### The canonical segments and `content_sha256`
+
+`content_sha256` is the SHA-256 (hex) of this UTF-8 text: a JSON array with one array per segment,
+`[i, start_ms, end_ms, text, label, name_guess, name_source, confidence_thousandths]`, times and
+confidence as integers (`round(x * 1000)`), nulls as `null`, no spaces. In Python:
+
+```python
+import hashlib, json
+rows = [[s["i"], round(s["start_s"] * 1000), round(s["end_s"] * 1000), s["text"],
+         s["speaker"]["label"], s["speaker"]["name_guess"], s["speaker"]["name_source"],
+         None if s["speaker"]["confidence"] is None else round(s["speaker"]["confidence"] * 1000)]
+        for s in segments]
+content_sha256 = hashlib.sha256(json.dumps(rows, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+chars = sum(len(s["text"]) for s in segments)   # code points, as JavaScript's [...text].length
+```
+
+Because times are whole milliseconds, both languages round the same way.
+
+## The generation manifest
+
+A folder handed to the importer is one **generation**: the export files and a `manifest.json`:
+
+```json
+{ "format": 1, "kind": "machine-transcript-export", "generation": "mt-2027-01-07-a1b2c3d",
+  "created_at": "2027-01-07T03:10:00-05:00",
+  "files": [{ "name": "yt_….machine-transcript.json", "sha256": "…", "bytes": 12345, "segments": 412 }],
+  "counts": { "files": 1, "segments": 412 } }
+```
+
+`node scripts/import-machine-transcripts.js manifest --dir=<folder> --generation=<id>` writes one
+(the exporter can do the same in Python). How a generation travels to a host is in
+[machine-transcripts-transport.md](machine-transcripts-transport.md).
+
+## Import
+
+```bash
+node scripts/import-machine-transcripts.js --db=<corpus.db> --dir=<generation folder>
+```
+
+- `--db` is required and must exist. There is no default and `NYS_CORPUS_DB` is ignored, so an
+  import never writes into the copy a server is reading. Import into the build copy, then
+  `build-release.js`, `verify-release.js`, `pull-corpus.sh`.
+- The manifest must list exactly the folder's export files with matching SHA-256, sizes and
+  segment counts; otherwise the **whole generation is refused** and nothing is written (exit 3).
+- Each file is then checked; a bad file is **rejected whole** and reported, its earlier rows (if
+  any) kept, and the others imported (exit 1).
+- Upsert by `source_id`. A file identical to what is stored is a no-op; a repeat import writes
+  nothing. Changed details with the same segments update the recording only; changed segments
+  replace that recording's segments and their search index.
+- Official tables (`floor_transcripts`, `hearing_transcripts`, `assembly_transcripts`) are never
+  read or written.
+
+Tables (schema version 4): `video_sittings`, `video_recordings`, `machine_transcripts` (label
+`machine`, enforced by a CHECK), `machine_transcript_segments`, and the FTS5 index
+`machine_transcript_fts`. `sync_state` gets `machine_transcripts_imported_at`, `_generation` and
+`_count`, written only when something changed. `fetch-data.js` and `sync.js` create the tables
+empty, so every corpus release ships them; `verify-release.js` treats them as growing by design,
+and a smaller segment count (a re-transcribed recording) as a note.
+
+## In answers
+
+- `find_video_by_date` and `find_bill_video` add a `machine_transcripts` list beside `events`
+  (never inside them), only when there is one. Each item: `label: "machine transcript"`, its
+  `sitting` (id, date, session year, chamber and chambers, kind, session type, fiscal year), the
+  `recording` (source id, title, URL, duration) and `made` (engine, when, generation).
+- `find_video_by_date`: every recording that day; a joint sitting is found from either chamber;
+  `opens_at` links to where speech starts.
+- `find_bill_video`: passages (at most 3 per recording, 10 recordings) whose segment names the
+  bill in its own session, confirmed the way `find_bill_discussion` confirms a mention (the
+  chamber said; another Legislature's year never counts), with the segments around it as context.
+  A mention split across two segments is missed.
+- Links: YouTube opens at the second (`…watch?v=<id>&t=<s>`). The Assembly's Granicus player has
+  no link to a second: its bill pages point at a bookmark (`meta_id`) and print the offset beside
+  it ("(@ 04:14:02)"), and a machine-transcript moment has no bookmark. So a Granicus moment gives
+  the clip link, `offset` (HH:MM:SS), `opens_at_second: false` and a sentence saying to go to the
+  offset.
+- Speaker names: only where the export carries a guess, shown as
+  `{ label, name_guess, name_source, is_guess: true }`; otherwise no name. Assembly: never.
+- The answer's source lines add one for machine transcripts, with the import date; `about_data`
+  has a source of its own, `machine-transcripts`, published by BetaNYC, not official.
+- Not yet: `search_remarks` and `find_bill_discussion` do not include machine-transcript passages
+  (follow-up; their answers are about official transcripts and the speaker labels they print).
+
+## Open questions (BetaNYC to decide)
+
+- Should the public corpus carry `name_guess` (plan risk 7)? Today it does, labeled as a guess.
+- The sitting ordinal when two floor sittings share a day (M4): today the exporter sets it.
+- Transport (#192): a public versioned data release, or a copy to the server.

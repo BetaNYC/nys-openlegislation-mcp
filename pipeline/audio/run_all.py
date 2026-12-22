@@ -195,20 +195,28 @@ def done_ids(year):
         return set()
 
 
+UNDATED = "0000-00-00"   # no stated date: sorts last, never names a transcript file
+
+
 def video_info(year, vid):
-    """(kind name, date or None, date source, title, hours) from the video's info.json."""
+    """(kind name, date or None, date source, title, hours) from the video's info.json. The date
+    comes from the title only. The upload date is a guess (a session is often uploaded the next
+    day): it is never the date, never picks an official transcript (upload_guess() reads it)."""
     info = read_json(f"{A}/{year}/{vid}.info.json", {})
     t = info.get("title", "")
-    day, src = titles.title_date(t), "title"
-    if day is None:
-        day, src = titles.upload_date(info), "upload"
-    return titles.title_kind(t), day, (src if day else None), t, (info.get("duration") or 0) / 3600
+    day = titles.title_date(t)
+    return titles.title_kind(t), day, ("title" if day else None), t, (info.get("duration") or 0) / 3600
+
+
+def upload_guess(year, vid):
+    """yt-dlp's upload date, labeled a guess wherever it is written down."""
+    return titles.upload_date(read_json(f"{A}/{year}/{vid}.info.json", {}))
 
 
 def video_meta(year, vid):
     """(kind, date, title, hours): kind is the queue order, 0 floor, 1 committee or hearing, 2 other."""
     kind, day, _, t, hours = video_info(year, vid)
-    return titles.QUEUE_ORDER[kind], day.isoformat() if day else "0000-00-00", t, hours
+    return titles.QUEUE_ORDER[kind], day.isoformat() if day else UNDATED, t, hours
 
 
 def find_year(vid):
@@ -368,7 +376,7 @@ def dictionary_missing():
             continue
         kind, date, _, _ = video_meta(year, vid)
         steno = f"work/steno/steno_{date}.txt"
-        if kind == 0 and os.path.exists(f"{H}/{steno}"):
+        if kind == 0 and date != UNDATED and os.path.exists(f"{H}/{steno}"):
             run([PY, "dictionary_candidates.py", "--steno", steno, "--date", date, "--", vid], vid, "dictionary")
 
 
@@ -400,32 +408,89 @@ def readable(path, seconds=20):
 
 
 # --- metadata, manifest, delivery ----------------------------------------------------------------
-def write_meta(vid):
-    """out/<id>.meta.json with the data key (datakey.py). Never rewrites an existing one."""
-    path = out(vid, ".meta.json")
-    if complete_json(path):
-        return True
+META_VERSION = 3        # 3: event_date only from a stated date (title, Granicus), never a guess
+KEY_FIELDS = ("chamber", "kind", "source_id", "event_date", "calendar_year", "session_year", "term_year")
+LEGACY_FIELDS = ("year", "date")
+
+
+def _iso_day(s):
+    try:
+        return dt.date.fromisoformat(str(s)) if s else None
+    except ValueError:
+        return None
+
+
+def meta_current(m):
+    return bool(m) and m.get("meta_version", 0) >= META_VERSION and all(k in m for k in KEY_FIELDS)
+
+
+def fresh_meta(vid, old=None):
+    """The metadata this version writes, or None if the facts are not here."""
     if assembly.is_assembly(vid):
         c = ASM.get(vid)
-        if not c:
-            return False
-        try:
-            day = dt.date.fromisoformat(c["date"])
-        except ValueError:
-            day = None
-        meta = {"meta_version": 2, "id": vid, "title": c["title"], "hours": c["hours"],
-                "caption_status": c["caption_status"],
-                "clip_dir": os.path.relpath(c["dir"], os.path.dirname(os.path.dirname(os.path.dirname(c["dir"])))),
-                **datakey.record_key(chamber=titles.chamber_of(c["title"], "assembly"), kind=c["kind_name"],
+        if c:
+            day = _iso_day(c["date"])
+            return {"meta_version": META_VERSION, "id": vid, "title": c["title"], "hours": c["hours"],
+                    "caption_status": c["caption_status"],
+                    "clip_dir": os.path.relpath(c["dir"], os.path.dirname(os.path.dirname(os.path.dirname(c["dir"])))),
+                    **datakey.record_key(chamber=titles.chamber_of(c["title"], "assembly"), kind=c["kind_name"],
+                                         event_date=day, vid=vid)}
+        if not old:
+            return None
+        # No clip folder here: the old metadata's own Granicus date is a stated date.
+        t = old.get("title") or ""
+        day = _iso_day(old.get("event_date")) or _iso_day(old.get("date"))
+        return {"meta_version": META_VERSION, "id": vid,
+                **datakey.record_key(chamber=titles.chamber_of(t, "assembly"), kind=titles.title_kind(t),
                                      event_date=day, vid=vid)}
-    else:
-        year = find_year(vid)
-        if not year:
-            return False
-        kind, day, src, t, hours = video_info(year, vid)
-        meta = {"meta_version": 2, "id": vid, "title": t, "hours": round(hours, 2), "date_source": src,
-                **datakey.record_key(chamber=titles.chamber_of(t, "senate"), kind=kind, event_date=day, vid=vid)}
-    write_json_atomic(path, meta)
+    year = find_year(vid)
+    if not year:
+        return None
+    kind, day, src, t, hours = video_info(year, vid)
+    meta = {"meta_version": META_VERSION, "id": vid, "title": t, "hours": round(hours, 2), "date_source": src,
+            **datakey.record_key(chamber=titles.chamber_of(t, "senate"), kind=kind, event_date=day, vid=vid)}
+    guess = None if day else upload_guess(year, vid)
+    if guess:
+        meta["upload_date_guess"] = guess.isoformat()   # a guess: not event_date, not published
+    return meta
+
+
+def merge_meta(old, new):
+    """An older file upgraded: the data key from this version (an old stated date fills a gap; an
+    old guessed one does not), every other known old value kept, old bare fields under "legacy"."""
+    if not old:
+        return new
+    m = dict(new)
+    guessed = old.get("date_source") == "upload"
+    if m.get("event_date") is None and not guessed:
+        day = _iso_day(old.get("event_date"))
+        if day:
+            m.update(datakey.record_key(chamber=m["chamber"], kind=m["kind"], event_date=day, vid=old.get("id") or m["id"]))
+    legacy = {k: old[k] for k in LEGACY_FIELDS if k in old}
+    if "kind" in old and not isinstance(old["kind"], str):
+        legacy["kind"] = old["kind"]
+    for k, v in old.items():
+        if k in KEY_FIELDS or k in LEGACY_FIELDS or k in ("meta_version", "date_source", "legacy") or v is None:
+            continue
+        m[k] = v
+    if guessed and m.get("event_date") is None and old.get("event_date"):
+        m.setdefault("upload_date_guess", old["event_date"])
+    if legacy or old.get("legacy"):
+        m["legacy"] = {**(old.get("legacy") or {}), **legacy}
+    return m
+
+
+def write_meta(vid):
+    """out/<id>.meta.json with the data key (datakey.py). Written once; an older file that lacks
+    fields (or carries a guessed date) is upgraded in place, keeping its known values."""
+    path = out(vid, ".meta.json")
+    old = read_json(path)
+    if meta_current(old):
+        return True
+    new = fresh_meta(vid, old)
+    if new is None:
+        return old is not None      # an old file the facts here cannot upgrade stays as it is
+    write_json_atomic(path, merge_meta(old, new))
     return True
 
 
@@ -484,12 +549,12 @@ def reconcile():
     # Assembly clips an old version finished (words and voiceprints) without metadata
     for c in assembly.clips(ASM_ROOTS, None, "all") if ASM_ROOTS else []:
         vid = c["id"]
-        if not os.path.exists(out(vid, ".meta.json")) and words_ok(vid) and emb_ok(vid):
+        if not meta_current(read_json(out(vid, ".meta.json"))) and words_ok(vid) and emb_ok(vid):
             ASM[vid] = c
             if write_meta(vid):
                 ids.add(vid)
     for vid in sorted(ids):
-        if not assembly.is_assembly(vid) and not write_meta(vid):
+        if not write_meta(vid) and not assembly.is_assembly(vid):   # also upgrades old metadata
             continue                     # no info.json here (a helper's copy): leave it
         if not bundle_complete(vid):
             continue
@@ -576,7 +641,7 @@ def process(pick):
         chamber, hours = "senate", video_meta(year, vid)[3]
         steno = f"work/steno/steno_{date}.txt"
         args = ["name.py", "--emb", "titanetsent", "--thr", "0.6", "--use-lib", "out/lib_floor.npz", "--quiet"]
-        used_steno = kind == 0 and os.path.exists(f"{H}/{steno}")
+        used_steno = kind == 0 and date != UNDATED and os.path.exists(f"{H}/{steno}")   # a stated date only
         if used_steno:
             args += ["--steno", steno]
         ok = (

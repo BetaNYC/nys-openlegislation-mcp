@@ -111,11 +111,46 @@ class Batch(unittest.TestCase):
         self.assertNotEqual(kind, 0)
         self.assertEqual(date, "2027-01-06")
 
-    def test_video_meta_undated_falls_back_to_upload_date(self):
+    def test_video_meta_undated_has_no_date(self):
+        # #177 review (Lane A MED): the upload date is a guess; it never stands in for the date
         self.s.add_video(2027, "u", "Senate press event", upload_date="20270107")
         with self.s.guard():
             self.start()
-            self.assertEqual(run_all.video_meta("2027", "u")[1], "2027-01-07")
+            self.assertEqual(run_all.video_meta("2027", "u")[1], "0000-00-00")
+
+    def test_undated_title_never_picks_an_official_transcript(self):
+        # #177 review (Lane A MED): an undated floor video uploaded the next day must not be named
+        # from that day's official transcript
+        self.s.add_video(2027, "u", "Senate Session", upload_date="20270107")
+        steno = os.path.join(self.s.diar, "work", "steno")
+        os.makedirs(steno)
+        open(os.path.join(steno, "steno_2027-01-07.txt"), "w").write("fixture\n")
+        cmds = []
+        with self.s.guard():
+            self.start()
+            fake = run_all.run
+            run_all.run = lambda cmd, vid, step: (cmds.append(cmd), fake(cmd, vid, step))[1]
+            run_all.main()
+            run_all.dictionary_missing()
+        self.assertTrue(cmds)
+        self.assertFalse(any("--steno" in c for c in cmds), cmds)
+        m = json.load(open(os.path.join(self.out, "u.meta.json")))
+        self.assertIsNone(m["event_date"])
+        self.assertIsNone(m["session_year"])
+        self.assertEqual(m["upload_date_guess"], "2027-01-07")
+
+    def test_dated_floor_session_uses_its_official_transcript(self):
+        self.s.add_video(2027, "d", "Senate Session 01/06/2027")
+        steno = os.path.join(self.s.diar, "work", "steno")
+        os.makedirs(steno)
+        open(os.path.join(steno, "steno_2027-01-06.txt"), "w").write("fixture\n")
+        cmds = []
+        with self.s.guard():
+            self.start()
+            fake = run_all.run
+            run_all.run = lambda cmd, vid, step: (cmds.append(cmd), fake(cmd, vid, step))[1]
+            run_all.main()
+        self.assertTrue(any("--steno" in c for c in cmds), cmds)
 
     # --- delivery (H1) ---------------------------------------------------------------------------
     def test_delivery_error(self):
@@ -258,6 +293,48 @@ class Batch(unittest.TestCase):
             run_all.SH.mark_done("asm-9603")
             run_all.main()
         self.assertTrue(os.path.exists(os.path.join(self.out, "asm-9603.meta.json")))
+
+    def old_assembly_clip(self, clip_id):
+        root = os.path.join(self.s.root, "archive")
+        self.s.add_clip(root, "sessions", "2027-01-06", clip_id)
+        vid = f"asm-{clip_id}"
+        json.dump({"words": []}, open(os.path.join(self.out, f"{vid}.asr.json"), "w"))
+        open(os.path.join(self.out, f"{vid}.titanetsent.emb.npy"), "wb").write(b"\x93NUMPY")
+        json.dump([], open(os.path.join(self.out, f"{vid}.titanetsent.seg.json"), "w"))
+        # what the old batch wrote: no data key, a numeric kind, bare "year"
+        json.dump({"id": vid, "kind": 0, "year": "2027", "date": "2027-01-06", "title": "Old title",
+                   "hours": 1.0, "caption_status": "none", "chamber": "assembly", "clip_dir": "sessions/2027/x"},
+                  open(os.path.join(self.out, f"{vid}.meta.json"), "w"))
+        return root, vid
+
+    def test_old_assembly_metadata_is_upgraded(self):
+        # #177 review (Lane A MED): old metadata without event_date stayed unexportable
+        for with_clips in (True, False):
+            with self.subTest(with_clips=with_clips):
+                root, vid = self.old_assembly_clip(9610 + with_clips)
+                with self.s.guard():
+                    self.start(**({"ASSEMBLY": root} if with_clips else {}))
+                    run_all.SH.mark_done(vid)
+                    run_all.reconcile()
+                m = json.load(open(os.path.join(self.out, f"{vid}.meta.json")))
+                self.assertEqual((m["event_date"], m["session_year"], m["calendar_year"], m["term_year"]),
+                                 ("2027-01-06", 2027, 2027, 1))
+                self.assertEqual((m["chamber"], m["source_id"]), ("assembly", f"granicus:{9610 + with_clips}"))
+                self.assertEqual(m["title"], "Old title")           # known values are kept
+                self.assertEqual(m["clip_dir"], "sessions/2027/x")
+                self.assertNotIn("year", m)
+                self.assertEqual(m["legacy"]["year"], "2027")
+                self.assertIsInstance(m["kind"], str)
+
+    def test_current_metadata_is_not_rewritten(self):
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        with self.s.guard():
+            self.start()
+            run_all.main()
+            p = os.path.join(self.out, "a.meta.json")
+            before = os.stat(p).st_mtime_ns, open(p).read()
+            run_all.reconcile()
+            self.assertEqual((os.stat(p).st_mtime_ns, open(p).read()), before)
 
     def test_old_done_marker_with_half_outputs_is_queued(self):
         root = os.path.join(self.s.root, "archive")

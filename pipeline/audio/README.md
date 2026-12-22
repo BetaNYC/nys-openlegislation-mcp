@@ -186,7 +186,10 @@ video is still found. Known means: in any year's `urls.txt`, `done.txt` or `skip
   (`titles.py`: `MM/DD/YYYY` or `MM/DD/YY`, or a month name). A video from Dec 31 first seen on
   Jan 1 is filed under the old year, not dropped.
 - A title with no date is kept: it goes on the current New York calendar year's list and is also
-  written to `undated.txt`. Its date in the metadata then comes from YouTube's upload date.
+  written to `undated.txt`. Its metadata has no date (`event_date` and the year fields are null);
+  YouTube's upload date is written as `upload_date_guess` only, and never picks an official
+  transcript. Metadata from an older version that lacks fields is upgraded in place at start,
+  keeping its known values.
 - Kind, from the title: "hearing" wins over "session" ("Joint Legislative Budget Hearing – 2027
   Session 01/06/27" is a hearing), then committee or meeting, then session (floor), else event.
   The batch's `video_meta` uses the same parser.

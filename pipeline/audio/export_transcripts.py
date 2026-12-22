@@ -1032,8 +1032,10 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
 
     mass = bool(base["unknown"]) or is_mass_retract(len(retracted), len(prev_files), len(staged))
     refused = mass and not allow_mass_retract
-    report = {"at": ny_iso(when), "baseline": base["unknown"] or base["note"], "unexportable": unexportable,
-              "pending": pending, "kept": kept, "retracted": retracted}
+    odd = base["unknown"] or (base["note"] if base["generation"] and not base["note"].startswith("generation ") else None)
+    report = {"at": ny_iso(when), "unexportable": unexportable, "pending": pending, "kept": kept, "retracted": retracted}
+    if odd:
+        report["baseline"] = odd     # only when LATEST is lost or the published set unknown: a quiet run stays quiet
     if refused and base["unknown"]:
         report["refused"] = (f"the published baseline is unknown: {base['unknown']}; nothing can be counted as "
                              "retracted, so not written. Restore LATEST or the manifest; if a fresh published set "
@@ -1045,7 +1047,7 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
     # the reason file is written on every run, a refused one too; the published side (generations,
     # LATEST, sittings.json) only when a generation may be written
     write_atomic(os.path.join(out, "unexportable.json"), encode(report))
-    result = {"generation": None, "baseline": report["baseline"], "exported": exported, "unchanged": unchanged,
+    result = {"generation": None, "baseline": base["unknown"] or base["note"], "exported": exported, "unchanged": unchanged,
               "kept": kept, "retracted": retracted, "pending": pending, "unexportable": unexportable, "refused": refused}
     if refused:
         log(f"export: WARN {report['refused']}")

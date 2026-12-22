@@ -800,6 +800,250 @@ class ReviewRound2(Base):
             self.assertTrue(lines[0].startswith("FAIL Config"), lines)
 
 
+class HealthyNight(Base):
+    """A night with nothing wrong: every line OK, no warning, session days covered."""
+
+    def test_healthy_night_is_all_ok(self):
+        out = os.path.join(self.s.diar, "out")
+        p = os.path.join(out, "runs.jsonl")
+        with open(p) as f:
+            rows = [l for l in f if '"failed"' not in l]
+        self.write(p, "".join(rows))
+        self.write(os.path.join(out, "old0000000a.meta.json"), json.dumps(
+            {"meta_version": 2, "chamber": "senate", "kind": "floor", "event_date": "2027-01-05",
+             "date_source": "title", "title": "Senate Session 01/05/27"}))
+        self.write(os.path.join(out, "asm-9600.meta.json"), json.dumps(
+            {"meta_version": 2, "chamber": "assembly", "kind": "floor", "event_date": "2027-01-05"}))
+        self.write(self.session_days, "2027-01-05\n2027-01-06\n")
+        self.write(self.assembly_days, "2027-01-05\n2027-01-06\n")
+        code, lines = self.report()
+        self.assertEqual(code, 0, "\n".join(lines))
+        self.assertIn("0 failing, 0 warning, 4 ok", lines[0])
+        for l in lines[1:]:
+            self.assertTrue(l.startswith("OK"), "\n".join(lines))
+
+
+class ReviewRound3(Base):
+    """Third review (#177): evidence counts by content inside the window, never by shape."""
+    LATER = "2027-01-08T05:00:00-05:00"
+
+    def runs(self, *rows):
+        p = os.path.join(self.s.diar, "out", "runs.jsonl")
+        with open(p) as f:
+            text = f.read()
+        self.write(p, text + "".join(json.dumps(r) + "\n" for r in rows))
+
+    # :454 runs.jsonl rows ---------------------------------------------------------------------
+    def test_runs_row_with_a_bad_time_or_unknown_result_is_a_failure(self):
+        self.runs({"at": "2027-01-07T99:00:00", "id": "ddddddddddd", "chamber": "senate", "kind": 0,
+                   "result": "ok"})
+        code, lines = self.report()
+        l = self.line(lines, "Transcription")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("unreadable time", l)
+        self.good_night()
+        self.runs({"at": "2027-01-07T01:30:00", "id": "ddddddddddd", "chamber": "senate", "kind": 0,
+                   "result": "maybe"})
+        code, lines = self.report()
+        l = self.line(lines, "Transcription")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("unknown result", l)
+
+    # :364 truncated step lines ----------------------------------------------------------------
+    def test_truncated_step_lines_do_not_count_as_done(self):
+        for n, cut in ((6, f"{NIGHT} 21:00:40 discovery:"), (8, f"{NIGHT} 22:40:00 download:"),
+                       (9, "2027-01-07 02:10:00 batch:"),
+                       (6, f"{NIGHT} 21:00:40 discovery: ok, listed 62 videos in 2 page(s); new: 2027: 2, 20")):
+            log = self.read_log()
+            log[n] = cut
+            self.nightly_log(log)
+            code, lines = self.report()
+            l = self.line(lines, "Senate nightly")
+            self.assertTrue(l.startswith("FAIL"), (cut, l))
+            self.good_night()
+
+    def test_skipped_batch_is_not_ok(self):
+        log = self.read_log()
+        log[9] = "2027-01-07 02:10:00 batch: already running; not started"
+        self.nightly_log(log)
+        code, lines = self.report()
+        l = self.line(lines, "Senate nightly")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("batch", l)
+
+    # :380 tonight's start is required ---------------------------------------------------------
+    def test_yesterdays_unfinished_run_and_a_busy_batch_log_is_did_not_run(self):
+        log = self.read_log()
+        self.nightly_log(log[:4])                     # Jan 5: no batch end; Jan 6: nothing
+        self.write(os.path.join(self.s.diar, "run_all.log"), "x\n", mtime="2027-01-07T04:30:00-05:00")
+        code, lines = self.report()
+        l = self.line(lines, "Senate nightly")
+        self.assertTrue(l.startswith("FAIL Senate nightly: did not run"), l)
+
+    # :73 future evidence ----------------------------------------------------------------------
+    def test_a_record_two_minutes_ahead_is_not_evidence(self):
+        self.archive_record("done", {"6": (3, 1, 2, 0)}, finished=utc("2027-01-07T05:02:00-05:00"))
+        code, lines = self.report()
+        l = self.line(lines, "Assembly archive")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("future", l)
+
+    def test_a_future_batch_log_is_not_a_sign_of_life(self):
+        log = self.read_log()
+        self.nightly_log(log[:-1])                    # no batch end line
+        self.write(os.path.join(self.s.diar, "run_all.log"), "x\n", mtime="2099-01-07T04:30:00-05:00")
+        code, lines = self.report()
+        l = self.line(lines, "Senate nightly")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertNotIn("still running", l)
+        self.assertIn("future", l)
+
+    # :271 file names alone ---------------------------------------------------------------------
+    def test_file_names_alone_do_not_prove_the_audio_folder(self):
+        for shape in ("empty", "dir"):
+            root = os.path.join(self.s.root, f"fake-{shape}")
+            y = os.path.join(root, "2027")
+            if shape == "empty":
+                self.write(os.path.join(y, "urls.txt"), "")
+            else:
+                os.makedirs(os.path.join(y, "urls.txt"))
+            cfg = self.job("Senate nightly", audio_root=root)
+            code, lines = self.report(cfg)
+            l = self.line(lines, "Senate nightly")
+            self.assertTrue(l.startswith("FAIL"), (shape, l))
+            self.assertIn("not mounted", l)
+
+    def test_a_mounted_audio_folder_is_evidence(self):
+        root = os.path.join(self.s.root, "share")
+        os.makedirs(os.path.join(root, "2027"))
+        real = morning.is_mount
+        morning.is_mount = lambda p: os.path.abspath(p) == os.path.abspath(root)
+        self.addCleanup(setattr, morning, "is_mount", real)
+        cfg = self.job("Senate nightly", audio_root=root, mount_point=root)
+        code, lines = self.report(cfg)
+        l = self.line(lines, "Senate nightly")
+        self.assertTrue(l.startswith("OK"), l)
+        self.assertIn("still waiting 0", l)
+
+    # :683 provenance in the record wins ---------------------------------------------------------
+    def test_assembly_named_file_with_a_senate_upload_date_does_not_clear(self):
+        out = os.path.join(self.s.diar, "out")
+        os.remove(os.path.join(out, "aaaaaaaaaaa.meta.json"))
+        self.write(os.path.join(out, "asm-9701.meta.json"), json.dumps(
+            {"meta_version": 2, "chamber": "senate", "kind": "floor", "event_date": NIGHT,
+             "date_source": "upload"}))
+        code, lines = self.report(now=self.LATER)
+        self.assertTrue(self.line(lines, "Session day 2027-01-06 senate").startswith("FAIL"), lines)
+
+    def test_legacy_meta_with_a_title_date_clears_the_day(self):
+        out = os.path.join(self.s.diar, "out")
+        meta = {"meta_version": 1, "chamber": "senate", "kind": "floor", "event_date": NIGHT,
+                "title": "Senate Session 01/06/27"}
+        self.write(os.path.join(out, "aaaaaaaaaaa.meta.json"), json.dumps(meta))
+        code, lines = self.report(now=self.LATER)
+        self.assertFalse([l for l in lines if "Session day 2027-01-06 senate" in l], lines)
+        self.write(os.path.join(out, "aaaaaaaaaaa.meta.json"),
+                   json.dumps(meta | {"title": "Senate Session"}))       # no date in the title
+        code, lines = self.report(now=self.LATER)
+        self.assertTrue(self.line(lines, "Session day 2027-01-06 senate").startswith("FAIL"), lines)
+
+    def test_joint_transcript_in_the_senate_out_counts_for_the_assembly(self):
+        self.write(os.path.join(self.s.diar, "out", "jjjjjjjjjjj.meta.json"), json.dumps(
+            {"meta_version": 2, "chamber": "joint", "kind": "floor", "event_date": NIGHT,
+             "date_source": "title", "title": "Joint Session 01/06/27"}))
+        asm_out = os.path.join(self.s.root, "asm-out")
+        os.makedirs(asm_out)
+        cfg = self.load_config()
+        cfg["session_days"]["assembly"]["out"] = asm_out
+        code, lines = self.report(cfg, now=self.LATER)
+        self.assertFalse([l for l in lines if "Session day" in l], lines)
+
+    # :717 short captioned clip --------------------------------------------------------------------
+    def test_short_captioned_clip_needs_a_usable_caption_file(self):
+        d = self.s.add_clip(self.archive_root, "sessions", NIGHT, 9701, hours=0.05, captions="yes")
+        code, lines = self.report(now=self.LATER)
+        self.assertTrue(self.line(lines, "Session day 2027-01-06 assembly").startswith("FAIL"), lines)
+        self.write(os.path.join(d, "captions.vtt"), "")
+        code, lines = self.report(now=self.LATER)
+        self.assertTrue(self.line(lines, "Session day 2027-01-06 assembly").startswith("FAIL"), lines)
+        self.write(os.path.join(d, "captions.vtt"), "WEBVTT\n\n1\n00:00:00.000 --> 00:02:00.000\n"
+                   + " ".join(["word"] * 200) + "\n")
+        code, lines = self.report(now=self.LATER)
+        self.assertFalse([l for l in lines if "Session day" in l], lines)
+
+    # :852 FIFOs never block -----------------------------------------------------------------------
+    def test_a_fifo_config_or_log_does_not_hang(self):
+        fifo = os.path.join(self.s.root, "cfg.fifo")
+        os.mkfifo(fifo)
+        t0 = time.time()
+        code, lines = self.report(fifo)
+        self.assertEqual(code, 2, lines)
+        self.assertTrue(lines[0].startswith("FAIL Config"), lines)
+        log = os.path.join(self.s.root, "log.fifo")
+        os.mkfifo(log)
+        code, lines = self.report(self.load_config() | {"log": log})
+        self.assertLess(time.time() - t0, 5)
+        self.assertIn("FAIL Log", "\n".join(lines))
+
+    # :571 no paths, even with spaces ---------------------------------------------------------------
+    def test_record_failure_text_never_prints_a_path(self):
+        rec = self.write(os.path.join(self.s.root, "refresh.json"), json.dumps(
+            {"finished": "2027-01-07T04:41:00-05:00", "exit": 4,
+             "result": f"failed reading {self.s.root}/My Share/data.db",
+             "note": f"copy to {self.s.root}/My Share/x failed; retry tomorrow"}))
+        cfg = self.load_config()
+        cfg["jobs"].append({"name": "MCP refresh", "type": "record", "path": rec, "schedule": "daily 04:30"})
+        self.archive_record(f"broken at /Volumes/Big Disk/x", {"6": (3, 1, 2, 0)},
+                            finished=utc("2027-01-06T21:40:00-05:00"))
+        code, lines = self.report(cfg)
+        self.assertEqual(code, 1)
+        text = "\n".join(lines)
+        for bad in (self.s.root, "Share", "data.db", "Big Disk", "/Volumes"):
+            self.assertNotIn(bad, text)
+        self.assertIn("exit 4", self.line(lines, "MCP refresh"))
+
+    # MED :425 fall DST ------------------------------------------------------------------------------
+    def test_second_one_twenty_on_the_fall_night_is_not_a_dead_batch(self):
+        out = os.path.join(self.s.diar, "out")
+        finish = "2027-11-07T01:20:00-05:00"           # the second 01:20 (EST)
+        self.write(os.path.join(out, "unresolved.json"), json.dumps(
+            {"at": "2027-11-07T01:20:00", "failed": [], "over_max_hours": [], "too_big": [],
+             "unsent": [], "no_audio": []}), mtime=finish)
+        self.write(os.path.join(self.s.diar, "run_all.log"), "x\n", mtime="2027-11-07T01:20:30-05:00")
+        lock = self.write(os.path.join(self.s.diar, "run_all.lock"), "")
+        cfg = self.job("Transcription", batch_lock=lock)
+        cfg["jobs"] = [j for j in cfg["jobs"] if j["name"] == "Transcription"]
+        cfg.pop("session_days")
+        code, lines = self.report(cfg, now="2027-11-07T05:00:00-05:00")
+        self.assertEqual(code, 0, "\n".join(lines))
+        self.assertTrue(self.line(lines, "Transcription").startswith("OK"), lines)
+
+    # MED :834 malformed config ------------------------------------------------------------------------
+    def test_malformed_config_exits_2(self):
+        def bad(**change):
+            cfg = self.load_config()
+            for k, v in change.items():
+                if "." in k:
+                    a, b = k.split(".")
+                    cfg[a][b] = v
+                else:
+                    cfg[k] = v
+            return cfg
+        cases = [bad(disks=1), bad(disks=[{"name": "x", "path": self.s.audio, "min_free_gb": "lots"}]),
+                 bad(log=["x"]), bad(**{"session_days.assembly": {}}), bad(session_days=[]),
+                 bad(read_timeout_seconds=-1), bad(read_timeout_seconds="soon")]
+        j = self.load_config()
+        j["jobs"][0]["grace_minutes"] = "x"
+        cases.append(j)
+        j = self.load_config()
+        j["jobs"][0]["path"] = ["a"]
+        cases.append(j)
+        for cfg in cases:
+            code, lines = self.report(cfg)
+            self.assertEqual(code, 2, (cfg, lines))
+            self.assertTrue(lines[0].startswith("FAIL Config"), lines)
+
+
 class PublicHygiene(unittest.TestCase):
     """This folder ships in a public repo: no absolute or home-relative paths, no real launchd
     label (only org.example.*)."""

@@ -29,13 +29,25 @@ next to the audio scripts with `session_clock.py`.
 OK needs evidence: a record that proves success for the window reported. A missing, empty,
 unreadable, stale or future-dated input is a failure line, never OK and never a traceback.
 
+Every check goes through one evidence gate (`Result` in `morning.py`). A record counts only if it
+parses fully, its time is whole and valid, inside the window and not after now (no slack: a
+record two minutes ahead is a clock or record error), and its result is a known value. A step
+line cut short or worded in a way the reporter does not know, a row with an unreadable time or
+an unknown result, a file modified in the future: each is a FAIL note naming the record (for
+example `runs.jsonl: 1 row(s) with an unknown result`). A file's name proves nothing; its
+content does. Records are opened only if they are regular files (a FIFO or folder with the right
+name never blocks or counts), and the config and the local log are read and written within a
+time limit. Free text from a record (a result, a note, a `FAIL` line) is never printed with a
+path in it: plain result words print as they are, anything else prints as "not shown", and a
+path in a note or `FAIL` line is cut to the next `;`, spaces and all.
+
 | Line | OK | WARN | FAIL |
 |---|---|---|---|
 | Any job | ran in its window | | **did not run in its window** (the missing-run alarm); no run record at all; a record dated in the future; still running but nothing written for `stall_hours` (**stalled**); a step with no end line whose lock is free (**not running**), or, with no lock configured, that has written nothing for `quiet_minutes`; a log line or record time dated in the future; its files did not answer within `read_timeout_seconds`; the check itself broke |
-| Senate nightly | | YouTube bot check; downloader not started (lock or cooldown); downloads that need a person (`unresolved.txt`) | a start line with no `nightly: steps started` after it (**hung or killed**); no discovery result; discovery failed; download failed or was interrupted; batch failed; dictionary step failed; a log line inside the window with an unreadable time (older bad lines are ignored); the audio folder not mounted, not readable or holding no year folder with its files (`urls.txt`, `done.txt`, audio or `.info.json`); a `FAIL` line from the log is printed with any folder path replaced by "(a folder)" |
-| Transcription | | videos that failed tonight and will be retried; results not yet sent by a helper; a video on `done.txt` with no audio | videos that failed every try; a folder the batch could not read; `runs.jsonl` rows dated in the future or unreadable (the good rows still count); the audio folder not mounted |
+| Senate nightly | | YouTube bot check; downloader not started (lock or cooldown); downloads that need a person (`unresolved.txt`) | a start line with no `nightly: steps started` after it (**hung or killed**); no discovery result; discovery failed; download failed or was interrupted; batch failed, or skipped because another batch held the lock; a `discovery:`, `download:` or `batch:` line that is not one of the known whole lines (cut short); dictionary step failed; a log line inside the window with an unreadable time (older bad lines are ignored); the audio folder not mounted, not readable or holding no year folder with real files (a `urls.txt` or `done.txt` with real video ids, a non-empty audio file or a readable `.info.json`; an empty file or a folder with the right name is not evidence), unless the job's `mount_point` is mounted and holds the folder; a `FAIL` line from the log is printed with any folder path replaced by "(a folder)" |
+| Transcription | | videos that failed tonight and will be retried; results not yet sent by a helper; a video on `done.txt` with no audio | videos that failed every try; a folder the batch could not read; `runs.jsonl` rows dated in the future, with an unreadable time, no readable id or an unknown result (the good rows still count); an `unresolved.json` with an unreadable time or a list field that is not a list; the audio folder not mounted |
 | Assembly archive | | | any result but `done` (blocked, low disk, a listing failed, clips failed); no views, or a view without its `listed`, `saved` and `failed` counts (missing stats are never "OK 0") |
-| Generic record | `result` `ok` or `done` | `result` `warn` | any other result |
+| Generic record | `result` `ok` or `done` | `result` `warn` | any other result; an unreadable `started` or `finished`; an `exit` that is not a number; counts that are not whole non-negative numbers |
 | Disk | free space above the floor | | below the floor; the path did not answer `df` within 30 s; with `mount_point`, the volume is not mounted (an empty mount-point folder would report the boot disk) |
 | Session day | | | a listed day, per chamber, with no floor transcript two mornings later, until a transcript exists (Assembly: or usable captions) or a person acknowledges it; a list that cannot be read or is empty; an acknowledged file that cannot be read |
 
@@ -43,7 +55,9 @@ When a job did not run, its line starts with the alarm and labels the old number
 run's counts, so nobody reads them as tonight's.
 
 Exit codes: **0** nothing failing (warnings allowed), **1** at least one failure, **2** the config
-is wrong.
+is wrong. Every key's type is checked before any check runs: `disks` not a list, a `log` that is
+not text, an empty chamber object, a number given as text: each is exit 2 with a config error,
+never a traceback or a silent skip.
 
 ### The columns
 
@@ -75,6 +89,9 @@ failure. Configure the lock for steps that can stay quiet longer.
 `read_timeout_seconds` (top level, default 60): each job, disk and the session-day check must
 answer within this time, or it is one FAIL line (a network share that has gone quiet).
 Every comparison is done in UTC, so the night clocks change (March, November) do not shift it.
+A zone-less time the November change makes ambiguous (01:00 to 01:59 happens twice) is read as
+the reading nearest the record file's own modification time, or the first not before the line
+above it, so a batch that finished in the second 01:20 is not taken for a dead one.
 Times inside the jobs' own logs carry no zone; `clock_zone` (default `America/New_York`) says
 which zone the machine writes them in, whatever the zone of the host running the report. An
 unknown zone is a config error (exit 2).
@@ -83,7 +100,7 @@ unknown zone is a config error (exit 2).
 
 | Type | `path` | What it reads |
 |---|---|---|
-| `senate-nightly` | `nightly.log` | the last real `nightly start` (a second start that stopped at once is skipped) and the step lines after it: `discovery:` (new videos per calendar year), `download:`, `batch:`, `dictionary:`. With `audio_root`: audio files saved since that start, videos on `urls.txt` not on `done.txt` or `skip.txt`, and `unresolved.txt`. A step with no end line is still running; `download_log` and `batch_log` give its last sign of life |
+| `senate-nightly` | `nightly.log` | the last real `nightly start` (a second start that stopped at once is skipped) and the step lines after it: `discovery:` (new videos per calendar year), `download:`, `batch:`, `dictionary:`. With `audio_root`: audio files saved since that start, videos on `urls.txt` not on `done.txt` or `skip.txt`, and `unresolved.txt`; `mount_point` (optional) proves the audio folder is the mounted volume when its year folders are still empty. Tonight's `nightly start` is required, whatever is still running from an earlier night. A step with no end line is still running; `download_log` and `batch_log` give its last sign of life |
 | `audio-batch` | the batch's `out/` | `unresolved.json` (written at the end of every batch: the last finish) and `runs.jsonl` rows inside tonight's window. A `batch_log` newer than the last finish means a batch is running. With `audio_root`: audio not yet done (`out/done/<id>`) |
 | `granicus-archive` | `STATE_DIR/last-run.json` | `finished` (UTC), `result`, `views` (listed / saved / failed per view), `failed_clips`. A run stopped by exit 7 (share not answering, watchdog) writes no new record, so its age raises the alarm |
 | `record` | any JSON file | the generic status record, below |
@@ -119,12 +136,16 @@ one of these exists:
 
 - the chamber's **floor transcript**: a batch metadata file `out/<id>.meta.json` (written only
   once every step's output is whole) with `kind` floor, that `event_date`, and `chamber` the
-  chamber or `joint` (a joint session counts for both). `out` is set per chamber. Only a known
-  date counts: a Senate video's date must come from its title (`date_source` `title`); an upload
-  date is a guess and never clears a day. An Assembly clip's date is the Granicus record's.
+  chamber or `joint` (a joint session counts for both, whichever chamber's `out` holds it). `out`
+  is set per chamber; every configured `out` is read. The record's own fields decide, never its
+  file name. Only a known date counts: a `date_source` in the record must be `title` (or
+  `granicus`); `upload` is a guess and never clears a day. With no `date_source`, an Assembly
+  clip's date is the Granicus record's, and an older Senate record counts only when its official
+  `title` names that same day.
 - for the Assembly, a floor clip under `assembly.archive_root` with **usable captions**
-  (`assembly.py`'s rule: marked "yes" and not thin). The default batch skips those clips, so
-  their captions are the day's record.
+  (`assembly.py`'s rule: marked "yes" and not thin) and a `captions.vtt` that exists as a regular
+  file with words in it (a clip under five minutes skips the thin test, so the file itself must
+  prove it). The default batch skips those clips, so their captions are the day's record.
 - a line in the **acknowledged** file (`session_days.acknowledged`), written by a person who has
   looked: `YYYY-MM-DD senate|assembly|both reason`. A line it cannot read is itself a failure.
 

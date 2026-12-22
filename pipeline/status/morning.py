@@ -41,11 +41,14 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import errno
 import fcntl
 import glob
 import json
+import math
 import os
 import re
+import stat
 import subprocess
 import sys
 import threading
@@ -68,9 +71,13 @@ QUEUE_KIND = {0: "floor", 1: "committee or hearing", 2: "event"}   # run_all.py'
 VIEW_KIND = {"6": "floor", "8": "hearing", "7": "event"}           # Granicus views (plan 2.1)
 LOG_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (.*)$")
 DATED = re.compile(r"^\d")            # a line that starts like a log time but may not parse
-PATHLIKE = re.compile(r"(?<![\w.])(?:~|\.{0,2})?/[^\s;,()]+")
+ISO_TIME = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d(?:\.\d{1,6})?)?(?:Z|[+-]\d\d:?\d\d)?")
+VID = re.compile(r"[\w-]{1,64}")      # a video or clip id as the batch writes it
+# Where a path starts: at the line start or after a space or bracket, a slash (after a tilde or
+# one or two dots, or alone), or a drive letter.
+PATH_START = re.compile(r"(?:^|(?<=[\s(\[\"'=:,]))(?:~|\.{1,2})?/|\b[A-Za-z]:\\")
+PLAIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ,_()-]{0,60}")   # a result safe to print as is
 RANK = {"OK": 0, "WARN": 1, "FAIL": 2}
-FUTURE_SLACK = dt.timedelta(minutes=5)   # a record newer than now plus this is an error, never OK
 
 
 class ConfigError(Exception):
@@ -78,9 +85,13 @@ class ConfigError(Exception):
 
 
 class Result:
-    """One job's line: status, counts, notes. running/activity feed the stall check."""
+    """One job's line: status, counts, notes. running/activity feed the stall check.
 
-    def __init__(self):
+    It is also the evidence gate every check goes through: a record counts only if it parses
+    fully, its time is valid, inside the window and not after now, and its result is a known
+    value. Anything else is a problem, and every problem is a FAIL note naming the record."""
+
+    def __init__(self, now=None, start=None):
         self.status = "OK"
         self.counts: dict[str, int] = {}
         self.breakdown: dict[str, str] = {}
@@ -88,12 +99,65 @@ class Result:
         self.last: dt.datetime | None = None       # last start or finish, aware
         self.running = False
         self.activity: dt.datetime | None = None   # last sign of life while running
+        self.now, self.start = now, start
+        self.problems: dict[tuple[str, str], int] = {}
 
     def flag(self, status, note=None):
         if RANK[status] > RANK[self.status]:
             self.status = status
         if note and note not in self.notes:
             self.notes.append(note)
+
+    # --- the evidence gate ---------------------------------------------------------------------
+    def bad(self, label, what):
+        """A record that does not count. Reported as FAIL '<label>: <n> <what>' at close()."""
+        self.problems[(label, what)] = self.problems.get((label, what), 0) + 1
+
+    def close(self):
+        for (label, what), n in self.problems.items():
+            self.flag("FAIL", f"{label}: {n} {what}")
+        self.problems = {}
+
+    def when(self, label, value, zone, after=None, near=None) -> dt.datetime | None:
+        """A record's time, if it is whole and not after now; else a problem and None."""
+        t = parse_time(value, zone, after=after, near=near)
+        if t is None:
+            self.bad(label, "record(s) with an unreadable time")
+            return None
+        if t > self.now:
+            self.bad(label, f"record(s) dated in the future ({ny(t)})")
+            return None
+        return t
+
+    def stamp(self, label, path) -> dt.datetime | None:
+        """A file's modification time as evidence: None if missing; a future time is a problem."""
+        t = mtime(path) if path else None
+        if t is not None and t > self.now:
+            self.bad(label, "file(s) modified in the future")
+            return None
+        return t
+
+    def series(self, label, items, zone) -> list:
+        """[(time text, payload)] in file order -> [(time, payload)] for whole times not after
+        now. A bad or future time is a problem, unless it sits before the last good line older
+        than the window (old history); one after it could hide a newer run."""
+        parsed, prev = [], None
+        for raw, payload in items:
+            t = parse_time(raw, zone, after=prev)
+            if t is not None and t <= self.now:
+                prev = t
+            parsed.append((t, payload))
+        old = max([n for n, (t, _) in enumerate(parsed) if t is not None and t < self.start], default=-1)
+        rows = []
+        for n, (t, payload) in enumerate(parsed):
+            if t is None:
+                if n > old:
+                    self.bad(label, "line(s) with an unreadable time")
+            elif t > self.now:
+                self.bad(label, "line(s) dated in the future")
+            else:
+                rows.append((t, payload))
+        return rows
 
     def text(self):
         parts = []
@@ -148,30 +212,69 @@ def guarded(label, fn, seconds) -> list[tuple[str, str]]:
     return rows
 
 
-def parse_time(value, zone) -> dt.datetime | None:
-    """ISO text (or 'YYYY-MM-DD HH:MM:SS') to an aware UTC time. A naive time is in `zone`."""
-    if not value:
+def parse_time(value, zone, after=None, near=None) -> dt.datetime | None:
+    """Whole ISO text (or 'YYYY-MM-DD HH:MM:SS') to an aware UTC time; anything else None. A
+    naive time is in `zone`. A naive time the fall clock change makes ambiguous (01:00-01:59
+    twice) is the reading closest to `near` (the file's own modification time), else the first
+    reading not before `after` (the line before it), else the first."""
+    if not isinstance(value, str) or not ISO_TIME.fullmatch(value):
         return None
     try:
-        t = dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        t = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         return None
-    return (t if t.tzinfo else t.replace(tzinfo=zone)).astimezone(UTC)
+    if t.tzinfo:
+        return t.astimezone(UTC)
+    first = t.replace(tzinfo=zone, fold=0).astimezone(UTC)
+    second = t.replace(tzinfo=zone, fold=1).astimezone(UTC)
+    if first == second:
+        return first
+    if near is not None:
+        return min((first, second), key=lambda x: abs(x - near))
+    if after is not None and first < after <= second:
+        return second
+    return first
 
 
 def mtime(path) -> dt.datetime | None:
     try:
         return dt.datetime.fromtimestamp(os.stat(path).st_mtime, UTC)
-    except OSError:
+    except (OSError, TypeError, ValueError):
         return None
+
+
+def open_regular(path, write=False):
+    """A file object for a regular file only. The open never blocks (a FIFO with no writer would
+    hang a plain open) and the type is checked on the open file: a FIFO, device or folder is an
+    OSError like a missing file. `write` appends, creating the file."""
+    flags = (os.O_WRONLY | os.O_APPEND | os.O_CREAT) if write else os.O_RDONLY
+    fd = os.open(path, flags | os.O_NONBLOCK, 0o644)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError(errno.EINVAL, "not a regular file")
+        os.set_blocking(fd, True)
+        return os.fdopen(fd, "a" if write else "r", encoding="utf-8")
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def nonempty_file(path) -> bool:
+    """A regular file with something in it (a folder or FIFO with the right name proves nothing)."""
+    try:
+        st = os.stat(path)
+    except (OSError, TypeError, ValueError):
+        return False
+    return stat.S_ISREG(st.st_mode) and st.st_size > 0
 
 
 def lock_held(path) -> bool | None:
     """Whether a job holds its flock(2) lock file now (run_all.lock, the YouTube lock). A missing
-    file means nobody holds it. None: the file could not be opened. The probe takes the lock for
-    an instant and gives it back; flock locks are freed by the system when a job dies."""
+    file means nobody holds it. None: the file could not be opened or is not a regular file. The
+    probe takes the lock for an instant and gives it back; flock locks are freed by the system
+    when a job dies."""
     try:
-        f = open(path, "r")
+        f = open_regular(path)
     except FileNotFoundError:
         return False
     except OSError:
@@ -192,7 +295,7 @@ def alive(r, step, lock, activity=None, now=None, quiet=None) -> bool:
     sign of life (its log written) within `quiet` counts; otherwise it is a FAILURE (nothing
     proves it is running)."""
     if not lock:
-        if activity and now and quiet and now - activity <= quiet:
+        if activity and now and quiet and dt.timedelta(0) <= now - activity <= quiet:
             return True
         r.flag("FAIL", f"{step} stalled or gone: no end line, nothing written for"
                        f" {quiet.total_seconds() / 60:g} min, and no lock configured to prove it runs"
@@ -212,9 +315,23 @@ def quiet_of(job) -> dt.timedelta:
     return dt.timedelta(minutes=float(job.get("quiet_minutes", 60)))
 
 
-def scrub(text) -> str:
-    """A log or record line as safe to print: any folder path becomes '(a folder)'."""
-    return PATHLIKE.sub("(a folder)", str(text))
+def scrub(text, limit=200) -> str:
+    """A log or record line as safe to print: each path, from where it starts to the next ';'
+    or the end (a folder name can hold spaces), becomes '(a folder)'. No control characters."""
+    out = re.sub(r"[\x00-\x1f\x7f]", " ", str(text))
+    while (m := PATH_START.search(out)):
+        end = out.find(";", m.end())
+        out = out[:m.start()] + "(a folder)" + ("" if end < 0 else out[end:])
+    return out[:limit]
+
+
+def plain(value, missing="no result") -> str:
+    """A record's result word as safe to print: plain words only, never a path or free text."""
+    if value is None or value == "":
+        return missing
+    if isinstance(value, str) and PLAIN.fullmatch(value):
+        return value
+    return "not shown (not a plain word)"
 
 
 def ny(t: dt.datetime) -> str:
@@ -222,58 +339,79 @@ def ny(t: dt.datetime) -> str:
 
 
 def read_text(path) -> str:
-    with open(path) as f:
+    with open_regular(path) as f:
         return f.read()
 
 
 def read_json(path):
     try:
-        with open(path) as f:
+        with open_regular(path) as f:
             return json.load(f)
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError):
         return None
 
 
-def ids_in(path, last_word=False) -> set:
-    """Video ids in urls.txt (watch?v=), done.txt ("youtube <id>") or skip.txt ("<id>\\t...")."""
+URL_ID = re.compile(r"[?&]v=([\w-]{11})(?![\w-])")
+DONE_ID = re.compile(r"\S+ ([\w-]{11})")          # done.txt: "youtube <id>"
+SKIP_ID = re.compile(r"([\w-]{11})(?:\t.*)?")      # skip.txt and unresolved.txt: "<id>\t..."
+
+
+def ids_in(path, kind="urls") -> set:
+    """Video ids in urls.txt (watch?v=), done.txt ("youtube <id>") or skip.txt ("<id>\\t...").
+    Only whole lines count; a line of another shape proves nothing."""
     out = set()
     try:
         lines = read_text(path).splitlines()
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return out
     for line in lines:
         line = line.strip()
         if not line or line.startswith("#"):
             continue
-        m = re.search(r"[?&]v=([\w-]{11})", line)
+        if kind == "urls":
+            m = URL_ID.search(line)
+        else:
+            m = (DONE_ID if kind == "done" else SKIP_ID).fullmatch(line)
         if m:
             out.add(m.group(1))
-        elif last_word:
-            out.add(line.split()[-1])
-        else:
-            out.add(line.split("\t")[0].split()[0])
     return out
 
 
-KNOWN_FILES = ("urls.txt", "done.txt")
+def real_evidence(path, name) -> bool:
+    """One file that proves the audio folder is the real one: its content, not its name."""
+    if name == "urls.txt":
+        return bool(ids_in(path, "urls"))
+    if name == "done.txt":
+        return bool(ids_in(path, "done"))
+    if name.endswith(".info.json"):
+        info = read_json(path) if nonempty_file(path) else None
+        return isinstance(info, dict) and isinstance(info.get("id"), str)
+    return name.endswith(AUDIO_EXT) and nonempty_file(path)
 
 
-def audio_years(root) -> dict | None:
+def mounted(mount_point, path) -> bool:
+    """The volume is mounted at mount_point and path is on it."""
+    return is_mount(mount_point) and same_device(mount_point, path)
+
+
+def audio_years(root, mount_point=None) -> dict | None:
     """{year folder: its file names} under an audio root, or None when the root is missing, not
-    readable, or holds no evidence: no year folder with a urls.txt, done.txt, audio file or
-    .info.json (a share not mounted leaves its empty mount point, maybe an empty year folder)."""
+    readable, or holds no evidence: a configured mount_point that is mounted, or one year
+    folder with a urls.txt or done.txt holding real ids, a non-empty audio file or a readable
+    .info.json (a share not mounted leaves its empty mount point, maybe empty year folders)."""
     try:
         years = sorted(d for d in os.listdir(root) if d.isdigit() and len(d) == 4
                        and os.path.isdir(os.path.join(root, d)))
         found = {y: os.listdir(os.path.join(root, y)) for y in years}
-    except OSError:
+    except (OSError, TypeError):
         return None
-    evidence = any(f in KNOWN_FILES or f.endswith(AUDIO_EXT + (".info.json",))
-                   for names in found.values() for f in names)
+    if mount_point and mounted(mount_point, root):
+        return found
+    evidence = any(real_evidence(os.path.join(root, y, f), f) for y, names in found.items() for f in names)
     return found if evidence else None
 
 
-NOT_MOUNTED = "audio folder not mounted or not readable (no year folder with its files)"
+NOT_MOUNTED = "audio folder not mounted or not readable (no year folder with real files)"
 
 
 # --- schedules -----------------------------------------------------------------------------------
@@ -301,111 +439,150 @@ def window_start(schedule, now, grace, early) -> tuple[dt.datetime, str]:
 
 
 # --- adapters: one per kind of run record --------------------------------------------------------
+# nightly.log step lines, whole: each known line and what it means. A line that starts like a step
+# but matches none of these (cut short, or a new wording) is a FAILURE, never "done".
+LISTING = (r"listed \d+ videos in \d+ page\(s\); new: (?P<new>none|\d{4}: \d+(?:, \d{4}: \d+)*);"
+           r" undated: \d+")
+DISCOVERY = (   # (pattern, status, note); found counts only from a line with the whole listing
+    (re.compile(r"discovery: ok, " + LISTING), "OK", None),
+    (re.compile(r"discovery: YouTube bot check while listing; " + LISTING), "WARN",
+     "discovery: YouTube bot check, downloads skipped"),
+    (re.compile(r"discovery: YouTube bot check; downloads skipped tonight"), "WARN",
+     "discovery: YouTube bot check, downloads skipped"),
+    (re.compile(r"discovery: FAIL .*; " + LISTING), "FAIL", "discovery failed"),
+    (re.compile(r"discovery: FAILED \(exit \d+\); downloading what is already queued"), "FAIL",
+     "discovery failed"),
+    (re.compile(r"discovery: FAIL .+"), "FAIL", "discovery failed"),
+    (re.compile(r"discovery: another discovery is running on this folder; not started"), "WARN",
+     "discovery: another discovery was running"),
+)
+DOWNLOAD = (    # nightly.sh's meaning() of download.py's exit code
+    (re.compile(r"finished"), "OK"),
+    (re.compile(r"some videos still pending or unresolved"), "OK"),
+    (re.compile(r"bot check; cooling down"), "WARN"),
+    (re.compile(r"another job holds the lock; not started"), "WARN"),
+    (re.compile(r"cooling down after the last YouTube job; not started"), "WARN"),
+    (re.compile(r"FAILED: a folder is missing"), "FAIL"),
+    (re.compile(r"FAILED: low disk"), "FAIL"),
+    (re.compile(r"interrupted"), "FAIL"),
+    (re.compile(r"FAILED \(exit \d+\)"), "FAIL"),
+)
+BATCH = (
+    (re.compile(r"finished \(see the unresolved line in run_all\.log\)"), "OK"),
+    (re.compile(r"already running; not started"), "FAIL"),    # tonight's batch was skipped
+    (re.compile(r"FAILED \(exit \d+\)"), "FAIL"),
+)
+START, STEPS, DUP = ("nightly start", "nightly: steps started",
+                     "nightly: another nightly run is in discovery; this one stops (nothing started)")
+
+
+def classify(text, table):
+    for pat, status in table:
+        if pat.fullmatch(text):
+            return status
+    return None
+
+
 def senate_nightly(job, now, zone, start) -> Result:
     """nightly.log: '<YYYY-MM-DD HH:MM:SS> <message>' lines (nightly.sh and discover.py)."""
-    r = Result()
+    r = Result(now, start)
     try:
         lines = [l for l in read_text(job["path"]).splitlines() if DATED.match(l)]
     except (OSError, UnicodeDecodeError):
         return r
-    parsed = []                                   # (time or None, message)
+    items = []
     for l in lines:
         m = LOG_LINE.match(l)
-        parsed.append((parse_time(m.group(1), zone), m.group(2)) if m else (None, l))
-    # Judge only the window: a bad line before the last good line older than the window is old
-    # history and ignored; one after it could hide a newer run, so it is a FAILURE.
-    old = max([n for n, (t, _) in enumerate(parsed) if t is not None and t < start], default=-1)
-    bad = sum(t is None for t, _ in parsed[old + 1:])
-    future = sum(t is not None and t > now + FUTURE_SLACK for t, _ in parsed[old + 1:])
-    rows = [(t, msg) for t, msg in parsed if t is not None and t <= now + FUTURE_SLACK]
-    if bad:
-        r.flag("FAIL", f"{bad} log line(s) with an unreadable time")
-    if future:
-        r.flag("FAIL", f"{future} log line(s) dated in the future")
+        items.append((m.group(1), m.group(2).rstrip()) if m else (None, l))
+    rows = r.series("nightly log", items, zone)
     # A launch that stopped at once because another run was in discovery is not a run, and it
     # does not split the real run's block (it can land in the middle of that run's discovery).
-    DUP = "another nightly run is in discovery"
-    starts = [i for i, (_, msg) in enumerate(rows) if msg.startswith("nightly start")]
+    starts = [i for i, (_, msg) in enumerate(rows) if msg == START]
     dup = set()
     for k, i in enumerate(starts):
         nxt = starts[k + 1] if k + 1 < len(starts) else len(rows)
-        if any(DUP in m for _, m in rows[i + 1:nxt]):
+        if any(m == DUP for _, m in rows[i + 1:nxt]):
             dup.add(i)
-    rows = [row for n, row in enumerate(rows) if n not in dup and DUP not in row[1]]
-    starts = [i for i, (_, msg) in enumerate(rows) if msg.startswith("nightly start")]
+    rows = [row for n, row in enumerate(rows) if n not in dup and row[1] != DUP]
+    starts = [i for i, (_, msg) in enumerate(rows) if msg == START]
     if not starts:
         return r
-    i, nxt = starts[-1], len(rows)
+    i = starts[-1]
     r.last = rows[i][0]
-    msgs = [m for _, m in rows[i + 1:]]          # steps 2 and 3 may log after a later start
-    own = [m for _, m in rows[i + 1:nxt]]
-    found, dl_expected, dl_end, batch_end, started = 0, True, None, None, False
+    own = [m for _, m in rows[i + 1:]]           # steps 2 and 3 may log after a later start
+    found, discovered, dl_expected, started, failed_line = None, False, True, False, False
     for m in own:
         if m.startswith("FAIL"):
-            r.flag("FAIL", scrub(m[5:].split(";")[0]))
+            failed_line = True
+            r.flag("FAIL", scrub(m[4:].strip().split(";")[0]) or "a FAIL line")
         elif m.startswith("discovery:"):
-            n = re.search(r"new: (.*?); undated", m)
-            if n and m.startswith(("discovery: ok", "discovery: FAIL ", "discovery: YouTube bot check while")):
-                found += sum(int(x) for x in re.findall(r"\d{4}: (\d+)", n.group(1)))
+            discovered = True
+            hit = next(((p.fullmatch(m), s, n) for p, s, n in DISCOVERY if p.fullmatch(m)), None)
+            if hit is None:
+                r.flag("FAIL", "discovery line not understood (cut short?): found unknown")
+                continue
+            mm, status, note = hit
+            if "new" in mm.groupdict():
+                new = mm.group("new")
+                found = (found or 0) + sum(int(x) for x in re.findall(r"\d{4}: (\d+)", new))
             if "bot check" in m:
-                r.flag("WARN", "discovery: YouTube bot check, downloads skipped")
                 dl_expected = False
-            elif m.startswith(("discovery: FAIL", "discovery: FAILED")):
-                r.flag("FAIL", "discovery failed")
-            elif "another discovery is running" in m:
-                r.flag("WARN", "discovery: another discovery was running")
+            r.flag(status, note)
         elif m.startswith("dictionary: FAILED"):
             r.flag("FAIL", "dictionary step failed")
-        elif m.startswith("nightly: steps started"):
+        elif m == STEPS:
             started = True
     # Empty is not done: the run must prove it got through its steps and its discovery.
-    if not started and not any(m.startswith("FAIL") for m in own):
+    if not started and not failed_line:
         r.flag("FAIL", f"started {ny(r.last)} but never logged 'steps started' (hung or killed)")
-    elif started and not any(m.startswith("discovery:") for m in own):
+    elif started and not discovered:
         r.flag("FAIL", "no discovery result in the log (found unknown)")
-    for m in msgs:
-        if m.startswith("download:") and dl_end is None:
-            dl_end = m
-        elif m.startswith("batch:") and batch_end is None:
-            batch_end = m
-    if dl_end:
-        if "FAILED" in dl_end or "interrupted" in dl_end:
-            r.flag("FAIL", scrub(dl_end))
-        elif "bot check" in dl_end or "not started" in dl_end:
-            r.flag("WARN", scrub(dl_end))
-    if batch_end and "FAILED" in batch_end:
-        r.flag("FAIL", scrub(batch_end))
+    ends = {}
+    for step, table in (("download", DOWNLOAD), ("batch", BATCH)):
+        line = next((m for m in own if m.startswith(f"{step}:")), None)
+        if line is None:
+            continue
+        ends[step] = line
+        status = classify(line[len(step) + 1:].strip(), table)
+        if status is None:
+            r.flag("FAIL", f"{step} end line not understood (cut short?)")
+        elif status != "OK":
+            r.flag(status, line if status == "WARN" else
+                   (f"{step}: skipped tonight, another batch held the lock" if "already running" in line
+                    else line))
     pending = []
 
-    def sign_of_life(log):
-        return max([t for t in (mtime(log) if log else None, r.last) if t])
+    def sign_of_life(step, log):
+        return max([t for t in (r.stamp(f"{step} log", log) if log else None, r.last) if t])
 
-    for step, expected, end in (("download", dl_expected, dl_end), ("batch", True, batch_end)):
+    for step, expected in (("download", dl_expected), ("batch", True)):
         log = job.get(f"{step}_log")
-        if started and expected and not end and alive(r, step, job.get(f"{step}_lock"),
-                                                      sign_of_life(log), now, quiet_of(job)):
+        if started and expected and step not in ends and alive(r, step, job.get(f"{step}_lock"),
+                                                                 sign_of_life(step, log), now, quiet_of(job)):
             pending.append((step, log))
     if pending:
         r.running = True
-        r.activity = max(sign_of_life(p) for _, p in pending)
+        r.activity = max(sign_of_life(n, p) for n, p in pending)
         r.notes.append(f"{' and '.join(n for n, _ in pending)} still running")
-    if any(m.startswith("discovery:") for m in own):
-        r.counts["found"] = found                 # no discovery line: found is unknown, not 0
+    if found is not None:
+        r.counts["found"] = found                 # no whole discovery line: found is unknown, not 0
     root = job.get("audio_root")
     if root:
         downloaded = waiting = stuck = 0
-        years = audio_years(root)
+        years = audio_years(root, job.get("mount_point"))
         if years is None:
             r.flag("FAIL", NOT_MOUNTED)
             return r
         for y, names in years.items():
             d = os.path.join(root, y)
             for f in names:
-                if f.endswith(AUDIO_EXT) and (mtime(os.path.join(d, f)) or r.last) >= r.last:
-                    downloaded += 1
-            have = ids_in(os.path.join(d, "done.txt"), last_word=True) | ids_in(os.path.join(d, "skip.txt"))
+                if f.endswith(AUDIO_EXT) and nonempty_file(os.path.join(d, f)):
+                    t = r.stamp("audio", os.path.join(d, f))
+                    if t is not None and t >= r.last:
+                        downloaded += 1
+            have = ids_in(os.path.join(d, "done.txt"), "done") | ids_in(os.path.join(d, "skip.txt"), "skip")
             waiting += len(ids_in(os.path.join(d, "urls.txt")) - have)
-            stuck += len(ids_in(os.path.join(d, "unresolved.txt")))
+            stuck += len(ids_in(os.path.join(d, "unresolved.txt"), "skip"))
         r.counts["downloaded"] = downloaded
         r.counts["still waiting"] = waiting
         if stuck:
@@ -413,22 +590,33 @@ def senate_nightly(job, now, zone, start) -> Result:
     return r
 
 
+RUN_RESULTS = ("ok", "failed", "toobig", "unsent")      # run_all.py's record() results
+UNRESOLVED_LISTS = ("failed", "over_max_hours", "too_big", "unsent", "no_audio", "unreadable_roots")
+
+
 def audio_batch(job, now, zone, start) -> Result:
     """run_all.py's out/: unresolved.json (written at the end of every batch) and runs.jsonl."""
-    r = Result()
+    r = Result(now, start)
     out = job["path"]
-    u = read_json(os.path.join(out, "unresolved.json"))
+    upath = os.path.join(out, "unresolved.json")
+    u = read_json(upath)
     if not isinstance(u, dict):
         return r
-    r.last = parse_time(u.get("at"), zone)
-    log_t = mtime(job["batch_log"]) if job.get("batch_log") else None
-    if log_t and r.last and log_t > r.last + dt.timedelta(minutes=1):
+    r.last = r.when("unresolved.json", u.get("at"), zone, near=mtime(upath))
+    if r.last is None:
+        return r
+    if any(not isinstance(u.get(k, []), list) for k in UNRESOLVED_LISTS):
+        r.last = None
+        r.bad("unresolved.json", "record(s) not understood (a list field is not a list)")
+        return r
+    log_t = r.stamp("batch log", job.get("batch_log"))
+    if log_t and log_t > r.last + dt.timedelta(minutes=1):
         r.last = log_t                            # the log moved on after the last finish
         if alive(r, "batch", job.get("batch_lock"), log_t, now, quiet_of(job)):
             r.running, r.activity = True, log_t
             r.notes.append("still running")
-    done, failed, toobig, unsent, by = 0, 0, 0, 0, {}
-    rows, unreadable = [], 0
+    done, failed, by = 0, 0, {}
+    items, unreadable = [], 0
     try:
         text = read_text(os.path.join(out, "runs.jsonl"))
     except FileNotFoundError:
@@ -444,41 +632,36 @@ def audio_batch(job, now, zone, start) -> Result:
         except ValueError:
             row = None
         if isinstance(row, dict):
-            rows.append(row)
+            items.append((row.get("at"), row))
         else:
             unreadable += 1                       # count the good rows, report the bad
     if unreadable:
         r.flag("FAIL", f"{unreadable} unreadable runs.jsonl row(s)")
-    future = 0
-    for row in rows:
-        at = parse_time(row.get("at"), zone)
-        if not at or at < start:
+    for at, row in r.series("runs.jsonl", items, zone):
+        if at < start:
             continue
-        if at > now + FUTURE_SLACK:
-            future += 1
+        vid, res = row.get("id"), row.get("result")
+        if not isinstance(vid, str) or not VID.fullmatch(vid):
+            r.bad("runs.jsonl", "row(s) with no readable id")
             continue
-        res = row.get("result")
+        if res not in RUN_RESULTS:
+            r.bad("runs.jsonl", "row(s) with an unknown result")
+            continue
         if res == "ok":
             done += 1
-            meta = read_json(os.path.join(out, f"{row.get('id')}.meta.json")) or {}
-            kind = meta.get("kind") or QUEUE_KIND.get(row.get("kind"), str(row.get("kind")))
-            key = f"{meta.get('chamber') or row.get('chamber')} {kind}"
+            meta = read_json(os.path.join(out, f"{vid}.meta.json"))
+            meta = meta if isinstance(meta, dict) else {}
+            kind = meta.get("kind") or QUEUE_KIND.get(row.get("kind"), "kind unknown")
+            key = f"{plain(meta.get('chamber') or row.get('chamber'), 'chamber unknown')} {plain(kind, 'kind unknown')}"
             by[key] = by.get(key, 0) + 1
         elif res == "failed":
             failed += 1
-        elif res == "toobig":
-            toobig += 1
-        elif res == "unsent":
-            unsent += 1
     r.counts["transcribed"] = done
     r.breakdown["transcribed"] = ", ".join(f"{k} {v}" for k, v in sorted(by.items()))
     r.counts["failed"] = failed
-    capped = len(u.get("over_max_hours") or []) + len(u.get("too_big") or [])
-    r.counts["capped"] = capped
-    gave_up = {x.get("id") if isinstance(x, dict) else x for x in u.get("failed") or []}
+    r.counts["capped"] = len(u.get("over_max_hours") or []) + len(u.get("too_big") or [])
+    gave_up = [x.get("id") if isinstance(x, dict) else x for x in u.get("failed") or []]
     r.counts["unsent"] = len(u.get("unsent") or [])
-    if future:
-        r.flag("FAIL", f"{future} runs.jsonl row(s) dated in the future")
     if failed:
         r.flag("WARN", f"{failed} failed, will retry")
     if gave_up:
@@ -491,10 +674,10 @@ def audio_batch(job, now, zone, start) -> Result:
         r.flag("WARN", f"{len(u['no_audio'])} with no audio file")
     root = job.get("audio_root")
     if root:
-        skip = gave_up | set(u.get("too_big") or []) | {x.get("id") for x in u.get("over_max_hours") or []
-                                                         if isinstance(x, dict)}
+        skip = {x for x in gave_up if isinstance(x, str)} | {x for x in u.get("too_big") or [] if isinstance(x, str)} | {
+            x.get("id") for x in u.get("over_max_hours") or [] if isinstance(x, dict)}
         waiting = 0
-        years = audio_years(root)
+        years = audio_years(root, job.get("mount_point"))
         if years is None:
             r.flag("FAIL", NOT_MOUNTED)
             return r
@@ -509,16 +692,18 @@ def audio_batch(job, now, zone, start) -> Result:
 
 def granicus_archive(job, now, zone, start) -> Result:
     """The Assembly archive's STATE_DIR/last-run.json: finished (UTC), result, views, failed_clips."""
-    r = Result()
+    r = Result(now, start)
     d = read_json(job["path"])
     if not isinstance(d, dict):
         return r
-    r.last = parse_time(d.get("finished"), zone)
+    r.last = r.when("archive record", d.get("finished"), zone)
+    if r.last is None:
+        return r
     views = d.get("views")
 
     def count(v, k):
         n = v.get(k) if isinstance(v, dict) else None
-        if isinstance(n, bool) or not isinstance(n, int):
+        if isinstance(n, bool) or not isinstance(n, int) or n < 0:
             raise ValueError(k)
         return n
 
@@ -532,74 +717,89 @@ def granicus_archive(job, now, zone, start) -> Result:
         r.flag("FAIL", "record unreadable: no views, or a view without its listed/saved/failed counts")
         return r
     r.counts.update(found=found, downloaded=saved, failed=failed)
-    r.breakdown["downloaded"] = ", ".join(f"{VIEW_KIND.get(k, 'view ' + k)} {count(v, 'saved')}"
+    r.breakdown["downloaded"] = ", ".join(f"{VIEW_KIND.get(k, 'view ' + plain(k, '?'))} {count(v, 'saved')}"
                                           for k, v in views.items() if count(v, "saved"))
-    if d.get("result") != "done":
-        r.flag("FAIL", str(d.get("result") or "no result"))
+    if d.get("result") != "done":                # "done" is the one success value
+        r.flag("FAIL", plain(d.get("result")))
     elif failed:
         r.flag("FAIL", f"{failed} clips failed")
     return r
+
+
+RECORD_RESULTS = {"ok": "OK", "done": "OK", "warn": "WARN"}
 
 
 def record(job, now, zone, start) -> Result:
     """The generic status record, for jobs with no record of their own (WS7 export, MCP import):
     {"started": ISO, "finished": ISO, "result": "ok"|"warn"|other, "exit": int, "counts": {...},
      "note": "..."}. A naive time is in clock_zone."""
-    r = Result()
+    r = Result(now, start)
     d = read_json(job["path"])
     if not isinstance(d, dict):
         return r
-    r.last = parse_time(d.get("finished"), zone)
-    started = parse_time(d.get("started"), zone)
+    label = "status record"
+    finished = r.when(label, d["finished"], zone) if d.get("finished") is not None else None
+    started = r.when(label, d["started"], zone) if d.get("started") is not None else None
+    if r.problems:
+        return r
+    r.last = finished
+    exit_code = d.get("exit")
+    if exit_code is not None and (isinstance(exit_code, bool) or not isinstance(exit_code, int)):
+        r.bad(label, "exit code(s) not a number")
+        exit_code = None
+    counts = d.get("counts")
+    if counts is not None and not isinstance(counts, dict):
+        r.bad(label, "counts not understood")
+        counts = None
+    for k, v in (counts or {}).items():
+        if k in COUNT_FIELDS and isinstance(v, int) and not isinstance(v, bool) and v >= 0:
+            r.counts[k] = v
+        else:
+            r.bad(label, "count(s) not understood")
     if started and (not r.last or started > r.last):
         r.last = started
-        if alive(r, "the job", job.get("lock"), mtime(job["path"]) or started, now, quiet_of(job)):
-            r.running, r.activity = True, mtime(job["path"]) or started
+        sign = r.stamp(label, job["path"]) or started
+        if alive(r, "the job", job.get("lock"), sign, now, quiet_of(job)):
+            r.running, r.activity = True, sign
             r.notes.append("still running")
         else:
             return r
-    for k, v in (d.get("counts") or {}).items():
-        if k in COUNT_FIELDS and isinstance(v, int):
-            r.counts[k] = v
     if not r.running:
-        res = str(d.get("result") or "")
-        if res in ("ok", "done"):
-            pass
-        elif res == "warn":
+        res = d.get("result")
+        status = RECORD_RESULTS.get(res) if isinstance(res, str) else None
+        if status == "WARN":
             r.flag("WARN")
-        else:
-            r.flag("FAIL", f"{res or 'no result'}" + (f" (exit {d['exit']})" if d.get("exit") else ""))
+        elif status is None:
+            r.flag("FAIL", f"result {plain(res)}" + (f" (exit {exit_code})" if exit_code else ""))
     if d.get("note"):
-        r.notes.append(scrub(d["note"])[:200])
+        r.notes.append(scrub(d["note"]))
     return r
 
 
 ADAPTERS = {"senate-nightly": senate_nightly, "audio-batch": audio_batch,
             "granicus-archive": granicus_archive, "record": record}
+RECORD_LABEL = {"senate-nightly": "nightly log", "audio-batch": "unresolved.json",
+                "granicus-archive": "archive record", "record": "status record"}
 
 
 # --- the checks ----------------------------------------------------------------------------------
 def check_job(job, now, zone) -> tuple[str, str]:
-    for key in ("name", "type", "path", "schedule"):
-        if not job.get(key):
-            raise ConfigError(f"a job needs {key!r}")
-    if job["type"] not in ADAPTERS:
-        raise ConfigError(f"job {job['name']!r}: unknown type {job['type']!r} ({', '.join(ADAPTERS)})")
     sched = parse_schedule(job["schedule"])
     grace = dt.timedelta(minutes=float(job.get("grace_minutes", 15)))
     early = dt.timedelta(minutes=float(job.get("early_minutes", 60)))
     stall = dt.timedelta(hours=float(job.get("stall_hours", 6)))
     start, due_text = window_start(sched, now, grace, early)
     r = ADAPTERS[job["type"]](job, now, zone, start)
+    r.close()
     if r.last is None:
-        r.flag("FAIL", f"no run record ({os.path.basename(job['path'].rstrip('/'))})")
-    elif r.last > now + FUTURE_SLACK:
+        r.flag("FAIL", f"no run record ({RECORD_LABEL[job['type']]})")
+    elif r.last > now:
         r.flag("FAIL", f"run record dated in the future ({ny(r.last)}): the clock or the record is wrong")
-    elif r.running and now - (r.activity or r.last) > stall:
-        r.flag("FAIL", f"stalled: nothing written since {ny(r.activity or r.last)}")
-    elif not r.running and r.last < start:
+    elif r.last < start:                          # tonight's start is required, running or not
         old = r.text()                            # the counts are the last run's, not tonight's
         return "FAIL", f"did not run: expected after {due_text}, last run {ny(r.last)}; last run's counts: {old}"
+    elif r.running and now - (r.activity or r.last) > stall:
+        r.flag("FAIL", f"stalled: nothing written since {ny(r.activity or r.last)}")
     return r.status, r.text()
 
 
@@ -668,27 +868,41 @@ def read_days(path) -> list[dt.date]:
 
 
 CHAMBERS = ("senate", "assembly")
+KNOWN_DATE_SOURCES = ("title", "granicus")     # a date from a stated source; "upload" is a guess
+DAY = re.compile(r"\d{4}-\d\d-\d\d")
 
 
-def floor_transcripts(out) -> dict:
-    """{chamber: {date}} of the floor transcripts the batch finished (out/<id>.meta.json, written
-    only once every step's output is whole). A joint session counts for both chambers.
-    Only a known date counts: an Assembly clip's date is the Granicus record's; a Senate video's
-    must come from its title (date_source "title"), never the upload-day guess."""
+def floor_transcripts(outs) -> dict:
+    """{chamber: {date}} of the floor transcripts the batch finished, in every out/ folder given
+    (out/<id>.meta.json, written only once every step's output is whole). A joint session counts
+    for both chambers, whichever out/ holds it. The record's own fields decide, never its file
+    name: its chamber, and its date only when known. A date_source in the record must be a
+    stated source (the title); with none, an Assembly clip's date is the Granicus record's, and
+    an older Senate record's date counts only when its official title names that day."""
     found = {c: set() for c in CHAMBERS}
-    for f in glob.glob(os.path.join(out, "*.meta.json")):
-        m = read_json(f)
-        if not isinstance(m, dict) or m.get("kind") != "floor":
-            continue
-        if not assembly.is_assembly(os.path.basename(f)) and m.get("date_source") != "title":
-            continue
-        try:
-            day = dt.date.fromisoformat(str(m.get("event_date")))
-        except ValueError:
-            continue
-        for c in (CHAMBERS if m.get("chamber") == "joint" else (m.get("chamber"),)):
-            if c in found:
-                found[c].add(day)
+    for out in outs:
+        for f in glob.glob(os.path.join(glob.escape(out), "*.meta.json")):
+            m = read_json(f)
+            if not isinstance(m, dict) or m.get("kind") != "floor":
+                continue
+            raw = m.get("event_date")
+            if not isinstance(raw, str) or not DAY.fullmatch(raw):
+                continue
+            try:
+                day = dt.date.fromisoformat(raw)
+            except ValueError:
+                continue
+            if "date_source" in m:
+                if m["date_source"] not in KNOWN_DATE_SOURCES:
+                    continue
+            elif not assembly.is_assembly(os.path.basename(f)):
+                title = m.get("title")
+                if not isinstance(title, str) or titles.title_date(title) != day:
+                    continue
+            chamber = m.get("chamber")
+            for c in (CHAMBERS if chamber == "joint" else (chamber,)):
+                if c in found:
+                    found[c].add(day)
     return found
 
 
@@ -696,25 +910,27 @@ def senate_floor_videos(cfg) -> set:
     """Dates of downloaded Senate videos whose title reads as a floor session (for the message)."""
     days = set()
     if cfg.get("audio_root"):
-        for f in glob.glob(os.path.join(cfg["audio_root"], "[0-9][0-9][0-9][0-9]", "*.info.json")):
-            info = read_json(f) or {}
-            title = info.get("title", "") if isinstance(info, dict) else ""
-            day = titles.title_date(title)
+        for f in glob.glob(os.path.join(glob.escape(cfg["audio_root"]), "[0-9][0-9][0-9][0-9]", "*.info.json")):
+            info = read_json(f)
+            title = info.get("title") if isinstance(info, dict) else None
+            day = titles.title_date(title) if isinstance(title, str) else None
             if day and titles.title_kind(title) == "floor":
                 days.add(day)
     return days
 
 
 def assembly_captioned_floor(cfg) -> set:
-    """Dates of Assembly floor clips whose Granicus captions are usable (assembly.py's rule:
-    marked "yes" and not thin). The default batch skips those clips, so their captions are the
-    day's record."""
+    """Dates of Assembly floor clips whose Granicus captions are usable: assembly.py's own rule
+    (marked "yes" and not thin), and the caption file exists as a regular file with words in it
+    (a short clip skips the thin test, so a missing or empty file must not pass). The default
+    batch skips those clips, so their captions are the day's record."""
     root = cfg.get("archive_root")
     if not root:
         return set()
     days = set()
     for c in assembly.clips([root], None, "all"):
-        if c["kind_name"] == "floor" and c["caption_status"] == "yes":
+        if (c["kind_name"] == "floor" and c["caption_status"] == "yes" and nonempty_file(c["captions"])
+                and assembly.caption_words(c["captions"]) > 0 and DAY.fullmatch(str(c["date"]))):
             try:
                 days.add(dt.date.fromisoformat(c["date"]))
             except ValueError:
@@ -728,7 +944,7 @@ def assembly_floor_videos(cfg) -> set | None:
     if not root:
         return None
     days = set()
-    for d in glob.glob(os.path.join(root, "sessions", "[0-9][0-9][0-9][0-9]", "*")):
+    for d in glob.glob(os.path.join(glob.escape(root), "sessions", "[0-9][0-9][0-9][0-9]", "*")):
         try:
             days.add(dt.date.fromisoformat(os.path.basename(d)[:10]))
         except ValueError:
@@ -759,27 +975,12 @@ def read_acknowledged(path) -> tuple[set, list[str]]:
 
 def check_session_days(cfg, now) -> list[tuple[str, str]]:
     """Every listed session day, per chamber, from two mornings after it: a FAILURE until the
-    chamber's floor transcript exists or the day is acknowledged. Missed days never age out."""
-    if not isinstance(cfg, dict):
-        raise ConfigError("'session_days' must be an object")
-    if "path" in cfg or "lookback_days" in cfg:
-        raise ConfigError("session_days: give each chamber its own list ('senate': {'days': ...},"
-                          " 'assembly': {'days': ...}); 'path' and 'lookback_days' are gone"
-                          " (missed days no longer age out)")
-    chambers = [c for c in CHAMBERS if cfg.get(c)]
-    if not chambers:
-        raise ConfigError("session_days needs 'senate' and/or 'assembly'")
-    for c in chambers:
-        if not isinstance(cfg[c], dict) or not cfg[c].get("days") or not cfg[c].get("out"):
-            raise ConfigError(f"session_days.{c} needs 'days' (its own list) and 'out' (the batch's out/)")
-    first = None
-    if cfg.get("first_day"):
-        try:
-            first = dt.date.fromisoformat(str(cfg["first_day"]))
-        except ValueError:
-            raise ConfigError(f"session_days.first_day {cfg['first_day']!r} is not YYYY-MM-DD") from None
+    chamber's floor transcript exists or the day is acknowledged. Missed days never age out.
+    The config's shape is checked before any check runs (check_config)."""
+    chambers = [c for c in CHAMBERS if c in cfg]
+    first = dt.date.fromisoformat(cfg["first_day"]) if cfg.get("first_day") else None
     lines, acks = [], set()
-    if cfg.get("acknowledged") and os.path.exists(cfg["acknowledged"]):
+    if cfg.get("acknowledged") and os.path.lexists(cfg["acknowledged"]):
         try:
             acks, problems = read_acknowledged(cfg["acknowledged"])
         except (OSError, UnicodeDecodeError):
@@ -787,7 +988,7 @@ def check_session_days(cfg, now) -> list[tuple[str, str]]:
         lines += [("FAIL", f"Session days acknowledged file: {p}") for p in problems]
     today = now.astimezone(NY).date()
     deadline = today - dt.timedelta(days=2)       # the night after a session day is the deadline
-    transcripts = {}
+    transcripts = None
     for c in chambers:
         try:
             days = read_days(cfg[c]["days"])
@@ -797,10 +998,9 @@ def check_session_days(cfg, now) -> list[tuple[str, str]]:
         due = [d for d in days if d <= deadline and (first is None or d >= first) and (d, c) not in acks]
         if not due:
             continue
-        out = cfg[c]["out"]
-        if out not in transcripts:
-            transcripts[out] = floor_transcripts(out)
-        done = transcripts[out][c] | (assembly_captioned_floor(cfg[c]) if c == "assembly" else set())
+        if transcripts is None:                   # every out/: a joint session may sit in either
+            transcripts = floor_transcripts(list(dict.fromkeys(cfg[x]["out"] for x in chambers)))
+        done = transcripts[c] | (assembly_captioned_floor(cfg[c]) if c == "assembly" else set())
         videos = senate_floor_videos(cfg[c]) if c == "senate" else assembly_floor_videos(cfg[c])
         for d in due:
             if d in done:
@@ -813,31 +1013,127 @@ def check_session_days(cfg, now) -> list[tuple[str, str]]:
     return lines
 
 
-def report(cfg, now) -> list[tuple[str, str]]:
+# --- the config's shape, checked before anything runs ----------------------------------------------
+JOB_TEXT = ("audio_root", "download_log", "batch_log", "download_lock", "batch_lock", "lock", "mount_point")
+JOB_NUMBERS = ("grace_minutes", "early_minutes", "stall_hours", "quiet_minutes")
+
+
+def text_key(obj, key, where, required=False):
+    v = obj.get(key)
+    if v is None and not required:
+        return
+    if not isinstance(v, str) or not v.strip() or "\x00" in v:
+        raise ConfigError(f"{where}: {key!r} must be {'a' if required else 'a non-empty'} text value")
+
+
+def number_key(obj, key, where, positive=False):
+    v = obj.get(key)
+    if v is None:
+        return
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 \
+            or (positive and v == 0):
+        raise ConfigError(f"{where}: {key!r} must be a {'positive' if positive else 'non-negative'} number")
+
+
+def check_config(cfg) -> tuple[ZoneInfo, float]:
+    """Every key's type and shape; any problem is a ConfigError (exit 2), never a traceback, a
+    silent skip or a check that breaks later. Returns the clock zone and the read time limit."""
+    text_key(cfg, "log", "config")
+    if cfg.get("clock_zone") is not None and not isinstance(cfg["clock_zone"], str):
+        raise ConfigError("'clock_zone' must be a time zone name")
     try:
         zone = ZoneInfo(cfg.get("clock_zone") or "America/New_York")
     except (ZoneInfoNotFoundError, ValueError, TypeError):
         raise ConfigError(f"clock_zone {cfg.get('clock_zone')!r} is not a known time zone") from None
+    number_key(cfg, "read_timeout_seconds", "config", positive=True)
+    limit = float(cfg.get("read_timeout_seconds", 60))
     jobs = cfg.get("jobs")
     if not isinstance(jobs, list) or not jobs:
         raise ConfigError("'jobs' must be a non-empty list")
-    try:
-        limit = float(cfg.get("read_timeout_seconds", 60))
-    except (TypeError, ValueError):
-        raise ConfigError("'read_timeout_seconds' must be a number") from None
-    rows = []
     for job in jobs:
         if not isinstance(job, dict):
             raise ConfigError("each job must be an object")
-        name = job.get("name") or "?"
-        rows += guarded(name, lambda: [(lambda s, x: (s, f"{name}: {x}"))(*check_job(job, now, zone))], limit)
-    for d in cfg.get("disks") or []:
+        for key in ("name", "type", "path", "schedule"):
+            text_key(job, key, "a job", required=True)
+        where = f"job {job['name']!r}"
+        if job["type"] not in ADAPTERS:
+            raise ConfigError(f"{where}: unknown type {job['type']!r} ({', '.join(ADAPTERS)})")
+        parse_schedule(job["schedule"])
+        for key in JOB_TEXT:
+            text_key(job, key, where)
+        for key in JOB_NUMBERS:
+            number_key(job, key, where)
+    disks = cfg.get("disks")
+    if disks is not None and not isinstance(disks, list):
+        raise ConfigError("'disks' must be a list")
+    for d in disks or []:
         if not isinstance(d, dict):
             raise ConfigError("each disk must be an object")
-        rows += guarded(f"Disk {d.get('name') or '?'}", lambda: [check_disk(d)], limit)
-    if cfg.get("session_days"):
+        text_key(d, "name", "a disk", required=True)
+        text_key(d, "path", "a disk", required=True)
+        text_key(d, "mount_point", f"disk {d['name']!r}")
+        number_key(d, "min_free_gb", f"disk {d['name']!r}")
+    if "session_days" in cfg and cfg["session_days"] is not None:
+        sd = cfg["session_days"]
+        if not isinstance(sd, dict):
+            raise ConfigError("'session_days' must be an object")
+        if "path" in sd or "lookback_days" in sd:
+            raise ConfigError("session_days: give each chamber its own list ('senate': {'days': ...},"
+                              " 'assembly': {'days': ...}); 'path' and 'lookback_days' are gone"
+                              " (missed days no longer age out)")
+        chambers = [c for c in CHAMBERS if c in sd]
+        if not chambers:
+            raise ConfigError("session_days needs 'senate' and/or 'assembly'")
+        for c in chambers:
+            if not isinstance(sd[c], dict) or not sd[c].get("days") or not sd[c].get("out"):
+                raise ConfigError(f"session_days.{c} needs 'days' (its own list) and 'out' (the batch's out/)")
+            for key in ("days", "out", "audio_root", "archive_root"):
+                text_key(sd[c], key, f"session_days.{c}")
+        text_key(sd, "acknowledged", "session_days")
+        if sd.get("first_day") is not None:
+            try:
+                if not isinstance(sd["first_day"], str) or not DAY.fullmatch(sd["first_day"]):
+                    raise ValueError
+                dt.date.fromisoformat(sd["first_day"])
+            except ValueError:
+                raise ConfigError(f"session_days.first_day {sd['first_day']!r} is not YYYY-MM-DD") from None
+    return zone, limit
+
+
+def report(cfg, now) -> list[tuple[str, str]]:
+    zone, limit = check_config(cfg)
+    rows = []
+    for job in cfg["jobs"]:
+        name = job["name"]
+        rows += guarded(name, lambda: [(lambda s, x: (s, f"{name}: {x}"))(*check_job(job, now, zone))], limit)
+    for d in cfg.get("disks") or []:
+        rows += guarded(f"Disk {d['name']}", lambda: [check_disk(d)], limit)
+    if cfg.get("session_days") is not None:
         rows += guarded("Session days", lambda: check_session_days(cfg["session_days"], now), limit)
     return rows
+
+
+def read_config(path, seconds=30) -> dict:
+    """The config, from a regular file only, read within `seconds` (a share can hang)."""
+    try:
+        cfg = bounded(lambda: read_json(path), seconds=seconds, default=None)
+    except Exception:                             # noqa: BLE001
+        cfg = None
+    if not isinstance(cfg, dict):
+        raise ConfigError("the config is not a readable JSON object in a regular file")
+    return cfg
+
+
+def append_log(path, text, seconds) -> bool:
+    """Append to the local log, a regular file only, within `seconds`. False if it failed."""
+    def write():
+        with open_regular(path, write=True) as f:
+            f.write(text)
+        return True
+    try:
+        return bounded(write, seconds=seconds, default=False) is True
+    except Exception:                             # noqa: BLE001
+        return False
 
 
 def main(argv=None, out=print) -> int:
@@ -849,25 +1145,21 @@ def main(argv=None, out=print) -> int:
     try:
         if not a.config:
             raise ConfigError("no config: pass --config or set MORNING_STATUS_CONFIG")
-        cfg = read_json(a.config)
-        if not isinstance(cfg, dict):
-            raise ConfigError("the config is not a readable JSON object")
+        cfg = read_config(a.config)
         rows = report(cfg, now)
     except ConfigError as e:
         out(f"FAIL Config: {e}")
         return 2
     log_path = a.log or cfg.get("log")
+    limit = float(cfg.get("read_timeout_seconds", 60))
     fails = sum(s == "FAIL" for s, _ in rows)
     warns = sum(s == "WARN" for s, _ in rows)
     lines = [f"NYS capture {ny(now)} New York: {fails} failing, {warns} warning, {len(rows) - fails - warns} ok"]
     lines += [f"{s:<4} {t}" for s, t in rows]
-    if log_path:
-        try:
-            with open(log_path, "a") as f:
-                f.write("\n".join(lines) + "\n\n")
-        except OSError:
-            lines.append("FAIL Log: the local log could not be written")
-            fails += 1
+    if log_path and not append_log(log_path, "\n".join(lines) + "\n\n", limit):
+        lines.append("FAIL Log: the local log could not be written (missing folder, not a regular file,"
+                     " or it did not answer)")
+        fails += 1
     for line in lines:
         out(line)
     return 1 if fails else 0

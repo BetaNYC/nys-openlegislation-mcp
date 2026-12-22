@@ -21,7 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   future-dated records and hung shares give a failure line, never OK or a traceback. Exits 1 on
   any failure. It prints and appends to a local log only; it never posts. Offline tests on a
   frozen clock; launchd file as an example only. The weekly count and the searchable column wait
-  for #199.
+  for #199. Every check goes through one evidence gate: a record counts only if it parses fully,
+  its time is valid, inside the window and not after now, and its result is a known value; step
+  lines cut short, unknown results, future files, file names with no real content and records
+  that are not regular files are failure lines. Tonight's start is required whatever is still
+  running. A malformed config exits 2 with a config error.
 - **`pipeline/audio/`: Senate video audio scripts** (#172). The batch scripts that download
   Senate YouTube audio, transcribe it locally (mlx-whisper), group voices (TitaNet via
   sherpa-onnx) and name speakers from cues, the official floor transcript and a voiceprint

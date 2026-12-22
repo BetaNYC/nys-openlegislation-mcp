@@ -157,6 +157,44 @@ class Downloader(unittest.TestCase):
         self.assertFalse(youtube_lock.is_held(lock))
         self.assertFalse(os.path.exists(os.path.dirname(lock)))
 
+    def test_every_stuck_video_is_listed(self):
+        # #177 review (Lane A HIGH): only the last stuck video reached unresolved.txt
+        d = self.queue(2027, "stuck1", "stuck2")
+        self.s.scenario(download={"stuck1": "timeout", "stuck2": "timeout"})
+        self.dl(MAX_ATTEMPTS="1")
+        r = self.dl(MAX_ATTEMPTS="1")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        rows = open(os.path.join(d, "unresolved.txt")).read().splitlines()
+        self.assertEqual(sorted(l.split("\t")[0] for l in rows), ["stuck1", "stuck2"])
+
+    def test_old_unresolved_file_and_nothing_stuck(self):
+        # #177 review (Lane A HIGH): the file exists, the stuck list is empty -> no traceback,
+        # the file is emptied, and the year still finishes
+        d = self.queue(2027, "fine1")
+        open(os.path.join(d, "unresolved.txt"), "w").write("gone\t5 tries\t\told\n")
+        r = self.dl()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(open(os.path.join(d, "unresolved.txt")).read(), "")
+        self.assertIn("2027 list finished", r.stdout)
+
+    def test_try_again_later_is_retried_not_skipped(self):
+        # #177 review (Lane A HIGH): YouTube's "Video unavailable ... try again later" is a rate
+        # limit, and a bare "Video unavailable" proves nothing: both are retried, never skip.txt
+        d = self.queue(2027, "later1", "bare1")
+        self.s.scenario(download={"later1": "later", "bare1": "unavailable"})
+        r = self.dl()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(d, "skip.txt")))
+        att = json.load(open(os.path.join(d, "attempts.json")))
+        self.assertEqual((att["later1"]["n"], att["bare1"]["n"]), (1, 1))
+
+    def test_removed_video_is_skipped_for_good(self):
+        d = self.queue(2027, "gone1")
+        self.s.scenario(download={"gone1": "removed"})
+        self.assertEqual(self.dl().returncode, 0)
+        self.assertIn("gone1\t", open(os.path.join(d, "skip.txt")).read())
+
     def test_year_finished_line_for_helpers(self):
         d = self.queue(2027, "e1")
         self.dl()

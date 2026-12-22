@@ -52,6 +52,12 @@ if tool == "yt-dlp":
         print(f"ERROR: [youtube] {vid}: Read timed out"); sys.exit(1)
     if what == "bot":
         print(f"ERROR: [youtube] {vid}: Sign in to confirm you're not a bot"); sys.exit(1)
+    if what == "later":   # YouTube's rate-limit wording
+        print(f"ERROR: [youtube] {vid}: Video unavailable. This content isn't available, try again later."); sys.exit(1)
+    if what == "unavailable":
+        print(f"ERROR: [youtube] {vid}: Video unavailable"); sys.exit(1)
+    if what == "removed":
+        print(f"ERROR: [youtube] {vid}: Video unavailable. This video has been removed by the uploader"); sys.exit(1)
     if what == "private":
         print(f"ERROR: [youtube] {vid}: Private video. Sign in if you've been granted access"); sys.exit(1)
     tiny(f"{vid}.m4a")

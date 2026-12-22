@@ -9,7 +9,7 @@ A failed video is not skipped for good:
   * a transient error (timeout, network, anything unknown) is counted in <year>/attempts.json and
     tried again on later runs, MAX_ATTEMPTS times in all; after that it is written to
     <year>/unresolved.txt and left for a person;
-  * a permanent error (private, removed, unavailable video) goes to <year>/skip.txt with the reason
+  * a permanent error (private, removed, members-only video; never "try again later") goes to <year>/skip.txt with the reason
     ("<id><TAB><reason>"). A bare id there is from the old downloader, which skipped timeouts too:
     it goes back to bounded retries;
   * a video on done.txt with no audio file (m4a, webm, opus, ...) is listed in unresolved.txt.
@@ -51,8 +51,17 @@ import youtube_lock
 OK, PENDING, MISSING, BOT, LOW_DISK, INTERRUPTED = 0, 1, 2, 3, 4, 130
 AUDIO_EXTS = ("m4a", "webm", "opus", "mp3", "ogg", "aac", "mka")   # what bestaudio can save
 BOT_RE = re.compile(r"not a bot|Sign in to confirm|HTTP Error 429")
-PERMANENT_RE = re.compile(r"Private video|Video unavailable|has been removed|account associated with this video has been terminated"
-                          r"|members-only|This video is not available|copyright", re.I)
+# Permanent only on a phrase that means it. A bare "Video unavailable" proves nothing (YouTube's
+# rate limit says "Video unavailable. This content isn't available, try again later"), so it, and
+# anything matching RETRYABLE_RE, gets bounded retries instead of skip.txt.
+PERMANENT_RE = re.compile(r"Private video|This video is private|has been removed"
+                          r"|account associated with this video has been terminated"
+                          r"|members-only|Join this channel|no longer available|copyright", re.I)
+RETRYABLE_RE = re.compile(r"try again later|temporarily|rate.?limit|too many requests|timed out", re.I)
+
+
+def is_permanent(err: str) -> bool:
+    return bool(PERMANENT_RE.search(err)) and not RETRYABLE_RE.search(err)
 
 
 def log(m):
@@ -155,7 +164,7 @@ class Year:
             for vid in stuck:
                 a = att.get(vid, {})
                 why = f"{a.get('n', 0)} tries\t{a.get('last', '')}\t{a.get('error', '')}" if a else "on done.txt but no audio file"
-            f.write(f"{vid}\t{why}\n")
+                f.write(f"{vid}\t{why}\n")
         os.replace(f"{path}.tmp", path)
 
     def note(self, line):
@@ -213,7 +222,7 @@ def download_all(root, years, ytdlp="yt-dlp", cookies="", max_attempts=5, min_fr
                 log(f"ok {vid}")
                 continue
             err = next((l for l in text.splitlines() if "ERROR" in l), text.strip()[-200:] or f"exit {r.returncode}")
-            if PERMANENT_RE.search(err):
+            if is_permanent(err):
                 with open(os.path.join(yr.dir, "skip.txt"), "a") as f:
                     f.write(f"{vid}\t{err[:200]}\n")
                 yr.note(f"skip {vid}: {err[:200]}")

@@ -253,6 +253,54 @@ class AsrInPieces(unittest.TestCase):
         self.assertNotIn("pieces", self.result())
 
 
+class MergeAtCuts(unittest.TestCase):
+    """review round 3: the cut pairs the two pieces' words as a sequence, not word by word."""
+
+    @staticmethod
+    def fuzz_case(rng, vocab=("Aye.", "Aye.", "Aye.", "no", "the", "budget", "Stewart")):
+        """Dense quick words near a cut at 100 s; each piece hears the ones inside its audio, timed with
+        its own shift of up to 0.3 s (plus a little per-word noise that keeps its order)."""
+        pp = pieces.plan(200, 100, 20)
+        truth, t, k = [], 85.0, 0
+        while t < 115:
+            step = rng.uniform(0.2, 0.6)
+            truth.append({"id": k, "w": rng.choice(vocab), "s": t, "e": t + min(rng.uniform(0.15, 0.4), step - 0.03)})
+            t += step
+            k += 1
+        heard = []
+        for p in pp:
+            off = rng.uniform(-0.3, 0.3)
+            ws = []
+            for w in truth:
+                if w["s"] >= p["start"] + 0.35 and w["e"] <= p["end"] - 0.35:
+                    n = rng.uniform(-0.02, 0.02)
+                    ws.append(dict(w, s=round(w["s"] + off + n - p["start"], 3), e=round(w["e"] + off + n - p["start"], 3)))
+            heard.append(ws)
+        expect = sorted({w["id"] for ws in heard for w in ws})
+        return pp, heard, expect
+
+    def test_dense_repeats_at_a_cut_fuzz(self):
+        # review round 2 MED: quick repeats at a cut lost or doubled a word (71 of 3000 cases)
+        import random
+        rng = random.Random(20261222)
+        bad = []
+        for case in range(3000):
+            pp, heard, expect = self.fuzz_case(rng)
+            got = sorted(w["id"] for w in pieces.merge(pp, heard))
+            if got != expect:
+                bad.append(case)
+        self.assertEqual(bad, [], f"{len(bad)} of 3000 cases lost or doubled a word")
+
+    def test_near_equal_spellings_in_one_slot_are_one_word(self):
+        # L1: "Stewart" in one piece, "Stuart" in the other, same moment: one word, not two
+        pp = pieces.plan(200, 100, 20)
+        o = pp[1]["start"]
+        a = [{"s": 99.0, "e": 99.4, "w": "Senator"}, {"s": 99.6, "e": 100.2, "w": "Stewart"}]
+        b = [{"s": 99.0 - o, "e": 99.4 - o, "w": "Senator"}, {"s": 99.75 - o, "e": 100.3 - o, "w": "Stuart"},
+             {"s": 100.6 - o, "e": 101.0 - o, "w": "Cousins"}]
+        self.assertEqual(len(pieces.merge(pp, [a, b])), 3)
+
+
 class SavedPieces(unittest.TestCase):
     """review round 2: saved pieces are reused only for the same settings and the same audio."""
 

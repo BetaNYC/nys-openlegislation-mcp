@@ -16,8 +16,9 @@ How pieces join:
   - Times: each piece's word times are shifted by the piece's start, so every time is from the start
     of the video.
   - Overlap: a word belongs to the piece whose own stretch holds its midpoint. The words both pieces
-    heard in their shared audio are paired one to one by text and time (within MATCH_SECONDS), and
-    each pair is kept once; real repeats pair with their own copies, so none is lost.
+    heard in their shared audio are paired one to one as a sequence (word order first, then text and
+    time within MATCH_SECONDS), and each pair is kept once; real repeats pair with their own copies,
+    so none is lost, and near-equal spellings in one slot ("Stewart" / "Stuart") count as one word.
   - Speakers: pieces never assign speakers. Voiceprints are made per sentence from the whole file
     (embed_sentences.py), and name.py clusters all of them together, so one person keeps one voice
     number across every cut. Each sentence is counted once.
@@ -28,6 +29,7 @@ How pieces join:
   - Disk: the current piece is written to one reused file (current.wav), never one file per piece.
 
 Only the Python standard library here, so the tests run with plain python3."""
+import difflib
 import hashlib
 import json
 import math
@@ -127,30 +129,54 @@ def _norm(w):
     return re.sub(r"[^a-z0-9]", "", w.lower())
 
 
-MATCH_SECONDS = 0.6   # two pieces' copies of one word: same text, midpoints at most this far apart
+MATCH_SECONDS = 1.0   # two pieces' copies of one word: midpoints at most this far apart (each piece's
+                      # clock can be off by about 0.3 s, plus Whisper's own word-time jitter)
 
 
 def _mid(w):
     return (w["s"] + w["e"]) / 2
 
 
+def _same_word(x, y):
+    """1.0 for the same word, 0.9 for near-equal spellings of one ("Stewart" / "Stuart"), else 0."""
+    a, b = _norm(x["w"]), _norm(y["w"])
+    if a == b:
+        return 1.0
+    if min(len(a), len(b)) >= 4 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.75:
+        return 0.9
+    return 0.0
+
+
 def _align(A, B, tol=MATCH_SECONDS):
-    """Pair the words two pieces both heard in their shared audio: one to one, in time order, same
-    text, midpoints within tol (the nearest such word). Two real repeats ("Aye. Aye.") are two words
-    in each piece's list, so each pairs with its own copy and neither is lost; a word only one piece
-    heard pairs with nothing."""
-    pairs, j0 = [], 0
-    for a, x in enumerate(A):
-        best = None
-        for b in range(j0, len(B)):
-            d = _mid(B[b]) - _mid(x)
-            if d > tol:
-                break
-            if abs(d) <= tol and _norm(B[b]["w"]) == _norm(x["w"]) and (best is None or abs(d) < best[0]):
-                best = (abs(d), b)
-        if best:
-            pairs.append((a, best[1]))
-            j0 = best[1] + 1
+    """Pair the words two pieces both heard in their shared audio, as a sequence alignment (a longest
+    common subsequence): pairs keep both pieces' word order, each word pairs at most once, and a pair
+    needs the same word (or a near-equal spelling) with midpoints within tol. Among alignments with the
+    most pairs it prefers exact spellings, then the smallest time differences. Order, not the nearest
+    time alone, decides which copy goes with which, so dense quick repeats ("Aye. Aye. Aye.") pair copy
+    to copy even when each piece's clock is a little off. A word only one piece heard pairs with
+    nothing. Both lists are in time order; the overlap holds a few dozen words, so O(len A * len B)."""
+    n, m = len(A), len(B)
+    score = [[0.0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n - 1, -1, -1):
+        for j in range(m - 1, -1, -1):
+            best = max(score[i + 1][j], score[i][j + 1])
+            d = abs(_mid(A[i]) - _mid(B[j]))
+            if d <= tol:
+                same = _same_word(A[i], B[j])
+                if same:
+                    best = max(best, score[i + 1][j + 1] + same - 0.01 * d / tol)
+            score[i][j] = best
+    pairs, i, j = [], 0, 0
+    while i < n and j < m:
+        d = abs(_mid(A[i]) - _mid(B[j]))
+        same = _same_word(A[i], B[j]) if d <= tol else 0.0
+        if same and score[i][j] == score[i + 1][j + 1] + same - 0.01 * d / tol:
+            pairs.append((i, j))
+            i, j = i + 1, j + 1
+        elif score[i][j] == score[i + 1][j]:
+            i += 1
+        else:
+            j += 1
     return pairs
 
 
@@ -159,8 +185,9 @@ def merge(pieces_plan, piece_words):
     Returns one list, times from the start of the audio, each word once.
 
     A word belongs to the piece whose own stretch holds its midpoint. At each cut, the words both
-    pieces heard in their shared audio are paired by text and time (_align, with a tolerance, so
-    copies timed a little apart, or touching across the cut, still pair). A pair is kept once: the
+    pieces heard in their shared audio are paired as a sequence alignment by text and time (_align:
+    word order decides, with a time tolerance, so dense repeats and copies timed a little apart, or
+    touching across the cut, still pair one to one; near-equal spellings in one slot are one word). A pair is kept once: the
     copy its own piece kept by the midpoint rule; if both kept it, the earlier piece's; if neither
     (each timed it on the other side), the side of the cut its average midpoint falls. A word only
     one piece heard keeps the midpoint rule (heard past its own stretch by one piece only: left out)."""

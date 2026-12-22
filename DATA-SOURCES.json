@@ -483,6 +483,58 @@
         "For the Assembly, list_committees and get_committee answer from this copy only for the session it was read in; for an earlier session they say the API has no Assembly committees."
       ],
       "corrections": []
+    },
+    {
+      "id": "machine-transcripts",
+      "title": "Machine transcripts of Senate and Assembly video, local copy",
+      "what": "Text made by BetaNYC's speech recognition from the video of New York State Senate and Assembly floor sessions, committee meetings and hearings, with the second each passage is spoken. Machine-made, not official: it can mishear words, numbers and names. find_video_by_date lists a day's machine transcripts and find_bill_video the passages that name a bill, each labeled \"machine transcript\" and kept apart from the official transcripts and records.",
+      "source_name": "BetaNYC machine transcripts (speech recognition of the Legislature's video)",
+      "publisher": {
+        "name": "BetaNYC",
+        "url": "https://beta.nyc/"
+      },
+      "source_url": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/main/docs/machine-transcripts.md",
+      "official": false,
+      "how_gathered": "BetaNYC's video pipeline downloads the audio of the Senate's videos (its YouTube channel) and the Assembly's (its Granicus archive), transcribes it with an open speech-recognition model on BetaNYC's own computers, and exports one file per recording in a checked format (schema/machine-transcript-export.v1.schema.json). scripts/import-machine-transcripts.js checks each file (the session year and date, segment order, the \"machine\" label, nothing personal) and imports it into the local copy; a file that fails is left out whole. The server reads that copy with no network call and never fetches video.",
+      "changes": {
+        "changed": true,
+        "steps": [
+          "curated"
+        ],
+        "detail": "The text is produced by BetaNYC, not published by the Legislature: speech recognition turns each recording's audio into timed segments of text, and a speaker label groups the voices. Where the pipeline matched a voice to a Senate member (by a spoken cue such as \"Thank you, Senator X\", a voiceprint, or alignment with the official floor transcript), the name is kept as a machine guess, labeled with how it was guessed; Assembly recordings carry no names. Answers give a short passage and a link to the moment in the video (YouTube opens at the second; the Assembly's Granicus player cannot, so its answers give the clip and the offset), never a whole machine transcript."
+      },
+      "verify_at": "https://www.nysenate.gov/",
+      "freshness": {
+        "kind": "hook",
+        "key": "machine_transcripts_imported"
+      },
+      "update_frequency": "daily",
+      "coverage": {
+        "start": "2027-01-01",
+        "end": null,
+        "geography": "New York State Legislature (Senate and Assembly)",
+        "known_gaps": [
+          "Only recordings BetaNYC has transcribed and imported are in it; a day with no machine transcript may still have video.",
+          "A passage that names a bill is found only when the bill's chamber and number are said within one segment.",
+          "Assembly recordings have no speaker names yet (no Assembly voiceprint library)."
+        ]
+      },
+      "terms": {
+        "license_name": "Text produced by BetaNYC from public proceedings; Senate Rule XV limits reuse of Senate footage itself",
+        "credit_line": "Machine transcript by BetaNYC from New York State Legislature video. Not an official record."
+      },
+      "report_errors": {
+        "upstream_url": "https://github.com/BetaNYC/nys-openlegislation-mcp/issues"
+      },
+      "tools": [
+        "find_video_by_date",
+        "find_bill_video"
+      ],
+      "caveats": [
+        "A machine transcript is not the official record. Quote the official transcript where there is one, and check any machine passage against the video.",
+        "Speaker names are machine guesses, never confirmed."
+      ],
+      "corrections": []
     }
   ]
 }

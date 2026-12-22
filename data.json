@@ -152,6 +152,39 @@
       ]
     },
     {
+      "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/main/docs/machine-transcripts.md",
+      "@type": "Dataset",
+      "title": "BetaNYC machine transcripts (speech recognition of the Legislature's video)",
+      "description": "BetaNYC machine transcripts (speech recognition of the Legislature's video), published by BetaNYC.",
+      "identifier": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/main/docs/machine-transcripts.md",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "BetaNYC (lists this dataset; report errors in the data to BetaNYC: https://github.com/BetaNYC/nys-openlegislation-mcp/issues)",
+        "hasEmail": "mailto:lab@beta.nyc"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "BetaNYC",
+        "@id": "https://beta.nyc/"
+      },
+      "landingPage": {
+        "@type": "Document",
+        "title": "BetaNYC machine transcripts (speech recognition of the Legislature's video)",
+        "accessURL": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/main/docs/machine-transcripts.md"
+      },
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://www.nysenate.gov/"
+        }
+      ],
+      "accrualPeriodicity": "daily",
+      "rights": [
+        "License: Text produced by BetaNYC from public proceedings; Senate Rule XV limits reuse of Senate footage itself"
+      ]
+    },
+    {
       "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#live",
       "@type": "Dataset",
       "title": "Open Legislation, live (NYS Open Legislation MCP server)",
@@ -798,6 +831,98 @@
         "Credit: Source: New York State Assembly, nyassembly.gov."
       ],
       "scopeNote": "Known gap: The site shows only what is current: today's committees and rosters, the agendas and floor calendars posted now, the hearings coming up. BetaNYC's copy has history only from the day it started reading, and only what was posted while it read. Known gap: Committee pages give a chair and members only: no party, vice chair or ranking member. Known gap: The joint public hearing calendar lists a Senate hearing only when the Senate puts it there; Senate-only hearings may be missing. Known gap: Subcommittee rosters are read monthly, and some list no chair; legislative commissions and task forces are listed without rosters. Known gap: The session calendar is the one the site shows (in December 2026, the 2027 session); earlier years are not on it. Caveat: Collected and reshaped by BetaNYC; nyassembly.gov is the official record. Check anything important there. Caveat: Each answer says when that part of the site was last read. Between reads the site may have changed. Caveat: For the Assembly, list_committees and get_committee answer from this copy only for the session it was read in; for an earlier session they say the API has no Assembly committees."
+    },
+    {
+      "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#machine-transcripts",
+      "@type": "Dataset",
+      "title": "Machine transcripts of Senate and Assembly video, local copy (NYS Open Legislation MCP server)",
+      "description": "Text made by BetaNYC's speech recognition from the video of New York State Senate and Assembly floor sessions, committee meetings and hearings, with the second each passage is spoken. Machine-made, not official: it can mishear words, numbers and names. find_video_by_date lists a day's machine transcripts and find_bill_video the passages that name a bill, each labeled \"machine transcript\" and kept apart from the official transcripts and records.",
+      "identifier": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#machine-transcripts",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "BetaNYC (serves this dataset; report errors in the data to BetaNYC: https://github.com/BetaNYC/nys-openlegislation-mcp/issues)",
+        "hasEmail": "mailto:lab@beta.nyc"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.beta.nyc/",
+        "name": "BetaNYC",
+        "subOrganizationOf": [
+          {
+            "@type": "Organization",
+            "name": "Fund for the City of New York"
+          }
+        ]
+      },
+      "source": [
+        {
+          "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/main/docs/machine-transcripts.md",
+          "@type": "Dataset",
+          "title": "BetaNYC machine transcripts (speech recognition of the Legislature's video)",
+          "description": "BetaNYC machine transcripts (speech recognition of the Legislature's video), published by BetaNYC.",
+          "identifier": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/main/docs/machine-transcripts.md",
+          "contactPoint": {
+            "@type": "Kind",
+            "fn": "BetaNYC (lists this dataset; report errors in the data to BetaNYC: https://github.com/BetaNYC/nys-openlegislation-mcp/issues)",
+            "hasEmail": "mailto:lab@beta.nyc"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "BetaNYC",
+            "@id": "https://beta.nyc/"
+          },
+          "landingPage": {
+            "@type": "Document",
+            "title": "BetaNYC machine transcripts (speech recognition of the Legislature's video)",
+            "accessURL": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/main/docs/machine-transcripts.md"
+          },
+          "page": [
+            {
+              "@type": "Document",
+              "title": "Check a figure at the source",
+              "accessURL": "https://www.nysenate.gov/"
+            }
+          ],
+          "accrualPeriodicity": "daily",
+          "rights": [
+            "License: Text produced by BetaNYC from public proceedings; Senate Rule XV limits reuse of Senate footage itself"
+          ]
+        }
+      ],
+      "provenance": [
+        "BetaNYC produced this. It is not an official record. Built from: BetaNYC machine transcripts (speech recognition of the Legislature's video), https://github.com/BetaNYC/nys-openlegislation-mcp/blob/main/docs/machine-transcripts.md",
+        "BetaNYC's video pipeline downloads the audio of the Senate's videos (its YouTube channel) and the Assembly's (its Granicus archive), transcribes it with an open speech-recognition model on BetaNYC's own computers, and exports one file per recording in a checked format (schema/machine-transcript-export.v1.schema.json). scripts/import-machine-transcripts.js checks each file (the session year and date, segment order, the \"machine\" label, nothing personal) and imports it into the local copy; a file that fails is left out whole. The server reads that copy with no network call and never fetches video.",
+        "Modified by BetaNYC: The text is produced by BetaNYC, not published by the Legislature: speech recognition turns each recording's audio into timed segments of text, and a speaker label groups the voices. Where the pipeline matched a voice to a Senate member (by a spoken cue such as \"Thank you, Senator X\", a voiceprint, or alignment with the official floor transcript), the name is kept as a machine guess, labeled with how it was guessed; Assembly recordings carry no names. Answers give a short passage and a link to the moment in the video (YouTube opens at the second; the Assembly's Granicus player cannot, so its answers give the clip and the offset), never a whole machine transcript."
+      ],
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://www.nysenate.gov/"
+        }
+      ],
+      "temporal": [
+        {
+          "@type": "PeriodOfTime",
+          "startDate": "2027-01-01"
+        }
+      ],
+      "spatial": {
+        "@type": "Location",
+        "prefLabel": "New York State Legislature (Senate and Assembly)"
+      },
+      "wasGeneratedBy": [
+        {
+          "@type": "Activity",
+          "label": "curated"
+        }
+      ],
+      "accrualPeriodicity": "daily",
+      "rights": [
+        "License: Text produced by BetaNYC from public proceedings; Senate Rule XV limits reuse of Senate footage itself",
+        "Credit: Machine transcript by BetaNYC from New York State Legislature video. Not an official record."
+      ],
+      "scopeNote": "Known gap: Only recordings BetaNYC has transcribed and imported are in it; a day with no machine transcript may still have video. Known gap: A passage that names a bill is found only when the bill's chamber and number are said within one segment. Known gap: Assembly recordings have no speaker names yet (no Assembly voiceprint library). Caveat: A machine transcript is not the official record. Quote the official transcript where there is one, and check any machine passage against the video. Caveat: Speaker names are machine guesses, never confirmed."
     }
   ]
 }

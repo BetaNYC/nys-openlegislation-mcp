@@ -134,6 +134,7 @@ import {
   type Limits,
 } from "./billDiscussion.js";
 import { findBillVideo, findVideoByDate, VIDEO_RULES_NOTE, type VideoEvent } from "./videoFinder.js";
+import { machineBillMentions, machineImportedAt, machineNote, machineSourceLine, machineTranscriptsOn, type MachineItem } from "./machineTranscripts.js";
 import { YOUTUBE_SOURCE_LINE } from "./senateVideo.js";
 import { findRemarks } from "./remarks.js";
 import { seatsIn, senateCommittees, billCounts, assemblyParts } from "./memberProfile.js";
@@ -1117,7 +1118,9 @@ async function callToolUncapped(
           return toolError(`find_bill_video: '${print_no}' is not a Senate (S) or Assembly (A) bill print number. Give one such as S6953 or A11560.`);
         }
         const r = await findBillVideo(apiKey, print_no, session_year ?? currentSessionYear());
-        return videoAnswer({ printNo: r.printNo, session: r.session, events: r.events, notes: r.notes }, r.sources);
+        const b = billNumber(print_no)!;
+        const machine = (await machineBillMentions(b.chamber, b.number, r.session)) ?? [];
+        return videoAnswer({ printNo: r.printNo, session: r.session, events: r.events, notes: r.notes }, r.sources, machine);
       }
 
       case "find_video_by_date": {
@@ -1127,7 +1130,8 @@ async function callToolUncapped(
           kind: z.enum(["floor_session", "committee_meeting", "public_hearing"]).optional(),
         }, args);
         const r = await findVideoByDate(apiKey, date, chamber, kind);
-        return videoAnswer({ date: r.date, inSession: r.inSession, events: r.events, notes: r.notes }, r.sources);
+        const machine = (await machineTranscriptsOn(r.date, chamber, kind)) ?? [];
+        return videoAnswer({ date: r.date, inSession: r.inSession, events: r.events, notes: r.notes }, r.sources, machine);
       }
 
       // ── Updates ─────────────────────────────────────────────────────────────
@@ -1432,7 +1436,8 @@ async function searchRemarks(apiKey: ApiKey, memberId: number, chamber: "senate"
  * link in the answer has its source named. */
 async function videoAnswer(
   payload: { events: VideoEvent[]; notes: string[] } & Record<string, unknown>,
-  src: { live: boolean; localCopy: boolean; assemblySite: string | null; assemblyTranscripts?: string | null; youtube: boolean }
+  src: { live: boolean; localCopy: boolean; assemblySite: string | null; assemblyTranscripts?: string | null; youtube: boolean },
+  machine: MachineItem[] = []
 ): Promise<CallToolResult> {
   const lines: string[] = [];
   if (src.live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: LIVE_CHANGES }).text);
@@ -1450,9 +1455,13 @@ async function videoAnswer(
     lines.push(...assemblySourceLines((await localAssemblyTranscriptStatus())?.lastRead ?? null).slice(0, 2));
   }
   if (src.youtube) lines.push(YOUTUBE_SOURCE_LINE);
+  // Machine transcripts (#199): their own field and their own source line, never inside the events.
+  if (machine.length) lines.push(machineSourceLine(await machineImportedAt()));
   if (lines.length === 0) lines.push("Sources: none of this server's sources had anything for this question.");
   lines.push(CAVEAT);
-  const body = { ...payload, betanyc: { video: VIDEO_RULES_NOTE } };
+  const body = machine.length
+    ? { ...payload, machine_transcripts: machine, betanyc: { video: VIDEO_RULES_NOTE, machine_transcripts: machineNote(machine) } }
+    : { ...payload, betanyc: { video: VIDEO_RULES_NOTE } };
   return { content: [{ type: "text", text: `${JSON.stringify(body, null, 2)}${FOOTER_SEP}${lines.join("\n")}` }] };
 }
 

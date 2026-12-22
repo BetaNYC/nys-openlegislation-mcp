@@ -62,6 +62,8 @@ def main():
             print(f"ERROR: [youtube] {vid}: Video unavailable"); sys.exit(1)
         if what == "removed":
             print(f"ERROR: [youtube] {vid}: Video unavailable. This video has been removed by the uploader"); sys.exit(1)
+        if what.startswith("say:"):   # any YouTube error message, word for word
+            print(f"ERROR: [youtube] {vid}: {what[4:]}"); sys.exit(1)
         if what == "private":
             print(f"ERROR: [youtube] {vid}: Private video. Sign in if you've been granted access"); sys.exit(1)
         tiny(f"{vid}.m4a")

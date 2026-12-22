@@ -1,0 +1,30 @@
+{
+  "log": "HOME_DIR/senate-diarize/morning-status.log",
+  "clock_zone": "America/New_York",
+  "jobs": [
+    {"name": "Senate nightly", "type": "senate-nightly",
+     "path": "HOME_DIR/senate-diarize/nightly.log",
+     "audio_root": "HOME_DIR/senate-audio",
+     "download_log": "HOME_DIR/senate-audio/download.log",
+     "batch_log": "HOME_DIR/senate-diarize/run_all.log",
+     "schedule": "daily 21:30", "stall_hours": 3},
+    {"name": "Transcription", "type": "audio-batch",
+     "path": "HOME_DIR/senate-diarize/out",
+     "batch_log": "HOME_DIR/senate-diarize/run_all.log",
+     "audio_root": "HOME_DIR/senate-audio",
+     "schedule": "daily 21:30", "stall_hours": 3},
+    {"name": "Assembly archive", "type": "granicus-archive",
+     "path": "ARCHIVE_STATE_DIR/last-run.json",
+     "schedule": "daily 21:00"}
+  ],
+  "disks": [
+    {"name": "Senate audio", "path": "HOME_DIR/senate-audio", "min_free_gb": 5},
+    {"name": "Assembly archive", "path": "ARCHIVE_ROOT", "min_free_gb": 60}
+  ],
+  "session_days": {
+    "path": "HOME_DIR/senate-diarize/session-days.txt",
+    "lookback_days": 14,
+    "senate": {"audio_root": "HOME_DIR/senate-audio", "out": "HOME_DIR/senate-diarize/out"},
+    "assembly": {"archive_root": "ARCHIVE_ROOT"}
+  }
+}

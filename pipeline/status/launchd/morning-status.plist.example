@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Example only. The morning status (morning.py) at 5:00 am New York time, on the main machine.
+     launchd uses the machine's own clock zone: this assumes the machine is set to New York time.
+     It prints and logs; it never posts anything. Copy to ~/Library/LaunchAgents/, replace HOME_DIR
+     with your home folder, write the config (see morning.example.json), run it once by hand, then:
+       launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/nyc.betanyc.morning-status.plist
+     Each launchd change needs the operator's OK. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>nyc.betanyc.morning-status</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>HOME_DIR/senate-diarize/morning.py</string>
+    <string>--config</string><string>HOME_DIR/senate-diarize/morning.json</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>/usr/bin:/bin</string></dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>HOME_DIR/senate-diarize/morning-status.launchd.log</string>
+  <key>StandardErrorPath</key><string>HOME_DIR/senate-diarize/morning-status.launchd.log</string>
+</dict>
+</plist>

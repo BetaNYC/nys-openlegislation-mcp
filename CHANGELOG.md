@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`pipeline/status/`: the 05:00 morning status line** (#201, first part). `morning.py` reads the
+  run records the night jobs already write (`nightly.log`, the batch's `out/unresolved.json` and
+  `runs.jsonl`, the Assembly archive's `last-run.json`, or a small generic record) and prints one
+  line per job: found / downloaded / transcribed / imported / failed / capped / still waiting /
+  unsent. A job that did not run in its window is a failure (the missing-run alarm), a running job
+  that has gone quiet is flagged as stalled, each destination disk is checked against its floor,
+  and a session day with no floor video by the next night is a warning, per chamber. Exits 1 on
+  any failure. It prints and appends to a local log only; it never posts. Offline tests on a
+  frozen clock; launchd file as an example only. The weekly count and the searchable column wait
+  for #199.
 - **`pipeline/audio/`: Senate video audio scripts** (#172). The batch scripts that download
   Senate YouTube audio, transcribe it locally (mlx-whisper), group voices (TitaNet via
   sherpa-onnx) and name speakers from cues, the official floor transcript and a voiceprint

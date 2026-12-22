@@ -1,0 +1,567 @@
+"""The 05:00 morning status: one line per night job, so nothing fails silently (#201, first part).
+
+Reads the run records each night job already writes, checks them against the schedule it is given,
+and prints one summary line, then one line per job, per disk and per late session day:
+
+  NYS capture 2027-01-07 05:00 New York: 0 failing, 1 warning, 3 ok
+  OK   Senate nightly: found 3, downloaded 2, still waiting 1
+  WARN Transcription: transcribed 1 (senate floor 1), failed 1, capped 1, unsent 0; 1 failed, will retry
+  OK   Assembly archive: found 6, downloaded 1 (floor 1), failed 0
+  OK   Disk Senate audio: 812 GB free (floor 60 GB)
+
+It writes to stdout and appends the same lines to a local log. It never posts anything: posting to
+a chat channel needs Noel's approval and is a later step. No paths appear in the lines, only the
+names given in the config, so the text can be posted later as is.
+
+Rules:
+  * A job that did not run in its window is a FAILURE (the missing-run alarm). The window comes
+    from the job's "schedule": "daily HH:MM" (New York time) or "every 30m" / "every 2h".
+  * A job that is still running but has written nothing for "stall_hours" is a FAILURE (stalled).
+  * A disk below its floor, or a disk that does not answer, is a FAILURE.
+  * A session day (from the list passed in) with no floor video saved by the next night is a
+    WARNING, per chamber.
+  * Videos that failed tonight and will be retried, a bot check, and results not yet sent are
+    WARNINGS. Videos that failed every try, a failed step, an unreadable folder are FAILURES.
+
+Usage: morning.py --config morning.json [--log FILE]     (or MORNING_STATUS_CONFIG=morning.json)
+Exit codes: 0 nothing failing (warnings allowed); 1 at least one failure; 2 the config is wrong.
+Config: see morning.example.json and pipeline/status/README.md. Stdlib only. The clock is New York
+time (PIPELINE_FAKE_NOW replaces it in tests only); "clock_zone" names the zone the jobs' own log
+times are written in (default America/New_York), whatever the zone of the host running this.
+
+Extension point (#199): the weekly count (listed / saved / transcribed / searchable, by chamber
+and kind) and the "searchable" column wait for the MCP import (WS7). A new job type is one function
+in ADAPTERS; a job that has no record of its own yet writes the generic "record" file (see README).
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+from zoneinfo import ZoneInfo
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+for _p in (HERE, os.path.join(HERE, "..", "audio")):   # next to the audio scripts, or in the repo
+    if _p not in sys.path:
+        sys.path.append(_p)
+import datakey  # noqa: E402  (New York clock, PIPELINE_FAKE_NOW)
+import titles   # noqa: E402  (the plan's kinds, from a video title)
+
+NY = datakey.NY
+UTC = dt.timezone.utc
+# Count columns, in print order. "searchable" joins after #199.
+COUNT_FIELDS = ("found", "downloaded", "transcribed", "imported", "failed", "capped", "still waiting", "unsent")
+AUDIO_EXT = (".m4a", ".webm", ".opus", ".mp3", ".ogg", ".aac", ".wav")
+QUEUE_KIND = {0: "floor", 1: "committee or hearing", 2: "event"}   # run_all.py's queue order
+VIEW_KIND = {"6": "floor", "8": "hearing", "7": "event"}           # Granicus views (plan 2.1)
+LOG_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (.*)$")
+RANK = {"OK": 0, "WARN": 1, "FAIL": 2}
+
+
+class ConfigError(Exception):
+    pass
+
+
+class Result:
+    """One job's line: status, counts, notes. running/activity feed the stall check."""
+
+    def __init__(self):
+        self.status = "OK"
+        self.counts: dict[str, int] = {}
+        self.breakdown: dict[str, str] = {}
+        self.notes: list[str] = []
+        self.last: dt.datetime | None = None       # last start or finish, aware
+        self.running = False
+        self.activity: dt.datetime | None = None   # last sign of life while running
+
+    def flag(self, status, note=None):
+        if RANK[status] > RANK[self.status]:
+            self.status = status
+        if note and note not in self.notes:
+            self.notes.append(note)
+
+    def text(self):
+        parts = []
+        for k in COUNT_FIELDS:
+            if k in self.counts:
+                s = f"{k} {self.counts[k]}"
+                if self.breakdown.get(k):
+                    s += f" ({self.breakdown[k]})"
+                parts.append(s)
+        body = ", ".join(parts)
+        if self.notes:
+            body = f"{body}; {'; '.join(self.notes)}" if body else "; ".join(self.notes)
+        return body or "nothing to report"
+
+
+# --- small helpers -------------------------------------------------------------------------------
+def bounded(fn, seconds=20, default=None):
+    """fn() in a thread; default if it has not answered in `seconds` (a network share gone quiet)."""
+    box = []
+    t = threading.Thread(target=lambda: box.append(fn()), daemon=True)
+    t.start()
+    t.join(seconds)
+    return box[0] if box else default
+
+
+def parse_time(value, zone) -> dt.datetime | None:
+    """ISO text (or 'YYYY-MM-DD HH:MM:SS') to an aware UTC time. A naive time is in `zone`."""
+    if not value:
+        return None
+    try:
+        t = dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (t if t.tzinfo else t.replace(tzinfo=zone)).astimezone(UTC)
+
+
+def mtime(path) -> dt.datetime | None:
+    try:
+        return dt.datetime.fromtimestamp(os.stat(path).st_mtime, UTC)
+    except OSError:
+        return None
+
+
+def ny(t: dt.datetime) -> str:
+    return t.astimezone(NY).strftime("%Y-%m-%d %H:%M")
+
+
+def read_text(path) -> str:
+    with open(path) as f:
+        return f.read()
+
+
+def read_json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def ids_in(path, last_word=False) -> set:
+    """Video ids in urls.txt (watch?v=), done.txt ("youtube <id>") or skip.txt ("<id>\\t...")."""
+    out = set()
+    try:
+        lines = read_text(path).splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = re.search(r"[?&]v=([\w-]{11})", line)
+        if m:
+            out.add(m.group(1))
+        elif last_word:
+            out.add(line.split()[-1])
+        else:
+            out.add(line.split("\t")[0].split()[0])
+    return out
+
+
+def year_dirs(root):
+    try:
+        return sorted(d for d in os.listdir(root) if d.isdigit() and len(d) == 4
+                      and os.path.isdir(os.path.join(root, d)))
+    except OSError:
+        return []
+
+
+# --- schedules -----------------------------------------------------------------------------------
+def parse_schedule(text):
+    m = re.fullmatch(r"\s*daily\s+(\d{1,2}):(\d\d)\s*", text or "")
+    if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:
+        return ("daily", dt.time(int(m.group(1)), int(m.group(2))))
+    m = re.fullmatch(r"\s*every\s+(\d+)\s*([mh])\s*", text or "")
+    if m and int(m.group(1)) > 0:
+        return ("every", dt.timedelta(minutes=int(m.group(1)) * (60 if m.group(2) == "h" else 1)))
+    raise ConfigError(f"schedule {text!r}: use 'daily HH:MM' or 'every 30m' / 'every 2h'")
+
+
+def window_start(schedule, now, grace, early) -> tuple[dt.datetime, str]:
+    """The time the latest run should have started by (minus `early`), and how to say it."""
+    kind, val = schedule
+    if kind == "daily":
+        local = now.astimezone(NY)
+        due = dt.datetime.combine(local.date(), val, tzinfo=NY)
+        if due.astimezone(UTC) > now - grace:
+            due = dt.datetime.combine(local.date() - dt.timedelta(days=1), val, tzinfo=NY)
+        return due.astimezone(UTC) - early, ny(due)
+    cutoff = now - val - grace
+    return cutoff, ny(cutoff)
+
+
+# --- adapters: one per kind of run record --------------------------------------------------------
+def senate_nightly(job, now, zone, start) -> Result:
+    """nightly.log: '<YYYY-MM-DD HH:MM:SS> <message>' lines (nightly.sh and discover.py)."""
+    r = Result()
+    try:
+        rows = [(parse_time(m.group(1), zone), m.group(2)) for m in
+                (LOG_LINE.match(l) for l in read_text(job["path"]).splitlines()) if m]
+    except OSError:
+        return r
+    starts = [i for i, (_, msg) in enumerate(rows) if msg.startswith("nightly start")]
+    block = None
+    for i in reversed(starts):                    # a second start that stopped at once is not a run
+        nxt = starts[starts.index(i) + 1] if starts.index(i) + 1 < len(starts) else len(rows)
+        if not any("another nightly run is in discovery" in m for _, m in rows[i + 1:nxt]):
+            block = (i, nxt)
+            break
+    if block is None:
+        return r
+    i, nxt = block
+    r.last = rows[i][0]
+    msgs = [m for _, m in rows[i + 1:]]          # steps 2 and 3 may log after a later start
+    own = [m for _, m in rows[i + 1:nxt]]
+    found, dl_expected, dl_end, batch_end, started = 0, True, None, None, False
+    for m in own:
+        if m.startswith("FAIL"):
+            r.flag("FAIL", m[5:].split(";")[0])
+        elif m.startswith("discovery:"):
+            n = re.search(r"new: (.*?); undated", m)
+            if n and m.startswith(("discovery: ok", "discovery: FAIL ", "discovery: YouTube bot check while")):
+                found += sum(int(x) for x in re.findall(r"\d{4}: (\d+)", n.group(1)))
+            if "bot check" in m:
+                r.flag("WARN", "discovery: YouTube bot check, downloads skipped")
+                dl_expected = False
+            elif m.startswith(("discovery: FAIL", "discovery: FAILED")):
+                r.flag("FAIL", "discovery failed")
+            elif "another discovery is running" in m:
+                r.flag("WARN", "discovery: another discovery was running")
+        elif m.startswith("dictionary: FAILED"):
+            r.flag("FAIL", "dictionary step failed")
+        elif m.startswith("nightly: steps started"):
+            started = True
+    for m in msgs:
+        if m.startswith("download:") and dl_end is None:
+            dl_end = m
+        elif m.startswith("batch:") and batch_end is None:
+            batch_end = m
+    if dl_end:
+        if "FAILED" in dl_end or "interrupted" in dl_end:
+            r.flag("FAIL", dl_end)
+        elif "bot check" in dl_end or "not started" in dl_end:
+            r.flag("WARN", dl_end)
+    if batch_end and "FAILED" in batch_end:
+        r.flag("FAIL", batch_end)
+    pending = []
+    if started and dl_expected and not dl_end:
+        pending.append(("download", job.get("download_log")))
+    if started and not batch_end:
+        pending.append(("batch", job.get("batch_log")))
+    if pending:
+        r.running = True
+        r.activity = max([t for t in (mtime(p) for _, p in pending if p) if t] + [r.last])
+        r.notes.append(f"{' and '.join(n for n, _ in pending)} still running")
+    r.counts["found"] = found
+    root = job.get("audio_root")
+    if root:
+        downloaded = waiting = stuck = 0
+        for y in year_dirs(root):
+            d = os.path.join(root, y)
+            for f in os.listdir(d):
+                if f.endswith(AUDIO_EXT) and (mtime(os.path.join(d, f)) or r.last) >= r.last:
+                    downloaded += 1
+            have = ids_in(os.path.join(d, "done.txt"), last_word=True) | ids_in(os.path.join(d, "skip.txt"))
+            waiting += len(ids_in(os.path.join(d, "urls.txt")) - have)
+            stuck += len(ids_in(os.path.join(d, "unresolved.txt")))
+        r.counts["downloaded"] = downloaded
+        r.counts["still waiting"] = waiting
+        if stuck:
+            r.flag("WARN", f"needs a person {stuck}")
+    return r
+
+
+def audio_batch(job, now, zone, start) -> Result:
+    """run_all.py's out/: unresolved.json (written at the end of every batch) and runs.jsonl."""
+    r = Result()
+    out = job["path"]
+    u = read_json(os.path.join(out, "unresolved.json"))
+    if not isinstance(u, dict):
+        return r
+    r.last = parse_time(u.get("at"), zone)
+    log_t = mtime(job["batch_log"]) if job.get("batch_log") else None
+    if log_t and r.last and log_t > r.last + dt.timedelta(minutes=1):
+        r.running, r.activity = True, log_t      # the log moved on after the last finish
+        r.notes.append("still running")
+        r.last = log_t
+    done, failed, toobig, unsent, by = 0, 0, 0, 0, {}
+    try:
+        rows = [json.loads(l) for l in read_text(os.path.join(out, "runs.jsonl")).splitlines() if l.strip()]
+    except (OSError, ValueError):
+        rows = []
+    for row in rows:
+        at = parse_time(row.get("at"), zone)
+        if not at or at < start:
+            continue
+        res = row.get("result")
+        if res == "ok":
+            done += 1
+            meta = read_json(os.path.join(out, f"{row.get('id')}.meta.json")) or {}
+            kind = meta.get("kind") or QUEUE_KIND.get(row.get("kind"), str(row.get("kind")))
+            key = f"{meta.get('chamber') or row.get('chamber')} {kind}"
+            by[key] = by.get(key, 0) + 1
+        elif res == "failed":
+            failed += 1
+        elif res == "toobig":
+            toobig += 1
+        elif res == "unsent":
+            unsent += 1
+    r.counts["transcribed"] = done
+    r.breakdown["transcribed"] = ", ".join(f"{k} {v}" for k, v in sorted(by.items()))
+    r.counts["failed"] = failed
+    capped = len(u.get("over_max_hours") or []) + len(u.get("too_big") or [])
+    r.counts["capped"] = capped
+    gave_up = {x.get("id") if isinstance(x, dict) else x for x in u.get("failed") or []}
+    r.counts["unsent"] = len(u.get("unsent") or [])
+    if failed:
+        r.flag("WARN", f"{failed} failed, will retry")
+    if gave_up:
+        r.flag("FAIL", f"{len(gave_up)} failed every try")
+    if r.counts["unsent"]:
+        r.flag("WARN", "results not yet sent to the main machine")
+    if u.get("unreadable_roots"):
+        r.flag("FAIL", f"{len(u['unreadable_roots'])} folder(s) unreadable")
+    if u.get("no_audio"):
+        r.flag("WARN", f"{len(u['no_audio'])} with no audio file")
+    root = job.get("audio_root")
+    if root:
+        skip = gave_up | set(u.get("too_big") or []) | {x.get("id") for x in u.get("over_max_hours") or []
+                                                         if isinstance(x, dict)}
+        waiting = 0
+        for y in year_dirs(root):
+            for f in os.listdir(os.path.join(root, y)):
+                vid, ext = os.path.splitext(f)
+                if ext in AUDIO_EXT and vid not in skip and not os.path.exists(os.path.join(out, "done", vid)):
+                    waiting += 1
+        r.counts["still waiting"] = waiting
+    return r
+
+
+def granicus_archive(job, now, zone, start) -> Result:
+    """The Assembly archive's STATE_DIR/last-run.json: finished (UTC), result, views, failed_clips."""
+    r = Result()
+    d = read_json(job["path"])
+    if not isinstance(d, dict):
+        return r
+    r.last = parse_time(d.get("finished"), zone)
+    views = d.get("views") or {}
+    found = sum(int(v.get("listed", 0)) for v in views.values())
+    saved = sum(int(v.get("saved", 0)) for v in views.values())
+    failed = sum(int(v.get("failed", 0)) for v in views.values())
+    r.counts.update(found=found, downloaded=saved, failed=failed)
+    r.breakdown["downloaded"] = ", ".join(f"{VIEW_KIND.get(k, 'view ' + k)} {int(v.get('saved', 0))}"
+                                          for k, v in views.items() if int(v.get("saved", 0)))
+    if d.get("result") != "done":
+        r.flag("FAIL", str(d.get("result") or "no result"))
+    elif failed:
+        r.flag("FAIL", f"{failed} clips failed")
+    return r
+
+
+def record(job, now, zone, start) -> Result:
+    """The generic status record, for jobs with no record of their own (WS7 export, MCP import):
+    {"started": ISO, "finished": ISO, "result": "ok"|"warn"|other, "exit": int, "counts": {...},
+     "note": "..."}. A naive time is in clock_zone."""
+    r = Result()
+    d = read_json(job["path"])
+    if not isinstance(d, dict):
+        return r
+    r.last = parse_time(d.get("finished"), zone)
+    started = parse_time(d.get("started"), zone)
+    if started and (not r.last or started > r.last):
+        r.running, r.activity, r.last = True, mtime(job["path"]) or started, started
+        r.notes.append("still running")
+    for k, v in (d.get("counts") or {}).items():
+        if k in COUNT_FIELDS and isinstance(v, int):
+            r.counts[k] = v
+    if not r.running:
+        res = str(d.get("result") or "")
+        if res in ("ok", "done"):
+            pass
+        elif res == "warn":
+            r.flag("WARN")
+        else:
+            r.flag("FAIL", f"{res or 'no result'}" + (f" (exit {d['exit']})" if d.get("exit") else ""))
+    if d.get("note"):
+        r.notes.append(str(d["note"])[:200])
+    return r
+
+
+ADAPTERS = {"senate-nightly": senate_nightly, "audio-batch": audio_batch,
+            "granicus-archive": granicus_archive, "record": record}
+
+
+# --- the checks ----------------------------------------------------------------------------------
+def check_job(job, now, zone) -> tuple[str, str]:
+    for key in ("name", "type", "path", "schedule"):
+        if not job.get(key):
+            raise ConfigError(f"a job needs {key!r}")
+    if job["type"] not in ADAPTERS:
+        raise ConfigError(f"job {job['name']!r}: unknown type {job['type']!r} ({', '.join(ADAPTERS)})")
+    sched = parse_schedule(job["schedule"])
+    grace = dt.timedelta(minutes=float(job.get("grace_minutes", 15)))
+    early = dt.timedelta(minutes=float(job.get("early_minutes", 60)))
+    stall = dt.timedelta(hours=float(job.get("stall_hours", 6)))
+    start, due_text = window_start(sched, now, grace, early)
+    r = ADAPTERS[job["type"]](job, now, zone, start)
+    if r.last is None:
+        r.flag("FAIL", f"no run record ({os.path.basename(job['path'].rstrip('/'))})")
+    elif r.running and now - (r.activity or r.last) > stall:
+        r.flag("FAIL", f"stalled: nothing written since {ny(r.activity or r.last)}")
+    elif not r.running and r.last < start:
+        old = r.text()                            # the counts are the last run's, not tonight's
+        return "FAIL", f"did not run: expected after {due_text}, last run {ny(r.last)}; last run's counts: {old}"
+    return r.status, r.text()
+
+
+def free_gb(path, seconds=30):
+    """Free space from df (Python's own reading can wrap on a large network share). None if the
+    path is missing or does not answer."""
+    try:
+        p = subprocess.run(["df", "-Pk", path], capture_output=True, text=True, timeout=seconds)
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+    if p.returncode != 0:
+        return None
+    try:
+        return int(p.stdout.strip().splitlines()[-1].split()[3]) * 1024 / 1e9
+    except (IndexError, ValueError):
+        return None
+
+
+def check_disk(d) -> tuple[str, str]:
+    if not d.get("name") or not d.get("path"):
+        raise ConfigError("a disk needs 'name' and 'path'")
+    floor = float(d.get("min_free_gb", 0))
+    free = free_gb(d["path"])
+    if free is None:
+        return "FAIL", f"Disk {d['name']}: not reachable"
+    status = "FAIL" if free < floor else "OK"
+    return status, f"Disk {d['name']}: {free:.0f} GB free (floor {floor:g} GB)"
+
+
+def read_days(path) -> list[dt.date]:
+    """One YYYY-MM-DD per line ('#' comments), or a JSON list of dates or {"date": ...}."""
+    text = read_text(path)
+    if text.lstrip().startswith("["):
+        items = [x.get("date") if isinstance(x, dict) else x for x in json.loads(text)]
+    else:
+        items = [l.split("#")[0].strip() for l in text.splitlines()]
+    return sorted({dt.date.fromisoformat(str(x)[:10]) for x in items if x})
+
+
+def senate_floor_days(cfg) -> set:
+    days = set()
+    root = cfg.get("audio_root")
+    if root:
+        for f in glob.glob(os.path.join(root, "[0-9][0-9][0-9][0-9]", "*.info.json")):
+            info = read_json(f) or {}
+            day = titles.title_date(info.get("title", ""))
+            if day and titles.title_kind(info.get("title", "")) == "floor":
+                days.add(day)
+    if cfg.get("out"):
+        for f in glob.glob(os.path.join(cfg["out"], "*.meta.json")):
+            m = read_json(f) or {}
+            if m.get("chamber") == "senate" and m.get("kind") == "floor" and m.get("event_date"):
+                try:
+                    days.add(dt.date.fromisoformat(m["event_date"]))
+                except ValueError:
+                    pass
+    return days
+
+
+def assembly_has_floor(cfg, day) -> bool | None:
+    d = os.path.join(cfg["archive_root"], "sessions", str(day.year))
+    names = bounded(lambda: os.listdir(d) if os.path.isdir(d) else [], default=None)
+    if names is None:
+        return None
+    return any(n.startswith(f"{day.isoformat()}-") for n in names)
+
+
+def check_session_days(cfg, now) -> list[tuple[str, str]]:
+    try:
+        days = read_days(cfg["path"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return [("FAIL", "Session days: the list of session days could not be read")]
+    today = now.astimezone(NY).date()
+    back = int(cfg.get("lookback_days", 14))
+    due = [d for d in days if today - dt.timedelta(days=back) <= d <= today - dt.timedelta(days=2)]
+    if not due:
+        return []
+    senate = senate_floor_days(cfg["senate"]) if cfg.get("senate") else None
+    lines = []
+    for d in due:
+        missing = []
+        if senate is not None and d not in senate:
+            missing.append("senate")
+        if cfg.get("assembly"):
+            has = assembly_has_floor(cfg["assembly"], d)
+            if has is None:
+                missing.append("assembly (archive not answering)")
+            elif not has:
+                missing.append("assembly")
+        if missing:
+            lines.append(("WARN", f"Session day {d.isoformat()}: no floor video saved by the next night"
+                                  f" for {' and '.join(missing)}"))
+    return lines
+
+
+def report(cfg, now) -> list[tuple[str, str]]:
+    zone = ZoneInfo(cfg.get("clock_zone") or "America/New_York")
+    jobs = cfg.get("jobs")
+    if not isinstance(jobs, list) or not jobs:
+        raise ConfigError("'jobs' must be a non-empty list")
+    rows = []
+    for job in jobs:
+        status, text = check_job(job, now, zone)
+        rows.append((status, f"{job['name']}: {text}"))
+    for d in cfg.get("disks") or []:
+        rows.append(check_disk(d))
+    if cfg.get("session_days"):
+        rows += check_session_days(cfg["session_days"], now)
+    return rows
+
+
+def main(argv=None, out=print) -> int:
+    p = argparse.ArgumentParser(description="Morning status of the night jobs (never posts).")
+    p.add_argument("--config", default=os.environ.get("MORNING_STATUS_CONFIG"))
+    p.add_argument("--log", help="local log to append to (default: the config's 'log')")
+    a = p.parse_args(argv)
+    now = datakey.now_ny().astimezone(UTC)
+    try:
+        if not a.config:
+            raise ConfigError("no config: pass --config or set MORNING_STATUS_CONFIG")
+        cfg = read_json(a.config)
+        if not isinstance(cfg, dict):
+            raise ConfigError("the config is not a readable JSON object")
+        rows = report(cfg, now)
+    except ConfigError as e:
+        out(f"FAIL Config: {e}")
+        return 2
+    log_path = a.log or cfg.get("log")
+    fails = sum(s == "FAIL" for s, _ in rows)
+    warns = sum(s == "WARN" for s, _ in rows)
+    lines = [f"NYS capture {ny(now)} New York: {fails} failing, {warns} warning, {len(rows) - fails - warns} ok"]
+    lines += [f"{s:<4} {t}" for s, t in rows]
+    if log_path:
+        try:
+            with open(log_path, "a") as f:
+                f.write("\n".join(lines) + "\n\n")
+        except OSError:
+            lines.append("FAIL Log: the local log could not be written")
+            fails += 1
+    for line in lines:
+        out(line)
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -34,6 +34,7 @@ meetings have no transcript at all. Local transcription gives both.
 | 6. Dictionary candidates | `dictionary_candidates.py`, `export_dictionary.py`, `dictionary_pr.sh` | floor sessions: where Whisper's words differ from the official transcript, lists "heard X, record says Y" pairs; new repeated pairs go to a pull request on [hearings-transcripts](https://github.com/BetaNYC/hearings-transcripts) |
 | Batch | `run_all.py` | runs 2-5 on every downloaded video: floor sessions first, newest first; uses the floor transcript when one exists for that date |
 | Nightly | `nightly.sh` + `launchd/senate-audio-nightly.plist.example` | each night on the main machine: discovery, then the downloader and the batch (each skipped if already running). Log: `nightly.log`, one line per step with its result |
+| Morning status | `../status/morning.py` | at 05:00: one line per night job, the missing-run alarm, disk headroom, late session days; prints and logs, never posts (see `pipeline/status/README.md`) |
 | Check | `preflight.py` | run by hand: does this machine's job setup cover every year, long videos, the nightly job, the Assembly mirror and hearings? Never in CI |
 | Optional | `transcribe.sh` | sends audio to Deepgram Nova-3 (paid). Kept for rush jobs only; reads the key from a mode-600 header file, never the command line |
 | Kept for comparison | `diarize.py` | pyannote-segmentation variant; not used |

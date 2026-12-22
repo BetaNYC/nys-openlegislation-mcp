@@ -99,7 +99,9 @@ test("a senator's floor turns on a topic, from the copy's text: passages, newest
   assert.equal(r.isError, undefined, text(r));
   assert.equal(urls.length, 0);
   const p = payload(r);
-  assert.equal(p.answered_from.senate_floor, "local copy");
+  // The copy holds 2025 text only: 2026 is a gap, named, not hidden (#202).
+  assert.equal(p.answered_from.senate_floor, "local copy (partial)");
+  assert.match(p.betanyc.note, /2026: no floor transcript text in the local copy, so not searched/);
   assert.equal(p.items.length, 1, "only the turn that holds 'workers'");
   assert.equal(p.items[0].speaker_label, "SENATOR KRUEGER");
   assert.equal(p.items[0].kind, "senate_floor");

@@ -1,0 +1,80 @@
+{
+ "format": 1,
+ "kind_of_text": "machine transcript",
+ "label": "machine",
+ "source_id": "yt:fixtureJnt1",
+ "sitting_id": "joint:2027-01-27:hearing:regular:1",
+ "data_key": {
+  "session_year": 2027,
+  "event_date": "2027-01-27",
+  "calendar_year": 2027,
+  "chamber": "joint",
+  "chambers": [
+   "senate",
+   "assembly"
+  ],
+  "kind": "hearing",
+  "session_type": "regular",
+  "source_id": "yt:fixtureJnt1",
+  "term_year": 1,
+  "fiscal_year": "2027-28"
+ },
+ "media": {
+  "url": "https://www.youtube.com/watch?v=fixtureJnt1",
+  "duration_s": 7200,
+  "title": "Joint Legislative Public Hearing on 2027-2028 Executive Budget Proposal: Transportation (rehearsal fixture)",
+  "published_at": "2027-01-27T16:00:00-05:00",
+  "sha256_audio": null
+ },
+ "asr": {
+  "engine": "whisper-large-v3-turbo (mlx)",
+  "engine_version": null,
+  "pipeline_commit": "0123456789abcdef0123456789abcdef01234567",
+  "made_at": "2027-01-07T02:15:00-05:00",
+  "language": "en",
+  "chunked": false
+ },
+ "segments": [
+  {
+   "i": 0,
+   "start_s": 5,
+   "end_s": 20,
+   "text": "Good morning. This is the joint legislative hearing on the 2027-28 executive budget for transportation.",
+   "speaker": {
+    "label": "SPEAKER_00",
+    "name_guess": "Sen. Example",
+    "name_source": "voiceprint",
+    "confidence": 0.71
+   }
+  },
+  {
+   "i": 1,
+   "start_s": 20,
+   "end_s": 45.5,
+   "text": "Our first witness is the commissioner of a synthetic agency.",
+   "speaker": {
+    "label": "SPEAKER_00",
+    "name_guess": "Sen. Example",
+    "name_source": "voiceprint",
+    "confidence": 0.71
+   }
+  },
+  {
+   "i": 2,
+   "start_s": 3661,
+   "end_s": 3690,
+   "text": "Thank you. That concludes the morning panel.",
+   "speaker": {
+    "label": "SPEAKER_01",
+    "name_guess": null,
+    "name_source": null,
+    "confidence": null
+   }
+  }
+ ],
+ "checks": {
+  "segments": 3,
+  "chars": 207,
+  "content_sha256": "970f082ba845b5e994fecff691ac2a41afef6346ba05cafba7e2026cd752be32"
+ }
+}

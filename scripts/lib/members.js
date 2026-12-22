@@ -18,6 +18,8 @@
  * on most syncs; that is cheap enough not to track which rows were tried.
  */
 
+import { currentSessionYear } from "./session-clock.js";
+
 /** Add members.full_name to an older corpus. Cheap and safe to re-run. */
 export function ensureMemberFullNameColumn(db) {
   const cols = db.prepare("PRAGMA table_info(members)").all().map((c) => c.name);
@@ -117,10 +119,12 @@ export function primaryEntry(entries) {
   return entries.find((e) => !e.alternate) ?? entries[0];
 }
 
-/** The session that is current at `now`: a session is two years, named by its odd year. */
+/**
+ * The session that is current at `now`: a session is two years, named by its odd year. Read from
+ * the New York date, never the host's zone (#197).
+ */
 export function sessionAt(now = new Date()) {
-  const y = now.getFullYear();
-  return y % 2 === 0 ? y - 1 : y;
+  return currentSessionYear(now);
 }
 
 /**

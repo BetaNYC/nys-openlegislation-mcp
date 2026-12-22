@@ -12,6 +12,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { nyCalendarYear } from "../scripts/lib/session-clock.js";
 
 let Database = null;
 try {
@@ -83,7 +84,7 @@ const readState = (db) => {
 /** A corpus built by fetch-data.js, given dates and settings, then synced. */
 function syncWith({ fail = "", state = {}, lawText = true, transcriptText = false, args = [] } = {}) {
   const db = join(tmp, `c-${Math.random().toString(36).slice(2)}.db`);
-  const built = node("fetch-data.js", ["--types=agendas", `--start-year=${new Date().getFullYear()}`, "--delay-ms=0"], db);
+  const built = node("fetch-data.js", ["--types=agendas", `--start-year=${nyCalendarYear()}`, "--delay-ms=0"], db);
   assert.equal(built.status, 0, built.stderr);
   const w = new Database(db);
   const set = w.prepare("INSERT INTO sync_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value");
@@ -122,7 +123,7 @@ test("sync: every feed works: each type gets fresh_at, the watermark moves, sche
     for (const t of SYNCED) assert.match(r.state[`fresh_at_${t}`] ?? "", ZONED, `fresh_at_${t}`);
     assert.equal(new Set(SYNCED.map((t) => r.state[`fresh_at_${t}`])).size, 1, "one window end for every type");
     assert.equal(r.state.last_synced_at, r.state.fresh_at_bills);
-    assert.equal(r.state.schema_version, "3");
+    assert.equal(r.state.schema_version, "4");
     // Law feeds: both trees fetched again, the changed document fetched with its text.
     assert.ok(r.requests.includes("/laws/ABC") && r.requests.includes("/laws/PEN"));
     assert.ok(r.requests.some((p) => /^\/laws\/updates\/.+/.test(p)));
@@ -177,7 +178,7 @@ for (const [fail, type, msg] of [
       assert.equal(r.state[`fresh_at_${type}`], undefined, `${type} gets no fresh_at`);
       assert.equal(r.state.last_synced_at, WATERMARK, "the watermark stays");
       for (const t of SYNCED.filter((x) => x !== type)) assert.match(r.state[`fresh_at_${t}`] ?? "", ZONED, `fresh_at_${t} still written`);
-      assert.equal(r.state.schema_version, "3");
+      assert.equal(r.state.schema_version, "4");
       assert.ok(!(r.stdout + r.stderr).includes(KEY));
     } finally { r.close(); }
   });
@@ -204,7 +205,7 @@ test("sync: a type whose previous date is before the window (or missing) gets no
 
 test("fetch-data.js leaves include_law_text alone when it does not download laws, and writes schema_version", { skip }, () => {
   const db = join(tmp, "flags.db");
-  const year = `--start-year=${new Date().getFullYear()}`;
+  const year = `--start-year=${nyCalendarYear()}`;
   assert.equal(node("fetch-data.js", ["--types=agendas", year, "--delay-ms=0"], db).status, 0);
   const w = new Database(db);
   w.prepare("INSERT INTO sync_state (key, value) VALUES ('include_law_text', '1'), ('include_transcript_text', '1') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
@@ -214,5 +215,5 @@ test("fetch-data.js leaves include_law_text alone when it does not download laws
   const s = readState(db);
   assert.equal(s.include_law_text, "1", "a run without laws does not flip a copy with law text");
   assert.equal(s.include_transcript_text, "1");
-  assert.equal(s.schema_version, "3");
+  assert.equal(s.schema_version, "4");
 });

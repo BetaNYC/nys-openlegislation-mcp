@@ -366,7 +366,7 @@ Every day at 08:41 UTC, and by hand from the Actions tab (Corpus build > Run wor
 2. Run `scripts/sync.js`, then (daily, weekly and monthly) `scripts/fetch-assembly-bills.js` for Assembly votes and memos (30 minutes for changed bills, then up to 15 for the next 200 of the session's backfill; a stop by the site is a warning, never a failed build). On Sundays (`weekly`) also fetch the current session's members and committees again (`fetch-data.js --types=members,committees --start-year=current`), and the State's district shapes (`scripts/fetch-districts.js`; a failure there warns and keeps the earlier shapes); on the 1st of the month (`monthly`) also every law, passing the law and transcript text flags the corpus was built with. Every mode runs `scripts/fetch-lobbying.js`, which downloads COELIG's lobbying registrations only when data.ny.gov's dataset has changed; a failure fails the build. Then load the reviewed roster dates from `data/snapshots/member-terms.json` (`scripts/load-snapshots.js`; see "Roster snapshots" below).
 3. Run `scripts/check-freshness.js` when this commit has it: a type older than its limit fails the run.
 4. `scripts/build-release.js`: `VACUUM INTO` a clean copy, set `journal_mode=DELETE`, write `build_id` and `build_created_at` into its `sync_state`, run `PRAGMA integrity_check`, compress with `zstd -19 --long=27`, and write `manifest.json`.
-5. `scripts/verify-release.js`: every checksum, `PRAGMA quick_check`, and row-count floors against the last release's manifest. No table may shrink, and no table of 100 rows or more may grow past four times its size, unless the run's `allow_size_change` input is checked. The Assembly tables are not judged on growth, since the backfill fills them a part each night. The lobbying tables can shrink when COELIG removes or corrects filings; check the dataset before allowing it.
+5. `scripts/verify-release.js`: every checksum, `PRAGMA quick_check`, and row-count floors against the last release's manifest. No table may shrink, and no table of 100 rows or more may grow past four times its size, unless the run's `allow_size_change` input is checked. The Assembly tables are not judged on growth, since the backfill fills them a part each night, and neither are the machine-transcript tables (#199), which may also have fewer segments when a recording is transcribed again (noted, not failed). Machine transcripts are imported into the build copy with `scripts/import-machine-transcripts.js --db=<copy> --dir=<generation>` before this step once a transport is chosen (docs/machine-transcripts-transport.md); every release ships their tables, empty until then. The lobbying tables can shrink when COELIG removes or corrects filings; check the dataset before allowing it.
 6. A separate publish job, the only one that can write to the repository and the only one without the API key, checks the checksum again, refuses a build no newer than the newest published one, creates a draft release, uploads `manifest.json` and the `.db.zst`, and then publishes it. A failure deletes the draft. It then deletes old corpus releases, keeping the newest 14 and the first of each month for a year.
 
 Other modes, by hand only: `bootstrap` builds from nothing with a full `fetch-data.js` (for the first release, or if every recent release is gone or bad; allow 3 to 5 hours, inside the 6-hour job limit), and `bill-detail` (with `session`) saves one session's bills, agendas and calendars whole: after the sync it runs `fetch-data.js --detail --session=<session> --types=bills,agendas,calendars` (see "Summaries and whole records"). Bill text is kept, as the sync keeps it; check `no_text` to save bills without their text (`--no-text`) for a smaller release. A session is tens of thousands of requests, more than one job holds, so the fetch stops itself after 240 minutes and the build publishes what it saved; rows already whole are skipped, so running `bill-detail` again goes on from there. A failed item fails the build, and nothing is published.
@@ -401,13 +401,15 @@ Exit codes: `0` installed, already current, or a dry run passed; `1` a check fai
 
 ### Rollback
 
-The previous corpus stays in the data folder; older ones move to `data/.trash/`, which nothing empties for you. Each is about 1.1 GB, so empty `.trash/` when you no longer need those copies. To go back one build, point the symlink back (the same single rename the script uses):
+The previous corpus stays in the data folder; older ones move to `data/.trash/`, which nothing empties for you. Each is about 1.1 GB, so empty `.trash/` when you no longer need those copies. To go back one build, point the symlink back (the same single rename the script uses). The `build_id` already starts with `corpus-`, so the file is `<build_id>.db`; the command refuses a file that is not there:
 
 ```bash
-node scripts/lib/corpus-release.js swap data/corpus.db corpus-<previous build_id>.db   # then restart the server
+node scripts/lib/corpus-release.js swap data/corpus.db <previous build_id>.db   # e.g. corpus-2026-12-21-abc1234.db; then restart the server
 ```
 
 The next `pull-corpus.sh` moves forward again to the newest release (it reuses the file already there if it matches).
+
+After an approved deploy, read the new release back and, on a mismatch, roll the server version and the corpus back together: [docs/runbooks/corpus-read-back-and-rollback.md](docs/runbooks/corpus-read-back-and-rollback.md). `npm run rehearse` runs the whole path offline first (see [Tests](#tests)).
 
 ### Roster snapshots (reviewed by a person)
 
@@ -537,14 +539,23 @@ new doc type in a browser before adding it.
 | `get_floor_transcript` | Get one floor session transcript, in parts (`text_offset`); for the Assembly, by date, with the bills taken up |
 | `list_hearing_transcripts` | List public hearing transcripts |
 | `get_hearing_transcript` | Get a specific hearing transcript, in parts (`text_offset`) |
-| `search_remarks` | What a member said, by speaker: their own turns in Senate floor and hearing transcripts (and Assembly floor transcripts in a local copy), optionally holding every word of `topic`, newest first, as passages of at most 500 characters with the speaker label as printed and the transcript to open. `kind` (`floor` or `hearing`), `until` (last day), `limit` (default 10, max 25), `offset`. From the local copy's transcript text when it has some for the session; otherwise the Senate's search finds the transcripts and the newest three are read whole, so every passage is the member's own turn. Presiding officers' turns are left out; an Assembly member whose short name has an initial is matched only with that initial. What can and cannot be searched: [docs/speaker-data-map.md](docs/speaker-data-map.md) |
+| `search_remarks` | What a member said, by speaker: their own turns in Senate floor and hearing transcripts (and Assembly floor transcripts in a local copy), optionally holding every word of `topic`, newest first, as passages of at most 500 characters with the speaker label as printed and the transcript to open. `kind` (`floor` or `hearing`), `until` (last day), `limit` (default 10, max 25), `offset`. Per kind and per calendar year of the session (#202): from the local copy's transcript text for a year whose listed transcripts all have text; for the other years, with an API key, the Senate's search finds the transcripts and the newest three are read whole, so every passage is the member's own turn. `answered_from` and the notes say which years were not searched or could not be read. Presiding officers' turns are left out; an Assembly member whose short name has an initial is matched only with that initial. What can and cannot be searched: [docs/speaker-data-map.md](docs/speaker-data-map.md) |
 | `find_bill_discussion` | What was said about a bill: passages from Senate floor and hearing transcripts that name it, and the Assembly floor days where it came up, with transcript and video links |
 
-`find_bill_discussion` returns passages and links, never whole transcripts. The Senate side comes
-from the local copy's transcript text when it has some for the bill's two years, otherwise from the
-API's year-scoped transcript and hearing searches (four requests at most). Each passage is checked
-to name this bill, not the other chamber's bill with the same number. The Assembly side comes from
-the local copy (below). Video is linked, never fetched: the Assembly's video host (Granicus)
+`find_bill_discussion` returns passages and links, never whole transcripts. The Senate side is
+answered per kind and per calendar year of the bill's Legislature: from the local copy's transcript
+text for a year whose listed transcripts all have text, and, with an API key, from the API's
+year-scoped transcript and hearing searches for each year the copy does not cover, whole or in part
+(one request per kind and year, up to three when the first pages are transcripts the copy already
+holds: twelve at most; unread matches are said). One year's local text never stops the search for the other year;
+`answered_from` says `local copy`, `Open Legislation API search`, `local copy and Open Legislation
+API search`, any of those with ` (partial)` when a year or part of one was not searched or the
+search failed, or `not available`, and the notes say which year is missing and why. A hit must name
+this bill with its chamber ("Senate Print 1", "S1", "s-8583"), never the other chamber's bill with
+the same number; a number with no chamber ("Bill Number 1") or with another Legislature's year
+("S1-2025" in a 2027 transcript) is listed under `not_confirmed`, never as a hit. The local copy's
+candidates are read and confirmed page by page, so unrelated transcripts holding the same digits
+cannot crowd out a real mention. The Assembly side comes from the local copy (below). Video is linked, never fetched: the Assembly's video host (Granicus)
 disallows robots, and Senate Rule XV limits reuse of floor and committee footage. Assembly hearing
 transcripts are not published online; the answer says so.
 
@@ -562,6 +573,7 @@ What each event can link:
 | Assembly floor | www2 transcript (anchor, PDF), from the local copy | Granicus link with a time stamp, from the bill's nyassembly.gov page (for one day: the whole session's clip) |
 | Assembly committee meeting | agenda and committee vote, from the copy of nyassembly.gov | not linked: the Assembly's video page, nyassembly.gov/av/ |
 | Assembly public hearing | notice on nyassembly.gov | Granicus link from the committee's hearings page, when it has one |
+| Joint hearing (both chambers) | one event, `chamber: "joint"`, `chambers: ["senate", "assembly"]`, found whether you ask for either chamber; notice on nyassembly.gov and the Senate's transcript when its title matches | Granicus link from the Assembly committee's hearings page, when it has one |
 | Senate floor, committee meeting, hearing | transcript, agenda (with time and room), floor calendar, vote | not linked (below) |
 
 Senate video is not linked yet. The Open Legislation API has no video, and nysenate.gov answers a
@@ -569,13 +581,52 @@ script with a bot challenge, so its pages are not read. An optional lookup of ca
 the YouTube Data API is built but **off by default**; it runs only when `NYS_SENATE_VIDEO=youtube`,
 `YOUTUBE_API_KEY` and `NYS_SENATE_YOUTUBE_CHANNEL_ID` are all set, and BetaNYC has not turned it on
 ([#123](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/123)). It gives links only, never
-captions, one request per day asked.
+captions, one request per day asked: from that New York day's midnight to the next, each computed
+on its own, so the days the clocks change are 23 and 25 hours long.
 
 Events come from the bill record (committee agendas, votes, floor calendars and actions), the
 Senate's committee meeting list, the transcripts that name the bill (as `find_bill_discussion`
 finds them), and the local copy's Assembly tables. Without an API key, Senate events come from the
 local copy: the bill's actions (dates only), its floor transcript list and floor calendars.
 Committee meetings have no transcripts in either chamber; each answer says what is missing.
+A Senate floor day the local copy does not list is asked of the Senate's transcript list (with a
+key), even when the copy lists other days of that year; without a key the answer says the copy may
+be behind. In both video tools each Senate floor sitting on a day with more than one is its own event with `sitting`
+(`date_time`, `session_type`, null when the record gives none), so a regular and an extraordinary
+session on one day stay two; a floor calendar, dated by day, joins the day's one sitting and stays
+apart when there are two (so do a bill's votes and actions, which are dated by day). A failed
+live lookup (meetings, hearings, transcript list) is named in the notes and the rest of the answer
+kept.
+
+Each Senate floor session also lists `moments`: where the bill was read in that day's transcript
+([#155](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/155)). A moment starts at "THE
+SECRETARY: Calendar Number N". A debated or voted one ends at the line where its vote is announced
+("The bill is passed", or the "Ayes, N. Nays, M." line when no outcome follows); a laid-aside or
+read one runs to the next bill read. Each gives its `status` (laid aside, debated,
+voted, read, substituted), `calendar_no`, the `print_no` read (often the same-as bill: S10642 was
+debated as A11560), `substitutes_for` when that day's transcript records the substitution, `pages`
+as the transcript's own `page:line-page:line`, the roll call `result` and the senators who spoke
+within those pages. The bill and its amendments, same-as
+bills and substitute are all looked for, so this needs the full bill record (a key, or a local copy
+with full records); with a summary record only the bill's own number is. Transcript text comes
+from the local copy, else, with a key, from the API, at most four transcripts a call. No video
+time yet. `eval/moments/` checks these moments against the prototype they were ported from (its
+README has the 2026-12-18 results).
+
+#### Machine transcripts (#199)
+
+Where the local copy holds BetaNYC's machine transcripts (speech recognition of the Senate's and
+the Assembly's video), `find_video_by_date` and `find_bill_video` add a `machine_transcripts` list
+beside `events`, never inside them: each item is labeled `"machine transcript"`, names its sitting
+(a joint hearing filmed by both chambers is one sitting with two recordings, found from either
+chamber) and its recording, and links to the moment. YouTube links open at the second
+(`&t=<s>`); the Assembly's Granicus player cannot, so a Granicus moment gives the clip link and the
+offset (HH:MM:SS) and says so. `find_bill_video` gives passages that name the bill in its own
+session. Speaker names appear only where the pipeline made a guess, shown as a guess; Assembly
+recordings have none. Machine transcripts are not official records; `about_data` lists them as
+their own source (`machine-transcripts`), published by BetaNYC. Format, import and rules:
+[docs/machine-transcripts.md](docs/machine-transcripts.md); how they reach a host (pending):
+[docs/machine-transcripts-transport.md](docs/machine-transcripts-transport.md).
 
 ### Updates & Search
 
@@ -625,6 +676,8 @@ Once connected to Claude Desktop, you can ask:
 ## Session years
 
 NYS legislative sessions run in two-year cycles beginning in odd-numbered years. The current session is **2025** (covering 2025–2026). When no session year is specified, tools default to the current session.
+
+"Current" is read from the New York date, never the host's time zone (#197): on a server set to UTC, 10 p.m. on December 31, 2026 in New York is still session 2025. The rule lives in one helper per language, all checked against one fixture of dates ([`test/fixtures/session-clock.json`](test/fixtures/session-clock.json)): [`src/sessionClock.ts`](src/sessionClock.ts) for the server, [`scripts/lib/session-clock.js`](scripts/lib/session-clock.js) for the corpus scripts, and [`pipeline/common/session_clock.py`](pipeline/common/session_clock.py) for the video pipeline. Each also builds one data key for a video record: `session_year` (odd), `event_date` (New York date), `calendar_year`, `chamber` (`senate`, `assembly` or `joint`), `kind` (`floor`, `committee`, `hearing` or `event`), `session_type`, `source_id` (`yt:<id>` or `granicus:<clip>`), `term_year` (1 or 2, and none outside the term) and, for budget hearings, `fiscal_year`. Agendas, calendars and floor transcripts are numbered by calendar year: a 2028 calendar lists 2027 bills.
 
 ### New session (January 2027)
 
@@ -680,6 +733,8 @@ npm run test:live   # real calls to the NYS Open Legislation API; needs a key
 Offline tests use real API answers recorded in `test/fixtures/live/` (by `node test/live/record-fixtures.js plan.json`, which never saves the key) and served by `test/helpers/fixtures.js`. `npm run mutate` runs mutation testing with Stryker (`stryker.config.json`; about 20 minutes; report in `reports/mutation/`). The 2026 hardening pass, with its coverage matrix and scores, is in [docs/testing/2026-12-hardening-report.md](docs/testing/2026-12-hardening-report.md).
 
 `npm run eval` runs the evaluation set in `eval/questions.json`: 12 questions a person would ask (who sponsored a bill, how a member voted, the second page of a listing, which link to cite for a law article), each with a known answer, written before scoring. It runs offline: each answer comes from a fixture copied from the example responses in the API's own documentation, so it checks that each tool sends the documented request path and parameters, passes through the fields the question asks about (a sponsor, a status, a vote) from the fixture, and ends with the right paging line and source line, and that bad requests fail with the right error. It does not check a fact against the live service, and it does not test a model's choice of tool. Results go to `eval/runs/`. `npm test` runs the same set (`test/eval.test.js`), and `test/stdout.test.js` checks that the server writes only protocol messages to stdout.
+
+`npm run rehearse` is the local release rehearsal (#191): offline, inside a new scratch folder, it imports generated data into an explicit scratch database (twice, to show a repeat import changes nothing), packages it with `build-release.js`, installs it with `pull-corpus.sh --from-dir`, starts the built server over stdio with `NYS_CORPUS_DB` pointing at it, and asks all five of `search_bills`, `get_bill`, `find_video_by_date`, `find_bill_video` (with no session, so the default is tested) and `about_data`, plus the server's reported version, on a frozen clock on December 31 and January 1 of 2027, 2028 and 2029, under `TZ=UTC` and `TZ=America/New_York`. A repeat import an hour later must leave every row and the sync watermark as they were. Three bills share the number S11 (the recorded 2025 bill and synthetic 2027 and 2029 bills, each with its own actions; the 2027 one has an action in 2028). It then offers two corrupt generations (a bad checksum; a damaged database with good checksums), which must be refused for that reason while a server started earlier keeps answering with the first, and finally installs a good second generation with a record only it has, reads it back by `build_id`, and rolls back with the runbook's command (a missing file, the link itself or a folder is refused). Machine transcripts (#199) are imported from `test/fixtures/machine-transcripts/` into the same scratch database (twice: the second changes nothing) and asked for the Senate floor day, the Assembly clip and the joint budget hearing from both chambers, checking the "machine transcript" label and the timed links; a corrupt export generation is refused with nothing written while the running server keeps answering, and generation B's one extra machine transcript is read back and gone after the rollback. It runs one server version, so it rehearses a data rollback, not a code rollback. The bills are list summaries, as the bill list gives them, so the link from a bill to the calendars and agendas that list it is not rehearsed here; the shared clock fixture checks that a 2028 calendar or agenda belongs to session 2027. In every child, `fetch`, `http`/`https` requests and `net`/`tls` connections are refused and counted, and `curl` and `wget` on its PATH are stubs that do the same. `npm test` runs a quick form of it (`test/rehearse-local-mcp.test.js`; needs `zstd`).
 
 This split exists because the previous arrangement gated the live test on the API key being present, which meant a machine configured to *run* this server also made live requests on a plain `npm test`. Having a key is not the same as intending to use it.
 

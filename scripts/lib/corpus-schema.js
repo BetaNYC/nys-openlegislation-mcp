@@ -17,10 +17,18 @@
 //           assembly_agendas and _items, assembly_floor_calendars and _entries, assembly_hearings,
 //           legislature_session_days) and sync_state.fetched_at_assembly_<part> (#98, #99, #100)
 //
+//   4       machine transcripts (#199, scripts/lib/machine-transcripts.js; filled only by
+//           scripts/import-machine-transcripts.js, created empty by fetch-data.js and sync.js):
+//           video_sittings, video_recordings, machine_transcripts, machine_transcript_segments and
+//           the FTS5 index machine_transcript_fts, and sync_state.machine_transcripts_imported_at,
+//           _generation and _count. Also counted in this bump: assembly_transcript_link_quarantine
+//           (#202, M5; scripts/assembly/store-transcripts.js), bill-page transcript links whose
+//           file is not in the bill's session, which shipped without one.
+//
 // Bump it when a table or column the server or a script relies on is added, and say here what
 // the new number adds. Every change is additive: an older copy still opens.
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /** Add a column to a table when an older corpus lacks it (idempotent). */
 export function ensureColumn(db, table, column, ddl) {

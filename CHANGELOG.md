@@ -62,6 +62,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `dictionary_pr.sh` adds new pairs heard at least 3 times (names: State legislators only) to
   hearings-transcripts' `misheard-unchecked.csv` in one pull request for a person to review.
   Tests in `test_dictionary_candidates.py`.
+- **Machine transcripts in the local copy, the public corpus and the video tools** (#199). Export
+  format 1 (`schema/machine-transcript-export.v1.schema.json`, rules in
+  `docs/machine-transcripts.md`): one file per recording with the shared session clock's data key,
+  a sitting id separate from the source id (a joint hearing filmed by both chambers is one sitting,
+  two recordings), timed segments, the label "machine", and checks with a canonical hash the
+  pipeline can reproduce in Python. `scripts/import-machine-transcripts.js` imports a generation
+  folder into an explicit `--db` only: a manifest that does not verify refuses the whole
+  generation (nothing written); a bad file is rejected whole and reported while the others go on;
+  upsert by source id; an unchanged file is a no-op; official transcript tables are never touched.
+  Corpus schema 4: `video_sittings`, `video_recordings`, `machine_transcripts`,
+  `machine_transcript_segments` and the FTS5 index `machine_transcript_fts`, created empty by
+  `fetch-data.js` and `sync.js` so every release ships them (the same bump counts the Assembly
+  transcript link quarantine table, #202). `find_video_by_date` and `find_bill_video` list
+  matching machine transcripts in their own `machine_transcripts` field, labeled
+  "machine transcript", with links that open YouTube at the second and give the Granicus clip with
+  its offset; speaker names only as labeled machine guesses, none for the Assembly. `about_data`
+  has a new source, `machine-transcripts` (BetaNYC, not official). `npm run rehearse` imports,
+  asks, refuses a corrupt export generation and rolls back. How generations reach a host is a
+  design note pending a decision (`docs/machine-transcripts-transport.md`, #192).
+- **`find_bill_video`: floor moments for Senate floor sessions** (#155, step 1; epic #153). Each
+  Senate floor event now carries `moments`: every block of that day's floor transcript where the
+  bill, an amendment, its same-as bill or its substitute is read, from "THE SECRETARY: Calendar
+  Number N" to the line where its vote is announced (debated and voted blocks: "The bill is
+  passed", or the tally line when no outcome follows) or to the next bill read (laid-aside and
+  read blocks), with `status` (laid aside, debated, voted, read, substituted), `calendar_no`,
+  `print_no`, `substitutes_for` (from the day's substitution), `pages` (`page:line-page:line`),
+  `result` ("passed, Ayes 44, Nays 16") and `speakers` (senators with a turn within `pages`). New
+  module `src/floorBlocks.ts` (pure functions `blocksFor`, `printsToFind`, `allBlocks`), a port of
+  the 2026-12-16 prototype `bill_video_finder.py`, with changes found by comparing their output on
+  133 bills: a calendar number or the other chamber's bill with the same digits no longer matches
+  (S1169 matched "Calendar Number 1169, Assembly Bill Number 4502B"); every bill the Secretary
+  reads in one turn is matched, not only the first; "Lay it aside" in a block that runs on is
+  still laid aside; a roll call with no Nays gives its tally when the bill's outcome follows it;
+  and a debated or voted block ends at its vote rather than the next bill read. Transcript text
+  comes from the local copy, else from `GET /transcripts/{dateTime}` with a key, at most four a
+  call. No video time yet; `video_status` is unchanged. Cross-check against the prototype:
+  `eval/moments/compare-prototype.mjs`.
+- **One session clock and one data key** (#197). `src/sessionClock.ts`, its plain-JavaScript
+  copy for the corpus scripts (`scripts/lib/session-clock.js`) and a standard-library Python
+  helper for the video pipeline (`pipeline/common/session_clock.py`) give the session year (the
+  odd year a two-year Legislature starts), the New York date and calendar year, `term_year`
+  (1 or 2, and null outside the term, so a December 2028 prefile for 2029 is never "year 0"),
+  and one checked data key per video record (`session_year`, `event_date`, `calendar_year`,
+  `chamber`, `kind`, `session_type`, `source_id`, `term_year`, `fiscal_year`). All three read
+  one shared fixture, `test/fixtures/session-clock.json`, under UTC and New York hosts. The
+  JavaScript copy is generated from the TypeScript (`scripts/gen-session-clock-js.mjs`; a test
+  fails when it is stale).
+- **Local release rehearsal, `npm run rehearse`** (#191, Tier 0). One offline command that
+  imports generated data into an explicit scratch database (a repeat import must change no
+  row), packages and installs it with `build-release.js` and `pull-corpus.sh --from-dir`, asks
+  the built server over stdio on frozen clocks (Dec 31 and Jan 1 of 2027, 2028 and 2029, under
+  UTC and New York) with all five tools and the server version, refuses a corrupt generation while the previous one keeps answering, and
+  reads back and rolls back by `build_id`. `npm test` runs a quick form. A frozen-clock preload
+  for child processes, `scripts/lib/frozen-clock.js`, replaces the clock from outside, so no
+  script gained a `--now` flag.
+- **Read-back and rollback runbook** for after an approved deploy:
+  `docs/runbooks/corpus-read-back-and-rollback.md`.
 
 ### Fixed
 
@@ -69,6 +126,73 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read as an option (`-h`), so the naming step printed its help, exited without output, and
   the batch retried the same video. The id now comes after `--`, and a step that writes no
   output counts as failed.
+- **Finder coverage per kind, calendar year and day** (#202, H9). `find_bill_discussion`,
+  `find_bill_video` and `search_remarks` used the local copy for both calendar years of a
+  Legislature as soon as it held any transcript text for either, so one 2027 transcript stopped
+  the live search for 2028. Coverage is now judged per kind and per calendar year (a year is
+  covered when every transcript the copy lists for it has text; a listing without text is not
+  coverage), the live search fills each uncovered year with a key, and the answer names what is
+  still missing even when some results exist. `answered_from` gains `local copy and Open
+  Legislation API search` and a ` (partial)` suffix; a failed live search is named and the rest of
+  the answer kept. `find_video_by_date` and `find_bill_video` ask the Senate's transcript list for
+  a floor day the copy does not list, even when it lists other days of that year (one Jan 5 row no
+  longer hides Jan 6); without a key the answer says the copy may be behind.
+- **Local transcript candidates are paged through confirmation** (#202, H7). The local search read
+  at most 200 raw rows holding a print number's digits, so unrelated rows could hide a real mention
+  in row 201. It now reads candidates a page at a time in a stable order, confirms each, stops at
+  200 confirmed and says when it stopped early.
+- **Bill mentions stay in their Legislature and their chamber** (#200, H6). A mention giving
+  another Legislature's year ("S1-2025" in a 2027 transcript, "Senate Bill 1 of 2025") and a
+  number with no chamber ("Bill Number 1", which could be S1 or A1) are no longer confirmed hits:
+  `find_bill_discussion` lists such transcripts under `not_confirmed`, and `find_bill_video` makes
+  no event from them. A chamberless mention is still shown as a passage beside a confirmed one.
+  Floor moments follow the same rule: a Secretary's reading with no chamber word counts only
+  with a sponsor ("by Senator", "by Assemblymember", "by the Committee"), and a print number
+  with a year counts only when the year is in the bill's session.
+- **Joint hearings are one record for either chamber** (#200, H8). A hearing that lists both
+  chambers was filed under the Assembly, so `find_video_by_date` with `chamber: "senate"` lost its
+  notice and video. It is now one event with `chamber: "joint"` and `chambers: ["senate",
+  "assembly"]`, found from either side; the Senate's transcript of the same hearing (same title)
+  joins it.
+- **Two Senate floor sittings on one day stay two** (#202, M4). `find_video_by_date` merged a
+  regular and an extraordinary session on the same day into one event. Each sitting is now its own
+  event with `sitting` (`date_time`, `session_type`; a missing session type stays null and reads
+  "session type not given"). A floor calendar, dated by day, joins the day's one sitting and stays
+  apart when there are two. `find_bill_video` does the same for a day with two sittings that
+  name the bill; its votes and actions, dated by day, stay on the day's event.
+- **A failed live lookup no longer loses the whole answer** (#202, H9). A Senate meeting list,
+  hearing search or transcript read that fails is named in the notes; local events stay.
+- **Assembly transcript links are checked against the bill's session** (#202, M5).
+  `storeAssemblyTranscriptLinks` filed a link under the bill's session even when the file sat in
+  another session's folder, so the join lost it. A link whose folder is not the bill's session, or
+  whose date falls outside that Legislature's two years, is now kept out and written to the new
+  `assembly_transcript_link_quarantine` table with the reason; a page whose links all mismatch
+  keeps the bill's earlier links. HTML and PDF links naming different files, a link naming no
+  file, and a date that does not exist (February 30) are quarantined too. The return value gains
+  `quarantined`.
+- **Senate video candidates on the days the clocks change** (#202, M3). The YouTube search window
+  took the day's offset at noon and added 24 hours, so on 2027-03-14 and 2027-11-07 it started an
+  hour off. Both midnights are now computed on their own (`nyMidnight`).
+- **`fetch-data.js --start-year` with an even year no longer skips the 2027 session** (#197,
+  M1). `--start-year=2026` stepped through 2026, 2028... and never fetched session 2027. The
+  session loop now starts at the year's session (2025); agendas, calendars and transcripts,
+  which are numbered by calendar year, still start at 2026.
+- **The default session and the corpus build's year cutoffs use New York time, not the host's**
+  (#197, M2). On a UTC host (such as the GitHub build), 10 p.m. on Dec 31, 2026 in New York
+  already counted as 2027, so tools asked with no year, `fetch-data.js --start-year=current`,
+  the members download and the lobbying sessions moved to the next Legislature five hours
+  early. `currentSessionYear` (`src/api.ts`), the local copy's current session (`src/db.ts`),
+  `sessionAt` (`scripts/lib/members.js`), the default calendar year of the calendar, agenda and
+  transcript lists, and `fetch-data.js`'s session and calendar-year loops now read the New York
+  date.
+- **`fetch-data.js` with `NYS_CORPUS_DB` no longer creates the checkout's `data/` folder**; it
+  creates the database's own folder.
+- **`corpus-release.js swap` refuses a target that is not a corpus file beside the link** (a
+  missing file, the link itself, another link or a folder) instead of leaving `corpus.db`
+  dangling or looping. The README's rollback command named the file
+  `corpus-<build_id>.db`, but the build id already starts with `corpus-`; it is `<build_id>.db`.
+- **Tests no longer take their fixture year from the host's clock**, so they pass on a UTC host
+  on the evening of Dec 31 in New York.
 
 - **Corpus build: the Assembly resolutions calendar no longer fails the nyassembly.gov step**
   (#145). `fetch-assembly-site` rejected floor calendar 903 ("ASSEMBLY RESOLUTIONS Wednesday

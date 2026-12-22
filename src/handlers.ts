@@ -48,6 +48,7 @@ import {
   type ScheduleItem,
 } from "./assemblySite.js";
 import { quoteHyphenated } from "./searchTerms.js";
+import { nyCalendarYear } from "./sessionClock.js";
 import { findDistrict, withLayerParty } from "./districts.js";
 import { listLaws, getLawTree, getLawSection, withNysenateUrl } from "./laws.js";
 import { listMembers, getMember, searchMembers, forSession, memberSummary, sessionEntry, midSessionNote, FORMER_MEMBERS_NOTE } from "./members.js";
@@ -124,6 +125,8 @@ import {
   billNumber,
   findSenate,
   senateSide,
+  usedLive,
+  usedLocal,
   assemblySide,
   DEFAULT_LIMITS,
   VIDEO_LINKS_NOTE,
@@ -131,6 +134,7 @@ import {
   type Limits,
 } from "./billDiscussion.js";
 import { findBillVideo, findVideoByDate, VIDEO_RULES_NOTE, type VideoEvent } from "./videoFinder.js";
+import { machineBillMentions, machineImportedAt, machineNote, machineSourceLine, machineTranscriptsOn, type MachineItem } from "./machineTranscripts.js";
 import { YOUTUBE_SOURCE_LINE } from "./senateVideo.js";
 import { findRemarks } from "./remarks.js";
 import { seatsIn, senateCommittees, billCounts, assemblyParts } from "./memberProfile.js";
@@ -995,7 +999,7 @@ async function callToolUncapped(
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 50, 200);
-        const calYear = year ?? new Date().getFullYear();
+        const calYear = year ?? nyCalendarYear();
         const hint = tryAnotherYear(calYear, year !== undefined, "year");
         const local = await localListCalendars(calYear, page.limit, page.offset);
         const localResp = await localResponse(local, "calendars", page, localOrderLine("highest calendar number first"), hint);
@@ -1021,7 +1025,7 @@ async function callToolUncapped(
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 50, 200);
-        const agYear = year ?? new Date().getFullYear();
+        const agYear = year ?? nyCalendarYear();
         const hint = tryAnotherYear(agYear, year !== undefined, "year");
         const local = await localListAgendas(agYear, page.limit, page.offset);
         const localResp = await localResponse(local, "agendas", page, localOrderLine("highest agenda number first"), hint);
@@ -1048,7 +1052,7 @@ async function callToolUncapped(
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 50, 200);
-        const ftYear = year ?? new Date().getFullYear();
+        const ftYear = year ?? nyCalendarYear();
         const hint = tryAnotherYear(ftYear, year !== undefined, "year");
         if (chamber === "assembly") return listAssemblyTranscripts(ftYear, page, hint);
         const local = await localListFloorTranscripts(ftYear, page.limit, page.offset);
@@ -1078,7 +1082,7 @@ async function callToolUncapped(
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 50, 200);
-        const htYear = year ?? new Date().getFullYear();
+        const htYear = year ?? nyCalendarYear();
         const hint = tryAnotherYear(htYear, year !== undefined, "year");
         const local = await localListHearingTranscripts(htYear, page.limit, page.offset);
         const localResp = await localResponse(local, "hearing_transcripts", page, localOrderLine("newest first"), hint);
@@ -1114,7 +1118,9 @@ async function callToolUncapped(
           return toolError(`find_bill_video: '${print_no}' is not a Senate (S) or Assembly (A) bill print number. Give one such as S6953 or A11560.`);
         }
         const r = await findBillVideo(apiKey, print_no, session_year ?? currentSessionYear());
-        return videoAnswer({ printNo: r.printNo, session: r.session, events: r.events, notes: r.notes }, r.sources);
+        const b = billNumber(print_no)!;
+        const machine = (await machineBillMentions(b.chamber, b.number, r.session)) ?? [];
+        return videoAnswer({ printNo: r.printNo, session: r.session, events: r.events, notes: r.notes }, r.sources, machine);
       }
 
       case "find_video_by_date": {
@@ -1124,7 +1130,8 @@ async function callToolUncapped(
           kind: z.enum(["floor_session", "committee_meeting", "public_hearing"]).optional(),
         }, args);
         const r = await findVideoByDate(apiKey, date, chamber, kind);
-        return videoAnswer({ date: r.date, inSession: r.inSession, events: r.events, notes: r.notes }, r.sources);
+        const machine = (await machineTranscriptsOn(r.date, chamber, kind)) ?? [];
+        return videoAnswer({ date: r.date, inSession: r.inSession, events: r.events, notes: r.notes }, r.sources, machine);
       }
 
       // ── Updates ─────────────────────────────────────────────────────────────
@@ -1248,8 +1255,8 @@ export async function getAssemblyTranscript(dateTime: string, textOffset: number
  * transcripts that take it up, as passages and links, cut until the answer fits (#76). */
 export async function findBillDiscussion(apiKey: ApiKey, printNo: string, session: number): Promise<CallToolResult> {
   const found = await findSenate(apiKey, printNo, session);
-  const senateLive = found.floor.from === "Open Legislation API search" || found.hearings.from === "Open Legislation API search";
-  const senateLocal = found.floor.from === "local copy" || found.hearings.from === "local copy";
+  const senateLive = usedLive(found.floor.from) || usedLive(found.hearings.from);
+  const senateLocal = usedLocal(found.floor.from) || usedLocal(found.hearings.from);
   const render = async (lim: Limits) => {
     const senate = senateSide(found, printNo, lim);
     const assembly = await assemblySide(printNo, session, lim);
@@ -1265,7 +1272,7 @@ export async function findBillDiscussion(apiKey: ApiKey, printNo: string, sessio
       lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: LIVE_CHANGES }).text);
     }
     if (senateLocal) {
-      const d = await corpusDateFor(found.floor.from === "local copy" ? "floor_transcripts" : "hearing_transcripts");
+      const d = await corpusDateFor(usedLocal(found.floor.from) ? "floor_transcripts" : "hearing_transcripts");
       lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: LOCAL_CHANGES }).text);
       if (d.note) lines.push(d.note);
     }
@@ -1429,7 +1436,8 @@ async function searchRemarks(apiKey: ApiKey, memberId: number, chamber: "senate"
  * link in the answer has its source named. */
 async function videoAnswer(
   payload: { events: VideoEvent[]; notes: string[] } & Record<string, unknown>,
-  src: { live: boolean; localCopy: boolean; assemblySite: string | null; assemblyTranscripts?: string | null; youtube: boolean }
+  src: { live: boolean; localCopy: boolean; assemblySite: string | null; assemblyTranscripts?: string | null; youtube: boolean },
+  machine: MachineItem[] = []
 ): Promise<CallToolResult> {
   const lines: string[] = [];
   if (src.live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: LIVE_CHANGES }).text);
@@ -1437,7 +1445,8 @@ async function videoAnswer(
     const d = await corpusDateFor("floor_transcripts");
     lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: LOCAL_CHANGES }).text);
   }
-  const usesSite = payload.events.some((e) => e.chamber === "assembly" && e.record.some((r) => r.url?.includes("nyassembly.gov"))) ||
+  // A joint hearing comes only from the copy of nyassembly.gov, with or without a link.
+  const usesSite = payload.events.some((e) => e.chamber === "joint" || (e.chamber === "assembly" && e.record.some((r) => r.url?.includes("nyassembly.gov")))) ||
     payload.events.some((e) => e.video.some((v) => /granicus/.test(v.url)) && e.kind === "public_hearing");
   if (usesSite) {
     lines.push(provenance({ ...ASSEMBLY_SITE_SOURCE, kind: "snapshot", asOf: src.assemblySite ?? undefined, changedByBetanyc: ASSEMBLY_SITE_CHANGES }).text);
@@ -1446,9 +1455,13 @@ async function videoAnswer(
     lines.push(...assemblySourceLines((await localAssemblyTranscriptStatus())?.lastRead ?? null).slice(0, 2));
   }
   if (src.youtube) lines.push(YOUTUBE_SOURCE_LINE);
+  // Machine transcripts (#199): their own field and their own source line, never inside the events.
+  if (machine.length) lines.push(machineSourceLine(await machineImportedAt()));
   if (lines.length === 0) lines.push("Sources: none of this server's sources had anything for this question.");
   lines.push(CAVEAT);
-  const body = { ...payload, betanyc: { video: VIDEO_RULES_NOTE } };
+  const body = machine.length
+    ? { ...payload, machine_transcripts: machine, betanyc: { video: VIDEO_RULES_NOTE, machine_transcripts: machineNote(machine) } }
+    : { ...payload, betanyc: { video: VIDEO_RULES_NOTE } };
   return { content: [{ type: "text", text: `${JSON.stringify(body, null, 2)}${FOOTER_SEP}${lines.join("\n")}` }] };
 }
 

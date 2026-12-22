@@ -49,6 +49,7 @@ def main(argv):
     year = args[1] if len(args) > 1 else None
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import folders
+    folders.require()
     import pieces
     audio_root = folders.audio_root()
     diar = folders.diarize_home()

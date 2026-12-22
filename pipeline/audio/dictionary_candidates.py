@@ -379,6 +379,7 @@ def candidate_rows(subs: list[Sub], names: frozenset[str]) -> list[dict]:
 
 
 def main() -> None:
+    folders.require(["SENATE_DIARIZE_HOME"])
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("video_id")
     ap.add_argument("--steno", required=True, help="official transcript, relative to SENATE_DIARIZE_HOME")

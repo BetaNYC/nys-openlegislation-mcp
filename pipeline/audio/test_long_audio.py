@@ -187,6 +187,10 @@ class AsrInPieces(unittest.TestCase):
         self.dd = os.path.join(r, "diarize")
         os.makedirs(os.path.join(self.dd, "work"))
         os.makedirs(os.path.join(self.dd, "out"))
+        self.audio = os.path.join(r, "audio")
+        os.makedirs(self.audio)
+        for d, role in ((self.dd, "pipeline"), (self.audio, "audio")):   # what the install step writes
+            open(os.path.join(d, ".pipeline-folder"), "w").write(role + "\n")
         self.fake = os.path.join(r, "fake")
         os.makedirs(self.fake)
         open(os.path.join(self.fake, "mlx_whisper.py"), "w").write(FAKE_WHISPER)
@@ -198,7 +202,7 @@ class AsrInPieces(unittest.TestCase):
         self.t.cleanup()
 
     def asr(self, **env):
-        e = dict(os.environ, SENATE_DIARIZE_HOME=self.dd, PYTHONPATH=self.fake, FAKE_LOG=self.log,
+        e = dict(os.environ, SENATE_DIARIZE_HOME=self.dd, SENATE_AUDIO_ROOT=self.audio, PYTHONPATH=self.fake, FAKE_LOG=self.log,
                  LONG_AUDIO="pieces", PIECE_MINUTES="1", OVERLAP_SECONDS="10")
         e.update(env)
         return subprocess.run([sys.executable, os.path.join(HERE, "asr.py"), "vid1", "2027"],

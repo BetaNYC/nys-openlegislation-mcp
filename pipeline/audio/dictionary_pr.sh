@@ -27,10 +27,15 @@ else
   git checkout -q -B "$branch" origin/main
 fi
 
-"${PIPELINE_PYTHON:-$DIAR/.venv/bin/python}" "$DIAR/export_dictionary.py" --dict "$REPO/lexicon/civic-dictionary" \
-    --min-count "${DICT_MIN_COUNT:-3}"
+summary=$("${PIPELINE_PYTHON:-$DIAR/.venv/bin/python}" "$DIAR/export_dictionary.py" --dict "$REPO/lexicon/civic-dictionary" \
+    --min-count "${DICT_MIN_COUNT:-3}")
+print -r -- "$summary"
+# nightly.sh logs only the last line: carry the export's "left out" count (sessions whose date is not
+# known) onto it, so it reaches nightly.log
+left=""
+[[ ${summary##*$'\n'} == *"; left out "* ]] && left="; left out ${${summary##*$'\n'}##*; left out }"
 if git diff --quiet -- "$FILE"; then
-  echo "dictionary: no new candidates"; exit 0
+  echo "dictionary: no new candidates$left"; exit 0
 fi
 n=$(git diff --numstat -- "$FILE" | awk '{print $1}')
 git add -- "$FILE"
@@ -47,4 +52,4 @@ These rows are leads, not fixes. They were checked against the official transcri
 
 New rows are added to this pull request each night until it is merged or closed. A closed row is never added again."
 fi
-echo "dictionary: $n rows on $branch"
+echo "dictionary: $n rows on $branch$left"

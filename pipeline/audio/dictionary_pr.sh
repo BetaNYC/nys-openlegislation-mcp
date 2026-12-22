@@ -4,10 +4,11 @@
 # the open one, or opens a new one from main). A person reviews and merges; nothing is merged here.
 # The rows go to lexicon/civic-dictionary/misheard-unchecked.csv only, never misheard.csv.
 # Needs: git, gh (signed in), and the clone (made on first run).
-# Settings (environment): HEARINGS_REPO (default ~/senate-diarize/hearings-transcripts),
+# Settings (environment): SENATE_DIARIZE_HOME (default ~/senate-diarize), HEARINGS_REPO (default
+#   <SENATE_DIARIZE_HOME>/hearings-transcripts),
 #   DICT_MIN_COUNT (default 3).
 set -eu
-DIAR=~/senate-diarize
+DIAR=${SENATE_DIARIZE_HOME:-$HOME/senate-diarize}
 REPO=${HEARINGS_REPO:-$DIAR/hearings-transcripts}
 PREFIX=senate-dictionary-
 FILE=lexicon/civic-dictionary/misheard-unchecked.csv
@@ -24,7 +25,7 @@ else
   git checkout -q -B "$branch" origin/main
 fi
 
-"$DIAR/.venv/bin/python" "$DIAR/export_dictionary.py" --dict "$REPO/lexicon/civic-dictionary" \
+"${PIPELINE_PYTHON:-$DIAR/.venv/bin/python}" "$DIAR/export_dictionary.py" --dict "$REPO/lexicon/civic-dictionary" \
     --min-count "${DICT_MIN_COUNT:-3}"
 if git diff --quiet -- "$FILE"; then
   echo "dictionary: no new candidates"; exit 0

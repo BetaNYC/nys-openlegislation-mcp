@@ -1,0 +1,135 @@
+"""The paced downloader (download.py and its old name download_retry_v2.sh), run as real processes
+against the scratch stubs. Run: python3 pipeline/audio/test_download.py
+Pinning tests ported from the 2026-12-22 review: transient_retry, missing_directory, prior_queue."""
+import json
+import os
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from testkit import Scratch
+import youtube_lock
+
+
+class Downloader(unittest.TestCase):
+    def setUp(self):
+        self.s = Scratch()
+
+    def tearDown(self):
+        self.s.close()
+
+    def queue(self, year, *ids):
+        d = self.s.year_dir(year)
+        with open(os.path.join(d, "urls.txt"), "a") as f:
+            for i in ids:
+                f.write(f"https://www.youtube.com/watch?v={i}\n")
+        return d
+
+    def dl(self, *args, **env):
+        r = subprocess.run([sys.executable, "-B", os.path.join(HERE, "download.py"), *args],
+                           env=self.s.env(**env), capture_output=True, text=True, timeout=60,
+                           cwd=self.s.root)
+        self.s.check_calls()
+        return r
+
+    def retry_sh(self, **env):
+        return subprocess.run(["/bin/zsh", "-f", os.path.join(HERE, "download_retry_v2.sh")],
+                              env=self.s.env(PIPELINE_PYTHON=sys.executable, **env),
+                              capture_output=True, text=True, timeout=60, cwd=self.s.root)
+
+    def done(self, year):
+        try:
+            return open(os.path.join(self.s.audio, str(year), "done.txt")).read()
+        except FileNotFoundError:
+            return ""
+
+    def test_transient_retry(self):
+        d = self.queue(2027, "retryID")
+        self.s.scenario(download={"retryID": "timeout"})
+        r = self.retry_sh(YEAR="2027")
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(d, "skip.txt")))
+        self.assertEqual(json.load(open(os.path.join(d, "attempts.json")))["retryID"]["n"], 1)
+        self.s.scenario(download={})                      # the network is back
+        self.assertEqual(self.dl("--year", "2027").returncode, 0)
+        self.assertIn("youtube retryID", self.done(2027))
+
+    def test_bounded_retries_then_listed(self):
+        d = self.queue(2027, "flaky")
+        self.s.scenario(download={"flaky": "timeout"})
+        for _ in range(2):
+            self.assertEqual(self.dl(MAX_ATTEMPTS="2").returncode, 1)
+        n = len(self.s.calls("yt-dlp"))
+        r = self.dl(MAX_ATTEMPTS="2")
+        self.assertEqual(r.returncode, 1)                 # still unresolved, still loud
+        self.assertEqual(len(self.s.calls("yt-dlp")), n)  # but not tried again
+        self.assertIn("flaky", open(os.path.join(d, "unresolved.txt")).read())
+
+    def test_permanent_error_is_skipped_with_reason(self):
+        d = self.queue(2027, "privID", "okID")
+        self.s.scenario(download={"privID": "private"})
+        r = self.dl()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("privID", open(os.path.join(d, "skip.txt")).read())
+        self.assertIn("youtube okID", self.done(2027))
+
+    def test_missing_directory(self):
+        self.assertEqual(self.dl("--year", "2028").returncode, 2)
+        self.assertEqual(self.retry_sh(YEAR="2028").returncode, 2)
+        self.assertFalse(os.path.exists(os.path.join(self.s.audio, "2028")))
+
+    def test_missing_root(self):
+        r = self.dl(SENATE_AUDIO_ROOT=os.path.join(self.s.root, "not-mounted"))
+        self.assertEqual(r.returncode, 2)
+
+    def test_prior_queue(self):
+        # on a January night the December queue is still drained
+        self.queue(2026, "decID")
+        self.queue(2027, "janID")
+        self.assertEqual(self.dl().returncode, 0)
+        self.assertIn("youtube decID", self.done(2026))
+        self.assertIn("youtube janID", self.done(2027))
+
+    def test_bot_check_sets_cooldown_and_next_run_waits(self):
+        self.queue(2027, "a1", "a2")
+        self.s.scenario(download={"a1": "bot"})
+        self.assertEqual(self.dl().returncode, 3)
+        self.assertNotIn("a2", self.done(2027))           # never pushes on into a block
+        n = len(self.s.calls("yt-dlp"))
+        self.assertEqual(self.dl().returncode, youtube_lock.COOLING)
+        self.assertEqual(len(self.s.calls("yt-dlp")), n)
+
+    def test_two_starts_at_once(self):
+        self.queue(2027, "b1")
+        env = self.s.env()
+        with youtube_lock.hold(env["YOUTUBE_LOCK"], env["YOUTUBE_COOLDOWN"], job="other"):
+            r = self.dl()
+        self.assertEqual(r.returncode, youtube_lock.BUSY)
+        self.assertEqual(self.s.calls("yt-dlp"), [])
+
+    def test_low_disk_stops_before_downloading(self):
+        self.queue(2027, "c1")
+        r = self.dl(MIN_FREE_GB="1000000000")
+        self.assertEqual(r.returncode, 4)
+        self.assertEqual(self.s.calls("yt-dlp"), [])
+
+    def test_cookies_only_when_set(self):
+        self.queue(2027, "d1")
+        self.dl()
+        self.assertNotIn("--cookies", self.s.calls("yt-dlp")[0]["argv"])
+        jar = os.path.join(self.s.root, "jar.txt")
+        open(jar, "w").write("# fixture\n")
+        self.queue(2027, "d2")
+        self.dl(COOKIES=jar, YOUTUBE_COOLDOWN=os.path.join(self.s.root, "cd2"))
+        self.assertIn("--cookies", self.s.calls("yt-dlp")[-1]["argv"])
+
+    def test_year_finished_line_for_helpers(self):
+        d = self.queue(2027, "e1")
+        self.dl()
+        self.assertIn("2027 list finished", open(os.path.join(d, "retry.log")).read())
+
+
+if __name__ == "__main__":
+    unittest.main()

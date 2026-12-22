@@ -1,0 +1,177 @@
+"""Find new Senate YouTube videos and put each on its calendar year's download list (#176).
+
+Lists the channel newest first, one page at a time, back past the newest video we already know,
+plus OVERLAP more (a late upload or a reordered listing is still caught). Every new video goes to
+<SENATE_AUDIO_ROOT>/<calendar year>/urls.txt, the year taken from the date in its title
+(titles.py: MM/DD/YYYY or MM/DD/YY). A video whose title has no date is kept, not dropped: it goes
+to the list for the current New York calendar year and is also written to undated.txt.
+"Known" means: in any year's urls.txt or done.txt, or in discovery.json from an earlier run.
+
+No login: listing the channel needs none. Downloads are download.py's job.
+
+Settings (environment):
+  SENATE_AUDIO_ROOT  the audio folder (default ~/senate-audio). It must exist; year folders are
+                     made as needed.
+  YTDLP              yt-dlp to run (default: yt-dlp on PATH)
+  CHANNEL_URL        default https://www.youtube.com/@NYSenate/videos
+  PAGE_SIZE          videos per listing page (default 60)
+  OVERLAP            videos to read past the first known one (default 20)
+  MAX_PAGES          pages before giving up on reaching a known video (default 10)
+
+Exit codes: 0 listed back to a known video; 1 the listing failed or stopped short (what was listed
+is still filed); 2 the audio folder is missing; 3 YouTube asked for a bot check; 10 another
+discovery is running on this folder (<root>/.discovery.lock).
+"""
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import datakey
+import titles
+
+OK, FAILED, MISSING, BOT, BUSY = 0, 1, 2, 3, 10
+BOT_RE = re.compile(r"not a bot|Sign in to confirm|HTTP Error 429")
+CHANNEL = "https://www.youtube.com/@NYSenate/videos"
+KEEP_KNOWN = 5000
+
+
+def ytdlp_lister(ytdlp: str, channel: str, timeout: int = 300):
+    """A lister that runs yt-dlp. Returns (rows, ok, error text) for listing positions start..end."""
+    def lister(start, end):
+        try:
+            r = subprocess.run([ytdlp, "--flat-playlist", "--playlist-start", str(start), "--playlist-end", str(end),
+                                "--print", "%(id)s\t%(title)s", channel],
+                               capture_output=True, text=True, timeout=timeout)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return [], False, str(e)
+        rows = [tuple(l.split("\t", 1)) for l in r.stdout.splitlines() if "\t" in l]
+        return rows, r.returncode == 0, r.stderr.strip()[-500:]
+    return lister
+
+
+def _ids_in(path: str) -> set[str]:
+    try:
+        with open(path) as f:
+            return {l.strip().split("=")[-1].split()[-1] for l in f if l.strip()}
+    except FileNotFoundError:
+        return set()
+
+
+def known_ids(root: str, state: dict) -> set[str]:
+    known = set(state.get("known", []))
+    for d in os.listdir(root):
+        if d.isdigit() and len(d) == 4 and os.path.isdir(os.path.join(root, d)):
+            for name in ("urls.txt", "done.txt", "skip.txt"):
+                known |= _ids_in(os.path.join(root, d, name))
+    return known
+
+
+def _write_json(path: str, data: dict):
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=1)
+    os.replace(tmp, path)
+
+
+def run(root, lister, now=datakey.now_ny, log=print, page_size=60, overlap=20, max_pages=10) -> int:
+    if not os.path.isdir(root):
+        log(f"discovery: FAIL audio folder {root} is missing (not mounted?); nothing listed")
+        return MISSING
+    with open(os.path.join(root, ".discovery.lock"), "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            log("discovery: another discovery is running on this folder; not started")
+            return BUSY
+        try:
+            return _run(root, lister, now, log, page_size, overlap, max_pages)
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def _run(root, lister, now, log, page_size, overlap, max_pages) -> int:
+    state_path = os.path.join(root, "discovery.json")
+    try:
+        with open(state_path) as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        state = {}
+    known = known_ids(root, state)
+    rows, code, why, pages = [], OK, "", 0
+    start = 1
+    while True:
+        got, ok, err = lister(start, start + page_size - 1)
+        pages += 1
+        rows += [r for r in got if len(r) == 2 and r[0]]
+        if not ok:
+            code, why = (BOT if BOT_RE.search(err or "") else FAILED), err
+            break
+        first = next((i for i, r in enumerate(rows) if r[0] in known), None)
+        if first is not None and len(rows) >= first + 1 + overlap:
+            break                                    # past the newest known video, plus overlap
+        if len(got) < page_size:
+            break                                    # the end of the channel
+        if pages >= max_pages:
+            code = FAILED
+            why = f"read {len(rows)} videos in {pages} pages without reaching a known one"
+            if not known:
+                why += " (nothing known yet: first run on this folder)"
+            break
+        start += page_size
+
+    today = now().astimezone(datakey.NY).date()   # New York, whatever the host or clock zone
+    added: dict[str, list[str]] = {}
+    undated = []
+    for vid, title in rows:
+        if vid in known:
+            continue
+        day = titles.title_date(title)
+        year = str(day.year if day else today.year)
+        if not day:
+            undated.append((vid, title))
+        d = os.path.join(root, year)
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "urls.txt"), "a") as f:
+            f.write(f"https://www.youtube.com/watch?v={vid}\n")
+        known.add(vid)
+        added.setdefault(year, []).append(vid)
+    if undated:
+        with open(os.path.join(root, "undated.txt"), "a") as f:
+            for vid, title in undated:
+                f.write(f"{vid}\t{title}\tfiled under {today.year}, seen {today.isoformat()}\n")
+
+    order = [r[0] for r in rows] + [v for v in state.get("known", []) if v not in {r[0] for r in rows}]
+    state.update(known=order[:KEEP_KNOWN], last_run=now().isoformat(timespec="seconds"))
+    state.setdefault("last_ok", None)
+    if code == OK:
+        state["last_ok"] = state["last_run"]
+    _write_json(state_path, state)
+
+    summary = ", ".join(f"{y}: {len(v)}" for y, v in sorted(added.items())) or "none"
+    msg = f"listed {len(rows)} videos in {pages} page(s); new: {summary}; undated: {len(undated)}"
+    if code == OK:
+        log(f"discovery: ok, {msg}")
+    elif code == BOT:
+        log(f"discovery: YouTube bot check while listing; {msg}")
+    else:
+        log(f"discovery: FAIL {why[-300:]}; {msg}")
+    return code
+
+
+def main() -> int:
+    root = os.environ.get("SENATE_AUDIO_ROOT") or os.path.expanduser("~/senate-audio")
+    lister = ytdlp_lister(os.environ.get("YTDLP") or "yt-dlp", os.environ.get("CHANNEL_URL") or CHANNEL)
+    return run(root, lister, log=lambda m: print(time.strftime("%F %T"), m, flush=True),
+               page_size=int(os.environ.get("PAGE_SIZE") or 60), overlap=int(os.environ.get("OVERLAP") or 20),
+               max_pages=int(os.environ.get("MAX_PAGES") or 10))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

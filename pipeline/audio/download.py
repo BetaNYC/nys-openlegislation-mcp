@@ -1,0 +1,237 @@
+"""Download the Senate audio waiting on each calendar year's list, one video at a time (#176).
+
+Drains every year folder with pending work (newest year first), so December's queue is still
+finished on a January night. Each video: yt-dlp, audio only, with --download-archive done.txt;
+then a random 5-10 minute gap. It stops at the first bot check and sets the shared cooldown
+(youtube_lock.py) instead of pushing on into a block.
+
+A failed video is not skipped for good:
+  * a transient error (timeout, network, anything unknown) is counted in <year>/attempts.json and
+    tried again on later runs, MAX_ATTEMPTS times in all; after that it is written to
+    <year>/unresolved.txt and left for a person;
+  * a permanent error (private, removed, unavailable video) goes to <year>/skip.txt with the reason.
+
+Only one YouTube job runs at a time on one login: this holds YOUTUBE_LOCK, and it does not start
+while YOUTUBE_COOLDOWN says to wait (see youtube_lock.py).
+
+Usage: download.py [--year YYYY ...]     (default: every year folder with pending videos)
+Settings (environment):
+  SENATE_AUDIO_ROOT  the audio folder (default ~/senate-audio)
+  YTDLP              yt-dlp to run (default: yt-dlp on PATH)
+  COOKIES            a cookie file to download signed in (optional; never commit one)
+  MAX_ATTEMPTS       tries per video for transient errors (default 5)
+  MIN_FREE_GB        stop before a download when the disk has less free space (default 5)
+  PACE_SECONDS       fixed gap between videos (default: random 300-600)
+  YOUTUBE_LOCK, YOUTUBE_COOLDOWN, YOUTUBE_GAP_SECONDS   see youtube_lock.py
+
+Exit codes: 0 every list finished; 1 some videos still pending or unresolved; 2 a folder is missing;
+3 bot check (cooldown set); 4 low disk; 10 another YouTube job holds the lock; 11 cooling down;
+130 interrupted.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import youtube_lock
+
+OK, PENDING, MISSING, BOT, LOW_DISK, INTERRUPTED = 0, 1, 2, 3, 4, 130
+BOT_RE = re.compile(r"not a bot|Sign in to confirm|HTTP Error 429")
+PERMANENT_RE = re.compile(r"Private video|Video unavailable|has been removed|account associated with this video has been terminated"
+                          r"|members-only|This video is not available|copyright", re.I)
+
+
+def log(m):
+    print(time.strftime("%F %T"), m, flush=True)
+
+
+def vid_of(line: str) -> str:
+    return line.strip().split("=")[-1].split("/")[-1]
+
+
+def read_ids(path, last_word=False):
+    try:
+        with open(path) as f:
+            return {(l.split()[-1] if last_word else l.strip()) for l in f if l.strip()}
+    except FileNotFoundError:
+        return set()
+
+
+def read_json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def write_json(path, data):
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=1)
+    os.replace(tmp, path)
+
+
+class Year:
+    def __init__(self, root, year, max_attempts):
+        self.year, self.dir, self.max = year, os.path.join(root, year), max_attempts
+        self.attempts_file = os.path.join(self.dir, "attempts.json")
+
+    def urls(self):
+        try:
+            with open(os.path.join(self.dir, "urls.txt")) as f:
+                lines = [l.strip() for l in f if l.strip()]
+        except FileNotFoundError:
+            return []
+        seen, out = set(), []
+        for l in lines:
+            if vid_of(l) not in seen:
+                seen.add(vid_of(l))
+                out.append(l)
+        return out
+
+    def attempts(self):
+        return read_json(self.attempts_file)
+
+    def pending(self):
+        """URLs still to try now, and ids past the attempt limit."""
+        done = read_ids(os.path.join(self.dir, "done.txt"), last_word=True)
+        skip = read_ids(os.path.join(self.dir, "skip.txt"))
+        att = self.attempts()
+        todo, stuck = [], []
+        for url in self.urls():
+            vid = vid_of(url)
+            if vid in done or vid in skip:
+                continue
+            (stuck if att.get(vid, {}).get("n", 0) >= self.max else todo).append(url)
+        return todo, [vid_of(u) for u in stuck]
+
+    def note_failure(self, vid, err):
+        att = self.attempts()
+        row = att.get(vid, {"n": 0})
+        row.update(n=row["n"] + 1, last=time.strftime("%FT%T"), error=err[:300])
+        att[vid] = row
+        write_json(self.attempts_file, att)
+        return row["n"]
+
+    def write_unresolved(self, stuck):
+        path = os.path.join(self.dir, "unresolved.txt")
+        if not stuck and not os.path.exists(path):
+            return
+        att = self.attempts()
+        with open(f"{path}.tmp", "w") as f:
+            for vid in stuck:
+                a = att.get(vid, {})
+                f.write(f"{vid}\t{a.get('n', 0)} tries\t{a.get('last', '')}\t{a.get('error', '')}\n")
+        os.replace(f"{path}.tmp", path)
+
+    def note(self, line):
+        with open(os.path.join(self.dir, "retry.log"), "a") as f:
+            f.write(f"{time.strftime('%F %T')} {line}\n")
+
+
+def free_gb(path):
+    return shutil.disk_usage(path).free / 1e9
+
+
+def download_all(root, years, ytdlp="yt-dlp", cookies="", max_attempts=5, min_free_gb=5.0,
+                 pace=None, sleep=time.sleep, runner=subprocess.run) -> int:
+    if not os.path.isdir(root):
+        log(f"FAIL audio folder {root} is missing (not mounted?)")
+        return MISSING
+    if years:
+        missing = [y for y in years if not os.path.isdir(os.path.join(root, y))]
+        if missing:
+            log(f"FAIL year folder missing: {', '.join(missing)} (run discovery first; nothing downloaded)")
+            return MISSING
+    else:
+        years = sorted((d for d in os.listdir(root) if d.isdigit() and len(d) == 4
+                        and os.path.isdir(os.path.join(root, d))), reverse=True)
+    ck = ["--cookies", cookies] if cookies and os.path.isfile(cookies) else []
+    if cookies and not ck:
+        log(f"cookie file not found; downloading signed out")
+    code = OK
+    first = True
+    for y in years:
+        yr = Year(root, y, max_attempts)
+        todo, stuck = yr.pending()
+        for url in todo:
+            vid = vid_of(url)
+            if free_gb(yr.dir) < min_free_gb:
+                log(f"FAIL low disk: under {min_free_gb:g} GB free at {yr.dir}; stopping, {vid} and the rest wait")
+                return LOW_DISK
+            if not first:
+                g = pace if pace is not None else 300 + random.randint(0, 300)
+                log(f"sleep {g}s")
+                sleep(g)
+            first = False
+            log(f"get {vid} ({y})")
+            r = runner([ytdlp, *ck, "-f", "bestaudio[ext=m4a]/bestaudio", "--download-archive", "done.txt",
+                        "--no-overwrites", "-o", "%(id)s.%(ext)s", "--write-info-json", url],
+                       cwd=yr.dir, capture_output=True, text=True)
+            text = (r.stdout or "") + (r.stderr or "")
+            if BOT_RE.search(text):
+                wait = youtube_lock.block(youtube_lock.default_cooldown(), f"bot check on {vid}")
+                log(f"bot check on {vid}; cooling down {wait // 3600}h; the rest wait for the next run")
+                return BOT
+            if vid in read_ids(os.path.join(yr.dir, "done.txt"), last_word=True):
+                log(f"ok {vid}")
+                continue
+            err = next((l for l in text.splitlines() if "ERROR" in l), text.strip()[-200:] or f"exit {r.returncode}")
+            if PERMANENT_RE.search(err):
+                with open(os.path.join(yr.dir, "skip.txt"), "a") as f:
+                    f.write(f"{vid}\n")
+                yr.note(f"skip {vid}: {err[:200]}")
+                log(f"skip {vid} for good: {err[:200]}")
+                continue
+            n = yr.note_failure(vid, err)
+            log(f"failed {vid} (try {n} of {max_attempts}), will retry: {err[:200]}")
+            code = PENDING
+        todo, stuck = yr.pending()
+        yr.write_unresolved(stuck)
+        if stuck:
+            log(f"{y}: {len(stuck)} video(s) failed {max_attempts} times; see {yr.dir}/unresolved.txt")
+            code = PENDING
+        if not todo and not stuck:
+            yr.note(f"{y} list finished")
+            log(f"{y} list finished")
+    return code
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description="Download pending Senate audio.")
+    p.add_argument("--year", action="append", default=[])
+    a = p.parse_args(argv)
+    root = os.environ.get("SENATE_AUDIO_ROOT") or os.path.expanduser("~/senate-audio")
+    pace = os.environ.get("PACE_SECONDS")
+    gap = float(os.environ.get("YOUTUBE_GAP_SECONDS") or youtube_lock.GAP_SECONDS)
+    if not os.path.isdir(root):
+        log(f"FAIL audio folder {root} is missing (not mounted?)")
+        return MISSING
+    try:
+        with youtube_lock.hold(job="senate-download", gap=gap):
+            return download_all(root, a.year, ytdlp=os.environ.get("YTDLP") or "yt-dlp",
+                                cookies=os.environ.get("COOKIES", ""),
+                                max_attempts=int(os.environ.get("MAX_ATTEMPTS") or 5),
+                                min_free_gb=float(os.environ.get("MIN_FREE_GB") or 5),
+                                pace=float(pace) if pace else None)
+    except (youtube_lock.Busy, youtube_lock.Cooling) as e:
+        log(f"not starting: {e}")
+        return e.code
+    except KeyboardInterrupt:
+        log("interrupted; partial downloads stay as .part files and resume next run")
+        return INTERRUPTED
+
+
+if __name__ == "__main__":
+    import signal
+    signal.signal(signal.SIGTERM, lambda *a: (_ for _ in ()).throw(KeyboardInterrupt()))
+    sys.exit(main())

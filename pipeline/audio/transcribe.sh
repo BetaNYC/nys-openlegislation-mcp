@@ -1,8 +1,9 @@
 #!/bin/zsh
 # Send downloaded Senate audio to Deepgram Nova-3. One JSON per video in transcripts/.
-# Skips files already done. Loops until both downloaders finish and nothing is left.
+# Skips files already done. Loops until the downloader finishes and nothing is left.
+# Takes every calendar-year folder it finds (no fixed years).
 set -u
-cd ~/senate-audio
+cd ${SENATE_AUDIO_ROOT:-$HOME/senate-audio}
 HDR=~/.config/senate-audio/dg-header   # key in a 600 file, not on the command line
 Q="model=nova-3&language=en&diarize=true&smart_format=true&punctuate=true&paragraphs=true&utterances=true"
 one() {
@@ -23,10 +24,12 @@ one() {
   done
   mv $out.tmp failed/$id; return 1
 }
+here=${0:A:h}
+held() { python3 "$here/youtube_lock.py" --held; }   # a downloader is running
 while true; do
-  for f in 2026/*.m4a(N) 2025/*.m4a(N); do one $f; done
-  pgrep -f "yt-dlp -a urls.txt|download_retry" >/dev/null || break
+  for f in [12][0-9][0-9][0-9]/*.m4a(N); do one $f; done
+  held || break
   sleep 120
 done
-for f in 2026/*.m4a(N) 2025/*.m4a(N); do one $f; done
+for f in [12][0-9][0-9][0-9]/*.m4a(N); do one $f; done
 echo "$(date +%F\ %T) all done"

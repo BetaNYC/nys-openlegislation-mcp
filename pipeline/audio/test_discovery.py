@@ -1,0 +1,155 @@
+"""Senate discovery (discover.py), offline with an injected lister and a frozen New York clock.
+Run: python3 pipeline/audio/test_discovery.py
+Pinning tests ported from the 2026-12-22 review: discovery_oldID, discovery_shortID,
+discovery_newID (control), listing_error, listing_paging."""
+import json
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from testkit import Scratch, ny
+import discover
+
+THREE = [("oldID", "Senate Session 12/31/2026"), ("shortID", "Senate Session 01/06/27"),
+         ("newID", "Senate Session 01/06/2027")]
+
+
+class Lister:
+    """A fake channel: rows newest first. fail = None | 'timeout' | 'bot' | ('partial', n)."""
+
+    def __init__(self, rows, fail=None):
+        self.rows, self.fail, self.calls = rows, fail, []
+
+    def __call__(self, start, end):
+        self.calls.append((start, end))
+        page = self.rows[start - 1:end]
+        if self.fail == "timeout":
+            return [], False, "ERROR: Unable to download API page: timed out"
+        if self.fail == "bot":
+            return [], False, "ERROR: Sign in to confirm you're not a bot"
+        if isinstance(self.fail, tuple):
+            return page[: self.fail[1]], False, "ERROR: Read timed out"
+        return page, True, ""
+
+
+class Discovery(unittest.TestCase):
+    def setUp(self):
+        self.s = Scratch()
+        self.logs = []
+
+    def tearDown(self):
+        self.s.close()
+
+    def go(self, lister, now="2027-01-01T00:30:00", **kw):
+        with self.s.guard():
+            return discover.run(self.s.audio, lister, now=lambda: ny(now), log=self.logs.append, **kw)
+
+    def urls(self, year):
+        try:
+            return open(os.path.join(self.s.audio, str(year), "urls.txt")).read()
+        except FileNotFoundError:
+            return ""
+
+    def test_discovery_oldID(self):
+        # a Dec 31 video first listed on Jan 1 is kept, filed under its own date's calendar year
+        self.assertEqual(self.go(Lister(THREE)), 0)
+        self.assertIn("oldID", self.urls(2026))
+
+    def test_discovery_shortID(self):
+        self.go(Lister(THREE))
+        self.assertIn("shortID", self.urls(2027))
+
+    def test_discovery_newID(self):
+        self.go(Lister(THREE))
+        self.assertIn("newID", self.urls(2027))
+
+    def test_listing_error(self):
+        code = self.go(Lister(THREE, fail="timeout"))
+        self.assertNotEqual(code, 0)
+        self.assertTrue(any("FAIL" in m for m in self.logs), self.logs)
+        state = json.load(open(os.path.join(self.s.audio, "discovery.json")))
+        self.assertIsNone(state.get("last_ok"))
+
+    def test_partial_listing_files_what_came_and_fails(self):
+        code = self.go(Lister(THREE, fail=("partial", 1)))
+        self.assertNotEqual(code, 0)
+        self.assertIn("oldID", self.urls(2026))
+
+    def test_bot_check_while_listing(self):
+        self.assertEqual(self.go(Lister(THREE, fail="bot")), discover.BOT)
+
+    def test_listing_paging(self):
+        rows = [(f"v{i:03d}", f"Senate Session 01/{1 + i % 28:02d}/2027") for i in range(150)]
+        os.makedirs(os.path.join(self.s.audio, "2027"))
+        open(os.path.join(self.s.audio, "2027", "urls.txt"), "w").write(
+            "https://www.youtube.com/watch?v=v130\n")   # the last video we already know
+        lister = Lister(rows)
+        self.assertEqual(self.go(lister, page_size=60, overlap=5), 0)
+        self.assertEqual(lister.calls, [(1, 60), (61, 120), (121, 180)])
+        got = self.urls(2027)
+        for i in range(130):
+            self.assertIn(f"v{i:03d}", got)
+
+    def test_bounded_overlap_stops_early(self):
+        rows = [(f"n{i}", "Senate Session 01/06/2027") for i in range(3)] + \
+               [(f"k{i}", "Senate Session 12/01/2026") for i in range(100)]
+        os.makedirs(os.path.join(self.s.audio, "2026"))
+        open(os.path.join(self.s.audio, "2026", "done.txt"), "w").write("youtube k0\n")
+        lister = Lister(rows)
+        self.assertEqual(self.go(lister, page_size=10, overlap=4), 0)
+        self.assertEqual(lister.calls, [(1, 10)])
+
+    def test_never_reaching_a_known_video_is_an_error(self):
+        os.makedirs(os.path.join(self.s.audio, "2026"))
+        open(os.path.join(self.s.audio, "2026", "urls.txt"), "w").write("https://www.youtube.com/watch?v=gone\n")
+        rows = [(f"v{i}", "Senate Session 01/06/2027") for i in range(30)]
+        code = self.go(Lister(rows), page_size=10, max_pages=2)
+        self.assertNotEqual(code, 0)
+        self.assertIn("v19", self.urls(2027))     # what was listed is still filed
+
+    def test_undated_video_is_kept(self):
+        self.go(Lister([("undID", "Senate Rules Committee")]))
+        self.assertIn("undID", self.urls(2027))
+        self.assertIn("undID", open(os.path.join(self.s.audio, "undated.txt")).read())
+
+    def test_undated_uses_new_york_date_not_utc(self):
+        # 03:30 UTC on Jan 1 is still Dec 31 in New York
+        self.go(Lister([("undID", "Senate press event")]), now="2027-01-01T03:30:00+00:00")
+        self.assertIn("undID", self.urls(2026))
+
+    def test_missing_root_is_an_error_and_not_created(self):
+        root = os.path.join(self.s.root, "not-mounted")
+        with self.s.guard():
+            code = discover.run(root, Lister(THREE), now=lambda: ny("2027-01-01T00:30:00"), log=self.logs.append)
+        self.assertEqual(code, discover.MISSING)
+        self.assertFalse(os.path.exists(root))
+
+    def test_second_run_adds_no_duplicates(self):
+        self.go(Lister(THREE))
+        self.go(Lister(THREE))
+        allurls = self.urls(2026) + self.urls(2027)
+        for vid, _ in THREE:
+            self.assertEqual(allurls.count(f"={vid}\n"), 1, vid)
+
+    def test_late_upload_of_an_older_video(self):
+        self.go(Lister(THREE))
+        late = [("lateID", "Finance Committee Meeting 12/15/2026")] + THREE
+        self.assertEqual(self.go(Lister(late), now="2027-01-02T21:00:00"), 0)
+        self.assertIn("lateID", self.urls(2026))
+
+    def test_ytdlp_lister_uses_paging_flags(self):
+        self.s.scenario(listing=[list(r) for r in THREE])
+        with self.s.guard():
+            lister = discover.ytdlp_lister("yt-dlp", "https://example.invalid/channel")
+            rows, ok, err = lister(2, 3)
+        self.assertTrue(ok, err)
+        self.assertEqual([r[0] for r in rows], ["shortID", "newID"])
+        argv = self.s.calls("yt-dlp")[0]["argv"]
+        self.assertIn("--playlist-start", argv)
+        self.assertIn("--playlist-end", argv)
+        self.s.check_calls()
+
+
+if __name__ == "__main__":
+    unittest.main()

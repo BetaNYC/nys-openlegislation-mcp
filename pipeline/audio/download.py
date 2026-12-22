@@ -283,6 +283,7 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Download pending Senate audio.")
     p.add_argument("--year", action="append", default=[])
     a = p.parse_args(argv)
+    folders.require(["SENATE_AUDIO_ROOT"])   # unset, missing or unmarked: exit 2, say which
     root = folders.audio_root()
     pace = os.environ.get("PACE_SECONDS")
     gap = float(os.environ.get("YOUTUBE_GAP_SECONDS") or youtube_lock.GAP_SECONDS)

@@ -103,8 +103,9 @@ def configure(env=None, read_files=True):
     """Read the settings. At import it reads only the environment (no files), so importing this
     module touches nothing; main() and tests call it again with files allowed."""
     global H, A, PY, YEARS, YEARS_IGNORED, SEND_TO, MAX_HOURS, MAX_RSS_GB, MAX_ATTEMPTS, STOP
-    global ASM_ROOTS, ASM_CAPTIONS, LONG_BACKLOG, WAIT_SECONDS, YT_LOCK, SHARED, MAX_DELIVERY
+    global ASM_ROOTS, ASM_CAPTIONS, LONG_BACKLOG, WAIT_SECONDS, YT_LOCK, SHARED, MAX_DELIVERY, ENV
     env = os.environ if env is None else env
+    ENV = dict(env)
     H = folders.diarize_home(env)
     A = folders.audio_root(env)
     PY = env.get("PIPELINE_PYTHON") or f"{H}/.venv/bin/python"
@@ -709,6 +710,13 @@ def process(pick):
 
 # --- the run --------------------------------------------------------------------------------------
 def main():
+    # the pipeline folder: unset, missing or unmarked -> say which setting, make nothing. (The audio
+    # folder is checked in _main, which records it in unresolved.json for the morning status.)
+    why = folders.problem(["SENATE_DIARIZE_HOME"], env=ENV)
+    if why:
+        log(f"FAIL {why}; not started")
+        print(why, file=sys.stderr, flush=True)
+        return 2
     os.makedirs(f"{H}/out", exist_ok=True)
     with open(f"{H}/run_all.lock", "a") as lockf:
         try:
@@ -730,8 +738,10 @@ def _main():
         log("FAIL a helper (SEND_TO set) needs SHARED: the main machine takes every year, and only the"
             " shared claims stop both machines from working on the same video; not started")
         return 2
-    if not os.path.isdir(A):
-        log(f"FAIL Senate audio folder {A} is missing (not mounted?); nothing run")
+    why = folders.problem(["SENATE_AUDIO_ROOT"], env=ENV)
+    if why:
+        log(f"FAIL Senate audio folder: {why}; nothing run")
+        print(why, file=sys.stderr, flush=True)
         UNREADABLE.append(A)
         report_unresolved()
         return 2

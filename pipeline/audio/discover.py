@@ -232,6 +232,7 @@ def _run(root, lister, now, log, page_size, overlap, max_pages) -> int:
 
 
 def main() -> int:
+    folders.require(["SENATE_AUDIO_ROOT"])   # unset, missing or unmarked: exit 2, say which
     root = folders.audio_root()
     lister = ytdlp_lister(os.environ.get("YTDLP") or "yt-dlp", os.environ.get("CHANNEL_URL") or CHANNEL)
     return run(root, lister, log=lambda m: print(time.strftime("%F %T"), m, flush=True),

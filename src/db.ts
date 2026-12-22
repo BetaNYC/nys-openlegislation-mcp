@@ -9,6 +9,7 @@ import { existsSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { toFts5 } from "./searchTerms.js";
+import { currentSessionYear, sessionYearOf } from "./sessionClock.js";
 import { forSession, memberSummary, midSessionNote, FORMER_MEMBERS_NOTE } from "./members.js";
 import {
   DETAIL,
@@ -147,7 +148,7 @@ export function getSyncState(): Promise<Record<string, string> | null> {
  * give it, so a lookup with an even year missed (#62).
  */
 export function sessionOf(year: number): number {
-  return year % 2 === 0 ? year - 1 : year;
+  return Number.isInteger(year) ? sessionYearOf(year) : year;
 }
 
 /**
@@ -340,9 +341,9 @@ function summaryRows(rows: MemberRow[]): Rows & { betanyc?: { note: string } } {
   return former ? { items, size: items.length, betanyc: { note: FORMER_MEMBERS_NOTE } } : { items, size: items.length };
 }
 
-/** The current session, read at call time (a test can fix the clock). */
+/** The current session, read at call time by the New York date (a test can fix the clock). */
 function currentSession(): number {
-  return sessionOf(new Date().getFullYear());
+  return currentSessionYear(new Date());
 }
 
 export function localListMembers(sessionYear: number, chamber: string, limit = 100, offset = 0) {

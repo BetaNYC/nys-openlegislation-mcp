@@ -48,7 +48,7 @@ import {
   type ScheduleItem,
 } from "./assemblySite.js";
 import { quoteHyphenated } from "./searchTerms.js";
-import { nyCalendarYear, sessionPhase } from "./sessionClock.js";
+import { nyCalendarYear, sessionPhase, nyDate } from "./sessionClock.js";
 import { findDistrict, withLayerParty } from "./districts.js";
 import { listLaws, getLawTree, getLawSection, withNysenateUrl } from "./laws.js";
 import { listMembers, getMember, searchMembers, forSession, memberSummary, sessionEntry, midSessionNote, FORMER_MEMBERS_NOTE } from "./members.js";
@@ -275,7 +275,7 @@ async function siteCommitteeMeetings(name: string, sessionYear: number, page: Pa
 
 /** Today in New York, YYYY-MM-DD. */
 function nyToday(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  return nyDate();
 }
 
 /** `iso` plus `n` days. */

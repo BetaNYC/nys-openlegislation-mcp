@@ -103,7 +103,8 @@ test("discussion_fallback: local floor text for 2027 does not stop the live sear
   assert.ok(asked.includes("/hearings/2027/search"), "a 2027 hearing listing without text is a gap");
   assert.ok(asked.includes("/hearings/2028/search"), "metadata only is not coverage");
   assert.equal(found.floor.hits.length, 1);
-  assert.deepEqual(found.floor.coverage, { 2027: "local copy", 2028: "Open Legislation API search" });
+  // This copy records no transcript date, so its "complete" 2027 is labeled (#177 review).
+  assert.deepEqual(found.floor.coverage, { 2027: "local copy (date unknown)", 2028: "Open Legislation API search" });
   assert.match(found.floor.note, /2027.*local copy/);
   assert.match(found.floor.note, /2028.*Senate's transcript search/);
 });
@@ -111,7 +112,8 @@ test("discussion_fallback: local floor text for 2027 does not stop the live sear
 test("discussion_fallback through the tool: mixed coverage is named in answered_from and the notes, with the local hit kept", { skip }, async () => {
   serve(emptySearch);
   const p = payload(await callTool(KEY, "find_bill_discussion", { print_no: "S1", session_year: 2027 }));
-  assert.equal(p.senate.answered_from.floor, "local copy and Open Legislation API search");
+  // 2027 from the copy, which records no transcript date (#177 review), 2028 from the live search.
+  assert.equal(p.senate.answered_from.floor, "local copy and Open Legislation API search (local copy date unknown)");
   assert.equal(p.senate.floor.length, 1);
   assert.equal(p.senate.floor[0].dateTime, "2027-01-05T15:00");
   assert.match(p.senate.notes.join(" "), /2028/);
@@ -320,4 +322,35 @@ test("remarks, mixed year: past a page of matches the copy holds, and a partial 
   assert.ok(pages.length >= 2, `pages: ${pages.join(",")}`);
   assert.ok(found.remarks.some((r) => r.date === "2027-02-01T11:00"));
   assert.match(found.answered_from.senate_floor, /^local copy and Open Legislation API.*\(partial\)$/);
+});
+
+// #177 review (D, LOW): a year the copy covers "fully" is full only as of the copy's date. A year
+// not over by then is labeled with that date (or "date unknown"), never plain "local copy".
+test("coverage: a fully covered year that was not over when the copy was made carries the copy's as-of date", async () => {
+  const { planYears, yearSource, overallSource } = await import("../dist/coverage.js");
+  const local = { coverage: { 2025: { listed: 2, withText: 2 }, 2026: { listed: 1, withText: 1 }, 2027: { listed: 1, withText: 1 } } };
+  const src = (asOf) => planYears([2025, 2026, 2027], local, null, asOf).map((p) => yearSource(p, false));
+  assert.deepEqual(src("2027-01-10"), ["local copy", "local copy", "local copy (as of 2027-01-10)"]);
+  assert.deepEqual(src(null), ["local copy (date unknown)", "local copy (date unknown)", "local copy (date unknown)"]);
+  assert.equal(overallSource(["local copy", "local copy (as of 2027-01-10)"]), "local copy (as of 2027-01-10)");
+  assert.equal(overallSource(["local copy (as of 2027-01-10)", "Open Legislation API search"]), "local copy and Open Legislation API search (local copy as of 2027-01-10)");
+  assert.equal(overallSource(["local copy (as of 2027-01-10)", "not searched"]), "local copy (partial)");
+  assert.equal(overallSource(["local copy (date unknown)"]), "local copy (date unknown)");
+});
+
+test("coverage through the tool: the copy's transcript date labels a year it covers", { skip }, async () => {
+  const db = new Database(CORPUS);
+  db.prepare("INSERT OR REPLACE INTO sync_state VALUES ('fresh_at_floor_transcripts', '2027-01-10T06:00:00-05:00')").run();
+  db.close();
+  try {
+    // The copy's transcript date, read as a New York date (an earlier test gave 2027 a listing
+    // without text, so the year itself is partial here; planYears is checked above).
+    const { copyDate } = await import("../dist/coverage.js");
+    assert.equal(await copyDate("floor_transcripts"), "2027-01-10");
+    assert.equal(await copyDate("hearing_transcripts"), null, "no hearing transcript date recorded");
+  } finally {
+    const d2 = new Database(CORPUS);
+    d2.prepare("DELETE FROM sync_state WHERE key = 'fresh_at_floor_transcripts'").run();
+    d2.close();
+  }
 });

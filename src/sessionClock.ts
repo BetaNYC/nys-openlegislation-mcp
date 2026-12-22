@@ -27,7 +27,9 @@ const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** The New York civil date of an instant, YYYY-MM-DD. */
 export function nyDate(instant: Date = new Date()): string {
-  return NY_DATE.format(instant);
+  // formatToParts, never the formatted string's order (an ICU change could reorder it).
+  const p = Object.fromEntries(NY_DATE.formatToParts(instant).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}`;
 }
 
 /** The New York calendar year of an instant. */
@@ -155,11 +157,14 @@ export function sourceIdOf(raw: string): string {
 
 /** "SFY 2027-2028", "FY 2027-28", "2027-28" in a title → "2027-28". Null when absent. */
 export function fiscalYearOf(title: string | null | undefined): string | null {
-  const m = /\b(20\d{2})\s*[-–]\s*(20\d{2}|\d{2})\b/.exec(title ?? "");
-  if (!m) return null;
-  const start = Number(m[1]);
-  const end = m[2].length === 4 ? Number(m[2]) : Math.floor(start / 100) * 100 + Number(m[2]);
-  return end === start + 1 ? `${start}-${String(end % 100).padStart(2, "0")}` : null;
+  // Every candidate in turn: a date such as 2027-02-03 earlier in the title is not a fiscal year.
+  const text = (title ?? "").replace(/\s+/gu, " ");
+  for (const m of text.matchAll(/(?<![0-9])(20[0-9]{2}) ?[-–] ?(20[0-9]{2}|[0-9]{2})(?![0-9])/g)) {
+    const start = Number(m[1]);
+    const end = m[2].length === 4 ? Number(m[2]) : Math.floor(start / 100) * 100 + Number(m[2]);
+    if (end === start + 1) return `${start}-${String(end % 100).padStart(2, "0")}`;
+  }
+  return null;
 }
 
 function oneOf<T extends string>(field: string, value: unknown, allowed: readonly T[]): T {

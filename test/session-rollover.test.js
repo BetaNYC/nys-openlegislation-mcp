@@ -155,7 +155,9 @@ for (const tz of HOSTS) {
   });
 
   test(`UTC_host cutoffs: on Dec 31, 2026 at 10 p.m. New York, fetch-data stays in 2026 and session 2025 (${tz} host)`, { skip }, () => {
-    const asked = fetchData({ types: "members,agendas", startYear: "current", frozen: "2026-12-31T22:00:00-05:00", tz });
+    const asked = fetchData({ types: "bills,members,agendas", startYear: "current", frozen: "2026-12-31T22:00:00-05:00", tz });
+    // The session loop stops at 2025: no 2027 bills yet.
+    assert.deepEqual(asked.filter((p) => p.startsWith("/bills/")), ["/bills/2025"]);
     // Session 2025 is current; 2026 is an even New York year, so the next session's prefiled members come too.
     assert.deepEqual(asked.filter((p) => p.startsWith("/members/")).sort(), [
       "/members/2025/assembly", "/members/2025/senate", "/members/2027/assembly", "/members/2027/senate",

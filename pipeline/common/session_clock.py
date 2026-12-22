@@ -25,7 +25,7 @@ SESSION_TYPES = ("regular", "extraordinary")
 
 _ISO_DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
 _YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
-_FISCAL = re.compile(r"\b(20[0-9]{2})\s*[-\u2013]\s*(20[0-9]{2}|[0-9]{2})\b", re.ASCII)
+_FISCAL = re.compile(r"(?<![0-9])(20[0-9]{2}) ?[-\u2013] ?(20[0-9]{2}|[0-9]{2})(?![0-9])")
 
 
 def _now() -> _dt.datetime:
@@ -116,12 +116,14 @@ def source_id_of(raw: str) -> str:
 
 def fiscal_year_of(title: str | None) -> str | None:
     """'SFY 2027-2028', 'FY 2027-28', '2027-28' in a title -> '2027-28'."""
-    m = _FISCAL.search(title or "")
-    if not m:
-        return None
-    start = int(m[1])
-    end = int(m[2]) if len(m[2]) == 4 else start // 100 * 100 + int(m[2])
-    return f"{start}-{end % 100:02d}" if end == start + 1 else None
+    # Every candidate in turn: a date such as 2027-02-03 earlier in the title is not a fiscal year.
+    text = re.sub(r"\s+", " ", title or "")
+    for m in _FISCAL.finditer(text):
+        start = int(m[1])
+        end = int(m[2]) if len(m[2]) == 4 else start // 100 * 100 + int(m[2])
+        if end == start + 1:
+            return f"{start}-{end % 100:02d}"
+    return None
 
 
 def _one_of(field: str, value, allowed: tuple[str, ...]) -> str:

@@ -65,6 +65,11 @@ for (const [label, rel] of [["TypeScript (dist/sessionClock.js)", "dist/sessionC
   }
 }
 
+test("scripts/lib/session-clock.js is generated from src/sessionClock.ts and is current", () => {
+  const r = spawnSync(process.execPath, [join(ROOT, "scripts", "gen-session-clock-js.mjs"), "--check"], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+});
+
 test("the shared fixture holds the plan's four New York controls", () => {
   const byDate = Object.fromEntries(FIXTURE.event_dates.map((c) => [c.event_date, c.session_year]));
   assert.equal(byDate["2026-12-31"], 2025);

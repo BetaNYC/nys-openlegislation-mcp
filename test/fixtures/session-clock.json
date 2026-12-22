@@ -376,6 +376,81 @@
         "term_year": null,
         "fiscal_year": null
       }
+    },
+    {
+      "about": "a date earlier in the title is not the fiscal year",
+      "input": {
+        "event_date": "2027-02-03",
+        "chamber": "joint",
+        "kind": "hearing",
+        "source_id": "granicus:556",
+        "title": "2027-02-03 Joint Legislative Budget Hearing (SFY 2027-2028)"
+      },
+      "expect": {
+        "session_year": 2027,
+        "event_date": "2027-02-03",
+        "calendar_year": 2027,
+        "chamber": "joint",
+        "chambers": [
+          "senate",
+          "assembly"
+        ],
+        "kind": "hearing",
+        "session_type": "regular",
+        "source_id": "granicus:556",
+        "term_year": 1,
+        "fiscal_year": "2027-28"
+      }
+    },
+    {
+      "about": "non-breaking spaces around the dash",
+      "input": {
+        "event_date": "2027-02-03",
+        "chamber": "joint",
+        "kind": "hearing",
+        "source_id": "granicus:556",
+        "title": "Joint Budget Hearing FY 2027 – 28"
+      },
+      "expect": {
+        "session_year": 2027,
+        "event_date": "2027-02-03",
+        "calendar_year": 2027,
+        "chamber": "joint",
+        "chambers": [
+          "senate",
+          "assembly"
+        ],
+        "kind": "hearing",
+        "session_type": "regular",
+        "source_id": "granicus:556",
+        "term_year": 1,
+        "fiscal_year": "2027-28"
+      }
+    },
+    {
+      "about": "no fiscal year in a hearing title",
+      "input": {
+        "event_date": "2027-02-03",
+        "chamber": "joint",
+        "kind": "hearing",
+        "source_id": "granicus:556",
+        "title": "Public Hearing 2027-02-03"
+      },
+      "expect": {
+        "session_year": 2027,
+        "event_date": "2027-02-03",
+        "calendar_year": 2027,
+        "chamber": "joint",
+        "chambers": [
+          "senate",
+          "assembly"
+        ],
+        "kind": "hearing",
+        "session_type": "regular",
+        "source_id": "granicus:556",
+        "term_year": 1,
+        "fiscal_year": null
+      }
     }
   ],
   "invalid_data_keys": [

@@ -224,8 +224,9 @@ function tableDigest(dbPath) {
     const tables = db.prepare("SELECT name FROM pragma_table_list WHERE schema='main' AND type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%_fts%' ORDER BY name").all().map((r) => r.name);
     const h = createHash("sha256");
     for (const t of tables) {
+      // Only the per-run download stamps are left out; the sync watermark (last_synced_at) counts.
       const rows = t === "sync_state"
-        ? db.prepare("SELECT key, value FROM sync_state WHERE key NOT LIKE '%_at%' AND key NOT LIKE 'fetched_%' ORDER BY key").all()
+        ? db.prepare("SELECT key, value FROM sync_state WHERE key NOT LIKE 'fetched\\_at\\_%' ESCAPE '\\' AND key <> 'detail_level_inferred' ORDER BY key").all()
         : db.prepare(`SELECT * FROM "${t}" ORDER BY 1, 2`).all();
       h.update(`${t}\n${JSON.stringify(rows)}\n`);
     }
@@ -235,6 +236,7 @@ function tableDigest(dbPath) {
   }
 }
 
+const PKG_VERSION = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version;
 const COMMIT = spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).stdout.trim();
 if (!/^[0-9a-f]{40}$/.test(COMMIT)) usage("cannot read this clone's commit (git rev-parse HEAD)");
 
@@ -271,6 +273,7 @@ async function startServer({ frozen, tz }) {
   await client.connect(transport);
   return {
     stderr,
+    version: client.getServerVersion()?.version ?? null,
     async call(name, a = {}) {
       const r = await client.callTool({ name, arguments: a });
       const text = (r.content ?? []).map((c) => c.text ?? "").join("\n");
@@ -307,8 +310,19 @@ mkdirSync(scratchPath("build-a"), { recursive: true });
 let r = importInto("build-a/corpus.db", BUILD_DAY_A);
 check("import: fetch-data.js fills the explicit scratch database from the fake API", r.status === 0, r.out.slice(-800));
 const digest1 = tableDigest(scratchPath("build-a", "corpus.db"));
-r = importInto("build-a/corpus.db", BUILD_DAY_A);
-check("import: a repeat import is a no-op (same rows in every table)", r.status === 0 && tableDigest(scratchPath("build-a", "corpus.db")) === digest1);
+const watermark = () => {
+  const db = new Database(scratchPath("build-a", "corpus.db"), { readonly: true });
+  try {
+    return db.prepare("SELECT value FROM sync_state WHERE key='last_synced_at'").get()?.value ?? null;
+  } finally {
+    db.close();
+  }
+};
+const watermark1 = watermark();
+// An hour later: a repeat import must not move the watermark (that would skip updates in between).
+r = importInto("build-a/corpus.db", "2029-01-02T13:00:00-05:00");
+check("import: a repeat import an hour later is a no-op (same rows, same sync watermark)",
+  r.status === 0 && watermark1 !== null && watermark() === watermark1 && tableDigest(scratchPath("build-a", "corpus.db")) === digest1, `${watermark1} -> ${watermark()}`);
 {
   const db = new Database(scratchPath("build-a", "corpus.db"), { readonly: true });
   const s11 = db.prepare("SELECT session_year, title FROM bills WHERE print_no='S11' ORDER BY session_year").all();
@@ -350,6 +364,12 @@ for (const tz of ZONES) {
       const at = `${frozen} TZ=${tz}`;
       const bill = await s.call("get_bill", { print_no: "S11" });
       check(`clock ${at}: get_bill S11 with no year is the session ${session} bill`, isBill(bill, session, TITLE_OF[session]), bill.text.slice(0, 300));
+      const video = await s.call("find_bill_video", { print_no: "S11" });
+      check(`clock ${at}: find_bill_video S11 with no year answers for session ${session}`, !video.isError && body(video)?.session === session, video.text.slice(0, 300));
+      const day = await s.call("find_video_by_date", { date: "2027-01-06", chamber: "senate", kind: "floor_session" });
+      check(`clock ${at}: find_video_by_date 2027-01-06 gives the one Senate floor session`, !day.isError && body(day)?.events?.length === 1, day.text.slice(0, 300));
+      const about = await s.call("about_data");
+      check(`clock ${at}: about_data names generation A; the server reports version ${PKG_VERSION}`, buildIdIn(about.text) === GEN_A && s.version === PKG_VERSION, `${buildIdIn(about.text)} ${s.version}`);
       // search_bills with no year searches every session (its documented contract), whatever the clock.
       const found = await s.call("search_bills", { term: "Rehearsal" });
       const in25 = await s.call("search_bills", { term: "Rehearsal", session_year: 2025 });
@@ -469,8 +489,10 @@ check("promote: a good generation B installs", r.status === 0 && GEN_B !== GEN_A
 }
 // The runbook's own command. A doubled prefix (corpus-corpus-…) is refused and changes nothing.
 const swap = (target) => run(process.execPath, [join(ROOT, "scripts", "lib", "corpus-release.js"), "swap", scratchPath("data", "corpus.db"), target], childEnv({ frozen: BUILD_DAY_B }), "swap");
-r = swap(`corpus-${GEN_A}.db`);
-check("rollback: a file that is not there is refused, corpus.db unchanged", r.status === 1 && linkTarget() === `${GEN_B}.db`, r.out.slice(-200));
+for (const [what, target] of [["a file that is not there", `corpus-${GEN_A}.db`], ["the link itself", "corpus.db"], ["a folder outside the data folder", "../release-a"]]) {
+  r = swap(target);
+  check(`rollback: ${what} is refused, corpus.db unchanged`, r.status === 1 && linkTarget() === `${GEN_B}.db`, r.out.slice(-200));
+}
 check("rollback: generation A was kept beside B", existsSync(scratchPath("data", `${GEN_A}.db`)));
 r = swap(`${GEN_A}.db`);
 check("rollback: the runbook's swap command points corpus.db back at generation A", r.status === 0 && linkTarget() === `${GEN_A}.db`, r.out.slice(-200));

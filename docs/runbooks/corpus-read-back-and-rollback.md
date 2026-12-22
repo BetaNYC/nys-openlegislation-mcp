@@ -5,8 +5,11 @@ release, or both, on a host that serves the MCP from a local corpus (`NYS_CORPUS
 starts a deploy by itself: deploying, restarting a hosted server and publishing need the
 operator's approval first.
 
-`scripts/rehearse-local-mcp.js` (`npm run rehearse`) runs every step below offline, in a scratch
-folder, against generated data. Run it before the real thing; it must print "all checks passed".
+`scripts/rehearse-local-mcp.js` (`npm run rehearse`) runs the data half of every step below
+offline, in a scratch folder, against generated data: install, read back, refuse a bad
+generation, roll back. It runs one server version throughout, so it does not rehearse a code
+rollback; it does check that the server reports the version in `package.json`. Run it before the
+real thing; it must print "all checks passed".
 
 Words: the **generation** is the corpus release's `build_id` (`corpus-YYYY-MM-DD-<sha7>[-N]`),
 stored in the corpus's `sync_state` and shown by `about_data` as "release corpus-…". The
@@ -32,11 +35,13 @@ the generation being replaced and are waiting to be loaded.
 
 Ask the running server, the way a client does (an MCP client over its normal transport):
 
-1. `about_data`: its local copy line says `release <expected generation>`.
-2. The known new record: the answer matches what you wrote down.
-3. The historical record: the answer matches, and it is the right session's bill.
+1. The server version: the MCP `initialize` answer's `serverInfo.version` is the version you
+   wrote down. Old code serving a new corpus can pass every other check.
+2. `about_data`: its local copy line says `release <expected generation>`.
+3. The known new record: the answer matches what you wrote down.
+4. The historical record: the answer matches, and it is the right session's bill.
 
-All three match: done. Keep the previous corpus file in the data folder until the next release
+All four match: done. Keep the previous corpus file in the data folder until the next release
 (`pull-corpus.sh` keeps one previous file and moves older ones to `.trash/`; nothing empties
 `.trash/` for you).
 
@@ -56,7 +61,8 @@ All three match: done. Keep the previous corpus file in the data folder until th
      deployed.
    - Restart the server so it opens the previous file. A server that is not restarted keeps the
      file it opened.
-3. **Read again.** `about_data` names the previous generation; the historical record matches.
+3. **Read again.** `serverInfo.version` is the previous version; `about_data` names the previous
+   generation; the historical record matches.
    The known new record is expected to be missing or older now.
 4. **Keep the pending ids** for replay. They are loaded again after the fault is fixed and a new
    generation passes the rehearsal and this read-back.

@@ -16,12 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (1 or 2, and null outside the term, so a December 2028 prefile for 2029 is never "year 0"),
   and one checked data key per video record (`session_year`, `event_date`, `calendar_year`,
   `chamber`, `kind`, `session_type`, `source_id`, `term_year`, `fiscal_year`). All three read
-  one shared fixture, `test/fixtures/session-clock.json`, under UTC and New York hosts.
+  one shared fixture, `test/fixtures/session-clock.json`, under UTC and New York hosts. The
+  JavaScript copy is generated from the TypeScript (`scripts/gen-session-clock-js.mjs`; a test
+  fails when it is stale).
 - **Local release rehearsal, `npm run rehearse`** (#191, Tier 0). One offline command that
   imports generated data into an explicit scratch database (a repeat import must change no
   row), packages and installs it with `build-release.js` and `pull-corpus.sh --from-dir`, asks
   the built server over stdio on frozen clocks (Dec 31 and Jan 1 of 2027, 2028 and 2029, under
-  UTC and New York), refuses a corrupt generation while the previous one keeps answering, and
+  UTC and New York) with all five tools and the server version, refuses a corrupt generation while the previous one keeps answering, and
   reads back and rolls back by `build_id`. `npm test` runs a quick form. A frozen-clock preload
   for child processes, `scripts/lib/frozen-clock.js`, replaces the clock from outside, so no
   script gained a `--now` flag.
@@ -44,8 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   date.
 - **`fetch-data.js` with `NYS_CORPUS_DB` no longer creates the checkout's `data/` folder**; it
   creates the database's own folder.
-- **`corpus-release.js swap` refuses a target that is not there** instead of leaving
-  `corpus.db` pointing at nothing. The README's rollback command named the file
+- **`corpus-release.js swap` refuses a target that is not a corpus file beside the link** (a
+  missing file, the link itself, another link or a folder) instead of leaving `corpus.db`
+  dangling or looping. The README's rollback command named the file
   `corpus-<build_id>.db`, but the build id already starts with `corpus-`; it is `<build_id>.db`.
 - **Tests no longer take their fixture year from the host's clock**, so they pass on a UTC host
   on the evening of Dec 31 in New York.

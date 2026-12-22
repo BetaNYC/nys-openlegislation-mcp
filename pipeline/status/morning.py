@@ -63,6 +63,7 @@ QUEUE_KIND = {0: "floor", 1: "committee or hearing", 2: "event"}   # run_all.py'
 VIEW_KIND = {"6": "floor", "8": "hearing", "7": "event"}           # Granicus views (plan 2.1)
 LOG_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (.*)$")
 RANK = {"OK": 0, "WARN": 1, "FAIL": 2}
+FUTURE_SLACK = dt.timedelta(minutes=5)   # a record newer than now plus this is an error, never OK
 
 
 class ConfigError(Exception):
@@ -350,9 +351,13 @@ def audio_batch(job, now, zone, start) -> Result:
         rows = [json.loads(l) for l in read_text(os.path.join(out, "runs.jsonl")).splitlines() if l.strip()]
     except (OSError, ValueError):
         rows = []
+    future = 0
     for row in rows:
-        at = parse_time(row.get("at"), zone)
+        at = parse_time(row.get("at"), zone) if isinstance(row, dict) else None
         if not at or at < start:
+            continue
+        if at > now + FUTURE_SLACK:
+            future += 1
             continue
         res = row.get("result")
         if res == "ok":
@@ -374,6 +379,8 @@ def audio_batch(job, now, zone, start) -> Result:
     r.counts["capped"] = capped
     gave_up = {x.get("id") if isinstance(x, dict) else x for x in u.get("failed") or []}
     r.counts["unsent"] = len(u.get("unsent") or [])
+    if future:
+        r.flag("FAIL", f"{future} runs.jsonl row(s) dated in the future")
     if failed:
         r.flag("WARN", f"{failed} failed, will retry")
     if gave_up:
@@ -475,6 +482,8 @@ def check_job(job, now, zone) -> tuple[str, str]:
     r = ADAPTERS[job["type"]](job, now, zone, start)
     if r.last is None:
         r.flag("FAIL", f"no run record ({os.path.basename(job['path'].rstrip('/'))})")
+    elif r.last > now + FUTURE_SLACK:
+        r.flag("FAIL", f"run record dated in the future ({ny(r.last)}): the clock or the record is wrong")
     elif r.running and now - (r.activity or r.last) > stall:
         r.flag("FAIL", f"stalled: nothing written since {ny(r.activity or r.last)}")
     elif not r.running and r.last < start:
@@ -498,10 +507,32 @@ def free_gb(path, seconds=30):
         return None
 
 
+def is_mount(path) -> bool:
+    """A mounted volume's root: its device differs from its parent's (os.path.ismount)."""
+    try:
+        return os.path.ismount(path)
+    except OSError:
+        return False
+
+
+def same_device(a, b) -> bool:
+    try:
+        return os.stat(a).st_dev == os.stat(b).st_dev
+    except OSError:
+        return False
+
+
 def check_disk(d) -> tuple[str, str]:
     if not d.get("name") or not d.get("path"):
         raise ConfigError("a disk needs 'name' and 'path'")
     floor = float(d.get("min_free_gb", 0))
+    mp = d.get("mount_point")
+    if mp:                                        # an empty mount point would report the boot disk
+        ok = bounded(lambda: is_mount(mp) and same_device(mp, d["path"]), seconds=30, default=None)
+        if ok is None:
+            return "FAIL", f"Disk {d['name']}: the mount point did not answer"
+        if not ok:
+            return "FAIL", f"Disk {d['name']}: not mounted (its folder is not on the mounted volume)"
     free = free_gb(d["path"])
     if free is None:
         return "FAIL", f"Disk {d['name']}: not reachable"

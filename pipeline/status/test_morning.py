@@ -371,6 +371,38 @@ class Failures(Base):
                 self.assertIn("audio folder not mounted or not readable", l)
                 self.assertNotIn("still waiting 0", l)
 
+    def test_disk_mount_point_not_mounted_is_a_failure(self):
+        """An empty mount-point folder must not report the boot disk's free space."""
+        mnt = os.path.join(self.s.root, "share")
+        os.makedirs(os.path.join(mnt, "archive"))
+        cfg = self.load_config()
+        cfg["disks"] = [{"name": "Archive", "path": os.path.join(mnt, "archive"), "mount_point": mnt,
+                         "min_free_gb": 0}]
+        code, lines = self.report(cfg)
+        self.assertEqual(code, 1, "\n".join(lines))
+        l = self.line(lines, "Disk Archive")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("not mounted", l)
+        self.assertNotIn("GB free", l)
+        real = morning.is_mount
+        morning.is_mount = lambda p: os.path.abspath(p) == os.path.abspath(mnt)
+        self.addCleanup(setattr, morning, "is_mount", real)
+        code, lines = self.report(cfg)
+        self.assertTrue(self.line(lines, "Disk Archive").startswith("OK"), lines)
+
+    def test_future_dated_record_is_a_failure(self):
+        self.archive_record("done", {"6": (3, 1, 2, 0)}, finished="2099-01-06T21:40:00+00:00")
+        rec = self.write(os.path.join(self.s.root, "refresh.json"), json.dumps(
+            {"finished": "2099-01-07T04:41:00-05:00", "result": "ok", "exit": 0}))
+        cfg = self.load_config()
+        cfg["jobs"].append({"name": "MCP refresh", "type": "record", "path": rec, "schedule": "daily 04:30"})
+        code, lines = self.report(cfg)
+        self.assertEqual(code, 1, "\n".join(lines))
+        for name in ("Assembly archive", "MCP refresh"):
+            l = self.line(lines, name)
+            self.assertTrue(l.startswith("FAIL"), l)
+            self.assertIn("in the future", l)
+
     def test_generic_record_with_imported(self):
         rec = self.write(os.path.join(self.s.root, "refresh.json"), json.dumps(
             {"finished": "2027-01-07T04:41:00-05:00", "result": "ok", "exit": 0,

@@ -196,7 +196,12 @@ const ok = (items) => ({ ok: true, status: 200, statusText: "OK",
 globalThis.fetch = async (url) => {
   const p = new URL(String(url)).pathname.replace(/^\\/api\\/3/, "");
   let m;
-  if ((m = /^\\/bills\\/(\\d{4})$/.exec(p))) return ok(BILLS[m[1]] ?? []);
+  // Like the real API, a bill is listed only once it exists: published on or before "now" (New York
+  // wall time, the frozen clock). A Dec 29 fetch of session 2027 sees no bill first filed Jan 6.
+  if ((m = /^\\/bills\\/(\\d{4})$/.exec(p))) {
+    const wall = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/New_York", dateStyle: "short", timeStyle: "medium" }).format(new Date()).replace(" ", "T");
+    return ok((BILLS[m[1]] ?? []).filter((b) => !b.publishedDateTime || b.publishedDateTime.slice(0, 19) <= wall));
+  }
   if ((m = /^\\/transcripts\\/(\\d{4})$/.exec(p))) return ok(TRANSCRIPTS[m[1]] ?? []);
   if ((m = /^\\/calendars\\/(\\d{4})$/.exec(p))) return ok(CALENDARS[m[1]] ?? []);
   if (/^\\/(agendas|hearings)\\/\\d{4}$/.test(p)) return ok([]);

@@ -28,14 +28,14 @@ class Downloader(unittest.TestCase):
         return d
 
     def dl(self, *args, **env):
-        r = subprocess.run([sys.executable, "-B", os.path.join(HERE, "download.py"), *args],
+        r = subprocess.run(self.s.sandboxed([sys.executable, "-B", os.path.join(HERE, "download.py"), *args]),
                            env=self.s.env(**env), capture_output=True, text=True, timeout=60,
                            cwd=self.s.root)
         self.s.check_calls()
         return r
 
     def retry_sh(self, **env):
-        return subprocess.run(["/bin/zsh", "-f", os.path.join(HERE, "download_retry_v2.sh")],
+        return subprocess.run(self.s.sandboxed(["/bin/zsh", "-f", os.path.join(HERE, "download_retry_v2.sh")]),
                               env=self.s.env(PIPELINE_PYTHON=sys.executable, **env),
                               capture_output=True, text=True, timeout=60, cwd=self.s.root)
 
@@ -124,6 +124,38 @@ class Downloader(unittest.TestCase):
         self.queue(2027, "d2")
         self.dl(COOKIES=jar, YOUTUBE_COOLDOWN=os.path.join(self.s.root, "cd2"))
         self.assertIn("--cookies", self.s.calls("yt-dlp")[-1]["argv"])
+
+    def test_old_bare_skip_lines_get_retried(self):
+        # review round 1, M13: the old downloader skipped timeouts for good, with no reason written
+        d = self.queue(2026, "oldskip")
+        open(os.path.join(d, "skip.txt"), "w").write("oldskip\n")
+        self.assertEqual(self.dl().returncode, 0)
+        self.assertIn("youtube oldskip", self.done(2026))
+
+    def test_archived_without_audio_is_unresolved(self):
+        # review round 1, H6: an archive line with no usable audio file is not "finished"
+        d = self.queue(2027, "webm1")
+        open(os.path.join(d, "done.txt"), "w").write("youtube webm1\n")
+        open(os.path.join(d, "webm1.webm"), "wb").write(b"x")
+        r = self.dl()
+        self.assertEqual(r.returncode, 0, r.stdout)        # a .webm is usable audio
+        os.rename(os.path.join(d, "webm1.webm"), os.path.join(self.s.root, "moved.webm"))
+        r = self.dl()
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("webm1", open(os.path.join(d, "unresolved.txt")).read())
+
+    def test_cooldown_set_while_waiting_for_the_lock_is_seen(self):
+        # review round 1, M14: the cooldown is checked again once the lock is held
+        env = self.s.env()
+        with youtube_lock.hold(env["YOUTUBE_LOCK"], env["YOUTUBE_COOLDOWN"], job="other", gap=0):
+            youtube_lock.block(env["YOUTUBE_COOLDOWN"], "fixture")
+        self.queue(2027, "f1")
+        self.assertEqual(self.dl().returncode, youtube_lock.COOLING)
+
+    def test_is_held_creates_nothing(self):
+        lock = os.path.join(self.s.root, "no-such-dir", "x.lock")
+        self.assertFalse(youtube_lock.is_held(lock))
+        self.assertFalse(os.path.exists(os.path.dirname(lock)))
 
     def test_year_finished_line_for_helpers(self):
         d = self.queue(2027, "e1")

@@ -8,7 +8,9 @@
 #   3. run_all.py: the batch (words, voices, names, guest-name check, dictionary candidates).
 #   4. dictionary_pr.sh: new civic dictionary candidates to a pull request on hearings-transcripts.
 # Steps 2 and 3 run in the background and can outlast this script; each logs its own exit code to
-# nightly.log when it ends. A second downloader or batch exits at once (exit 10) and says so.
+# nightly.log when it ends. The launchd job must set AbandonProcessGroup, or launchd stops them
+# when this script exits (preflight.py checks it). A second nightly run that finds discovery
+# running stops at once (exit 10); a second downloader or batch exits at once and says so.
 #
 # Settings (environment): SENATE_DIARIZE_HOME (default ~/senate-diarize), SENATE_AUDIO_ROOT
 # (default ~/senate-audio), PIPELINE_PYTHON (default .venv/bin/python in SENATE_DIARIZE_HOME),
@@ -46,7 +48,7 @@ fi
 d=$?
 case $d in
   0) ;;
-  10) log "discovery: already running; not started" ;;
+  10) log "nightly: another nightly run is in discovery; this one stops (nothing started)"; exit 10 ;;
   3) log "discovery: YouTube bot check; downloads skipped tonight"; fail 3 ;;
   *) log "discovery: FAILED (exit $d); downloading what is already queued"; fail $d ;;
 esac

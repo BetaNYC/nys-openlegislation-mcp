@@ -9,7 +9,10 @@ A failed video is not skipped for good:
   * a transient error (timeout, network, anything unknown) is counted in <year>/attempts.json and
     tried again on later runs, MAX_ATTEMPTS times in all; after that it is written to
     <year>/unresolved.txt and left for a person;
-  * a permanent error (private, removed, unavailable video) goes to <year>/skip.txt with the reason.
+  * a permanent error (private, removed, unavailable video) goes to <year>/skip.txt with the reason
+    ("<id><TAB><reason>"). A bare id there is from the old downloader, which skipped timeouts too:
+    it goes back to bounded retries;
+  * a video on done.txt with no audio file (m4a, webm, opus, ...) is listed in unresolved.txt.
 
 Only one YouTube job runs at a time on one login: this holds YOUTUBE_LOCK, and it does not start
 while YOUTUBE_COOLDOWN says to wait (see youtube_lock.py).
@@ -44,6 +47,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import youtube_lock
 
 OK, PENDING, MISSING, BOT, LOW_DISK, INTERRUPTED = 0, 1, 2, 3, 4, 130
+AUDIO_EXTS = ("m4a", "webm", "opus", "mp3", "ogg", "aac", "mka")   # what bestaudio can save
 BOT_RE = re.compile(r"not a bot|Sign in to confirm|HTTP Error 429")
 PERMANENT_RE = re.compile(r"Private video|Video unavailable|has been removed|account associated with this video has been terminated"
                           r"|members-only|This video is not available|copyright", re.I)
@@ -63,6 +67,20 @@ def read_ids(path, last_word=False):
             return {(l.split()[-1] if last_word else l.strip()) for l in f if l.strip()}
     except FileNotFoundError:
         return set()
+
+
+def read_skips(path):
+    """Ids skipped for good. Lines are "<id><TAB><reason>". A bare id is from the old downloader,
+    which skipped timeouts too: it is not trusted, and goes back to bounded retries."""
+    try:
+        with open(path) as f:
+            return {l.split("\t", 1)[0].strip() for l in f if "\t" in l}
+    except FileNotFoundError:
+        return set()
+
+
+def has_audio(d, vid):
+    return any(os.path.exists(os.path.join(d, f"{vid}.{e}")) for e in AUDIO_EXTS)
 
 
 def read_json(path):
@@ -102,13 +120,17 @@ class Year:
         return read_json(self.attempts_file)
 
     def pending(self):
-        """URLs still to try now, and ids past the attempt limit."""
+        """URLs still to try now, and ids that need a person: past the attempt limit, or on the
+        download archive with no audio file."""
         done = read_ids(os.path.join(self.dir, "done.txt"), last_word=True)
-        skip = read_ids(os.path.join(self.dir, "skip.txt"))
+        skip = read_skips(os.path.join(self.dir, "skip.txt"))
         att = self.attempts()
         todo, stuck = [], []
         for url in self.urls():
             vid = vid_of(url)
+            if vid in done and not has_audio(self.dir, vid):
+                stuck.append(url)                   # archived, but the audio is missing
+                continue
             if vid in done or vid in skip:
                 continue
             (stuck if att.get(vid, {}).get("n", 0) >= self.max else todo).append(url)
@@ -130,7 +152,8 @@ class Year:
         with open(f"{path}.tmp", "w") as f:
             for vid in stuck:
                 a = att.get(vid, {})
-                f.write(f"{vid}\t{a.get('n', 0)} tries\t{a.get('last', '')}\t{a.get('error', '')}\n")
+                why = f"{a.get('n', 0)} tries\t{a.get('last', '')}\t{a.get('error', '')}" if a else "on done.txt but no audio file"
+            f.write(f"{vid}\t{why}\n")
         os.replace(f"{path}.tmp", path)
 
     def note(self, line):
@@ -182,13 +205,13 @@ def download_all(root, years, ytdlp="yt-dlp", cookies="", max_attempts=5, min_fr
                 wait = youtube_lock.block(youtube_lock.default_cooldown(), f"bot check on {vid}")
                 log(f"bot check on {vid}; cooling down {wait // 3600}h; the rest wait for the next run")
                 return BOT
-            if vid in read_ids(os.path.join(yr.dir, "done.txt"), last_word=True):
+            if vid in read_ids(os.path.join(yr.dir, "done.txt"), last_word=True) and has_audio(yr.dir, vid):
                 log(f"ok {vid}")
                 continue
             err = next((l for l in text.splitlines() if "ERROR" in l), text.strip()[-200:] or f"exit {r.returncode}")
             if PERMANENT_RE.search(err):
                 with open(os.path.join(yr.dir, "skip.txt"), "a") as f:
-                    f.write(f"{vid}\n")
+                    f.write(f"{vid}\t{err[:200]}\n")
                 yr.note(f"skip {vid}: {err[:200]}")
                 log(f"skip {vid} for good: {err[:200]}")
                 continue
@@ -198,7 +221,8 @@ def download_all(root, years, ytdlp="yt-dlp", cookies="", max_attempts=5, min_fr
         todo, stuck = yr.pending()
         yr.write_unresolved(stuck)
         if stuck:
-            log(f"{y}: {len(stuck)} video(s) failed {max_attempts} times; see {yr.dir}/unresolved.txt")
+            log(f"{y}: {len(stuck)} video(s) need a person (failed {max_attempts} times, or no audio file);"
+                f" see {yr.dir}/unresolved.txt")
             code = PENDING
         if not todo and not stuck:
             yr.note(f"{y} list finished")

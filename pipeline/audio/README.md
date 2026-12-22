@@ -187,7 +187,8 @@ video is still found. Known means: in any year's `urls.txt`, `done.txt` or `skip
   Session 01/06/27" is a hearing), then committee or meeting, then session (floor), else event.
   The batch's `video_meta` uses the same parser.
 - Exit codes: 0 listed back to a known video; 1 the listing failed or stopped short (what was
-  listed is still filed); 2 the audio folder is missing (it is never created, it may be an
+  listed is still filed; those videos do not count as the place to stop until a later listing
+  gets past them, so a failed page 2 is listed again next time); 2 the audio folder is missing (it is never created, it may be an
   unmounted disk); 3 bot check; 10 another discovery is running.
 
 ## Downloads: retries, the shared lock and the cooldown
@@ -198,16 +199,20 @@ queue still finishes on a January night. A failed video is not skipped for good:
 - A transient error (timeout, network, anything unknown) is counted in `<year>/attempts.json` and
   tried again on later runs, `MAX_ATTEMPTS` times in all (default 5). Then it is written to
   `<year>/unresolved.txt` and the downloader keeps exiting 1 until a person looks.
-- A permanent error (private, removed or unavailable video) goes to `<year>/skip.txt`, with the
-  reason in `<year>/retry.log`.
+- A permanent error (private, removed or unavailable video) goes to `<year>/skip.txt` as
+  `<id><TAB><reason>`. A bare id there was written by the old downloader, which skipped timeouts
+  too, so it goes back to bounded retries.
+- A video on `done.txt` with no audio file (`m4a`, `webm`, `opus`, ...) is listed in
+  `<year>/unresolved.txt`; the batch counts it as `no_audio`.
 - Low disk (`MIN_FREE_GB`, default 5) stops it before the next download (exit 4).
 
 Two downloaders on one YouTube login invite a bot check. Every job that downloads with the same
 login holds `YOUTUBE_LOCK` (an exclusive file lock; keep the file on a local disk) and respects
-`YOUTUBE_COOLDOWN`: after a clean run a short gap (`YOUTUBE_GAP_SECONDS`, default 600), after a bot
+`YOUTUBE_COOLDOWN` (checked again once the lock is held): after a clean run a short gap (`YOUTUBE_GAP_SECONDS`, default 600), after a bot
 check a back-off of 2, 4, 8, then 12 hours. A job that finds the lock held exits 10; during a
 cooldown, 11. Another program can join in without code changes:
-`python3 youtube_lock.py --job channel-archive -- <its command>`.
+`python3 youtube_lock.py --job channel-archive -- <its command>`. `get_2025.sh` re-runs itself
+that way.
 
 The cookie file is optional and only used when `COOKIES` names it. There is no default path.
 
@@ -227,6 +232,14 @@ The cookie file is optional and only used when `COOKIES` names it. There is no d
 - Every run ends with one `unresolved:` line in `run_all.log` and `out/unresolved.json`: videos
   that failed every try, videos over `MAX_HOURS`, videos too big for this machine, unsent results,
   years a helper left out and folders it could not read. It is written even with nothing to do.
+- Every step output must be whole before anything is certified: words with a word list, a NumPy
+  voiceprint file with its segment list, named turns. A half-written file is redone, never
+  published. An Assembly clip an older version marked done before its metadata is repaired from
+  the archive, or queued again if its outputs are incomplete.
+- A helper's copies are tried `MAX_DELIVERY_ATTEMPTS` times (default 5), then listed as unsent.
+- A missing Senate audio folder stops the batch with exit 2 and is listed as unreadable; it is
+  never created. Before saying "all done" the batch looks once more, in case the last download
+  landed just after its last look.
 - Only one batch runs per machine (`run_all.lock`); a second start exits 10.
 
 ### The data key in each new metadata file
@@ -249,7 +262,10 @@ session-clock helper and can be swapped for it. Older metadata files are not rew
 for yt-dlp, rsync, git, gh, ssh, curl and notifications (`testkit_stub.py`), tiny generated
 audio, a frozen New York clock (`PIPELINE_FAKE_NOW`, test-only) and no inherited credentials.
 Inside `scratch.guard()` any write outside the scratch folder, any network connection, and any
-real network tool raises an error. The tests inject the failures the nightly job has to survive:
+real network tool raises an error. That guard covers only the test's own Python process, so every
+real wrapper a test runs (`nightly.sh`, `download.py`, ...) runs inside the macOS sandbox
+(`sandbox-exec`): it cannot write outside the scratch folder or open a network connection,
+whatever it is configured to do. The tests inject the failures the nightly job has to survive:
 a partial listing, a bot check, low disk, an unreadable folder, a failed transfer, an interruption
 between steps, and two starts at once.
 
@@ -267,9 +283,12 @@ The main machine runs it: discovery, the Senate download (the YouTube login stay
 transcription. A helper machine never downloads from YouTube.
 
 1. Copy the scripts to `~/senate-diarize/` on the main machine.
+   nightly.sh starts the batch with the nightly job's own environment, so the batch settings
+   (`ASSEMBLY`, and never `YEARS` or `SEND_TO` here) go in that job.
 2. Copy `launchd/senate-audio-nightly.plist.example` to
    `~/Library/LaunchAgents/nyc.betanyc.senate-audio-nightly.plist`, replace `HOME_DIR` with
-   your home folder, and load it:
+   your home folder, and load it. Keep `AbandonProcessGroup` set: without it launchd stops the
+   downloader and the batch when `nightly.sh` exits.
    `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/nyc.betanyc.senate-audio-nightly.plist`
 3. Check the setup: `python3 preflight.py --transcribe-job <batch job> --jobs-dir <launchd
    folder> --archive-job <archive job>`. Every line should say PASS.
@@ -296,7 +315,9 @@ own process, so the models leave memory between videos, and the batch holds noth
    must be at `~/senate-audio/<year>/`.
 2. Copy the main machine's `out/*.named.thr0.6.json` and `out/*.failed` to the helper, so it skips
    videos already done.
-3. The main machine takes every year folder. It ignores `YEARS` and `years.txt` and says so in
+3. Set `SHARED` on both machines (the same folder): the main machine takes every year, and only
+   the shared claims keep the two from working on the same video. A helper will not start
+   without it. The main machine takes every year folder. It ignores `YEARS` and `years.txt` and says so in
    its log, so a stale setting can never hide a new year. Only a helper (with `SEND_TO`) uses
    `YEARS`; the years it leaves out are counted in its `unresolved:` line.
 4. Install the on-demand job: copy `launchd/senate-transcribe.plist.example` to

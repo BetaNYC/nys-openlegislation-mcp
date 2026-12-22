@@ -5,7 +5,9 @@ plus OVERLAP more (a late upload or a reordered listing is still caught). Every 
 <SENATE_AUDIO_ROOT>/<calendar year>/urls.txt, the year taken from the date in its title
 (titles.py: MM/DD/YYYY or MM/DD/YY). A video whose title has no date is kept, not dropped: it goes
 to the list for the current New York calendar year and is also written to undated.txt.
-"Known" means: in any year's urls.txt or done.txt, or in discovery.json from an earlier run.
+"Known" means: in any year's urls.txt, done.txt or skip.txt, or in discovery.json from an earlier run.
+Videos filed by a run whose listing failed are kept, but do not count as the place to stop until a
+later listing gets past them (discovery.json "unconfirmed").
 
 No login: listing the channel needs none. Downloads are download.py's job.
 
@@ -57,11 +59,18 @@ def ytdlp_lister(ytdlp: str, channel: str, timeout: int = 300):
 
 
 def _ids_in(path: str) -> set[str]:
+    """urls.txt: ...watch?v=<id>; done.txt: "youtube <id>"; skip.txt: "<id>[TAB reason]"."""
+    name = os.path.basename(path)
     try:
         with open(path) as f:
-            return {l.strip().split("=")[-1].split()[-1] for l in f if l.strip()}
+            lines = [l.strip() for l in f if l.strip()]
     except FileNotFoundError:
         return set()
+    if name == "urls.txt":
+        return {l.split("=")[-1] for l in lines}
+    if name == "done.txt":
+        return {l.split()[-1] for l in lines}
+    return {l.split("\t")[0].split()[0] for l in lines}
 
 
 def known_ids(root: str, state: dict) -> set[str]:
@@ -103,7 +112,11 @@ def _run(root, lister, now, log, page_size, overlap, max_pages) -> int:
             state = json.load(f)
     except (OSError, ValueError):
         state = {}
-    known = known_ids(root, state)
+    known = known_ids(root, state)                 # never file these again
+    # Where listing may stop: known videos, minus those filed by a run that did not finish. A
+    # failed page 2 must not make page 1's new videos look like the old boundary next time.
+    unconfirmed = set(state.get("unconfirmed", []))
+    stop_at = known - unconfirmed
     rows, code, why, pages = [], OK, "", 0
     start = 1
     while True:
@@ -113,7 +126,7 @@ def _run(root, lister, now, log, page_size, overlap, max_pages) -> int:
         if not ok:
             code, why = (BOT if BOT_RE.search(err or "") else FAILED), err
             break
-        first = next((i for i, r in enumerate(rows) if r[0] in known), None)
+        first = next((i for i, r in enumerate(rows) if r[0] in stop_at), None)
         if first is not None and len(rows) >= first + 1 + overlap:
             break                                    # past the newest known video, plus overlap
         if len(got) < page_size:
@@ -121,7 +134,7 @@ def _run(root, lister, now, log, page_size, overlap, max_pages) -> int:
         if pages >= max_pages:
             code = FAILED
             why = f"read {len(rows)} videos in {pages} pages without reaching a known one"
-            if not known:
+            if not stop_at:
                 why += " (nothing known yet: first run on this folder)"
             break
         start += page_size
@@ -147,11 +160,15 @@ def _run(root, lister, now, log, page_size, overlap, max_pages) -> int:
             for vid, title in undated:
                 f.write(f"{vid}\t{title}\tfiled under {today.year}, seen {today.isoformat()}\n")
 
-    order = [r[0] for r in rows] + [v for v in state.get("known", []) if v not in {r[0] for r in rows}]
-    state.update(known=order[:KEEP_KNOWN], last_run=now().isoformat(timespec="seconds"))
+    state.update(last_run=now().isoformat(timespec="seconds"))
     state.setdefault("last_ok", None)
+    new_ids = [v for vs in added.values() for v in vs]
     if code == OK:
-        state["last_ok"] = state["last_run"]
+        # a complete listing: everything it saw becomes the boundary for next time
+        order = [r[0] for r in rows] + [v for v in state.get("known", []) if v not in {r[0] for r in rows}]
+        state.update(known=order[:KEEP_KNOWN], unconfirmed=[], last_ok=state["last_run"])
+    else:
+        state["unconfirmed"] = sorted(unconfirmed | set(new_ids))
     _write_json(state_path, state)
 
     summary = ", ".join(f"{y}: {len(v)}" for y, v in sorted(added.items())) or "none"

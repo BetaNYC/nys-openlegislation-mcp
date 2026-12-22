@@ -27,16 +27,18 @@ class Preflight(unittest.TestCase):
         open(nightly, "w").write("#!/bin/zsh\n")
         self.job("transcribe", {"ASSEMBLY": self.mirror})
         self.job("archive", {})
-        self.job("nightly", {}, args=["/bin/zsh", nightly], schedule=True)
+        self.nightly = nightly
+        self.job("nightly", {"ASSEMBLY": self.mirror}, args=["/bin/zsh", nightly], schedule=True)
 
     def tearDown(self):
         self.s.close()
 
-    def job(self, name, env, args=None, schedule=False):
+    def job(self, name, env, args=None, schedule=False, abandon=True):
         d = {"Label": f"test.{name}", "ProgramArguments": args or ["python3", f"{name}.py"],
              "EnvironmentVariables": env}
         if schedule:
             d["StartCalendarInterval"] = {"Hour": 21, "Minute": 0}
+            d["AbandonProcessGroup"] = abandon
         with open(os.path.join(self.jobs, f"{name}.plist"), "wb") as f:
             plistlib.dump(d, f)
 
@@ -74,14 +76,16 @@ class Preflight(unittest.TestCase):
         self.assertEqual(self.go()[1]["nightly_installed"], "FAIL")
         self.job("nightly", {}, args=["/bin/zsh", "/no/such/nightly.sh"], schedule=True)
         self.assertEqual(self.go()[1]["nightly_installed"], "FAIL")
+        self.job("nightly", {"ASSEMBLY": self.mirror}, args=["/bin/zsh", self.nightly], schedule=True, abandon=False)
+        self.assertEqual(self.go()[1]["nightly_installed"], "FAIL")   # launchd would stop the children
 
     def test_mirror_year(self):
         os.rename(os.path.join(self.mirror, "sessions", "2027"), os.path.join(self.mirror, "sessions", "2025"))
         self.assertEqual(self.go()[1]["mirror_year"], "FAIL")
         os.rename(os.path.join(self.mirror, "sessions", "2025"), os.path.join(self.mirror, "sessions", "2026"))
-        self.assertEqual(self.go()[1]["mirror_year"], "PASS")       # Jan 7: last year's folder is enough
-        self.s.now = "2027-02-01T09:00:00-05:00"
-        self.assertEqual(self.go()[1]["mirror_year"], "FAIL")
+        self.assertEqual(self.go()[1]["mirror_year"], "FAIL")       # Jan 7, 2027 needs sessions/2027
+        open(os.path.join(self.mirror, "sessions", "2027"), "w").close()
+        self.assertEqual(self.go()[1]["mirror_year"], "FAIL")       # a file is not the folder
         self.assertEqual(self.go("--assembly-mirror", os.path.join(self.s.root, "gone"))[1]["mirror_year"], "FAIL")
 
     def test_hearing_view(self):
@@ -89,6 +93,15 @@ class Preflight(unittest.TestCase):
         self.assertEqual(self.go()[1]["hearing_view"], "FAIL")
         self.job("archive", {"VIEWS": "6,8,7"})
         self.assertEqual(self.go()[1]["hearing_view"], "PASS")
+
+    def test_settings_the_nightly_job_really_uses(self):
+        # review round 1, H8: nightly.sh starts the batch with the nightly job's own environment
+        self.job("nightly", {"ASSEMBLY": self.mirror, "YEARS": "2025", "SEND_TO": "h:o/", "MAX_HOURS": "4",
+                             "PIPELINE_FAKE_NOW": "2027-01-01T00:00:00"},
+                 args=["/bin/zsh", self.nightly], schedule=True)
+        lines = self.go()[1]
+        for name in ("office_years", "long_session", "fake_clock"):
+            self.assertEqual(lines[name], "FAIL", name)
 
     def test_fake_clock(self):
         self.job("archive", {"PIPELINE_FAKE_NOW": "2027-01-01T00:00:00"})

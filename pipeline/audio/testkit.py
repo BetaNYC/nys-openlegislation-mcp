@@ -17,6 +17,11 @@ Guards:
     clock (PIPELINE_FAKE_NOW) and no inherited credentials (names with KEY, TOKEN, SECRET,
     PASSWORD, COOKIE or AUTH are dropped).
   * check_calls() fails if any stub was handed a path outside the scratch folder.
+  * sandboxed(cmd) wraps a child process (the real wrappers: nightly.sh, download.py, ...) in the
+    macOS sandbox: it cannot write outside the scratch folder or open any network connection,
+    whatever it is configured to do. The audit-hook guard covers only this Python process, so
+    every test that runs a real wrapper runs it sandboxed. Where sandbox-exec is missing (not
+    macOS) the command runs as is and SANDBOXED is False.
 
 Stubs (one program, many names) read scenario.json:
   yt-dlp  --flat-playlist: prints scenario["listing"] rows (id, title), honoring
@@ -48,6 +53,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 NETWORK_TOOLS = {"ssh", "scp", "rsync", "git", "gh", "yt-dlp", "curl", "osascript", "terminal-notifier"}
 STUBS = sorted(NETWORK_TOOLS)
 SECRET_WORDS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "COOKIE", "AUTH", "CREDENTIAL")
+
+
+SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+SANDBOXED = os.path.exists(SANDBOX_EXEC)
 
 
 class PathEscape(AssertionError):
@@ -156,6 +165,15 @@ class Scratch:
             os.environ.clear()
             os.environ.update(old_env)
 
+    def sandbox_profile(self) -> str:
+        return ('(version 1)(allow default)(deny network-outbound)(deny network-bind)'
+                f'(deny file-write* (require-not (require-any (subpath "{self.root}") (literal "/dev/null")'
+                ' (literal "/dev/tty") (literal "/dev/dtracehelper") (regex #"^/dev/fd/"))))')
+
+    def sandboxed(self, cmd: list) -> list:
+        """cmd, run so that it cannot write outside the scratch folder or use the network."""
+        return [SANDBOX_EXEC, "-p", self.sandbox_profile(), *cmd] if SANDBOXED else list(cmd)
+
     def inside(self, path) -> bool:
         return _inside(path, self.root)
 
@@ -176,6 +194,7 @@ class Scratch:
             STUB_SCENARIO=self.scenario_file,
             PACE_SECONDS="0",
             YOUTUBE_GAP_SECONDS="0",
+            MIN_FREE_GB="0",          # the host's free disk must not decide a test; one test sets it
             WAIT_SECONDS="0.05",
         )
         keep.update({k: str(v) for k, v in extra.items()})

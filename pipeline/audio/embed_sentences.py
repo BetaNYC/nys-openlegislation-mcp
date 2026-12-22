@@ -4,7 +4,7 @@ Usage: embed_sentences.py <id> [emb]  -> out/<id>.<emb>sent.seg.json / .emb.npy"
 import json, os, sys, time
 import numpy as np, soundfile as sf, sherpa_onnx
 vid = sys.argv[1]; emb = sys.argv[2] if len(sys.argv) > 2 else "titanet"
-H = os.path.expanduser("~/senate-diarize")
+H = os.environ.get("SENATE_DIARIZE_HOME") or os.path.expanduser("~/senate-diarize")
 EMB = {"titanet": "nemo_en_titanet_large.onnx", "wespeaker": "wespeaker_en_voxceleb_resnet34_LM.onnx",
        "eres2net": "3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx"}[emb]
 x, sr = sf.read(f"{H}/work/{vid}.wav", dtype="float32")

@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from testkit import NetworkBlocked, PathEscape, Scratch, tiny_audio
+from testkit import SANDBOXED, NetworkBlocked, PathEscape, Scratch, tiny_audio
 
 
 class Guards(unittest.TestCase):
@@ -71,6 +71,28 @@ class Guards(unittest.TestCase):
             subprocess.run(["rsync", "-a", "/etc/hosts", "dest:x/"], capture_output=True)
         with self.assertRaises(PathEscape):
             self.s.check_calls()
+
+    @unittest.skipUnless(SANDBOXED, "macOS sandbox-exec not available")
+    def test_sandboxed_child_cannot_escape(self):
+        # review round 1, H7: the guard must hold for the real wrappers' child processes too
+        target = os.path.join(self.outside, "escaped")
+        r = subprocess.run(self.s.sandboxed(["/bin/zsh", "-f", "-c", f"echo x > {target}"]), env=self.s.env(),
+                           capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse(os.path.exists(target))
+        r = subprocess.run(self.s.sandboxed([sys.executable, "-B", "-c",
+                                             "import socket; socket.create_connection(('127.0.0.1', 9), timeout=2)"]),
+                           env=self.s.env(), capture_output=True, text=True)
+        self.assertIn("PermissionError", r.stderr)
+
+    @unittest.skipUnless(SANDBOXED, "macOS sandbox-exec not available")
+    def test_real_wrapper_pointed_outside_cannot_write_there(self):
+        # nightly.sh configured (wrongly) with a folder outside scratch writes nothing there
+        here = os.path.dirname(os.path.abspath(__file__))
+        env = self.s.env(SENATE_DIARIZE_HOME=self.outside, SENATE_AUDIO_ROOT=self.s.audio)
+        subprocess.run(self.s.sandboxed(["/bin/zsh", "-f", os.path.join(here, "nightly.sh")]), env=env,
+                       capture_output=True, text=True, timeout=60)
+        self.assertEqual(os.listdir(self.outside), [])
 
     def test_tiny_audio_is_a_wav(self):
         self.assertEqual(tiny_audio()[:4], b"RIFF")

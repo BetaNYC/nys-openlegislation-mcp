@@ -16,6 +16,8 @@ From another program or shell script, run the job under the lock:
   python3 youtube_lock.py --job channel-archive -- <command> <args...>
 Exit 10: another job holds the lock. Exit 11: cooling down. Otherwise the command's exit code.
   python3 youtube_lock.py --held      exit 0 if some job holds the lock now, 1 if not.
+A command run this way sees YOUTUBE_LOCK_HELD in its environment, so a script can re-run itself
+under the lock when that is unset (get_2025.sh does).
 """
 from __future__ import annotations
 
@@ -80,8 +82,12 @@ def block(path: str, reason: str, now: float | None = None) -> float:
 
 
 def is_held(lock: str) -> bool:
-    os.makedirs(os.path.dirname(lock) or ".", exist_ok=True)
-    with open(lock, "a") as f:
+    """Read-only: a missing lock file means nobody holds it (nothing is created)."""
+    try:
+        f = open(lock, "r")
+    except FileNotFoundError:
+        return False
+    with f:
         try:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
@@ -113,6 +119,11 @@ def hold(lock: str | None = None, cooldown: str | None = None, job: str = "downl
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             raise Busy(f"another YouTube job holds the lock: {owner(lock)}") from None
+        left = cooldown_left(cooldown, now())      # again: the last holder may have just set one
+        if left > 0:
+            fcntl.flock(f, fcntl.LOCK_UN)
+            raise Cooling(f"YouTube cooldown for {int(left)} s more ({read_cooldown(cooldown).get('reason', '')})")
+        os.environ["YOUTUBE_LOCK_HELD"] = lock       # children (a wrapped script) know they hold it
         f.seek(0)
         f.truncate()
         f.write(json.dumps({"job": job, "pid": os.getpid(), "started": int(now())}) + "\n")
@@ -129,6 +140,7 @@ def hold(lock: str | None = None, cooldown: str | None = None, job: str = "downl
                                           "blocks": 0 if ok else int(cur.get("blocks", 0))})
             f.seek(0)
             f.truncate()
+            os.environ.pop("YOUTUBE_LOCK_HELD", None)
             fcntl.flock(f, fcntl.LOCK_UN)
     finally:
         f.close()

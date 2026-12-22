@@ -138,6 +138,32 @@ class Discovery(unittest.TestCase):
         self.assertEqual(self.go(Lister(late), now="2027-01-02T21:00:00"), 0)
         self.assertIn("lateID", self.urls(2026))
 
+    def test_partial_listing_then_retry_files_everything(self):
+        # review round 1, H1: 130 new videos before the known one; page 2 times out, then a retry
+        rows = [(f"n{i:03d}", "Senate Session 01/06/2027") for i in range(130)] + [("known", "Senate Session 12/01/2026")]
+        os.makedirs(os.path.join(self.s.audio, "2026"))
+        open(os.path.join(self.s.audio, "2026", "done.txt"), "w").write("youtube known\n")
+
+        class FailPage2(Lister):
+            def __call__(self, start, end):
+                if start > 1 and self.fail_once:
+                    self.fail_once = False
+                    self.calls.append((start, end))
+                    return [], False, "ERROR: Read timed out"
+                return super().__call__(start, end)
+        lister = FailPage2(rows)
+        lister.fail_once = True
+        self.assertNotEqual(self.go(lister, page_size=60, overlap=2), 0)
+        self.assertEqual(self.go(Lister(rows), page_size=60, overlap=2), 0)
+        got = self.urls(2027)
+        self.assertEqual(sum(f"=n{i:03d}\n" in got for i in range(130)), 130)
+
+    def test_skip_lines_with_reasons_count_as_known(self):
+        os.makedirs(os.path.join(self.s.audio, "2026"))
+        open(os.path.join(self.s.audio, "2026", "skip.txt"), "w").write("gone1\tPrivate video\n")
+        self.go(Lister([("gone1", "Senate Session 12/01/2026")] + THREE))
+        self.assertNotIn("gone1", self.urls(2026))
+
     def test_ytdlp_lister_uses_paging_flags(self):
         self.s.scenario(listing=[list(r) for r in THREE])
         with self.s.guard():

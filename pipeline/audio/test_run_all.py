@@ -135,14 +135,14 @@ class Batch(unittest.TestCase):
         main_out = os.path.join(self.s.root, "main-out") + "/"
         self.s.scenario(rsync=23)
         with self.s.guard():
-            self.start(SEND_TO=main_out)
+            self.start(SEND_TO=main_out, SHARED=os.path.join(self.s.root, "nas"))
             self.assertEqual(run_all.main(), 0)
             self.assertFalse(run_all.SH.is_done("a"))
             self.assertFalse(json.load(open(os.path.join(self.out, "a.delivery.json")))["sent"])
             runs = [json.loads(l) for l in open(os.path.join(self.out, "runs.jsonl"))]
             self.assertEqual(runs[-1]["result"], "unsent")
             self.s.scenario(rsync=0)                       # the main machine is back
-            self.start(SEND_TO=main_out)
+            self.start(SEND_TO=main_out, SHARED=os.path.join(self.s.root, "nas"))
             self.assertEqual(run_all.main(), 0)
             self.assertTrue(run_all.SH.is_done("a"))
         self.assertTrue(os.path.exists(os.path.join(main_out, "a.named.thr0.6.json")))
@@ -205,8 +205,9 @@ class Batch(unittest.TestCase):
     # --- reconcile and interruption --------------------------------------------------------------
     def test_old_partials_are_reconciled_once(self):
         self.s.add_video(2027, "old", "Senate Session 01/06/2027")
-        for ext in (".asr.json", ".titanetsent.emb.npy", ".named.thr0.6.json"):
-            open(os.path.join(self.out, f"old{ext}"), "w").write("{}")
+        FakeSteps(self.out)(None, "old", "asr")
+        FakeSteps(self.out)(None, "old", "embed")
+        FakeSteps(self.out)(None, "old", "name")
         with self.s.guard():
             self.start()
             run_all.reconcile()
@@ -228,7 +229,7 @@ class Batch(unittest.TestCase):
         root = os.path.join(self.s.root, "archive")
         self.s.add_clip(root, "sessions", "2027-01-06", 9602)
         json.dump({"words": []}, open(os.path.join(self.out, "asm-9602.asr.json"), "w"))
-        open(os.path.join(self.out, "asm-9602.titanetsent.emb.npy"), "wb").write(b"x")
+        open(os.path.join(self.out, "asm-9602.titanetsent.emb.npy"), "wb").write(b"\x93NUMPY")
         with self.s.guard():
             self.start(ASSEMBLY=root)
             run_all.main()
@@ -243,6 +244,106 @@ class Batch(unittest.TestCase):
             self.start()
             run_all.main()
         self.assertIn(("a", "asr"), self.steps.calls)
+
+    # --- review round 1 ------------------------------------------------------------------------
+    def test_old_done_marker_without_metadata_is_repaired(self):
+        # H2: the old batch marked Assembly clips done before writing metadata
+        root = os.path.join(self.s.root, "archive")
+        self.s.add_clip(root, "sessions", "2027-01-06", 9603)
+        json.dump({"words": []}, open(os.path.join(self.out, "asm-9603.asr.json"), "w"))
+        open(os.path.join(self.out, "asm-9603.titanetsent.emb.npy"), "wb").write(b"\x93NUMPY")
+        json.dump([], open(os.path.join(self.out, "asm-9603.titanetsent.seg.json"), "w"))
+        with self.s.guard():
+            self.start(ASSEMBLY=root)
+            run_all.SH.mark_done("asm-9603")
+            run_all.main()
+        self.assertTrue(os.path.exists(os.path.join(self.out, "asm-9603.meta.json")))
+
+    def test_old_done_marker_with_half_outputs_is_queued(self):
+        root = os.path.join(self.s.root, "archive")
+        self.s.add_clip(root, "sessions", "2027-01-06", 9604)
+        json.dump({"words": []}, open(os.path.join(self.out, "asm-9604.asr.json"), "w"))
+        with self.s.guard():
+            self.start(ASSEMBLY=root)
+            run_all.SH.mark_done("asm-9604")
+            self.assertEqual(self.ids(), ["asm-9604"])
+
+    def test_corrupt_outputs_are_never_certified(self):
+        # H3: one-byte files, no segment file
+        self.s.add_video(2027, "bad", "Senate Session 01/06/2027")
+        for ext in (".asr.json", ".named.thr0.6.json", ".titanetsent.emb.npy"):
+            open(os.path.join(self.out, f"bad{ext}"), "w").write("x")
+        with self.s.guard():
+            self.start()
+            run_all.reconcile()
+            self.assertFalse(run_all.SH.is_done("bad"))
+            self.assertFalse(os.path.exists(os.path.join(self.out, "bad.manifest.json")))
+            self.assertEqual(self.ids(), ["bad"])          # a half-written name output is redone
+            run_all.main()
+            self.assertTrue(run_all.SH.is_done("bad"))
+        self.assertIn(("bad", "asr"), self.steps.calls)
+        self.assertIn(("bad", "embed"), self.steps.calls)
+
+    def test_non_m4a_audio_is_transcribed(self):
+        # H6: yt-dlp may save .webm when there is no m4a
+        self.s.add_video(2027, "wb", "Senate Session 01/06/2027")
+        d = os.path.join(self.s.audio, "2027")
+        os.rename(os.path.join(d, "wb.m4a"), os.path.join(d, "wb.webm"))
+        with self.s.guard():
+            self.start()
+            self.assertEqual(self.ids(), ["wb"])
+
+    def test_archived_but_no_audio_is_unresolved(self):
+        self.s.add_video(2027, "na", "Senate Session 01/06/2027")
+        os.rename(os.path.join(self.s.audio, "2027", "na.m4a"), os.path.join(self.s.root, "na.m4a"))
+        with self.s.guard():
+            self.start()
+            u = (run_all.queue(), run_all.report_unresolved())[1]
+        self.assertEqual(u["no_audio"], ["na"])
+
+    def test_missing_senate_root_is_reported_not_created(self):
+        # M9
+        root = os.path.join(self.s.root, "senate-audio-not-mounted")
+        with self.s.guard():
+            self.start(SENATE_AUDIO_ROOT=root, YOUTUBE_LOCK=os.path.join(root, ".youtube.lock"))
+            self.assertEqual(run_all.main(), 2)
+        self.assertFalse(os.path.exists(root))
+        u = json.load(open(os.path.join(self.out, "unresolved.json")))
+        self.assertEqual(u["unreadable_roots"], [root])
+
+    def test_last_download_after_the_empty_scan_is_not_missed(self):
+        # M10: the downloader finishes a video between the scan and the lock check
+        with self.s.guard():
+            self.start()
+            def finished_just_now():
+                self.s.add_video(2027, "late", "Senate Session 01/06/2027")
+                return False
+            run_all.downloads_running = finished_just_now
+            try:
+                run_all.main()
+            finally:
+                run_all.downloads_running = run_all._downloads_running
+            self.assertTrue(run_all.SH.is_done("late"))
+
+    def test_delivery_retries_are_bounded(self):
+        # M11
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        self.s.scenario(rsync=23)
+        shared = os.path.join(self.s.root, "nas")
+        with self.s.guard():
+            for _ in range(4):
+                self.start(SEND_TO="main:out/", SHARED=shared, MAX_DELIVERY_ATTEMPTS="2")
+                run_all.SH = shared_state.Shared(shared, os.path.join(self.out, "done"), self.logs.append, me="h")
+                run_all.main()
+        self.assertEqual(json.load(open(os.path.join(self.out, "a.delivery.json")))["attempts"], 2)
+        self.assertEqual(json.load(open(os.path.join(self.out, "unresolved.json")))["unsent"], ["a"])
+
+    def test_helper_needs_a_shared_list(self):
+        # M12: the main machine takes every year, so a helper must claim through SHARED
+        with self.s.guard():
+            self.start(SEND_TO="main:out/")
+            self.assertEqual(run_all.main(), 2)
+        self.assertTrue(any("SHARED" in m for m in self.logs), self.logs)
 
     # --- loud, even with nothing to do ----------------------------------------------------------
     def test_unreadable_root_reported_with_an_empty_queue(self):
@@ -269,7 +370,7 @@ class Batch(unittest.TestCase):
                 self.assertEqual(run_all.main(), 0)
             finally:
                 run_all.downloads_running = run_all._downloads_running
-        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(calls), 4)    # two waits, then one more look after the downloads end
 
 
 if __name__ == "__main__":

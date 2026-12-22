@@ -33,7 +33,7 @@ Settings (environment):
             hide a new year.
   SEND_TO   rsync target (host:path to the main machine's out/). Set it on a helper machine: after
             each video its out/<id>.* files are copied there, and the guest and dictionary steps are
-            left to that machine.
+            left to that machine. A helper must also set SHARED (it will not start without it).
   MAX_HOURS skip videos longer than this many hours (default: no limit). Skipped videos are written
             to LONG_BACKLOG (default out/long-backlog.txt), one line each, for a machine that can
             take them, and counted in the unresolved line. Not marked failed.
@@ -41,6 +41,8 @@ Settings (environment):
             than this many GB is stopped, and the video gets out/<id>.toobig so this machine skips it
             and a bigger machine takes it. Not marked failed.
   MAX_ATTEMPTS  tries per video before it stays on the unresolved list (default 3).
+  MAX_DELIVERY_ATTEMPTS  helper only: copies tried per finished video (default 5), then it stays
+            on the unresolved list as unsent.
   ASSEMBLY  colon list of Granicus archive roots (folders holding sessions/, hearings/, events/).
             Adds Assembly clips to the queue, ids "asm-<clip_id>" (see assembly.py). They get words and
             voiceprints (asr, embed); naming waits for an Assembly voiceprint library.
@@ -96,10 +98,11 @@ def log(m):
     print(time.strftime("%F %T"), m, flush=True)
 
 
-def configure(env=None):
-    """Read the settings. Called at import with os.environ; tests call it again with a scratch env."""
+def configure(env=None, read_files=True):
+    """Read the settings. At import it reads only the environment (no files), so importing this
+    module touches nothing; main() and tests call it again with files allowed."""
     global H, A, PY, YEARS, YEARS_IGNORED, SEND_TO, MAX_HOURS, MAX_RSS_GB, MAX_ATTEMPTS, STOP
-    global ASM_ROOTS, ASM_CAPTIONS, LONG_BACKLOG, WAIT_SECONDS, YT_LOCK, SHARED
+    global ASM_ROOTS, ASM_CAPTIONS, LONG_BACKLOG, WAIT_SECONDS, YT_LOCK, SHARED, MAX_DELIVERY
     env = os.environ if env is None else env
     home = env.get("HOME") or os.path.expanduser("~")
     H = env.get("SENATE_DIARIZE_HOME") or os.path.join(home, "senate-diarize")
@@ -107,13 +110,14 @@ def configure(env=None):
     PY = env.get("PIPELINE_PYTHON") or f"{H}/.venv/bin/python"
     SEND_TO = env.get("SEND_TO", "")
     years_file = f"{H}/years.txt"
-    y = env.get("YEARS") or (open(years_file).read().strip() if os.path.exists(years_file) else "")
+    y = env.get("YEARS") or (open(years_file).read().strip() if read_files and os.path.exists(years_file) else "")
     setting = {s.strip() for s in y.split(",") if s.strip()}
     YEARS = setting if SEND_TO else set()
     YEARS_IGNORED = setting if not SEND_TO else set()
     MAX_HOURS = float(env.get("MAX_HOURS") or 0)
     MAX_RSS_GB = float(env.get("MAX_RSS_GB") or 0)
     MAX_ATTEMPTS = int(env.get("MAX_ATTEMPTS") or 3)
+    MAX_DELIVERY = int(env.get("MAX_DELIVERY_ATTEMPTS") or 5)
     STOP = f"{H}/STOP"
     ASM_ROOTS = [r for r in env.get("ASSEMBLY", "").split(":") if r]
     ASM_CAPTIONS = env.get("ASSEMBLY_CAPTIONS", "missing")
@@ -123,7 +127,7 @@ def configure(env=None):
     SHARED = env.get("SHARED", "")
 
 
-configure()
+configure(read_files=False)
 
 
 # --- small file helpers ---------------------------------------------------------------------------
@@ -151,6 +155,30 @@ def read_json(path, default=None):
 def complete_json(path):
     """True if the file exists and parses: a step killed mid-write leaves half a file."""
     return read_json(path) is not None
+
+
+def words_ok(vid):
+    d = read_json(out(vid, ".asr.json"))
+    return isinstance(d, dict) and isinstance(d.get("words"), list)
+
+
+def emb_ok(vid):
+    """Voiceprints are whole: a NumPy file, and the segment list embed_sentences.py writes after it."""
+    try:
+        with open(out(vid, ".titanetsent.emb.npy"), "rb") as f:
+            magic = f.read(6)
+    except OSError:
+        return False
+    return magic == b"\x93NUMPY" and isinstance(read_json(out(vid, ".titanetsent.seg.json")), list)
+
+
+def named_ok(vid):
+    d = read_json(out(vid, NAMED))
+    return isinstance(d, dict) and isinstance(d.get("turns"), list)
+
+
+AUDIO_EXTS = ("m4a", "webm", "opus", "mp3", "ogg", "aac", "mka")   # what yt-dlp's bestaudio can save
+NO_AUDIO = []       # Senate ids on done.txt with no audio file, this run
 
 
 # --- what is on disk ------------------------------------------------------------------------------
@@ -207,12 +235,21 @@ def bundle_files(vid):
                   if not f.endswith(MARKERS) and ".tmp" not in os.path.basename(f))
 
 
+def outputs_ok(vid):
+    """The step outputs this kind of video must have, each whole (metadata not included)."""
+    return words_ok(vid) and emb_ok(vid) and (assembly.is_assembly(vid) or named_ok(vid))
+
+
 def bundle_complete(vid):
-    """Every output this kind of video must have, each a whole file."""
-    need = [".asr.json", ".titanetsent.emb.npy", ".meta.json"]
-    if not assembly.is_assembly(vid):
-        need.append(NAMED)
-    return all(os.path.exists(out(vid, x)) for x in need) and complete_json(out(vid, ".meta.json"))
+    return outputs_ok(vid) and complete_json(out(vid, ".meta.json"))
+
+
+def audio_file(year, vid):
+    for e in AUDIO_EXTS:
+        p = f"{A}/{year}/{vid}.{e}"
+        if os.path.exists(p):
+            return p
+    return None
 
 
 def delivered(vid):
@@ -225,14 +262,17 @@ def queue():
     items = []
     OVER_CAP.clear()
     LEFT_OUT.clear()
+    NO_AUDIO.clear()
     for year in year_dirs():
         ok = done_ids(year)
         for f in glob.glob(f"{A}/{year}/*.info.json"):
             vid = os.path.basename(f)[: -len(".info.json")]
-            if vid not in ok or not os.path.exists(f"{A}/{year}/{vid}.m4a"):
+            if vid not in ok:
                 continue
-            if SH.is_done(vid) or os.path.exists(out(vid, NAMED)) or give_up(vid) \
-                    or os.path.exists(out(vid, ".toobig")):
+            if SH.is_done(vid) or named_ok(vid) or give_up(vid) or os.path.exists(out(vid, ".toobig")):
+                continue
+            if not audio_file(year, vid):
+                NO_AUDIO.append(vid)                  # downloaded, but no audio file: say so
                 continue
             if YEARS and year not in YEARS:
                 LEFT_OUT[year] = LEFT_OUT.get(year, 0) + 1
@@ -240,14 +280,17 @@ def queue():
             kind, date, t, hours = video_meta(year, vid)
             if MAX_HOURS and hours > MAX_HOURS:
                 OVER_CAP[vid] = {"id": vid, "chamber": "senate", "hours": round(hours, 2),
-                                 "source": f"{A}/{year}/{vid}.m4a"}
+                                 "source": audio_file(year, vid)}
                 continue
             items.append((kind, year, date, vid, t))
     for c in assembly.clips(ASM_ROOTS, None, ASM_CAPTIONS) if ASM_ROOTS else []:
         vid = c["id"]
-        # done only with metadata: voiceprints alone (an interrupted run) do not block a retry
-        if SH.is_done(vid) or os.path.exists(out(vid, ".meta.json")) or give_up(vid) \
-                or os.path.exists(out(vid, ".toobig")):
+        # done only with metadata: voiceprints alone (an interrupted run) do not block a retry.
+        # An old version marked clips done before their metadata: a done mark with half the
+        # outputs here is queued again (one done elsewhere has no outputs here and is skipped).
+        if complete_json(out(vid, ".meta.json")) or give_up(vid) or os.path.exists(out(vid, ".toobig")):
+            continue
+        if SH.is_done(vid) and not os.path.exists(out(vid, ".asr.json")):
             continue
         if YEARS and c["year"] not in YEARS:
             LEFT_OUT[c["year"]] = LEFT_OUT.get(c["year"], 0) + 1
@@ -422,7 +465,10 @@ def deliver(vid):
 
 
 def finish(vid):
-    """After the steps: metadata, then manifest, then delivery, then done."""
+    """After the steps: check the outputs, then metadata, manifest, delivery, done."""
+    if not outputs_ok(vid):
+        LAST_FAIL[vid] = ("check", "a step output is missing or not whole")
+        return "failed"
     if not write_meta(vid):
         LAST_FAIL[vid] = ("meta", "no info.json or clip folder for the metadata")
         return "failed"
@@ -431,9 +477,17 @@ def finish(vid):
 
 
 def reconcile():
-    """At start: finish what older versions left half done, once. Never deletes anything."""
+    """At start: finish what older versions left half done, once. Never deletes anything.
+    Nothing is certified unless every output is whole (outputs_ok)."""
     ids = {os.path.basename(f)[: -len(NAMED)] for f in glob.glob(f"{H}/out/*{NAMED}")}
     ids |= {os.path.basename(f)[: -len(".meta.json")] for f in glob.glob(f"{H}/out/{assembly.PREFIX}*.meta.json")}
+    # Assembly clips an old version finished (words and voiceprints) without metadata
+    for c in assembly.clips(ASM_ROOTS, None, "all") if ASM_ROOTS else []:
+        vid = c["id"]
+        if not os.path.exists(out(vid, ".meta.json")) and words_ok(vid) and emb_ok(vid):
+            ASM[vid] = c
+            if write_meta(vid):
+                ids.add(vid)
     for vid in sorted(ids):
         if not assembly.is_assembly(vid) and not write_meta(vid):
             continue                     # no info.json here (a helper's copy): leave it
@@ -457,6 +511,9 @@ def deliver_pending():
         vid = os.path.basename(f)[: -len(".delivery.json")]
         if delivered(vid) or not bundle_complete(vid):
             continue
+        if int((read_json(f) or {}).get("attempts", 0)) >= MAX_DELIVERY:
+            left += 1                       # listed as unsent; a person decides
+            continue
         if deliver(vid):
             log(f"sent {vid} (retry)")
         else:
@@ -477,7 +534,7 @@ def report_unresolved():
               if SEND_TO and not delivered(os.path.basename(f)[: -len(".delivery.json")])]
     toobig = [os.path.basename(f)[: -len(".toobig")] for f in sorted(glob.glob(f"{H}/out/*.toobig"))]
     u = {"at": time.strftime("%FT%T"), "failed": failed, "over_max_hours": sorted(OVER_CAP.values(), key=lambda x: x["id"]),
-         "too_big": toobig, "unsent": unsent, "left_out_by_years": dict(sorted(LEFT_OUT.items())),
+         "too_big": toobig, "unsent": unsent, "no_audio": sorted(NO_AUDIO), "left_out_by_years": dict(sorted(LEFT_OUT.items())),
          "years_ignored": sorted(YEARS_IGNORED), "unreadable_roots": list(UNREADABLE)}
     os.makedirs(f"{H}/out", exist_ok=True)
     write_json_atomic(f"{H}/out/unresolved.json", u)
@@ -488,7 +545,7 @@ def report_unresolved():
                 fh.write(f"{x['id']}\t{x['chamber']}\t{x['hours']}\t{x['source']}\n")
         os.replace(tmp, LONG_BACKLOG)
     log(f"unresolved: {len(failed)} failed after {MAX_ATTEMPTS} tries, {len(OVER_CAP)} over MAX_HOURS"
-        f"{' (listed in ' + LONG_BACKLOG + ')' if OVER_CAP else ''}, {len(toobig)} too big, {len(unsent)} unsent"
+        f"{' (listed in ' + LONG_BACKLOG + ')' if OVER_CAP else ''}, {len(toobig)} too big, {len(unsent)} unsent, {len(NO_AUDIO)} with no audio file"
         + (f", left out by YEARS: {u['left_out_by_years']}" if LEFT_OUT else "")
         + (f", unreadable: {', '.join(UNREADABLE)}" if UNREADABLE else ""))
     return u
@@ -510,7 +567,7 @@ def process(pick):
         c = ASM[vid]
         chamber, hours = "assembly", c["hours"]
         ok = (
-            (complete_json(out(vid, ".asr.json"))
+            (words_ok(vid)
              or run([PY, "asr.py", vid, year, "--src", c["audio"], "--chamber", "assembly"], vid, "asr"))
             and run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed")
         )
@@ -523,14 +580,14 @@ def process(pick):
         if used_steno:
             args += ["--steno", steno]
         ok = (
-            (complete_json(out(vid, ".asr.json")) or run([PY, "asr.py", vid, year], vid, "asr"))
-            and (os.path.exists(out(vid, ".titanetsent.emb.npy")) or run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed"))
+            (words_ok(vid) or run([PY, "asr.py", vid, year, "--src", audio_file(year, vid) or ""], vid, "asr"))
+            and (emb_ok(vid) or run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed"))
             # "--" before the id: YouTube ids can start with "-", which argparse reads as an option
             and run([PY] + args + ["--", vid], vid, "name")
         )
-        if ok and not os.path.exists(out(vid, NAMED)):
-            log(f"FAIL {vid} name: exited 0 but wrote no output")   # never loop on the same video
-            LAST_FAIL[vid] = ("name", "exited 0 but wrote no output")
+        if ok and not named_ok(vid):
+            log(f"FAIL {vid} name: exited 0 but wrote no usable output")   # never loop on the same video
+            LAST_FAIL[vid] = ("name", "exited 0 but wrote no usable output")
             ok = False
         note = " (steno)" if used_steno else ""
     toobig = os.path.exists(out(vid, ".toobig"))   # memory cap: not a failure, not sent
@@ -562,6 +619,15 @@ def _main():
     global SH
     TRIED.clear()
     UNREADABLE.clear()
+    if SEND_TO and not SHARED:
+        log("FAIL a helper (SEND_TO set) needs SHARED: the main machine takes every year, and only the"
+            " shared claims stop both machines from working on the same video; not started")
+        return 2
+    if not os.path.isdir(A):
+        log(f"FAIL Senate audio folder {A} is missing (not mounted?); nothing run")
+        UNREADABLE.append(A)
+        report_unresolved()
+        return 2
     if SH is None or getattr(SH, "done_dir", None) != f"{H}/out/done":
         SH = shared_state.Shared(SHARED, f"{H}/out/done", log)
     log(f"run_all start (years: {','.join(sorted(YEARS)) or 'all'}{', helper' if SEND_TO else ''}"
@@ -578,7 +644,7 @@ def _main():
     if SEND_TO:
         deliver_pending()
     SH.sync()
-    waiting = False
+    waiting = rescanned = False
     while True:
         if os.path.exists(STOP):
             os.remove(STOP)
@@ -595,6 +661,9 @@ def _main():
             q = []
         if not q:
             if not downloads_running():
+                if not rescanned:
+                    rescanned = True        # the last download may have landed after the scan
+                    continue
                 log("all done")
                 break
             if not waiting:
@@ -602,13 +671,12 @@ def _main():
                 waiting = True
             time.sleep(WAIT_SECONDS)
             continue
-        waiting = False
+        waiting = rescanned = False
         process(pick)
-    if SEND_TO:
-        deliver_pending()
     report_unresolved()
     return 0
 
 
 if __name__ == "__main__":
+    configure()
     sys.exit(main())

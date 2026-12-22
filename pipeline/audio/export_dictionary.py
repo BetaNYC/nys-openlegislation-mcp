@@ -33,7 +33,7 @@ import io
 import json
 import os
 
-H = os.path.expanduser("~/senate-diarize")
+H = os.environ.get("SENATE_DIARIZE_HOME") or os.path.expanduser("~/senate-diarize")
 STATE = f"{H}/out/dictionary-exported.json"
 FIELDS = ["heard", "correct", "note", "added_by", "added"]
 ADDED_BY = ("AI assistant (Senate audio pipeline); checked against the Senate's official "

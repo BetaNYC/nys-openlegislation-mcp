@@ -39,7 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lists videos over `MAX_HOURS` in `LONG_BACKLOG`; and writes the data key (`session_year`,
   `event_date`, `calendar_year`, `chamber`, `kind`, `source_id`) into each new metadata file
   (`datakey.py`). `asr.py` no longer assumes a year. Offline test kit (`testkit.py`), scheduler
-  rehearsal (`rehearse.py`) and a local preflight of a machine's job settings (`preflight.py`).
+  rehearsal (`rehearse.py`) and a local preflight of a machine's job settings (`preflight.py`). Each
+  step output is checked whole before it is certified; a failed discovery page is listed again;
+  old done marks and old skip lines are reconciled; the real wrappers run sandboxed in tests.
 - **`pipeline/audio/shared_state.py`: one finished list for every machine** (#189). With
   `SHARED` set, `run_all.py` skips videos finished on any machine and never starts one another
   machine is working on (atomic `mkdir` claims; a claim older than 24 hours can be taken over).

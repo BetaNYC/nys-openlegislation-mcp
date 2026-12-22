@@ -38,7 +38,7 @@ import os
 import re
 import unicodedata
 
-H = os.path.expanduser("~/senate-diarize")
+H = os.environ.get("SENATE_DIARIZE_HOME") or os.path.expanduser("~/senate-diarize")
 
 # --------------------------------------------------------------------------- tokens
 FILLERS = frozenset({"uh", "um", "umm", "uhm", "er", "erm", "ah", "eh", "hmm", "mm",

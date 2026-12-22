@@ -13,6 +13,10 @@
 #   YTDLP                path to yt-dlp (default: yt-dlp on PATH)
 set -u
 Y=${YEAR:?set YEAR, the calendar year to back-fill}
+# Same login as the nightly downloader: run under the shared YouTube lock and cooldown.
+if [[ -z ${YOUTUBE_LOCK_HELD:-} ]]; then
+  exec python3 "${0:A:h}/youtube_lock.py" --job backfill -- /bin/zsh "$0" "$@"
+fi
 HOST=${SENATE_DIARIZE_HOST:?set SENATE_DIARIZE_HOST}
 CK=${YTDLP_COOKIES:?set YTDLP_COOKIES}
 cd "${WORKDIR:-$HOME/senate-audio-dl/$Y}" || exit 2

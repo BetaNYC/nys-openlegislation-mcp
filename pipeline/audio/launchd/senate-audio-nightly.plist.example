@@ -18,6 +18,8 @@
     <key>YOUTUBE_LOCK</key><string>HOME_DIR/senate-audio/.youtube.lock</string>
     <key>YOUTUBE_COOLDOWN</key><string>HOME_DIR/senate-audio/.youtube.cooldown</string>
   </dict>
+  <!-- nightly.sh starts the downloader and the batch in the background and exits: keep them. -->
+  <key>AbandonProcessGroup</key><true/>
   <key>StartCalendarInterval</key>
   <dict><key>Hour</key><integer>21</integer><key>Minute</key><integer>30</integer></dict>
   <key>StandardOutPath</key><string>HOME_DIR/senate-diarize/nightly.launchd.log</string>

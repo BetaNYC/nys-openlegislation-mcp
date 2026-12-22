@@ -8,8 +8,9 @@ youtube_lock.py, dictionary_pr.sh, titles.py, datakey.py, assembly.py, shared_st
 into a scratch "home" the way they are copied onto a machine. What is stubbed: yt-dlp, rsync, git,
 gh, ssh and curl (testkit.py's recording stubs), and the heavy model steps (asr.py,
 embed_sentences.py, name.py, verify_guests.py, dictionary_candidates.py, export_dictionary.py),
-which write small files of the right names. Nothing outside the scratch folder is read for state
-or written, and there is no network. The clock is frozen at a New York time.
+which write small files of the right names. Each nightly run is sandboxed (testkit.sandboxed): it
+cannot write outside the scratch folder or use the network, and this process runs under the
+testkit guard. The clock is frozen at a New York time.
 
 Scenarios:
   first_night      Jan 6, 2027, 9 pm: a Dec 31 video, a Jan 6 hearing with a two-digit year, the Jan 6
@@ -30,7 +31,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from testkit import Scratch
+from testkit import SANDBOXED, Scratch
 
 REAL = ["nightly.sh", "discover.py", "download.py", "download_retry_v2.sh", "run_all.py", "youtube_lock.py",
         "dictionary_pr.sh", "titles.py", "datakey.py", "assembly.py", "shared_state.py"]
@@ -43,7 +44,7 @@ out = lambda ext: os.path.join("out", vid + ext)
 if step == "asr.py":
     json.dump({"id": vid, "words": [{"s": 0, "e": 1, "w": "fixture", "p": 1}]}, open(out(".asr.json"), "w"))
 elif step == "embed_sentences.py":
-    open(out(".titanetsent.emb.npy"), "wb").write(b"fixture")
+    open(out(".titanetsent.emb.npy"), "wb").write(b"\x93NUMPY fixture")
     json.dump([], open(out(".titanetsent.seg.json"), "w"))
 elif step == "name.py":
     json.dump({"result": {}, "turns": []}, open(out(".named.thr0.6.json"), "w"))
@@ -87,7 +88,7 @@ class Machine:
                           ASSEMBLY=self.archive, PAGE_SIZE="10", OVERLAP="3", MAX_ATTEMPTS="2")
 
     def nightly(self, wait=True):
-        p = subprocess.Popen(["/bin/zsh", "-f", os.path.join(self.s.diar, "nightly.sh")], env=self.env(),
+        p = subprocess.Popen(self.s.sandboxed(["/bin/zsh", "-f", os.path.join(self.s.diar, "nightly.sh")]), env=self.env(),
                              cwd=self.s.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         return self.finish(p) if wait else p
 
@@ -213,21 +214,26 @@ def bot_check(r: Report):
 def two_at_once(r: Report):
     m = Machine()
     a, b = m.nightly(wait=False), m.nightly(wait=False)
-    ca, cb = m.finish(a), m.finish(b)
-    m.wait_children(runs=2)
+    codes = sorted([m.finish(a), m.finish(b)])
+    done = m.wait_children(runs=1)
     lg = m.log()
     got = m.downloads()
-    r.check("two_at_once", "each video downloaded once", len(got) == len(set(got)) and "janFloor" in got, str(got))
-    r.check("two_at_once", "the second run says what it skipped",
-            "not started" in lg, lg)
+    # the first listing page also holds five older videos past the known one: new to us, so kept
+    want = {"janHear", "janFloor", "undated1", "decLate", "decQueued"} | {f"old{i:02d}" for i in range(5)}
+    r.check("two_at_once", "one run worked, the other stopped or skipped", codes[0] == 0 and codes[1] in (0, 10), str(codes))
+    r.check("two_at_once", "background steps ended and logged", done, lg)
+    r.check("two_at_once", "every video downloaded exactly once", sorted(got) == sorted(want), str(got))
+    r.check("two_at_once", "the second run says what it skipped", "not started" in lg or "this one stops" in lg, lg)
     runs = [json.loads(l)["id"] for l in open(m.out("runs.jsonl"))]
-    r.check("two_at_once", "each video transcribed once", len(runs) == len(set(runs)), str(runs))
+    r.check("two_at_once", "every video transcribed exactly once", sorted(runs) == sorted(want | {"asm-9700"}), str(runs))
     m.s.close()
 
 
 def main(argv=None) -> int:
-    keep = "--keep" in (argv or sys.argv[1:])
+    keep = "--keep" in (argv if argv is not None else sys.argv[1:])
     r = Report()
+    if not SANDBOXED:
+        print("NOTE: macOS sandbox-exec not found; the wrappers run without the write and network sandbox")
     m = first_night(r)
     second_run(r, m)
     if keep:

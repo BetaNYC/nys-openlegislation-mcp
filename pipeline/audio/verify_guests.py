@@ -17,10 +17,11 @@ Reads  out/<id>.named.thr<thr>.json, ~/senate-audio/<year>/<id>.info.json (for t
 Writes out/<id>.guests.json. Never changes the named file. A guest with no single official
 match stays "verified": false, and the MCP should not show that name.
 """
-import argparse, collections, datetime, difflib, glob, json, os, re
+import argparse
+import sys, collections, datetime, difflib, glob, json, os, re
 
-H = os.path.expanduser("~/senate-diarize")
-AUDIO = os.path.expanduser("~/senate-audio")
+H = os.environ.get("SENATE_DIARIZE_HOME") or os.path.expanduser("~/senate-diarize")
+AUDIO = os.environ.get("SENATE_AUDIO_ROOT") or os.path.expanduser("~/senate-audio")
 
 
 def norm(s):
@@ -150,10 +151,14 @@ def witnesses(path, date):
 
 
 def video_date(vid):
-    for f in glob.glob(f"{AUDIO}/*/{vid}.info.json"):
-        m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", json.load(open(f)).get("title", ""))
-        if m:
-            return f"{m[3]}-{int(m[1]):02d}-{int(m[2]):02d}"
+    """The video's date from its title, with the batch's own parser (titles.py: 2- or 4-digit years)."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import titles
+    for f in glob.glob(f"{glob.escape(AUDIO)}/*/{glob.escape(vid)}.info.json"):
+        with open(f) as fh:
+            day = titles.title_date(json.load(fh).get("title", ""))
+        if day:
+            return day.isoformat()
     return None
 
 

@@ -32,7 +32,7 @@ class Legacy(unittest.TestCase):
         # every place the year appears goes through one setting
         self.assertNotIn("senate-audio/2025/", src)
         with Scratch() as s:
-            r = subprocess.run(["/bin/zsh", "-f", os.path.join(HERE, "get_2025.sh")], env=s.env(),
+            r = subprocess.run(s.sandboxed(["/bin/zsh", "-f", os.path.join(HERE, "get_2025.sh")]), env=s.env(),
                                capture_output=True, text=True, timeout=20)
             self.assertNotEqual(r.returncode, 0)          # refuses to run without its settings
             self.assertEqual(s.calls("yt-dlp"), [])

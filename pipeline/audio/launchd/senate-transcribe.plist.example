@@ -20,6 +20,8 @@
   <dict>
     <key>YEARS</key><string>YEARS</string>
     <key>SEND_TO</key><string>MAIN_HOST:senate-diarize/out/</string>
+    <!-- Required on a helper: the finished list and claims both machines share (shared_state.py). -->
+    <key>SHARED</key><string>SHARED_FOLDER</string>
     <!-- On a 16 GB Mac, leave hearings over 8 hours to another machine. They are listed in
          LONG_BACKLOG, never dropped silently; preflight.py fails MAX_HOURS without it. -->
     <key>MAX_HOURS</key><string>8</string>

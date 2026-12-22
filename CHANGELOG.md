@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unsent. A job that did not run in its window is a failure (the missing-run alarm), a running job
   that has gone quiet or whose lock is free is a failure, each destination disk is checked against
   its floor (and its mount point), and a session day from each chamber's own list stays a failure
-  until its floor transcript exists or a person acknowledges it. Missing, empty, unreadable or
+  until its floor transcript (Assembly: or usable Granicus captions) exists or a person
+  acknowledges it; an upload-date guess never clears a day. Missing, empty, unreadable or
   future-dated records and hung shares give a failure line, never OK or a traceback. Exits 1 on
   any failure. It prints and appends to a local log only; it never posts. Offline tests on a
   frozen clock; launchd file as an example only. The weekly count and the searchable column wait

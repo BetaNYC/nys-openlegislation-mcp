@@ -49,12 +49,13 @@ import re
 import subprocess
 import sys
 import threading
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _p in (HERE, os.path.join(HERE, "..", "audio")):   # next to the audio scripts, or in the repo
     if _p not in sys.path:
         sys.path.append(_p)
+import assembly  # noqa: E402  (which Assembly clips carry usable captions)
 import datakey  # noqa: E402  (New York clock, PIPELINE_FAKE_NOW)
 import titles   # noqa: E402  (the plan's kinds, from a video title)
 
@@ -66,6 +67,8 @@ AUDIO_EXT = (".m4a", ".webm", ".opus", ".mp3", ".ogg", ".aac", ".wav")
 QUEUE_KIND = {0: "floor", 1: "committee or hearing", 2: "event"}   # run_all.py's queue order
 VIEW_KIND = {"6": "floor", "8": "hearing", "7": "event"}           # Granicus views (plan 2.1)
 LOG_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (.*)$")
+DATED = re.compile(r"^\d")            # a line that starts like a log time but may not parse
+PATHLIKE = re.compile(r"(?<![\w.])(?:~|\.{0,2})?/[^\s;,()]+")
 RANK = {"OK": 0, "WARN": 1, "FAIL": 2}
 FUTURE_SLACK = dt.timedelta(minutes=5)   # a record newer than now plus this is an error, never OK
 
@@ -184,10 +187,17 @@ def lock_held(path) -> bool | None:
         return False
 
 
-def alive(r, step, lock) -> bool:
-    """A step with no end line: alive unless its lock (when configured) proves it is gone."""
+def alive(r, step, lock, activity=None, now=None, quiet=None) -> bool:
+    """A step with no end line. With a lock: alive while the lock is held. Without one, only a
+    sign of life (its log written) within `quiet` counts; otherwise it is a FAILURE (nothing
+    proves it is running)."""
     if not lock:
-        return True                               # no lock to read: the stall time decides
+        if activity and now and quiet and now - activity <= quiet:
+            return True
+        r.flag("FAIL", f"{step} stalled or gone: no end line, nothing written for"
+                       f" {quiet.total_seconds() / 60:g} min, and no lock configured to prove it runs"
+                       if quiet else f"{step}: no end line and no lock configured to prove it runs")
+        return False
     held = lock_held(lock)
     if held is None:
         r.flag("FAIL", f"{step}: its lock file could not be read")
@@ -195,6 +205,16 @@ def alive(r, step, lock) -> bool:
     if not held:
         r.flag("FAIL", f"{step} not running (its lock is free) and logged no end line")
     return held
+
+
+def quiet_of(job) -> dt.timedelta:
+    """How long a step with no lock may write nothing and still count as running."""
+    return dt.timedelta(minutes=float(job.get("quiet_minutes", 60)))
+
+
+def scrub(text) -> str:
+    """A log or record line as safe to print: any folder path becomes '(a folder)'."""
+    return PATHLIKE.sub("(a folder)", str(text))
 
 
 def ny(t: dt.datetime) -> str:
@@ -235,19 +255,25 @@ def ids_in(path, last_word=False) -> set:
     return out
 
 
+KNOWN_FILES = ("urls.txt", "done.txt")
+
+
 def audio_years(root) -> dict | None:
     """{year folder: its file names} under an audio root, or None when the root is missing, not
-    readable or holds no year folder at all (a share not mounted, or its empty mount point)."""
+    readable, or holds no evidence: no year folder with a urls.txt, done.txt, audio file or
+    .info.json (a share not mounted leaves its empty mount point, maybe an empty year folder)."""
     try:
         years = sorted(d for d in os.listdir(root) if d.isdigit() and len(d) == 4
                        and os.path.isdir(os.path.join(root, d)))
         found = {y: os.listdir(os.path.join(root, y)) for y in years}
     except OSError:
         return None
-    return found or None
+    evidence = any(f in KNOWN_FILES or f.endswith(AUDIO_EXT + (".info.json",))
+                   for names in found.values() for f in names)
+    return found if evidence else None
 
 
-NOT_MOUNTED = "audio folder not mounted or not readable (no year folders)"
+NOT_MOUNTED = "audio folder not mounted or not readable (no year folder with its files)"
 
 
 # --- schedules -----------------------------------------------------------------------------------
@@ -279,31 +305,44 @@ def senate_nightly(job, now, zone, start) -> Result:
     """nightly.log: '<YYYY-MM-DD HH:MM:SS> <message>' lines (nightly.sh and discover.py)."""
     r = Result()
     try:
-        rows = [(parse_time(m.group(1), zone), m.group(2)) for m in
-                (LOG_LINE.match(l) for l in read_text(job["path"]).splitlines()) if m]
+        lines = [l for l in read_text(job["path"]).splitlines() if DATED.match(l)]
     except (OSError, UnicodeDecodeError):
         return r
-    bad = sum(t is None for t, _ in rows)
-    rows = [(t, msg) for t, msg in rows if t is not None]
-    if bad:                                       # it could hide a newer run: not an OK night
+    parsed = []                                   # (time or None, message)
+    for l in lines:
+        m = LOG_LINE.match(l)
+        parsed.append((parse_time(m.group(1), zone), m.group(2)) if m else (None, l))
+    # Judge only the window: a bad line before the last good line older than the window is old
+    # history and ignored; one after it could hide a newer run, so it is a FAILURE.
+    old = max([n for n, (t, _) in enumerate(parsed) if t is not None and t < start], default=-1)
+    bad = sum(t is None for t, _ in parsed[old + 1:])
+    future = sum(t is not None and t > now + FUTURE_SLACK for t, _ in parsed[old + 1:])
+    rows = [(t, msg) for t, msg in parsed if t is not None and t <= now + FUTURE_SLACK]
+    if bad:
         r.flag("FAIL", f"{bad} log line(s) with an unreadable time")
+    if future:
+        r.flag("FAIL", f"{future} log line(s) dated in the future")
+    # A launch that stopped at once because another run was in discovery is not a run, and it
+    # does not split the real run's block (it can land in the middle of that run's discovery).
+    DUP = "another nightly run is in discovery"
     starts = [i for i, (_, msg) in enumerate(rows) if msg.startswith("nightly start")]
-    block = None
-    for i in reversed(starts):                    # a second start that stopped at once is not a run
-        nxt = starts[starts.index(i) + 1] if starts.index(i) + 1 < len(starts) else len(rows)
-        if not any("another nightly run is in discovery" in m for _, m in rows[i + 1:nxt]):
-            block = (i, nxt)
-            break
-    if block is None:
+    dup = set()
+    for k, i in enumerate(starts):
+        nxt = starts[k + 1] if k + 1 < len(starts) else len(rows)
+        if any(DUP in m for _, m in rows[i + 1:nxt]):
+            dup.add(i)
+    rows = [row for n, row in enumerate(rows) if n not in dup and DUP not in row[1]]
+    starts = [i for i, (_, msg) in enumerate(rows) if msg.startswith("nightly start")]
+    if not starts:
         return r
-    i, nxt = block
+    i, nxt = starts[-1], len(rows)
     r.last = rows[i][0]
     msgs = [m for _, m in rows[i + 1:]]          # steps 2 and 3 may log after a later start
     own = [m for _, m in rows[i + 1:nxt]]
     found, dl_expected, dl_end, batch_end, started = 0, True, None, None, False
     for m in own:
         if m.startswith("FAIL"):
-            r.flag("FAIL", m[5:].split(";")[0])
+            r.flag("FAIL", scrub(m[5:].split(";")[0]))
         elif m.startswith("discovery:"):
             n = re.search(r"new: (.*?); undated", m)
             if n and m.startswith(("discovery: ok", "discovery: FAIL ", "discovery: YouTube bot check while")):
@@ -331,19 +370,24 @@ def senate_nightly(job, now, zone, start) -> Result:
             batch_end = m
     if dl_end:
         if "FAILED" in dl_end or "interrupted" in dl_end:
-            r.flag("FAIL", dl_end)
+            r.flag("FAIL", scrub(dl_end))
         elif "bot check" in dl_end or "not started" in dl_end:
-            r.flag("WARN", dl_end)
+            r.flag("WARN", scrub(dl_end))
     if batch_end and "FAILED" in batch_end:
-        r.flag("FAIL", batch_end)
+        r.flag("FAIL", scrub(batch_end))
     pending = []
-    if started and dl_expected and not dl_end and alive(r, "download", job.get("download_lock")):
-        pending.append(("download", job.get("download_log")))
-    if started and not batch_end and alive(r, "batch", job.get("batch_lock")):
-        pending.append(("batch", job.get("batch_log")))
+
+    def sign_of_life(log):
+        return max([t for t in (mtime(log) if log else None, r.last) if t])
+
+    for step, expected, end in (("download", dl_expected, dl_end), ("batch", True, batch_end)):
+        log = job.get(f"{step}_log")
+        if started and expected and not end and alive(r, step, job.get(f"{step}_lock"),
+                                                      sign_of_life(log), now, quiet_of(job)):
+            pending.append((step, log))
     if pending:
         r.running = True
-        r.activity = max([t for t in (mtime(p) for _, p in pending if p) if t] + [r.last])
+        r.activity = max(sign_of_life(p) for _, p in pending)
         r.notes.append(f"{' and '.join(n for n, _ in pending)} still running")
     if any(m.startswith("discovery:") for m in own):
         r.counts["found"] = found                 # no discovery line: found is unknown, not 0
@@ -380,17 +424,34 @@ def audio_batch(job, now, zone, start) -> Result:
     log_t = mtime(job["batch_log"]) if job.get("batch_log") else None
     if log_t and r.last and log_t > r.last + dt.timedelta(minutes=1):
         r.last = log_t                            # the log moved on after the last finish
-        if alive(r, "batch", job.get("batch_lock")):
+        if alive(r, "batch", job.get("batch_lock"), log_t, now, quiet_of(job)):
             r.running, r.activity = True, log_t
             r.notes.append("still running")
     done, failed, toobig, unsent, by = 0, 0, 0, 0, {}
+    rows, unreadable = [], 0
     try:
-        rows = [json.loads(l) for l in read_text(os.path.join(out, "runs.jsonl")).splitlines() if l.strip()]
-    except (OSError, ValueError):
-        rows = []
+        text = read_text(os.path.join(out, "runs.jsonl"))
+    except FileNotFoundError:
+        text = ""                                 # no video finished yet: counts are zero
+    except (OSError, UnicodeDecodeError):
+        text = None
+        r.flag("FAIL", "runs.jsonl could not be read (counts unknown)")
+    for l in (text or "").splitlines():
+        if not l.strip():
+            continue
+        try:
+            row = json.loads(l)
+        except ValueError:
+            row = None
+        if isinstance(row, dict):
+            rows.append(row)
+        else:
+            unreadable += 1                       # count the good rows, report the bad
+    if unreadable:
+        r.flag("FAIL", f"{unreadable} unreadable runs.jsonl row(s)")
     future = 0
     for row in rows:
-        at = parse_time(row.get("at"), zone) if isinstance(row, dict) else None
+        at = parse_time(row.get("at"), zone)
         if not at or at < start:
             continue
         if at > now + FUTURE_SLACK:
@@ -453,22 +514,22 @@ def granicus_archive(job, now, zone, start) -> Result:
     if not isinstance(d, dict):
         return r
     r.last = parse_time(d.get("finished"), zone)
-    views = d.get("views") or {}
+    views = d.get("views")
 
     def count(v, k):
-        n = v.get(k, 0) if isinstance(v, dict) else None
+        n = v.get(k) if isinstance(v, dict) else None
         if isinstance(n, bool) or not isinstance(n, int):
             raise ValueError(k)
         return n
 
-    try:
-        if not isinstance(views, dict):
+    try:                                          # missing stats prove nothing: never "OK 0"
+        if not isinstance(views, dict) or not views:
             raise ValueError("views")
         found = sum(count(v, "listed") for v in views.values())
         saved = sum(count(v, "saved") for v in views.values())
         failed = sum(count(v, "failed") for v in views.values())
     except ValueError:
-        r.flag("FAIL", "record unreadable: a view is empty or not counted")
+        r.flag("FAIL", "record unreadable: no views, or a view without its listed/saved/failed counts")
         return r
     r.counts.update(found=found, downloaded=saved, failed=failed)
     r.breakdown["downloaded"] = ", ".join(f"{VIEW_KIND.get(k, 'view ' + k)} {count(v, 'saved')}"
@@ -492,7 +553,7 @@ def record(job, now, zone, start) -> Result:
     started = parse_time(d.get("started"), zone)
     if started and (not r.last or started > r.last):
         r.last = started
-        if alive(r, "the job", job.get("lock")):
+        if alive(r, "the job", job.get("lock"), mtime(job["path"]) or started, now, quiet_of(job)):
             r.running, r.activity = True, mtime(job["path"]) or started
             r.notes.append("still running")
         else:
@@ -509,7 +570,7 @@ def record(job, now, zone, start) -> Result:
         else:
             r.flag("FAIL", f"{res or 'no result'}" + (f" (exit {d['exit']})" if d.get("exit") else ""))
     if d.get("note"):
-        r.notes.append(str(d["note"])[:200])
+        r.notes.append(scrub(d["note"])[:200])
     return r
 
 
@@ -591,13 +652,19 @@ def check_disk(d) -> tuple[str, str]:
 
 
 def read_days(path) -> list[dt.date]:
-    """One YYYY-MM-DD per line ('#' comments), or a JSON list of dates or {"date": ...}."""
+    """One YYYY-MM-DD per line ('#' comments), or a JSON list of dates or {"date": ...}.
+    An empty list is an error: it would switch the missed-day alarm off without a word."""
     text = read_text(path)
     if text.lstrip().startswith("["):
         items = [x.get("date") if isinstance(x, dict) else x for x in json.loads(text)]
+        if any(not x for x in items):
+            raise ValueError("an entry with no date")
     else:
         items = [l.split("#")[0].strip() for l in text.splitlines()]
-    return sorted({dt.date.fromisoformat(str(x)[:10]) for x in items if x})
+    days = sorted({dt.date.fromisoformat(str(x)[:10]) for x in items if x})
+    if not days:
+        raise ValueError("no session days listed")
+    return days
 
 
 CHAMBERS = ("senate", "assembly")
@@ -605,11 +672,15 @@ CHAMBERS = ("senate", "assembly")
 
 def floor_transcripts(out) -> dict:
     """{chamber: {date}} of the floor transcripts the batch finished (out/<id>.meta.json, written
-    only once every step's output is whole). A joint session counts for both chambers."""
+    only once every step's output is whole). A joint session counts for both chambers.
+    Only a known date counts: an Assembly clip's date is the Granicus record's; a Senate video's
+    must come from its title (date_source "title"), never the upload-day guess."""
     found = {c: set() for c in CHAMBERS}
     for f in glob.glob(os.path.join(out, "*.meta.json")):
         m = read_json(f)
         if not isinstance(m, dict) or m.get("kind") != "floor":
+            continue
+        if not assembly.is_assembly(os.path.basename(f)) and m.get("date_source") != "title":
             continue
         try:
             day = dt.date.fromisoformat(str(m.get("event_date")))
@@ -631,6 +702,23 @@ def senate_floor_videos(cfg) -> set:
             day = titles.title_date(title)
             if day and titles.title_kind(title) == "floor":
                 days.add(day)
+    return days
+
+
+def assembly_captioned_floor(cfg) -> set:
+    """Dates of Assembly floor clips whose Granicus captions are usable (assembly.py's rule:
+    marked "yes" and not thin). The default batch skips those clips, so their captions are the
+    day's record."""
+    root = cfg.get("archive_root")
+    if not root:
+        return set()
+    days = set()
+    for c in assembly.clips([root], None, "all"):
+        if c["kind_name"] == "floor" and c["caption_status"] == "yes":
+            try:
+                days.add(dt.date.fromisoformat(c["date"]))
+            except ValueError:
+                pass
     return days
 
 
@@ -704,7 +792,7 @@ def check_session_days(cfg, now) -> list[tuple[str, str]]:
         try:
             days = read_days(cfg[c]["days"])
         except (OSError, ValueError, TypeError, AttributeError, UnicodeDecodeError):
-            lines.append(("FAIL", f"Session days: the {c} list of session days could not be read"))
+            lines.append(("FAIL", f"Session days: the {c} list of session days could not be read or is empty"))
             continue
         due = [d for d in days if d <= deadline and (first is None or d >= first) and (d, c) not in acks]
         if not due:
@@ -712,20 +800,24 @@ def check_session_days(cfg, now) -> list[tuple[str, str]]:
         out = cfg[c]["out"]
         if out not in transcripts:
             transcripts[out] = floor_transcripts(out)
-        done = transcripts[out][c]
+        done = transcripts[out][c] | (assembly_captioned_floor(cfg[c]) if c == "assembly" else set())
         videos = senate_floor_videos(cfg[c]) if c == "senate" else assembly_floor_videos(cfg[c])
         for d in due:
             if d in done:
                 continue
             what = ("floor video saved, no transcript yet" if videos and d in videos
                     else "no floor video saved and no transcript")
+            fix = "a transcript, usable captions or" if c == "assembly" else "a transcript or"
             lines.append(("FAIL", f"Session day {d.isoformat()} {c}: {what}"
-                                  " (clears with a transcript or a line in the acknowledged file)"))
+                                  f" (clears with {fix} a line in the acknowledged file)"))
     return lines
 
 
 def report(cfg, now) -> list[tuple[str, str]]:
-    zone = ZoneInfo(cfg.get("clock_zone") or "America/New_York")
+    try:
+        zone = ZoneInfo(cfg.get("clock_zone") or "America/New_York")
+    except (ZoneInfoNotFoundError, ValueError, TypeError):
+        raise ConfigError(f"clock_zone {cfg.get('clock_zone')!r} is not a known time zone") from None
     jobs = cfg.get("jobs")
     if not isinstance(jobs, list) or not jobs:
         raise ConfigError("'jobs' must be a non-empty list")

@@ -93,7 +93,8 @@ class Base(unittest.TestCase):
              "date": NIGHT, "hours": 1, "minutes": 7, "result": "failed", "step": "asr", "reason": "exit 1"},
         ]))
         self.write(os.path.join(out, "aaaaaaaaaaa.meta.json"), json.dumps(
-            {"meta_version": 2, "chamber": "senate", "kind": "floor", "event_date": NIGHT}))
+            {"meta_version": 2, "chamber": "senate", "kind": "floor", "event_date": NIGHT,
+             "date_source": "title"}))
         self.write(os.path.join(out, "unresolved.json"), json.dumps(
             {"at": "2027-01-07T02:09:59", "failed": [], "over_max_hours": [],
              "too_big": ["asm-9701"], "unsent": [], "no_audio": []}))
@@ -659,6 +660,144 @@ class Example(Base):
         code, lines = self.report(cfg)
         self.assertEqual(code, 0, "\n".join(lines))
         self.assertEqual(len(lines), 1 + 3 + 2)
+
+
+class ReviewRound2(Base):
+    """Fixes from the second adversarial review (#177)."""
+    LATER = "2027-01-08T05:00:00-05:00"
+
+    def day_lines(self, lines):
+        return [l for l in lines if "Session day" in l]
+
+    # session days -------------------------------------------------------------------------------
+    def test_captioned_assembly_floor_session_covers_the_day(self):
+        """The default batch skips clips with usable captions: their captions are the record."""
+        d = self.s.add_clip(self.archive_root, "sessions", NIGHT, 9701, hours=1.0, captions="yes")
+        self.write(os.path.join(d, "captions.vtt"), "WEBVTT\n\n1\n00:00:00.000 --> 00:59:59.000\n"
+                   + " ".join(["word"] * 2400) + "\n")
+        code, lines = self.report(now=self.LATER)
+        self.assertFalse(self.day_lines(lines), lines)
+
+    def test_thin_or_hearing_captions_do_not_cover_the_day(self):
+        d = self.s.add_clip(self.archive_root, "sessions", NIGHT, 9701, hours=1.0, captions="yes")
+        self.write(os.path.join(d, "captions.vtt"), "WEBVTT\n\nonly a few words\n")
+        h = self.s.add_clip(self.archive_root, "hearings", NIGHT, 9702, hours=1.0, captions="yes")
+        self.write(os.path.join(h, "captions.vtt"), "WEBVTT\n\n" + " ".join(["word"] * 2400) + "\n")
+        code, lines = self.report(now=self.LATER)
+        self.assertTrue(self.line(lines, "Session day 2027-01-06 assembly").startswith("FAIL"), lines)
+
+    def test_upload_date_guess_does_not_clear_a_day(self):
+        self.write(os.path.join(self.s.diar, "out", "aaaaaaaaaaa.meta.json"), json.dumps(
+            {"meta_version": 2, "chamber": "senate", "kind": "floor", "event_date": NIGHT,
+             "date_source": "upload"}))
+        code, lines = self.report(now=self.LATER)
+        self.assertTrue(self.line(lines, "Session day 2027-01-06 senate").startswith("FAIL"), lines)
+
+    def test_empty_session_day_list_is_a_failure(self):
+        for text in ("", "# nothing yet\n", "[]", "[{}]"):
+            self.write(self.session_days, text)
+            code, lines = self.report(now=self.LATER)
+            self.assertNotEqual(code, 0, text)
+            hit = [l for l in lines if "senate list" in l]
+            self.assertTrue(hit and hit[0].startswith("FAIL"), (text, lines))
+
+    # records ------------------------------------------------------------------------------------
+    def test_truncated_runs_row_is_a_failure_and_good_rows_count(self):
+        p = os.path.join(self.s.diar, "out", "runs.jsonl")
+        with open(p) as f:
+            text = f.read()
+        self.write(p, text + '{"at": "2027-01-07T01:30:00", "id": "dd')
+        code, lines = self.report()
+        l = self.line(lines, "Transcription")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("transcribed 1", l)
+        self.assertIn("1 unreadable runs.jsonl row", l)
+
+    def test_done_record_without_stats_is_a_failure(self):
+        for views in (None, {}, {"6": {}}, {"6": {"listed": 3}}):
+            self.write(os.path.join(self.archive_state, "last-run.json"), json.dumps(
+                {"finished": utc("2027-01-06T21:40:00-05:00"), "result": "done", "views": views}))
+            code, lines = self.report()
+            l = self.line(lines, "Assembly archive")
+            self.assertTrue(l.startswith("FAIL"), (views, l))
+
+    # running without a lock ---------------------------------------------------------------------
+    def test_no_lock_and_quiet_log_is_not_still_running(self):
+        """Batch died at 01:00, checked at 05:00, no lock: not 'still running' for 6 hours."""
+        log = self.read_log()
+        self.nightly_log(log[:-1])
+        self.write(os.path.join(self.s.diar, "out", "unresolved.json"),
+                   json.dumps({"at": "2027-01-05T23:10:00", "failed": []}))
+        self.write(os.path.join(self.s.diar, "run_all.log"), "x\n", mtime="2027-01-07T01:00:00-05:00")
+        cfg = self.load_config()
+        for j in cfg["jobs"]:
+            j["stall_hours"] = 6
+        code, lines = self.report(cfg)
+        self.assertEqual(code, 1, "\n".join(lines))
+        for name in ("Senate nightly", "Transcription"):
+            l = self.line(lines, name)
+            self.assertTrue(l.startswith("FAIL"), l)
+            self.assertNotIn("still running", l)
+
+    # nightly log timestamps ---------------------------------------------------------------------
+    def test_future_step_line_is_a_failure(self):
+        log = self.read_log()
+        log[-1] = "2099-01-07 02:10:00 batch: finished (see the unresolved line in run_all.log)"
+        self.nightly_log(log)
+        code, lines = self.report()
+        l = self.line(lines, "Senate nightly")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("future", l)
+
+    def test_duplicate_launch_during_discovery_keeps_the_run_whole(self):
+        log = self.read_log()
+        self.nightly_log(log[:6] + [
+            f"{NIGHT} 21:00:20 nightly start",
+            f"{NIGHT} 21:00:21 nightly: another nightly run is in discovery; this one stops (nothing started)",
+        ] + log[6:])
+        code, lines = self.report()
+        l = self.line(lines, "Senate nightly")
+        self.assertTrue(l.startswith("OK"), l)
+        self.assertIn("found 3", l)
+
+    def test_old_bad_time_is_ignored_and_new_malformed_start_fails(self):
+        log = self.read_log()
+        self.nightly_log(["2026-13-45 21:00:01 nightly start"] + log)
+        code, lines = self.report()
+        self.assertTrue(self.line(lines, "Senate nightly").startswith("OK"), lines)
+        self.nightly_log(log + ["2027-1-07 03:00:00 nightly start"])
+        code, lines = self.report()
+        l = self.line(lines, "Senate nightly")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("unreadable time", l)
+
+    def test_log_fail_line_does_not_copy_the_folder_path(self):
+        log = self.read_log()
+        self.nightly_log(log + [f"2027-01-07 04:00:00 nightly start",
+                                f"2027-01-07 04:00:00 FAIL audio folder {self.s.audio} is missing (not mounted?); nothing run"])
+        code, lines = self.report()
+        l = self.line(lines, "Senate nightly")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("audio folder", l)
+        for x in lines:
+            self.assertNotIn(self.s.root, x)
+            self.assertNotIn(self.s.audio, x)
+
+    # audio root, clock zone ---------------------------------------------------------------------
+    def test_empty_year_folder_is_not_evidence(self):
+        empty = os.path.join(self.s.root, "unmounted")
+        os.makedirs(os.path.join(empty, "2027"))
+        cfg = self.job("Senate nightly", audio_root=empty)
+        code, lines = self.report(cfg)
+        l = self.line(lines, "Senate nightly")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("not mounted", l)
+
+    def test_unknown_clock_zone_is_a_config_error(self):
+        for zone in ("Mars/Olympus", "../etc"):
+            code, lines = self.report(self.load_config() | {"clock_zone": zone})
+            self.assertEqual(code, 2, (zone, lines))
+            self.assertTrue(lines[0].startswith("FAIL Config"), lines)
 
 
 class PublicHygiene(unittest.TestCase):

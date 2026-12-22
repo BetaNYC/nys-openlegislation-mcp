@@ -11,12 +11,15 @@ groundwork for #155 step 2 (video times for each floor-transcript moment).
 Machine names and the cookie file come from environment settings (see each script's header).
 The two folders do too, read through `folders.py` (and `folders.sh` for the shell scripts):
 `SENATE_AUDIO_ROOT` (downloaded audio, one folder per calendar year) and `SENATE_DIARIZE_HOME`
-(the scripts, `out/`, `work/` and logs). Set both in the scheduled job: the shell scripts have no
-default (since 2026-12-22) and stop with exit 2, saying why on stderr (and in `nightly.log` when
-that folder is usable), when a folder is unset, missing or empty. `preflight.py` checks the job's
-settings the same way (`folders`). An older job that relied on a default must add both. In Python
-(`folders.py`) an unset folder falls back to a neutral placeholder (`~/legislature-audio`,
-`~/legislature-pipeline`) only so that modules import; each step then reports the folder missing. YouTube sign-in is used only when
+(the scripts, `out/`, `work/` and logs). Set both in the scheduled job: there is no default
+(since 2026-12-22). Each folder holds a marker file, `.pipeline-folder`, that the install step
+writes (`audio` in the audio folder, `pipeline` in the scripts folder). Every script, shell or
+Python, stops with exit 2 and says why (on stderr, and in `nightly.log` when the scripts folder is
+usable) when a folder is unset, missing or has no marker: a missing marker means a disk that is not
+mounted or the wrong folder. A new, empty folder with its marker is fine. `preflight.py` checks
+the job's settings the same way (`folders`). An older job that relied on a default must add both
+settings and the markers. In Python (`folders.py`) an unset folder falls back to a neutral
+placeholder only so that modules import; nothing runs or is created there. YouTube sign-in is used only when
 `COOKIES` names a cookie file; there is no default, and without it the log says "COOKIES not set:
 downloading without sign-in". The scripts
 are tested offline (see "Tests and the rehearsal"), not yet in CI. Nothing here is in the npm
@@ -202,12 +205,14 @@ video is still found. Known means: in any year's `urls.txt`, `done.txt` or `skip
   listed is still filed; those videos do not count as the place to stop until a later listing
   gets past them, so a failed page 2 is listed again next time); 2 the audio folder is missing (it is never created, it may be an
   unmounted disk); 3 bot check; 10 another discovery is running.
-- First listing on a folder (nothing known yet): a short or empty page proves nothing, so the
-  first run files what it saw and exits 1, recording `first_listing` (`incomplete`, how many videos
-  it saw, the oldest one) in `discovery.json`. Each later run walks past known videos until it has
-  seen that oldest video or as many videos; only a short page after that ends the listing (exit 0)
-  and clears the record. If a video was deleted from the channel in between, a run can stay
-  incomplete; remove `first_listing` from `discovery.json` by hand after checking.
+- First listing on a folder (nothing known yet): the whole channel in one yt-dlp call (no paging,
+  so a 6,000-video channel takes one night, not eleven). It counts as complete (exit 0) only on
+  positive evidence of the end: yt-dlp reports the entry count, which it fills in for a channel only
+  once its walk ran out of entries, and the walk listed that many videos. A short or empty listing
+  proves nothing, even twice at the same spot: the run files what it saw, exits 1 and records
+  `first_listing` (`incomplete`, how many it saw) in `discovery.json`; the next run lists the whole
+  channel again. A video deleted in between does not matter. Limit: if YouTube itself stopped
+  serving the channel's pages early, yt-dlp would count what it got.
 
 ## Downloads: retries, the shared lock and the cooldown
 
@@ -302,7 +307,9 @@ The main machine runs it: discovery, the Senate download (the YouTube login stay
 transcription. A helper machine never downloads from YouTube.
 
 1. Pick the two folders and copy the scripts (with `folders.py` and `folders.sh`) into the scripts
-   folder on the main machine.
+   folder on the main machine. Mark each folder once, so a script can tell it is the right one and
+   mounted: `echo pipeline > <scripts folder>/.pipeline-folder` and
+   `echo audio > <audio folder>/.pipeline-folder`.
    nightly.sh starts the batch with the nightly job's own environment, so the batch settings
    (`ASSEMBLY`, and never `YEARS` or `SEND_TO` here) go in that job.
 2. Copy `launchd/audio-nightly.plist.example` to `~/Library/LaunchAgents/<label>.plist`, using
@@ -334,7 +341,9 @@ own process, so the models leave memory between videos, and the batch holds noth
 1. On the helper, make the scripts folder (`SENATE_DIARIZE_HOME`) with `out/`, `work/` and `models/`, copy the models,
    `work/steno/`, `work/members.json` and `out/lib_floor.npz` from the main machine, and build the
    Python environment (`mlx-whisper sherpa-onnx soundfile scipy numpy scikit-learn`). The audio
-   must be at `<SENATE_AUDIO_ROOT>/<year>/`.
+   must be at `<SENATE_AUDIO_ROOT>/<year>/`. Mark both folders as on the main machine
+   (`echo pipeline > .pipeline-folder` in the scripts folder, `echo audio > .pipeline-folder` in
+   the audio folder).
 2. Copy the main machine's `out/*.named.thr0.6.json` and `out/*.failed` to the helper, so it skips
    videos already done.
 3. Set `SHARED` on both machines (the same folder): the main machine takes every year, and only
@@ -353,8 +362,9 @@ own process, so the models leave memory between videos, and the batch holds noth
 6. Stop it early: `touch <SENATE_DIARIZE_HOME>/STOP` finishes the current video and exits.
 
 If the main machine is still downloading those years, run `helper_loop.sh` instead of
-`run_all.py` (point the job's `ProgramArguments` at `/bin/zsh helper_loop.sh` and add `MAIN`; `MAIN_AUDIO_ROOT` and `MAIN_DIARIZE_HOME` name the main machine's folders
-when they differ from the helper's).
+`run_all.py` (point the job's `ProgramArguments` at `/bin/zsh helper_loop.sh` and add `MAIN`,
+`MAIN_AUDIO_ROOT` and `MAIN_DIARIZE_HOME`, the main machine's folders; all three are required and
+have no default, and a missing one stops it with exit 2 and the reason).
 Every 15 minutes it copies new audio and the main machine's finished-video markers to the helper,
 runs `run_all.py`, and stops once nothing is left and each year's `retry.log` on the main machine
 says "<year> list finished". The same `STOP` file stops it.

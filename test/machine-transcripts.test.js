@@ -142,6 +142,29 @@ for (const [what, change, why] of refused) {
   });
 }
 
+// #177 review (G, MED): a video carries its own date's session year. The session clock allows a
+// bill's next or previous session on some dates (prefiles, late action); a recording never.
+for (const [eventDate, sessionYear] of [["2027-01-06", 2025], ["2027-01-06", 2001], ["2027-01-06", 2029], ["2028-11-20", 2029], ["2029-01-05", 2027]]) {
+  test(`refused: a video on ${eventDate} filed under session ${sessionYear}`, () => {
+    const r = load(FILES.senate);
+    const k = { ...r.data_key, event_date: eventDate, session_year: sessionYear };
+    // A data key consistent in every other field, so only the session year is wrong.
+    let built = null;
+    try { built = dataKey({ ...k, title: r.media.title }); } catch { built = null; }
+    r.data_key = built ? Object.fromEntries(Object.keys(r.data_key).map((f) => [f, built[f]])) : k;
+    r.sitting_id = `${r.data_key.chamber}:${eventDate}:${r.data_key.kind}:${r.data_key.session_type}:1`;
+    assert.match(errorsOf(r, FILES.senate).join("; "), /session/);
+  });
+}
+
+test("accepted: a video on 2027-01-06 filed under its own session, 2027", () => {
+  const r = load(FILES.senate);
+  const built = dataKey({ ...r.data_key, event_date: "2027-01-06", session_year: 2027, title: r.media.title });
+  r.data_key = Object.fromEntries(Object.keys(r.data_key).map((f) => [f, built[f]]));
+  r.sitting_id = `${r.data_key.chamber}:2027-01-06:${r.data_key.kind}:${r.data_key.session_type}:1`;
+  assert.deepEqual(errorsOf(r, FILES.senate).filter((e) => /session/.test(e) && !/sitting/.test(e)), []);
+});
+
 test("refused: an Assembly recording with a speaker name guess (no Assembly voiceprint library yet, #189)", () => {
   const r = load(FILES.assembly);
   r.segments[0].speaker = { label: "SPEAKER_00", name_guess: "Speaker Heastie", name_source: "cue", confidence: null };

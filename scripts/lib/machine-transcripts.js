@@ -24,7 +24,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { dataKey, sourceIdOf } from "./session-clock.js";
+import { dataKey, sessionYearForDate, sourceIdOf } from "./session-clock.js";
 import { nyStamp } from "./ny-time.js";
 import { SCHEMA_VERSION } from "./corpus-schema.js";
 
@@ -165,6 +165,14 @@ export function validateExport(rec, { fileName } = {}) {
       }
     } catch (err) {
       errors.push(`data_key: ${err.message}`);
+    }
+    // A recording belongs to the Legislature sitting on its date. The clock lets a bill's record
+    // name the next session (a prefile) or the one before (late action); a video never (#177 review).
+    try {
+      const own = sessionYearForDate(rec.data_key.event_date);
+      if (rec.data_key.session_year !== own) errors.push(`data_key.session_year is ${JSON.stringify(rec.data_key.session_year)}, but a recording on ${rec.data_key.event_date} belongs to session ${own}`);
+    } catch {
+      // the event_date error is reported by dataKey above
     }
     if (sourceId && rec.data_key.source_id !== sourceId) errors.push(`data_key.source_id is not the file's source_id`);
     const sm = SITTING_ID.exec(typeof rec.sitting_id === "string" ? rec.sitting_id : "");

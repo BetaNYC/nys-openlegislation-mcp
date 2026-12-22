@@ -24,7 +24,8 @@ import export_transcripts as ex  # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "test", "fixtures", "machine-transcripts")
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
-NOW = "2027-01-07T04:15:00-05:00"
+NOW = "2027-01-28T04:15:00-05:00"
+# after every fixture date (the joint hearing is Jan 27): a video is never published before its day
 import datetime as _dt  # noqa: E402
 
 
@@ -69,10 +70,10 @@ class Source:
     def close(self):
         self.s.close()
 
-    def finish(self, vid, meta, words, turns=None, guests=None, done=True):
+    def finish(self, vid, meta, words, turns=None, guests=None, done=True, asr_extra=None):
         """The outputs run_all.py certifies, then its manifest, then the done marker."""
         o = lambda ext: os.path.join(self.out, vid + ext)  # noqa: E731
-        write(o(".asr.json"), {"id": vid, "model": "whisper-large-v3-turbo (mlx)", "words": words})
+        write(o(".asr.json"), {"id": vid, "model": "whisper-large-v3-turbo (mlx)", **(asr_extra or {}), "words": words})
         os.utime(o(".asr.json"), (ASR_TIME, ASR_TIME))
         with open(o(".titanetsent.emb.npy"), "wb") as f:
             f.write(b"\x93NUMPY fixture")
@@ -87,16 +88,29 @@ class Source:
         if done:
             open(os.path.join(self.out, "done", vid), "a").close()
 
-    def senate(self, vid, title, date, kind, chamber, duration, turns, published=None, guests=None, year=None):
+    def senate(self, vid, title, date, kind, chamber, duration, turns, published=None, guests=None, year=None,
+               date_source="title", asr_extra=None, session_year=None):
         info = {"id": vid, "title": title, "duration": duration}
         if published is not None:
             info["timestamp"] = published
         write(os.path.join(self.s.year_dir(year or int(date[:4])), f"{vid}.info.json"), info)
-        meta = {"meta_version": 2, "id": vid, "title": title, "hours": round(duration / 3600, 2), "date_source": "title",
+        meta = {"meta_version": 2, "id": vid, "title": title, "hours": round(duration / 3600, 2), "date_source": date_source,
                 "chamber": chamber, "kind": kind, "source_id": f"yt:{vid}", "event_date": date,
-                "calendar_year": int(date[:4]) if date else None, "session_year": None, "term_year": None}
+                "calendar_year": int(date[:4]) if date else None, "session_year": session_year, "term_year": None}
+        if date_source is None:
+            del meta["date_source"]
         words = [{"s": t["s"], "e": t["e"], "w": "x", "p": 1} for t in turns]
-        self.finish(vid, meta, words, turns=turns, guests=guests)
+        self.finish(vid, meta, words, turns=turns, guests=guests, asr_extra=asr_extra)
+
+    def rewrite_meta(self, vid, **changes):
+        """run_all.py writes new metadata for a video (and its manifest again)."""
+        p = os.path.join(self.out, vid + ".meta.json")
+        m = load(p)
+        m.update(changes)
+        write(p, m)
+        files = sorted(f for f in os.listdir(self.out) if f.startswith(vid + ".") and not f.endswith(".manifest.json"))
+        write(os.path.join(self.out, vid + ".manifest.json"),
+              {"id": vid, "files": [{"name": f, "bytes": os.path.getsize(os.path.join(self.out, f))} for f in files]})
 
     def assembly(self, clip, title, date, kind_dir, view, seconds, words, sha=None, chamber="assembly", hours=1.0):
         d = self.s.add_clip(self.archive, kind_dir, date, clip, hours=hours)
@@ -208,7 +222,7 @@ class Export(unittest.TestCase):
         fixture_day(self.src)
         r = self.src.run()
         gen = self.src.latest()
-        self.assertRegex(os.path.basename(gen), r"^mt-2027-01-07-0123456$")
+        self.assertRegex(os.path.basename(gen), r"^mt-2027-01-28-0123456$")
         m = load(os.path.join(gen, "manifest.json"))
         self.assertEqual(set(m), {"format", "kind", "generation", "created_at", "files", "counts"})
         self.assertEqual((m["format"], m["kind"], m["generation"]), (1, "machine-transcript-export", os.path.basename(gen)))
@@ -240,7 +254,8 @@ class Export(unittest.TestCase):
         os.remove(os.path.join(self.src.out, "noManifest1.manifest.json"))
         r = self.src.run()
         self.assertEqual(r["exported"], [])
-        self.assertEqual(sorted(r["pending"]), ["halfAsr0001", "noManifest1", "notDone0001", "shortFile01"])
+        self.assertEqual(sorted(p["id"] for p in r["pending"]), ["halfAsr0001", "noManifest1", "notDone0001", "shortFile01"])
+        self.assertTrue(all(p["reason"] for p in r["pending"]))
         self.assertIsNone(r["generation"])
         self.assertFalse(os.path.exists(os.path.join(self.src.export_dir, "LATEST")))
 
@@ -270,9 +285,9 @@ class Export(unittest.TestCase):
         self.assertEqual(again["exported"], [])
         self.assertEqual(len(again["unchanged"]), 4)
         self.assertEqual(self.src.latest(), gen1)
-        # one recording's words change: only that file is exported again; the rest are carried over
+        # one recording's words change: only that file is exported again; the rest are linked
         self.src.change_turn("fixtureSen1", "Good morning. The Senate will come to order, again.")
-        third = self.src.run(now="2027-01-08T04:15:00-05:00")
+        third = self.src.run(now="2027-01-29T04:15:00-05:00")
         self.assertEqual(third["exported"], ["yt:fixtureSen1"])
         gen3 = self.src.latest()
         self.assertNotEqual(gen3, gen1)
@@ -287,15 +302,18 @@ class Export(unittest.TestCase):
         self.src.run()
         self.src.change_turn("fixtureSen1", "Changed.")
         r = self.src.run()
-        self.assertEqual(r["generation"], "mt-2027-01-07-0123456-2")
+        self.assertEqual(r["generation"], "mt-2027-01-28-0123456-2")
 
-    def test_a_recording_gone_from_out_is_carried_over(self):
+    def test_a_recording_gone_from_out_drops_out_and_is_listed_retracted(self):
         fixture_day(self.src)
         self.src.run()
         shutil.move(os.path.join(self.src.out, "asm-970001.meta.json"), os.path.join(self.src.s.root, "moved.json"))
-        self.src.change_turn("fixtureSen1", "Changed.")
-        self.src.run()
-        self.assertTrue(os.path.exists(os.path.join(self.src.latest(), "granicus_970001.machine-transcript.json")))
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertIsNotNone(r["generation"])          # a retraction alone makes a new generation
+        self.assertEqual(r["exported"], [])
+        self.assertFalse(os.path.exists(os.path.join(self.src.latest(), "granicus_970001.machine-transcript.json")))
+        self.assertEqual([x["source_id"] for x in r["retracted"]], ["granicus:970001"])
+        self.assertNotIn("carried", r)
 
     # --- the field mapping ----------------------------------------------------------------------
     def test_segments_whole_milliseconds_ordered_inside_the_recording(self):
@@ -308,7 +326,7 @@ class Export(unittest.TestCase):
         self.src.run()
         segs = self.src.exported("yt:timesTest01")["segments"]
         self.assertEqual([(s["i"], s["start_s"], s["end_s"], s["text"]) for s in segs],
-                         [(0, 0.123, 2.001, "one"), (1, 2.001, 4.0, "two three"), (2, 9.0, 10, "four")])
+                         [(0, 0.123, 2.001, "one"), (1, 2.001, 4.0, "two three"), (2, 9.0, 12.5, "four")])
 
     def test_long_turns_are_split_under_the_text_limit(self):
         text = " ".join(["word"] * 9000)  # 44,999 characters
@@ -383,7 +401,190 @@ class Export(unittest.TestCase):
                            env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("exported 4", r.stdout)
-        self.assertTrue(os.path.basename(self.src.latest()).startswith("mt-2027-01-07-0123456"))
+        self.assertTrue(os.path.basename(self.src.latest()).startswith("mt-2027-01-28-0123456"))
+
+
+def one_turn(voice=0, s=0, e=5, text="Good morning."):
+    return {"s": s, "e": e, "voice": voice, "name": None, "name_source": None, "text": text}
+
+
+class KnownDates(unittest.TestCase):
+    """Only a known date (from the title, or an official list) is published; a guess waits (#177 review)."""
+
+    def setUp(self):
+        self.src = Source()
+
+    def tearDown(self):
+        self.src.close()
+
+    def test_upload_date_guess_is_held_back_as_pending_with_a_reason(self):
+        # uploaded Dec 31 2026 at 10 pm New York: Jan 1 in UTC. A guess, never published.
+        self.src.senate("uploadGuess", "Senator remarks", "2027-01-01", "event", "senate", 600, [one_turn()],
+                        published=epoch("2026-12-31T22:00:00-05:00"), date_source="upload", year=2026)
+        r = self.src.run(now="2027-01-02T04:15:00-05:00")
+        self.assertEqual(r["exported"], [])
+        self.assertIsNone(r["generation"])
+        self.assertEqual([p["id"] for p in r["pending"]], ["uploadGuess"])
+        self.assertIn("upload", r["pending"][0]["reason"])
+        rep = load(os.path.join(self.src.export_dir, "unexportable.json"))
+        self.assertEqual(rep["pending"], r["pending"])
+
+    def test_no_stated_date_source_is_held_back(self):
+        self.src.senate("noDateSrc01", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()],
+                        date_source=None)
+        r = self.src.run()
+        self.assertEqual(r["exported"], [])
+        self.assertEqual([p["id"] for p in r["pending"]], ["noDateSrc01"])
+
+    def test_title_date_dec_31_evening_stays_in_the_2025_session(self):
+        self.src.senate("decEveFloor", "Senate Session 12/31/2026", "2026-12-31", "floor", "senate", 600, [one_turn()],
+                        published=epoch("2026-12-31T22:30:00-05:00"), year=2026)
+        r = self.src.run(now="2027-01-01T04:15:00-05:00")
+        self.assertEqual(r["exported"], ["yt:decEveFloor"])
+        rec = self.src.exported("yt:decEveFloor")
+        self.assertEqual((rec["data_key"]["session_year"], rec["data_key"]["calendar_year"]), (2025, 2026))
+        self.assertEqual(rec["media"]["published_at"], "2026-12-31T22:30:00-05:00")
+        self.assertTrue(rec["sitting_id"].startswith("senate:2026-12-31:"))
+
+    def test_a_2027_dated_video_seen_before_its_day_is_not_published_early(self):
+        self.src.senate("earlyFloor1", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()])
+        r = self.src.run(now="2026-12-31T23:00:00-05:00")
+        self.assertEqual(r["exported"], [])
+        self.assertEqual([p["id"] for p in r["pending"]], ["earlyFloor1"])
+        self.assertIn("after today", r["pending"][0]["reason"])
+        r = self.src.run(now="2027-01-07T04:15:00-05:00")
+        self.assertEqual(r["exported"], ["yt:earlyFloor1"])
+        self.assertEqual(self.src.exported("yt:earlyFloor1")["data_key"]["session_year"], 2027)
+
+    def test_metadata_session_year_that_disagrees_with_the_clock_is_unexportable(self):
+        self.src.senate("wrongYear01", "Senate Session 12/30/2026", "2026-12-30", "floor", "senate", 600, [one_turn()],
+                        session_year=2027, year=2026)
+        r = self.src.run(now="2027-01-01T04:15:00-05:00")
+        self.assertEqual([u["id"] for u in r["unexportable"]], ["wrongYear01"])
+        self.assertIn("session clock", r["unexportable"][0]["reason"])
+
+
+class Retraction(unittest.TestCase):
+    """A record this run cannot vouch for drops out of the next generation and is listed (#177 review)."""
+
+    def setUp(self):
+        self.src = Source()
+        fixture_day(self.src)
+        self.src.run()
+
+    def tearDown(self):
+        self.src.close()
+
+    def test_a_record_whose_date_becomes_a_guess_is_retracted(self):
+        self.src.rewrite_meta("fixtureSen1", date_source="upload")
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        gen = self.src.latest()
+        self.assertFalse(os.path.exists(os.path.join(gen, "yt_fixtureSen1.machine-transcript.json")))
+        self.assertEqual(len([f for f in os.listdir(gen) if f.endswith(".machine-transcript.json")]), 3)
+        self.assertEqual([x["source_id"] for x in r["retracted"]], ["yt:fixtureSen1"])
+        self.assertIn("upload", r["retracted"][0]["reason"])
+        rep = load(os.path.join(self.src.export_dir, "unexportable.json"))
+        self.assertEqual(rep["retracted"], r["retracted"])
+
+    def test_a_record_that_becomes_unexportable_is_retracted(self):
+        self.src.rewrite_meta("fixtureSen1", title="Senate Session 01/06/2027 /Users/someone/x")
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertFalse(os.path.exists(os.path.join(self.src.latest(), "yt_fixtureSen1.machine-transcript.json")))
+        self.assertEqual([x["source_id"] for x in r["retracted"]], ["yt:fixtureSen1"])
+
+    def test_nothing_retracted_when_nothing_changed(self):
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertEqual(r["retracted"], [])
+        self.assertIsNone(r["generation"])
+
+
+class SittingKey(unittest.TestCase):
+    """Recordings are one sitting only when their title topics are the same (#177 review)."""
+
+    def setUp(self):
+        self.src = Source()
+
+    def tearDown(self):
+        self.src.close()
+
+    def test_education_and_higher_education_are_two_sittings(self):
+        self.src.senate("eduHearing1", "Joint Legislative Budget Hearing on Education", "2027-02-03", "hearing", "joint",
+                        600, [one_turn()])
+        self.src.senate("higherEdHr1", "Joint Legislative Budget Hearing on Higher Education", "2027-02-03", "hearing",
+                        "joint", 600, [one_turn()])
+        r = self.src.run(now="2027-02-04T04:15:00-05:00")
+        self.assertEqual(r["unexportable"], [])
+        a, b = self.src.exported("yt:eduHearing1"), self.src.exported("yt:higherEdHr1")
+        self.assertNotEqual(a["sitting_id"], b["sitting_id"])
+
+    def test_a_title_with_no_topic_does_not_join_a_sitting_that_has_one(self):
+        self.src.senate("financeCmte", "Senate Standing Committee on Finance", "2027-01-13", "committee", "senate",
+                        600, [one_turn()])
+        self.src.senate("bareCmte001", "Senate Committee Meeting", "2027-01-13", "committee", "senate", 600, [one_turn()])
+        r = self.src.run(now="2027-01-14T04:15:00-05:00")
+        self.assertEqual(r["exported"], ["yt:financeCmte"])
+        self.assertEqual([u["id"] for u in r["unexportable"]], ["bareCmte001"])
+
+    def test_two_parts_of_one_floor_session_are_one_sitting(self):
+        self.src.senate("floorPart01", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()])
+        self.src.senate("floorPart02", "Senate Session 01/06/2027 Part 2", "2027-01-06", "floor", "senate", 600, [one_turn()])
+        self.src.run()
+        self.assertEqual(self.src.exported("yt:floorPart01")["sitting_id"], self.src.exported("yt:floorPart02")["sitting_id"])
+
+
+class SmallFixes(unittest.TestCase):
+    def setUp(self):
+        self.src = Source()
+
+    def tearDown(self):
+        self.src.close()
+
+    def test_text_past_the_listed_duration_keeps_its_own_speaker(self):
+        turns = [one_turn(0, 0, 5, "first"), one_turn(1, 12, 14, "second")]
+        self.src.senate("pastTheEnd1", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 10, turns)
+        self.src.run()
+        rec = self.src.exported("yt:pastTheEnd1")
+        self.assertEqual([(s["text"], s["speaker"]["label"]) for s in rec["segments"]],
+                         [("first", "SPEAKER_00"), ("second", "SPEAKER_01")])
+        self.assertEqual(rec["media"]["duration_s"], 14)
+
+    def test_asr_pieces_mark_the_record_chunked(self):
+        self.src.senate("piecesAsr01", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()],
+                        asr_extra={"pieces": {"count": 3, "piece_seconds": 1800, "overlap_seconds": 20}})
+        self.src.senate("chunkedOld1", "Senate Session 01/07/2027", "2027-01-07", "floor", "senate", 600, [one_turn()],
+                        asr_extra={"chunked": True})
+        self.src.senate("wholeAsr001", "Senate Session 01/08/2027", "2027-01-08", "floor", "senate", 600, [one_turn()])
+        self.src.run(now="2027-01-09T04:15:00-05:00")
+        self.assertEqual([self.src.exported(f"yt:{v}")["asr"]["chunked"] for v in ("piecesAsr01", "chunkedOld1", "wholeAsr001")],
+                         [True, True, False])
+
+
+class PublicHygiene(unittest.TestCase):
+    """This lane's files hold no private folder default, home path or real launchd label."""
+    FILES = [os.path.join(HERE, "export_transcripts.py"), os.path.join(HERE, "launchd", "machine-transcript-export.plist.example")]
+    SHAPES = [re.compile(r"/Users/[A-Za-z0-9._-]+/"), re.compile(r"/home/[A-Za-z0-9._-]+/"), re.compile(r"/Volumes/[A-Za-z]"),
+              re.compile(r"expanduser\(\s*[\"']~/")]
+
+    def test_no_home_paths_or_folder_defaults(self):
+        for f in self.FILES:
+            text = slurp(f)
+            for rx in self.SHAPES:
+                with self.subTest(f=os.path.basename(f), shape=rx.pattern):
+                    self.assertIsNone(rx.search(text.replace("(/Users/|/home/|/Volumes/", "")))
+
+    def test_launchd_label_is_a_placeholder(self):
+        text = slurp(self.FILES[1])
+        labels = re.findall(r"<key>Label</key><string>([^<]+)</string>", text)
+        self.assertEqual(labels, ["org.example.machine-transcript-export"])
+        for name in re.findall(r"[a-z]+(?:\.[a-z0-9-]+){2,}\.plist", text):
+            self.assertTrue(name.startswith("org.example."), name)
+
+    def test_folders_must_be_named_no_default(self):
+        env = {k: v for k, v in os.environ.items() if k not in ("SENATE_DIARIZE_HOME", "SENATE_AUDIO_ROOT")}
+        r = subprocess.run([sys.executable, os.path.join(HERE, "export_transcripts.py"), "--out", "/nonexistent-export-test"],
+                           env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("SENATE_DIARIZE_HOME", r.stderr)
 
 
 def node_ready():

@@ -2,6 +2,9 @@
 
   python3 export_transcripts.py --out <folder>        [--home DIR] [--audio DIR] [--assembly ROOTS]
 
+--home (or SENATE_DIARIZE_HOME) and --audio (or SENATE_AUDIO_ROOT) have no default: one missing is
+exit 2.
+
 A machine transcript is text made by speech recognition from a video. It is never the official
 record; every file says so ("kind_of_text": "machine transcript", "label": "machine"). The format,
 its checks and the manifest are in docs/machine-transcripts.md; the Node importer
@@ -14,39 +17,48 @@ machine that means all of these (anything less is "pending" and waits for a late
   - out/<id>.manifest.json parses and every file it lists is there at the listed size (a
     helper's copy that is still arriving does not count);
   - out/<id>.meta.json, out/<id>.asr.json (with its word list) and, for a Senate video,
-    out/<id>.named.thr0.6.json (with its turns) parse.
+    out/<id>.named.thr0.6.json (with its turns) parse;
+  - its event date is known, not guessed: the metadata's date_source is "title" or "official"
+    (an Assembly clip's date is the Granicus listing's own), never "upload" (a guess from the
+    upload time) or missing; and the date is not after today in New York (never published early).
+Each pending video is listed with its reason in <out>/unexportable.json.
 
 A finished video can still be unexportable; it is listed with the reason in <out>/unexportable.json
 and on stdout, never guessed: no event date, a source id that is not a YouTube id or a Granicus
-clip, no words, an Assembly clip with no Granicus view, a data key the session clock refuses, two
-sittings it could belong to, or something private in its metadata (a file path, an email address,
-a login word).
+clip, no words, an Assembly clip with no Granicus view, a data key the session clock refuses, a
+metadata session year the session clock disagrees with, a title with no topic on a day whose other
+sittings have one, or something private in its metadata (a file path, an email address, a login
+word).
 
 The output folder:
   <out>/<generation>/   the export files and manifest.json: one whole generation, ready for
                         `node scripts/import-machine-transcripts.js --db=<db> --dir=<that folder>`
   <out>/LATEST          the newest generation's name
   <out>/unexportable.json
-A generation is cumulative (every recording to date, as docs/machine-transcripts-transport.md
-says). It is built in a hidden staging folder and renamed into place, so nobody sees half of
-one. A file whose bytes are the same as in the last generation is linked, not written again; a
-recording no longer found in out/ is carried over from the last generation. When nothing changed,
-no new generation is made. Its name: mt-<New York date>-<pipeline commit, 7 characters> (or
-"nocommit"), with -2, -3... for a second one the same day. Older generations are kept.
+A generation holds every recording this run can vouch for (cumulative over out/, as
+docs/machine-transcripts-transport.md says). It is built in a hidden staging folder and renamed
+into place, so nobody sees half of one. A file whose bytes are the same as in the last generation
+is linked, not written again. Nothing is carried over: a recording in the last generation that is
+now pending, unexportable or gone from out/ drops out and is listed under "retracted" in
+unexportable.json and on stdout (the importer does not yet delete it from a database: see the
+README). When nothing changed and nothing dropped out, no new generation is made. Its name:
+mt-<New York date>-<pipeline commit, 7 characters> (or "nocommit"), with -2, -3... for a second
+one the same day. Older generations are kept.
 
 Field mapping (docs/machine-transcripts.md):
   source_id    yt:<YouTube id>, or granicus:<clip> for asm-<clip>
   data_key     the shared session clock's data_key (pipeline/common/session_clock.py)
   sitting_id   <chamber>:<event_date>:<kind>:<session_type>:<ordinal>; the recordings of one
                sitting (a joint hearing filmed by both chambers) share it. Within one chamber, day,
-               kind and session type, recordings whose title topics agree are one sitting; the
-               ordinal follows the topics in alphabetical order (see sittings()).
+               kind and session type, recordings whose title topics are the same words are one
+               sitting; the ordinal follows the topics in alphabetical order (see sittings()).
   media        title from the metadata; duration from the Senate info.json or the clip's
-               media.json, else the metadata's hours (never shorter than the last word);
+               media.json, else the metadata's hours (never shorter than the last word or turn);
                the public URL; published_at (Senate upload time) and sha256_audio (Assembly
                audio) when known, else null
   asr          engine = the model asr.json names; made_at = when asr.json was written, New York
-               time; pipeline_commit from --pipeline-commit / PIPELINE_COMMIT, else null
+               time; pipeline_commit from --pipeline-commit / PIPELINE_COMMIT, else null;
+               chunked = asr.json has "pieces" (LONG_AUDIO=pieces cut the audio)
   segments     Senate: the named turns, in whole milliseconds, label SPEAKER_<voice>; a name
                only when it is set, is not a role (PRESIDING, SECRETARY, CHAIR, CLERK), and a
                guest's name only when verify_guests.py verified it (the official spelling).
@@ -188,6 +200,29 @@ def pending_reason(out_dir, vid):
     return None
 
 
+# Where an event date may come from to be published (run_all.py's meta "date_source"). "upload" is a
+# guess from the video's upload time and is never published; an Assembly clip's date is the
+# Granicus listing's own (official), so an asm- id with no date_source counts as "granicus".
+KNOWN_DATE_SOURCES = {"title", "official", "granicus"}
+
+
+def date_hold(vid, meta, today: dt.date):
+    """None when the event date is known and not after today (New York); else why the video waits."""
+    day = meta.get("event_date")
+    if not day:
+        return None          # no date at all: build() lists it unexportable
+    src = meta.get("date_source", "granicus" if vid.startswith("asm-") else None)
+    if src not in KNOWN_DATE_SOURCES:
+        what = "a guess from the upload date" if src == "upload" else f"from no stated source ({src!r})"
+        return f"event date {day} is {what}; it waits for a title or official date"
+    try:
+        if dt.date.fromisoformat(day) > today:
+            return f"event date {day} is after today in New York ({today.isoformat()}); not published early"
+    except (TypeError, ValueError):
+        return None          # build() lists a bad date unexportable
+    return None
+
+
 # --- segments --------------------------------------------------------------------------------
 def clean_text(t) -> str:
     return re.sub(r"\s+", " ", CONTROL.sub(" ", t if isinstance(t, str) else "")).strip()
@@ -322,6 +357,15 @@ def number(x):
     return x if isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0 else None
 
 
+def chunked(asr) -> bool:
+    """asr.py (LONG_AUDIO=pieces) writes "pieces": {"count": n, ...} when it cut the audio; an older
+    file may say "chunked": true."""
+    p = asr.get("pieces")
+    if isinstance(p, dict) and isinstance(p.get("count"), int) and not isinstance(p.get("count"), bool) and p["count"] >= 1:
+        return True
+    return asr.get("chunked") is True
+
+
 def build(vid, out_dir, audio, assembly_roots, pipeline_commit):
     """The export record for one finished video (sitting_id filled in later), or Unexportable."""
     o = lambda ext: os.path.join(out_dir, vid + ext)  # noqa: E731
@@ -342,6 +386,10 @@ def build(vid, out_dir, audio, assembly_roots, pipeline_commit):
                                       "session_type": meta.get("session_type"), "source_id": sid, "title": title})
     except ValueError as e:
         raise Unexportable(f"data key: {e}") from None
+    given = meta.get("session_year")
+    if given is not None and given != key["session_year"]:
+        raise Unexportable(f"the metadata's session year {given!r} disagrees with the session clock's "
+                           f"{key['session_year']} for {meta['event_date']}")
     last_word = max((w.get("e", 0) for w in asr["words"] if isinstance(w, dict) and isinstance(w.get("e"), (int, float))), default=0)
     if sid.startswith("granicus:"):
         clip = sid.split(":", 1)[1]
@@ -362,9 +410,13 @@ def build(vid, out_dir, audio, assembly_roots, pipeline_commit):
         published = ny_iso(dt.datetime.fromtimestamp(ts, dt.timezone.utc)) if isinstance(ts, (int, float)) and not isinstance(ts, bool) else None
         named, guests = read_json(o(NAMED)), read_json(o(".guests.json"))
         segments_of = lambda d: senate_segments(named, guests, d)  # noqa: E731
+        last_word = max([last_word] + [t.get("e") for t in named["turns"] if isinstance(t, dict)
+                                       and isinstance(t.get("e"), (int, float)) and not isinstance(t.get("e"), bool)])
     if duration is None:
         hours = number(meta.get("hours"))
         duration = max(round(hours * 3600, 3), last_word) if hours else (last_word or None)
+    elif last_word > duration:
+        duration = last_word     # speech past the listed length: the length is short, not the speech
     if not duration or duration > 86400:
         raise Unexportable("no duration (or one over a day)")
     duration = ms_number(duration)
@@ -379,7 +431,7 @@ def build(vid, out_dir, audio, assembly_roots, pipeline_commit):
         "data_key": key,
         "media": {"url": url, "duration_s": duration, "title": title, "published_at": published, "sha256_audio": sha},
         "asr": {"engine": engine[:80], "engine_version": None, "pipeline_commit": pipeline_commit, "made_at": made_at,
-                "language": "en", "chunked": bool(asr.get("chunked", False))},
+                "language": "en", "chunked": chunked(asr)},
         "segments": segments,
         "checks": checks(segments),
     }
@@ -399,31 +451,27 @@ def topic(title: str) -> frozenset:
 
 def sittings(records: dict, unexportable: list):
     """Fill in each record's sitting_id. Recordings with the same chamber, day, kind and session type
-    are one sitting when their title topics agree (equal, or one holds the other, or one has none:
-    "Senate Session 01/06/2027" twice is one floor sitting; the Senate's and the Assembly's videos
-    of one joint hearing are one sitting). A recording that fits two sittings is unexportable: a
-    person picks. Ordinals follow the topics in alphabetical order, from 1."""
+    are one sitting when their title topics are the same words ("Senate Session 01/06/2027" and its
+    "Part 2" are one floor sitting; the Senate's and the Assembly's videos of one joint hearing are
+    one sitting). One topic holding the other is not enough: "Education" and "Higher Education" are
+    two hearings. A title with no topic words joins only other such titles; when that day also has
+    sittings with a topic, it could be any of them, so it is unexportable and a person decides.
+    Ordinals follow the topics in alphabetical order, from 1."""
     groups = {}
     for sid, rec in records.items():
         k = rec["data_key"]
         groups.setdefault((k["chamber"], k["event_date"], k["kind"], k["session_type"]), []).append(sid)
     for (chamber, day, kind, stype), sids in groups.items():
-        found = []   # [topic words, [source ids]]
-        for sid in sorted(sids, key=lambda s: (-len(topic(records[s]["media"]["title"])), s)):
-            t = topic(records[sid]["media"]["title"])
-            fits = [g for g in found if t <= g[0] or g[0] <= t]
-            if len(fits) > 1:
-                unexportable.append((sid, "two sittings that day fit its title; a person decides which"))
-                continue
-            if fits:
-                fits[0][0] |= t
-                fits[0][1].append(sid)
-            else:
-                found.append([set(t), [sid]])
-        found.sort(key=lambda g: (" ".join(sorted(g[0])), min(g[1])))
+        by_topic = {}
+        for sid in sorted(sids):
+            by_topic.setdefault(topic(records[sid]["media"]["title"]), []).append(sid)
+        if frozenset() in by_topic and len(by_topic) > 1:
+            unexportable.extend((sid, "its title names no topic and other sittings that day do; a person decides which")
+                                for sid in by_topic.pop(frozenset()))
+        found = sorted(by_topic.items(), key=lambda g: (" ".join(sorted(g[0])), min(g[1])))
         if len(found) > 99:
-            for g in found[99:]:
-                unexportable.extend((sid, "more than 99 sittings that day") for sid in g[1])
+            for _, members in found[99:]:
+                unexportable.extend((sid, "more than 99 sittings that day") for sid in members)
             found = found[:99]
         for n, (_, members) in enumerate(found, 1):
             for sid in members:
@@ -470,9 +518,14 @@ def generation_name(out, when: dt.datetime, commit):
 
 def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=None, log=print):
     """Export every finished, delivered video under <home>/out into a new generation in <out>.
-    Returns {"generation", "exported", "unchanged", "carried", "pending", "unexportable"}."""
-    home = home or os.environ.get("SENATE_DIARIZE_HOME") or os.path.expanduser("~/senate-diarize")
-    audio = audio or os.environ.get("SENATE_AUDIO_ROOT") or os.path.expanduser("~/senate-audio")
+    Returns {"generation", "exported", "unchanged", "retracted", "pending", "unexportable"}.
+    The folders have no default: --home / SENATE_DIARIZE_HOME and --audio / SENATE_AUDIO_ROOT."""
+    home = home or os.environ.get("SENATE_DIARIZE_HOME")
+    audio = audio or os.environ.get("SENATE_AUDIO_ROOT")
+    if not home:
+        raise FileNotFoundError("no pipeline folder: give --home or set SENATE_DIARIZE_HOME")
+    if not audio:
+        raise FileNotFoundError("no Senate audio folder: give --audio or set SENATE_AUDIO_ROOT")
     roots = assembly if assembly is not None else [r for r in os.environ.get("ASSEMBLY", "").split(":") if r]
     if pipeline_commit is not None and not re.fullmatch(r"[0-9a-f]{40}", pipeline_commit):
         pipeline_commit = None
@@ -485,9 +538,9 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
     ids = sorted(os.path.basename(p)[: -len(".meta.json")] for p in glob.glob(os.path.join(glob.escape(out_dir), "*.meta.json")))
     pending, problems, records = [], [], {}
     for vid in ids:
-        why = pending_reason(out_dir, vid)
+        why = pending_reason(out_dir, vid) or date_hold(vid, read_json(os.path.join(out_dir, vid + ".meta.json")), when.date())
         if why:
-            pending.append(vid)
+            pending.append({"id": vid, "reason": why})
             continue
         try:
             rec = build(vid, out_dir, audio, roots, pipeline_commit)
@@ -510,7 +563,7 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
     if prev_dir:
         man = read_json(os.path.join(prev_dir, "manifest.json")) or {}
         prev_files = {f["name"]: f for f in man.get("files", []) if isinstance(f, dict) and isinstance(f.get("name"), str)}
-    exported, unchanged, carried = [], [], []
+    exported, unchanged = [], []
     staged = {}
     for sid, rec in sorted(records.items()):
         body = encode(rec)
@@ -520,16 +573,23 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
         else:
             exported.append(sid)
         staged[name] = body
+    # Nothing is carried over: a record in the last generation that this run cannot vouch for
+    # (pending, unexportable, or no longer in out/) drops out, and is listed as retracted.
+    why_of = {v["id"]: v["reason"] for v in pending}
+    why_of.update({u["id"]: u["reason"] for u in unexportable})
+    retracted = []
     for name in sorted(prev_files):
-        if name not in staged and os.path.exists(os.path.join(prev_dir, name)):
-            carried.append(name[: -len(SUFFIX)].replace("_", ":", 1))
-            staged[name] = None    # linked from the last generation as it is
+        if name in staged or not name.endswith(SUFFIX):
+            continue
+        sid = name[: -len(SUFFIX)].replace("_", ":", 1)
+        vid = sid.split(":", 1)[1] if sid.startswith("yt:") else "asm-" + sid.split(":", 1)[1]
+        retracted.append({"source_id": sid, "reason": why_of.get(vid, "no longer finished in out/")})
 
     write_atomic(os.path.join(out, "unexportable.json"),
-                 encode({"at": ny_iso(when), "unexportable": unexportable, "pending": pending}))
-    result = {"generation": None, "exported": exported, "unchanged": unchanged, "carried": carried,
+                 encode({"at": ny_iso(when), "unexportable": unexportable, "pending": pending, "retracted": retracted}))
+    result = {"generation": None, "exported": exported, "unchanged": unchanged, "retracted": retracted,
               "pending": pending, "unexportable": unexportable}
-    if not exported:
+    if not exported and not retracted:
         log(f"export: nothing new ({len(unchanged)} unchanged, {len(pending)} pending, {len(unexportable)} unexportable)")
         return result
 
@@ -541,7 +601,7 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
         for name in sorted(staged):
             dest = os.path.join(stage, name)
             body = staged[name]
-            if body is None or (name in prev_files and prev_files[name].get("sha256") == sha256_hex(body)):
+            if name in prev_files and prev_files[name].get("sha256") == sha256_hex(body):
                 src = os.path.join(prev_dir, name)
                 try:
                     os.link(src, dest)
@@ -564,7 +624,7 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
         raise
     write_atomic(os.path.join(out, "LATEST"), (gen + "\n").encode("utf-8"))
     result["generation"] = gen
-    log(f"export: generation {gen}: exported {len(exported)}, unchanged {len(unchanged)}, carried {len(carried)}, "
+    log(f"export: generation {gen}: exported {len(exported)}, unchanged {len(unchanged)}, retracted {len(retracted)}, "
         f"pending {len(pending)}, unexportable {len(unexportable)}")
     return result
 
@@ -593,6 +653,8 @@ def main(argv=None) -> int:
         return 2
     for u in r["unexportable"]:
         print(f"export: unexportable {u['id']}: {u['reason']}")
+    for x in r["retracted"]:
+        print(f"export: retracted {x['source_id']}: {x['reason']}")
     return 1 if r["unexportable"] else 0
 
 

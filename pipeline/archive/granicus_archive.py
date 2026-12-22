@@ -72,7 +72,9 @@ def same_root(a, b):
 
 
 def ledger_media():
-    """{clip: media} saved in LEDGER_ROOT, by the ledger. Lines for any other root are ignored."""
+    """{clip: media} saved in LEDGER_ROOT, by the ledger. Lines for any other root are ignored.
+    Each line lists everything saved for the clip, so the latest line wins: seed_ledger.py
+    writes a correcting line when a copy turns out to be missing."""
     got = {}
     if not LEDGER.exists() or not LEDGER_ROOT:
         return got
@@ -83,7 +85,7 @@ def ledger_media():
             continue
         if not isinstance(r, dict) or "clip" not in r or not same_root(r.get("root"), LEDGER_ROOT):
             continue
-        got.setdefault(str(r["clip"]), set()).update(r.get("media", []))
+        got[str(r["clip"])] = set(r.get("media", []))  # the latest line for a clip wins
     return got
 
 
@@ -110,13 +112,19 @@ class ListingError(Exception):
 def free_bytes(path):
     """Free space on the disk that holds path. Asks df, because Python's statvfs on macOS
     keeps block counts in 32 bits: on an 11 TB SMB share it wraps around (8.6 TB free read as
-    60 GB), which stopped the run with a false LOW DISK on 2026-12-21."""
+    60 GB), which stopped the run with a false LOW DISK on 2026-12-21.
+    A df that hangs (an unreachable share) reads as no free space, so the run stops instead of
+    hanging in a second, unbounded call."""
     try:
         out = subprocess.run(["/bin/df", "-k", str(path)], capture_output=True, text=True,
                              timeout=30, check=True).stdout.splitlines()
         return int(out[-1].split()[3]) * 1024
-    except Exception:
-        return shutil.disk_usage(path).free
+    except subprocess.TimeoutExpired:
+        return 0
+    except (OSError, subprocess.CalledProcessError, ValueError, IndexError):
+        if not Path("/bin/df").exists():
+            return shutil.disk_usage(path).free
+        return 0
 
 
 # Bytes per listed hour, set high on purpose (measured: audio about 56 MB an hour, video about
@@ -126,11 +134,10 @@ UNKNOWN_HOURS = 12  # a clip whose length the listing does not give is treated a
 
 
 def listed_hours(duration):
-    """'09h 10m' -> 9.17. None when the listing gives no length."""
+    """'09h 10m' -> 9.17. None when the listing gives no length (or a zero one)."""
     parts = dict((u, int(n)) for n, u in re.findall(r"(\d+)\s*([hms])", duration or ""))
-    if not parts:
-        return None
-    return parts.get("h", 0) + parts.get("m", 0) / 60 + parts.get("s", 0) / 3600
+    hours = parts.get("h", 0) + parts.get("m", 0) / 60 + parts.get("s", 0) / 3600
+    return hours if hours > 0 else None  # "00h 00m" is a listing without a length
 
 
 def estimate_bytes(row, m):
@@ -146,10 +153,14 @@ def check_space(need, what):
     """Stop (LowDisk) unless the destination and the local staging folder can each take `need`
     more bytes and still keep their floor."""
     for path, floor, label in ((ROOT, MIN_FREE_GB, "archive"), (STAGE, STAGE_MIN_FREE_GB, "staging")):
-        free = free_bytes(path)
-        if free - need < floor * 1e9:
-            raise LowDisk(f"{label} {path}: {free / 1e9:.1f} GB free, the next file ({what}, up to "
-                          f"{need / 1e9:.1f} GB) would leave less than the {floor:g} GB floor")
+        check_room(path, floor, need, f"{what}, up to {need / 1e9:.1f} GB", label)
+
+
+def check_room(path, floor, need, what, label):
+    free = free_bytes(path)
+    if free - need < floor * 1e9:
+        raise LowDisk(f"{label} {path}: {free / 1e9:.1f} GB free, the next file ({what}) "
+                      f"would leave less than the {floor:g} GB floor")
 
 
 class Gone(Exception):
@@ -227,6 +238,21 @@ def probe_seconds(p):
         return round(float(r.stdout.strip()), 1)
     except ValueError:
         return None
+
+
+def place(src, dest, url, total, started):
+    """Move a finished download from staging into the archive, after checking its size against
+    what the server sent and that the archive has room for it above the floor."""
+    size = src.stat().st_size
+    if total and size != total:
+        raise RuntimeError(f"size {size} != {total} for {url}")
+    check_room(ROOT, MIN_FREE_GB, size, f"{dest.name} ({size / 1e9:.2f} GB staged)", "archive")
+    secs = probe_seconds(src) if dest.suffix in (".mp3", ".mp4") else None
+    digest = sha256(src)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(src), str(dest))
+    return {"url": url, "file": dest.name, "bytes": size, "sha256": digest, "seconds": secs,
+            "fetched": now(), "download_seconds": round(time.time() - started, 1)}
 
 
 class Chrome:
@@ -314,18 +340,9 @@ class Chrome:
             if src.exists():
                 break
             await asyncio.sleep(0.5)
-        size = src.stat().st_size
-        if ev.get("totalBytes") and size != ev["totalBytes"]:
-            raise RuntimeError(f"size {size} != {ev['totalBytes']} for {url}")
         if keep_ext:
-            ext = Path(self.suggested).suffix.lower() or ".bin"
-            dest = dest.with_suffix(ext)
-        secs = probe_seconds(src) if dest.suffix in (".mp3", ".mp4") else None
-        digest = sha256(src)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(src), str(dest))
-        return {"url": url, "file": dest.name, "bytes": size, "sha256": digest, "seconds": secs,
-                "fetched": now(), "download_seconds": round(time.time() - t, 1)}
+            dest = dest.with_suffix(Path(self.suggested).suffix.lower() or ".bin")
+        return place(src, dest, url, ev.get("totalBytes"), t)
 
     async def close(self):
         await self.ctx.close()
@@ -362,6 +379,18 @@ def scan_clip_dirs():
 CLIP_DIRS = {}
 
 
+def present(folder, info, m):
+    """True when media.json lists medium m and its file is really in the folder at that size.
+    A file removed or cut short is fetched again rather than taken as saved."""
+    if not info:
+        return False
+    f = folder / (info.get("file") or ("audio.mp3" if m == "mp3" else "video.mp4"))
+    try:
+        return f.stat().st_size == info["bytes"] if info.get("bytes") is not None else f.is_file()
+    except OSError:
+        return False
+
+
 async def archive_clip(ch, view, row):
     """Save one clip. Returns True when something was fetched, False when it was already done."""
     kind = KINDS.get(view, f"view{view}")
@@ -374,7 +403,7 @@ async def archive_clip(ch, view, row):
     folder = CLIP_DIRS.get(row["clip"]) or ROOT / kind / d[:4] / f"{d}-{slug(row['name'])}-c{row['clip']}"
     mpath = folder / "media.json"
     meta = json.loads(mpath.read_text()) if mpath.exists() else {}
-    have = {m for m in want if meta.get("files", {}).get(m) or meta.get("missing", {}).get(m)}
+    have = {m for m in want if meta.get("missing", {}).get(m) or present(folder, meta.get("files", {}).get(m), m)}
     pages_done = meta.get("pages_fetched")
     caps_pending = meta.get("captions") == "pending"
     if have == want and pages_done and not caps_pending:
@@ -383,13 +412,17 @@ async def archive_clip(ch, view, row):
     new = not meta
     folder.mkdir(parents=True, exist_ok=True)
     CLIP_DIRS[row["clip"]] = folder
-    meta.update({"chamber": "assembly", "kind": kind, "view_id": view, "clip_id": row["clip"],
+    meta.setdefault("chamber", "assembly")  # a joint hearing's "joint" survives later passes
+    meta.update({"kind": kind, "view_id": view, "clip_id": row["clip"],
                  "name": row["name"], "date": d, "listed_duration": row["duration"],
                  "player_url": f"{SITE}/player/clip/{row['clip']}?view_id={view}",
                  "mp3_url": row.get("mp3"), "mp4_url": row.get("mp4")})
     if new:  # the data key goes into new media.json files only; old ones get it from the index
         meta.update(data_key(view, row["name"], d, row["clip"]))
     meta.setdefault("files", {})
+    for m in want - have:
+        if meta["files"].pop(m, None):
+            log(f"c{row['clip']} {m}: media.json lists it but the file is missing or short; fetching again")
     if not pages_done or caps_pending:
         src = await ch.page(meta["player_url"] + "&redirect=true")
         (folder / "player.html").write_text(src)
@@ -497,6 +530,7 @@ async def main(open_browser=None):
     try:
         for view in VIEWS:
             c = counts[view] = {"listed": 0, "saved": 0, "skipped": 0, "failed": 0}
+            check_space(estimate_bytes({}, "pages"), f"view {view} listing")
             try:
                 src = await ch.page(f"{SITE}/ViewPublisher.php?view_id={view}")
             except Blocked:
@@ -522,8 +556,8 @@ async def main(open_browser=None):
                 if STOP.exists():
                     STOP.rename(STATE / f"STOP.used-{int(time.time())}")
                     report(counts, failed, "stopped")
-                    log("stopped (STOP file)")
-                    return 0
+                    log("stopped (STOP file)")  # the runner looks for this line, whatever the exit
+                    return 5 if listing_bad else 6 if failed else 0
                 try:
                     if await archive_clip(ch, view, row):
                         done += 1

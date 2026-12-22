@@ -26,6 +26,8 @@ import seed_ledger  # noqa: E402
 import merge_holding  # noqa: E402
 import preflight  # noqa: E402
 
+REAL_FREE_BYTES = ga.free_bytes  # the Scratch tests replace ga.free_bytes; keep the real one
+
 FROZEN = datetime(2027, 1, 7, 2, 0, tzinfo=timezone.utc)  # Jan 6, 2027, 9 pm in New York
 
 
@@ -141,7 +143,9 @@ class Listings(Scratch):
         self.assertEqual(rc, 5)
         self.assertIn("EMPTY LISTING", (self.state / "archive.log").read_text())
         # An empty listing never becomes the snapshot the next run compares against.
-        self.assertEqual(list((self.root / "_index").glob("view6-*-2027-01-06.json")), [])
+        snaps = list((self.root / "_index").glob("view6-*.json"))
+        self.assertTrue(snaps)
+        self.assertTrue(all(p.name.endswith(".rejected.json") for p in snaps), snaps)
 
     def test_partial_listing_against_last_snapshot(self):
         self.configure(VIEWS="6")
@@ -295,6 +299,59 @@ class Metadata(Scratch):
         self.assertEqual(len(list(self.root.glob("sessions/2027/*-c101"))), 1)
 
 
+class RoundOne(Scratch):
+    def test_joint_chamber_survives_the_video_pass(self):
+        self.configure(VIEWS="8", MEDIA="mp3")
+        self.run_main(FakeBrowser({"8": listing(ROWS8)}))
+        self.configure(VIEWS="8", MEDIA="mp3,mp4")
+        self.run_main(FakeBrowser({"8": listing(ROWS8)}))
+        m = json.loads(next(self.root.glob("hearings/2027/*-c201/media.json")).read_text())
+        self.assertEqual((m["chamber"], sorted(m["files"])), ("joint", ["mp3", "mp4"]))
+
+    def test_no_free_space_writes_nothing(self):
+        self.configure(VIEWS="6")
+        with mock.patch.object(ga, "free_bytes", lambda p: 1):
+            self.assertEqual(self.run_main(FakeBrowser({"6": listing(ROWS6)})), 4)
+        self.assertEqual(list((self.root / "_index").glob("*.json")), [])
+
+    def test_zero_duration_is_unknown(self):
+        self.assertEqual(ga.estimate_bytes({"duration": "00h 00m"}, "mp4"), ga.estimate_bytes({"duration": ""}, "mp4"))
+
+    def test_staged_file_checked_before_the_move(self):
+        self.configure(MIN_FREE_GB="25")
+        ga.STAGE.mkdir(parents=True)
+        src = ga.STAGE / "guid"
+        src.write_bytes(b"x" * 100)
+        with mock.patch.object(ga, "free_bytes", lambda p: 25 * 10 ** 9 + 50), \
+                mock.patch.object(ga, "probe_seconds", lambda p: None):
+            with self.assertRaises(ga.LowDisk):
+                ga.place(src, self.root / "a" / "audio.mp3", "u", 100, 0)
+        self.assertTrue(src.exists())
+        self.assertFalse((self.root / "a" / "audio.mp3").exists())
+
+    def test_stop_keeps_an_earlier_failure(self):
+        self.configure(VIEWS="6")
+
+        class StopAfterFail(FakeBrowser):
+            async def download(self, url, dest, keep_ext=False):
+                ga.STOP.touch()
+                return await super().download(url, dest, keep_ext)
+
+        b = StopAfterFail({"6": listing(ROWS6)}, fail={"101": ValueError("x")})
+        self.assertEqual(self.run_main(b), 6)
+
+    def test_df_timeout_reads_as_no_space(self):
+        with mock.patch.object(ga.subprocess, "run", side_effect=subprocess.TimeoutExpired("df", 30)):
+            self.assertEqual(REAL_FREE_BYTES(self.root), 0)
+
+    def test_index_missing_root(self):
+        with mock.patch("builtins.print"):
+            self.assertEqual(build_index.main([str(self.tmp / "not-mounted"), "--out", str(self.tmp / "i")]), 2)
+        self.assertFalse((self.tmp / "i").exists())
+        with mock.patch("builtins.print"):
+            self.assertEqual(build_index.main([str(self.root), "--out", str(self.tmp / "i")]), 2)
+
+
 class SessionKey(unittest.TestCase):
     def test_new_york_controls(self):
         for date, year in (("2026-12-31", 2025), ("2027-01-01", 2027), ("2027-01-06", 2027), ("2028-12-31", 2027)):
@@ -372,7 +429,7 @@ class Ledger(Scratch):
         m["clip_id"] = "44"
         (wrong_id / "media.json").write_text(json.dumps(m))
         ledger = self.tmp / "ledger.jsonl"
-        ok, bad = seed_ledger.seed(self.root, ledger, apply=False)
+        ok, bad, corrected = seed_ledger.seed(self.root, ledger, apply=False)
         self.assertFalse(ledger.exists())  # dry run writes nothing
         self.assertEqual([e["clip"] for e in ok], ["1"])
         self.assertEqual(sorted(c for c, _ in bad), ["2", "3", "4"])
@@ -403,18 +460,83 @@ class Ledger(Scratch):
         self.assertEqual(b.downloads, ["https://example.invalid/101.mp3"])
 
 
+    def test_seed_corrects_a_stale_claim_and_holding_refetches(self):
+        """Round 1 finding: a copy removed from the main archive stayed hidden by an old ledger line."""
+        d = make_clip(self.root, "sessions", "2027", "s", 101, date="2027-01-06")
+        ledger = self.tmp / "state" / "ledger.jsonl"
+        ledger.parent.mkdir(parents=True)
+        ledger.write_text(json.dumps({"clip": "101", "media": ["mp3"], "root": str(self.root)}) + "\n"
+                          + json.dumps({"clip": "777", "media": ["mp3"], "root": str(self.root)}) + "\n")
+        (d / "audio.mp3").rename(self.tmp / "gone.mp3")
+        ok, bad, corrected = seed_ledger.seed(self.root, ledger, apply=True)
+        self.assertEqual(sorted((e["clip"], e["media"]) for e in corrected), [("101", []), ("777", [])])
+        hold = self.tmp / "hold"
+        hold.mkdir()
+        self.configure(ARCHIVE_ROOT=str(hold), VIEWS="6", LEDGER_SKIP="1", LEDGER_ROOT=str(self.root))
+        b = FakeBrowser({"6": listing(ROWS6[:1])})
+        self.assertEqual(self.run_main(b), 0)
+        self.assertEqual(b.downloads, ["https://example.invalid/101.mp3"])
+
+    def test_seed_missing_root(self):
+        with self.assertRaises(FileNotFoundError):
+            seed_ledger.seed(self.tmp / "not-mounted", self.tmp / "l.jsonl")
+        with mock.patch("builtins.print"):
+            self.assertEqual(seed_ledger.main([str(self.tmp / "not-mounted"), "--ledger", str(self.tmp / "l")]), 2)
+
+    def test_removed_file_is_fetched_again(self):
+        self.configure(VIEWS="6")
+        self.run_main(FakeBrowser({"6": listing(ROWS6[:1])}))
+        folder = next(self.root.glob("sessions/2027/*-c101"))
+        (folder / "audio.mp3").write_bytes(b"x")  # cut short
+        b = FakeBrowser({"6": listing(ROWS6[:1])})
+        self.assertEqual(self.run_main(b), 0)
+        self.assertEqual(b.downloads, ["https://example.invalid/101.mp3"])
+
+
 class Merge(Scratch):
     def test_merge_matches_renamed_folder_by_clip_id(self):
         nas, hold = self.tmp / "nas", self.tmp / "hold"
         make_clip(nas, "sessions", "2026", "old-title", 9, files=("mp3",))
         h = make_clip(hold, "sessions", "2026", "new-title", 9, files=("mp4",), captions="no")
-        with mock.patch("builtins.print"):
-            moved, kept, merged = merge_holding.merge(nas, hold, apply=True)
+        with mock.patch("builtins.print"), mock.patch.object(merge_holding, "free_bytes", lambda p: 10 ** 15):
+            merge_holding.merge(nas, hold, apply=True)
         self.assertEqual(len(list(nas.glob("sessions/2026/*-c9"))), 1)
         target = next(nas.glob("sessions/2026/*-c9"))
         self.assertTrue((target / "video.mp4").exists())
         self.assertEqual(sorted(json.loads((target / "media.json").read_text())["files"]), ["mp3", "mp4"])
-        self.assertTrue(h.exists())  # nothing deleted
+        self.assertTrue(h.exists() and (h / "video.mp4").exists())  # nothing deleted or moved away
+
+    def test_merge_short_files_are_not_merged(self):
+        nas, hold = self.tmp / "nas", self.tmp / "hold"
+        n = make_clip(nas, "sessions", "2026", "a", 9, files=("mp3",))
+        (n / "audio.mp3").write_bytes(b"a")  # an earlier interrupted copy
+        h = make_clip(hold, "sessions", "2026", "a", 9, files=("mp3", "mp4"))
+        (h / "video.mp4").write_bytes(b"v")  # held file cut short
+        before = (n / "media.json").read_text()
+        with mock.patch("builtins.print"), mock.patch.object(merge_holding, "free_bytes", lambda p: 10 ** 15):
+            merge_holding.merge(nas, hold, apply=True)
+        self.assertFalse((n / "video.mp4").exists())
+        self.assertEqual((n / "media.json").read_text(), before)
+
+    def test_merge_keeps_legacy_media_json_legacy(self):
+        nas, hold = self.tmp / "nas", self.tmp / "hold"
+        n = make_clip(nas, "sessions", "2026", "a", 9, files=("mp3",))
+        make_clip(hold, "sessions", "2026", "a", 9, files=("mp4",), captions="no",
+                  extra={"session_year": 2025, "source_id": "granicus:9", "calendar_year": 2026})
+        with mock.patch("builtins.print"), mock.patch.object(merge_holding, "free_bytes", lambda p: 10 ** 15):
+            merge_holding.merge(nas, hold, apply=True)
+        m = json.loads((n / "media.json").read_text())
+        self.assertEqual(sorted(m["files"]), ["mp3", "mp4"])
+        self.assertNotIn("session_year", m)
+        self.assertNotIn("source_id", m)
+
+    def test_merge_low_disk_copies_nothing(self):
+        nas, hold = self.tmp / "nas", self.tmp / "hold"
+        nas.mkdir()
+        make_clip(hold, "sessions", "2026", "a", 9)
+        with mock.patch("builtins.print"), mock.patch.object(merge_holding, "free_bytes", lambda p: 0):
+            merge_holding.merge(nas, hold, apply=True)
+        self.assertEqual(list(nas.glob("*/*/*/audio.mp3")), [])
 
 
 class Preflight(unittest.TestCase):
@@ -483,6 +605,13 @@ class Runner(unittest.TestCase):
     def test_empty_listing_stops(self):
         rc, calls = self.run_with([5, 5, 5], MAX_TRIES="2")
         self.assertEqual((rc, calls), (5, ["mp3", "mp3"]))
+
+    def test_stop_file_ends_the_runner_whatever_the_exit(self):
+        fake = self.tmp / "stopper.sh"
+        fake.write_text('#!/bin/sh\necho "$MEDIA" >> "$CALLS"; touch "$STATE_DIR/STOP.used-$(date +%s)"; exit 6\n')
+        fake.chmod(0o755)
+        rc, calls = self.run_with([], ARCHIVE_CMD=str(fake))
+        self.assertEqual((rc, calls), (6, ["mp3"]))
 
     def test_low_disk_stops_at_once(self):
         self.assertEqual(self.run_with([4, 0]), (4, ["mp3"]))

@@ -15,7 +15,10 @@ Only folders that pass are written, with their root and folder path. Dry run by 
 
 ARCHIVE_ROOT is the same path the scheduler passes as NAS_ROOT, so the lines count in holding
 runs (the ledger reader only trusts lines for that root). Clips the ledger already lists for
-that root are not written again. Exit 1 when any folder failed a check.
+that root are not written again. A ledger line the archive does not back up (a file missing or
+cut short, or no clip folder at all) gets a correcting line listing only what is really there;
+the archive reads the latest line per clip, so a holding run fetches the rest again.
+Exit 1 when any folder failed a check, 2 when ARCHIVE_ROOT is not there.
 """
 import argparse
 import json
@@ -27,34 +30,34 @@ from pathlib import Path
 
 
 def verify(folder):
-    """(entry, problems) for one clip folder. entry is None when there is a problem."""
+    """(clip, media that check out, problems) for one clip folder."""
     problems = []
+    fm = re.search(r"-c(\d+)$", folder.name)
     try:
         m = json.loads((folder / "media.json").read_text())
     except (OSError, ValueError) as e:
-        return None, [f"media.json unreadable ({e})"]
-    fm = re.search(r"-c(\d+)$", folder.name)
+        return (fm.group(1) if fm else folder.name), {}, [f"media.json unreadable ({e})"]
     clip = str(m.get("clip_id") or "")
     if not fm or clip != fm.group(1):
         problems.append(f"clip id {clip or 'missing'} does not match the folder name")
-    files = m.get("files") or {}
-    for medium, info in sorted(files.items()):
+        return (fm.group(1) if fm else folder.name), {}, problems
+    good = {}
+    for medium, info in sorted((m.get("files") or {}).items()):
         f = folder / (info.get("file") or ("audio.mp3" if medium == "mp3" else "video.mp4"))
         if not f.is_file():
             problems.append(f"{medium}: {f.name} is missing")
         elif info.get("bytes") is not None and f.stat().st_size != info["bytes"]:
             problems.append(f"{medium}: {f.name} is {f.stat().st_size} bytes, media.json says {info['bytes']}")
+        else:
+            good[medium] = info.get("bytes")
     if m.get("captions") == "yes" and not (folder / "captions.vtt").is_file():
         problems.append("captions marked yes but captions.vtt is missing")
-    if problems:
-        return None, problems
-    return {"clip": clip, "media": sorted(files), "bytes": {k: v.get("bytes") for k, v in sorted(files.items())}}, []
+    return clip, good, problems
 
 
-def seed(root, ledger, apply=False):
-    """(seeded entries, [(clip, problems)]) for every clip folder under root."""
-    root, ledger = Path(os.path.normpath(str(root))), Path(ledger)
-    listed = set()
+def current(ledger, root):
+    """{clip: media} the ledger now says is saved in root (the latest line for a clip wins)."""
+    cur = {}
     if ledger.exists():
         for line in ledger.read_text().splitlines():
             try:
@@ -62,26 +65,46 @@ def seed(root, ledger, apply=False):
             except ValueError:
                 continue
             if isinstance(r, dict) and r.get("root") and os.path.normpath(str(r["root"])) == str(root):
-                listed.add(str(r.get("clip")))
-    ok, bad = [], []
+                cur[str(r.get("clip"))] = set(r.get("media", []))
+    return cur
+
+
+def seed(root, ledger, apply=False):
+    """Check every clip folder under root against the ledger.
+
+    Returns (seeded, bad, corrected): seeded are new lines for folders that pass every check;
+    bad is [(clip, problems)] for folders that fail one (never seeded); corrected are lines that
+    replace a ledger claim the archive does not back up (a file missing or cut short, or a clip
+    with no folder at all), so a holding run fetches those again instead of trusting the ledger.
+    """
+    root, ledger = Path(os.path.normpath(str(root))), Path(ledger)
+    if not root.is_dir():
+        raise FileNotFoundError(f"{root} is not a folder (is the share mounted?)")
+    cur = current(ledger, root)
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    seeded, bad, corrected, seen = [], [], [], set()
     for mpath in sorted(root.glob("*/[0-9][0-9][0-9][0-9]/*/media.json")):
         folder = mpath.parent
-        entry, problems = verify(folder)
+        clip, good, problems = verify(folder)
+        seen.add(clip)
+        line = {"clip": clip, "media": sorted(good), "bytes": dict(sorted(good.items())), "root": str(root),
+                "path": str(folder.relative_to(root))}
         if problems:
-            fm = re.search(r"-c(\d+)$", folder.name)
-            bad.append((fm.group(1) if fm else folder.name, problems))
+            bad.append((clip, problems))
+            if clip in cur and not cur[clip] <= set(good):
+                corrected.append({**line, "at": f"corrected {stamp}", "problems": problems})
             continue
-        if entry["clip"] in listed:
-            continue
-        entry.update({"root": str(root), "path": str(folder.relative_to(root)), "at": f"seeded {stamp}"})
-        ok.append(entry)
-        listed.add(entry["clip"])
-    if apply and ok:
+        if cur.get(clip) != set(good):
+            (corrected if clip in cur else seeded).append({**line, "at": f"seeded {stamp}"})
+    for clip in sorted(set(cur) - seen):
+        if cur[clip]:
+            corrected.append({"clip": clip, "media": [], "bytes": {}, "root": str(root), "path": None,
+                              "at": f"corrected {stamp}", "problems": ["no clip folder in the archive"]})
+    if apply and (seeded or corrected):
         with ledger.open("a") as f:
-            for e in ok:
+            for e in seeded + corrected:
                 f.write(json.dumps(e) + "\n")
-    return ok, bad
+    return seeded, bad, corrected
 
 
 def main(argv=None):
@@ -90,10 +113,17 @@ def main(argv=None):
     ap.add_argument("--ledger", required=True)
     ap.add_argument("--apply", action="store_true")
     a = ap.parse_args(argv)
-    ok, bad = seed(a.root, a.ledger, a.apply)
+    try:
+        ok, bad, corrected = seed(a.root, a.ledger, a.apply)
+    except FileNotFoundError as e:
+        print(f"ERROR {e}")
+        return 2
     for clip, problems in bad:
         print(f"NOT SEEDED c{clip}: " + "; ".join(problems))
-    print(f"{'seeded' if a.apply else 'would seed'} {len(ok)} clips; {len(bad)} failed a check")
+    for e in corrected:
+        print(f"{'CORRECTED' if a.apply else 'WOULD CORRECT'} c{e['clip']}: ledger now lists {e['media'] or 'nothing'}")
+    print(f"{'seeded' if a.apply else 'would seed'} {len(ok)} clips, "
+          f"{'corrected' if a.apply else 'would correct'} {len(corrected)}; {len(bad)} failed a check")
     return 1 if bad else 0
 
 

@@ -20,9 +20,13 @@ final=0
 for media in $phases; do
   tries=0 blocks=0
   while true; do
+    started=$(date +%s)
     MEDIA=$media ${=CMD}
     rc=$?
-    [[ $rc -eq 0 && -n "$(ls $STATE/STOP.used-* 2>/dev/null)" && $(tail -1 $STATE/archive.log) == *"stopped (STOP file)"* ]] && exit 0
+    # A deliberate stop ends the runner, whatever the exit code (it keeps any failure status).
+    stopped=0
+    for f in $STATE/STOP.used-*(N); do (( ${f##*-} >= started )) && stopped=1; done
+    (( stopped )) && { note "stopped by the STOP file (exit $rc)"; exit $rc; }
     [[ $rc -eq 0 ]] && break
     [[ $rc -eq 4 ]] && { note "low disk, stopping"; exit 4; }
     if [[ $rc -eq 3 ]]; then

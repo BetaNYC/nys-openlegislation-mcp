@@ -9,7 +9,8 @@ event_date, calendar_year, chamber, kind and source_id, preferring a value the f
 
 It only reads ARCHIVE_ROOT. The index goes where --out says (write it to a local disk first and
 copy it to the share when the share can be written). Exit 1 when a folder has a problem (no
-date, a clip id that disagrees with its folder, the same clip in two folders).
+date, a clip id that disagrees with its folder, the same clip in two folders); exit 2, writing
+nothing, when ARCHIVE_ROOT is not there or holds no clip folders.
 """
 import argparse
 import json
@@ -66,8 +67,15 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("root")
     ap.add_argument("--out", help="write the index here, one JSON line per clip folder")
+    ap.add_argument("--allow-empty", action="store_true", help="write an index even when no folders are found")
     a = ap.parse_args(argv)
+    if not Path(a.root).is_dir():
+        print(f"ERROR {a.root} is not a folder (is the share mounted?); no index written")
+        return 2
     rows, problems = build(a.root)
+    if not rows and not a.allow_empty:
+        print(f"ERROR no clip folders under {a.root}; no index written (pass --allow-empty if that is right)")
+        return 2
     if a.out:
         out = Path(a.out)
         tmp = out.with_name(out.name + ".tmp")

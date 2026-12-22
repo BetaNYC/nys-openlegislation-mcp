@@ -71,12 +71,15 @@ A job setting such as `VIEWS=6` leaves out hearings and events. Check the instal
 
 | Exit | Meaning | What `run_archive.sh` does |
 |---|---|---|
-| 0 | Done (or stopped by the STOP file, or `LIMIT` reached) | Next phase |
+| 0 | Done (or `LIMIT` reached) | Next phase |
 | 3 | Refused: a 429, a 403 on a page, or three media 403s in a row | Waits `BLOCK_WAIT`, at most `MAX_BLOCKS` times, then exits 3 |
 | 4 | Low disk (below) | Exits 4 at once |
 | 5 | A listing failed to load, or was empty for a view known to have clips (6, 8, 7, or any view with an earlier non-empty listing), or under half as long as the last good one. That view is skipped and its listing is saved as `….rejected.json`, never as the snapshot | Retries `MAX_TRIES` times, then exits 5 |
 | 6 | Some clips failed; the others were saved | Retries `MAX_TRIES` times, then goes on to the video pass and ends with 6 |
 | other | A crash | Retries `MAX_TRIES` times, then exits with that code |
+
+A STOP file ends the run after the current clip and keeps its status (6 if a clip had failed);
+the runner sees the used STOP file and stops too, whatever the exit code.
 
 Every run logs one line per view, `view 6: found 1702, saved 3, skipped 1698, failed 1`, and
 writes the same counts and the failed clip ids to `STATE_DIR/last-run.json`.
@@ -88,8 +91,11 @@ staging folder Chrome downloads into (`STATE_DIR/staging`). Each must still have
 (`MIN_FREE_GB`, `STAGE_MIN_FREE_GB`) after the next file. The next file's size is estimated
 generously from the clip's listed length (120 MB an hour for audio, 1.2 GB an hour for video, 12
 hours when the listing gives no length). If it would not fit, the run stops with exit 4 before
-it starts the download. Free space is read with `df`, since Python's own reading wraps on a
-large network share.
+it starts the download, and again with the file's real size before it moves a finished download
+from staging into the archive. A zero listed length counts as unknown. Nothing is written,
+not even the listing snapshot, when there is no room. Free space is read with `df`, since
+Python's own reading wraps on a large network share; a `df` that hangs for 30 seconds (an
+unreachable share) reads as no free space.
 
 ### On a schedule, and when the share is out of reach
 
@@ -112,7 +118,12 @@ python3 seed_ledger.py /path/to/archive/nys-assembly --ledger ~/.granicus-archiv
 python3 seed_ledger.py /path/to/archive/nys-assembly --ledger ~/.granicus-archive/ledger.jsonl --apply
 ```
 
-Pass the same path the scheduler uses as `NAS_ROOT`, or the lines won't count.
+Pass the same path the scheduler uses as `NAS_ROOT`, or the lines won't count. The archive
+reads the latest ledger line per clip. When `seed_ledger.py` finds that the ledger claims more
+than the archive holds (a file missing or cut short, or no clip folder at all), it writes a
+correcting line listing only what is really there, so the next holding run fetches the rest. It
+exits 2, writing nothing, when the root is not there. A normal run checks this itself: a file
+`media.json` lists but that is missing or short is fetched again.
 
 This matters on macOS: a launchd job may be refused a network share until the user allows it
 in System Settings → Privacy & Security. The refusal shows up as a hang, not an error, so
@@ -126,8 +137,11 @@ NAS_ROOT=... HOLD_ROOT=... python3 merge_holding.py           # dry run
 NAS_ROOT=... HOLD_ROOT=... python3 merge_holding.py --apply
 ```
 
-It moves files the main archive lacks, merges each `media.json`, and deletes nothing. A clip is
-matched by its id, so one whose title changed goes into the folder the main archive already has.
+It copies in the files the main archive lacks (to a temporary name, checked against the size
+`media.json` records, then renamed, with a free-space check first), merges each `media.json`,
+and deletes nothing: held files stay in the holding folder. A folder with a short file on
+either side is reported and its `media.json` is not merged. A legacy `media.json` in the main
+archive is not given the data key. A clip is matched by its id, so one whose title changed goes into the folder the main archive already has.
 The archive itself does the same: a renamed clip keeps its folder. After a merge, run `seed_ledger.py` on
 the main archive, so the merged clips count in the next holding run.
 
@@ -166,7 +180,8 @@ same fields (a value already in the file wins), into one index:
 python3 build_index.py /path/to/archive/nys-assembly --out /local/disk/assembly-index.jsonl
 ```
 
-It only reads the archive and exits 1 when a folder has a problem: no date, a clip id that
+It only reads the archive, exits 2 (writing nothing) when the root is missing or empty, and
+exits 1 when a folder has a problem: no date, a clip id that
 disagrees with its folder, a date filed under another year, or one clip in two folders.
 
 ## Checks

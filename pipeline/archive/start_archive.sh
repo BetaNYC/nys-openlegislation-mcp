@@ -12,8 +12,8 @@ mkdir -p "$STATE"
 # One at a time. Anchored so a shell or editor that merely mentions the scripts doesn't count.
 pgrep -f '^/bin/zsh [^ ]*(start|run)_archive\.sh$' | grep -qvx "$$" && exit 0
 can_write() {
-  [[ -d "$NAS_ROOT" ]] || return 1
-  ( : > "$NAS_ROOT/.write-probe" ) 2>/dev/null &
+  # Both the folder check and the write are inside the timed probe: either can hang on a share.
+  ( [[ -d "$NAS_ROOT" ]] && : > "$NAS_ROOT/.write-probe" ) 2>/dev/null &
   local pid=$! i
   for i in {1..15}; do
     kill -0 $pid 2>/dev/null || { wait $pid; return $?; }

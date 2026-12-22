@@ -132,6 +132,37 @@ test("historical_S1: a session range, a parenthesized year, or any other-session
   ]) assert.equal(passagesIn(t, "S", "1", { session: 2027 }).length, 1, t);
 });
 
+// #177 review round 3 (D, MED): only a year that attaches to the mention blocks it; any other
+// year in the clause (a law cited, an effective date, a count) does not.
+test("a year blocks only when it attaches to the mention, not when it is elsewhere in the clause", () => {
+  for (const t of [
+    "Senate Print 1234, by Senator Krueger, an act to amend Chapter 56 of the Laws of 2019.",
+    "Senate Print 1234 takes effect in 2029.",
+    "Senate Print 1234 extends the program through 2030.",
+    "Since 1999 the state has waited, and Senate Print 1234 is before us.",
+    "Senate Print 1234 funds 2025 units of housing.",
+    "The budget in 2025 was late, and Senate Print 1234 is before the house.",
+  ]) assert.equal(passagesIn(t, "S", "1234", { session: 2027 }).length, 1, t);
+  for (const t of [
+    "The 2025 Senate Bill 1234 was signed.",
+    "Senate Bill 1234 of 2025 was signed.",
+    "Senate Bill 1234 from 2025 was signed.",
+    "Senate Bill 1234 (from 2025) was signed.",
+    "2025-26 Senate Bill 1234 was signed.",
+    "Senate Print 1234, 2025 version, was signed.",
+    "Senate Bill 1234, which we passed in June 2025, was signed.",
+    "Back in 2025 Senator Smith carried Senate Bill 1234 too.",
+  ]) assert.deepEqual(passagesIn(t, "S", "1234", { session: 2027 }), [], t);
+});
+
+// #177 review round 3 (D, MED): an initial or a one-letter word before S is not "U.S.".
+test("an S after a one-letter sentence end or an initial is a Senate bill; U.S. 1 is not", () => {
+  for (const [t, n] of [["The bill by Senator A. S. 1234 is before us.", "1234"], ["Sponsored by Liz K. S. 1234 today.", "1234"], ["We have Plan B. S1234 is next.", "1234"], ["A bill, e.g. S1234, is next.", "1234"]]) {
+    assert.equal(passagesIn(t, "S", n, { session: 2027 }).length, 1, t);
+  }
+  assert.deepEqual(passagesIn("U.S. 1 is a highway.", "S", "1", { session: 2027 }), []);
+});
+
 // #177 review round 2 (D, LOW): a quoted bill is a bill; "U.S. 1" is a highway.
 test("a quoted S1 is a mention; U.S. 1 is not", () => {
   for (const t of ["We support 'S1' today.", "We support \u2018S1\u2019 today.", "We support \"S1\" today."]) {

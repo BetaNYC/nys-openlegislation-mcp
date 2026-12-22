@@ -474,3 +474,167 @@ test("import: an older generation than the one imported is refused whole (it wou
   assert.match(r.stderr, /older than the generation already imported/);
   assert.equal(digest(db, [...MACHINE, "sync_state"]), before);
 });
+
+// ─── mass retraction guard (#177 review, round 3; contract with the exporter) ───
+// A generation that is empty, or would remove more than 20% of the stored recordings or more than
+// 5, is refused whole (exit 3, nothing deleted) unless its manifest says "allow_mass_retract": true.
+
+const ALL = Object.values(FILES);
+function storedFixtures() {
+  const db = corpus(join(tmp, `c${++n}.db`));
+  assert.equal(cli([`--db=${db}`, `--dir=${FIX}`]).status, 0);
+  return db;
+}
+
+test("mass retraction: an empty generation is refused whole; nothing is deleted; exit 3", { skip }, () => {
+  const db = storedFixtures();
+  const before = digest(db, [...MACHINE, "sync_state"]);
+  const dir = exportDirWithout(ALL);
+  writeGenerationManifest(dir, { generation: "mt-test-empty", now: new Date("2027-01-08T07:30:00Z"), overwrite: true });
+  const r = cli([`--db=${db}`, `--dir=${dir}`]);
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.match(r.stderr, /empty generation/);
+  assert.match(r.stderr, /allow_mass_retract/);
+  assert.equal(digest(db, [...MACHINE, "sync_state"]), before);
+});
+
+test("mass retraction: a generation dropping 3 of 4 stored recordings is refused whole; exit 3", { skip }, () => {
+  const db = storedFixtures();
+  const before = digest(db, [...MACHINE, "sync_state"]);
+  const dir = exportDirWithout(ALL.slice(0, 3));
+  writeGenerationManifest(dir, { generation: "mt-test-drop3", now: new Date("2027-01-08T07:30:00Z"), overwrite: true });
+  const r = cli([`--db=${db}`, `--dir=${dir}`]);
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.match(r.stderr, /would remove 3 of 4 stored recordings/);
+  assert.equal(digest(db, [...MACHINE, "sync_state"]), before);
+});
+
+test("mass retraction: with allow_mass_retract: true, 3 of 4 dropped and an empty generation are both imported", { skip }, () => {
+  const db = storedFixtures();
+  const dir = exportDirWithout(ALL.slice(0, 3));
+  const m = writeGenerationManifest(dir, { generation: "mt-test-drop3-ok", now: new Date("2027-01-08T07:30:00Z"), overwrite: true, allowMassRetract: true });
+  assert.equal(m.allow_mass_retract, true);
+  const r = cli([`--db=${db}`, `--dir=${dir}`]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /retracted 3/);
+  const empty = exportDirWithout(ALL);
+  writeGenerationManifest(empty, { generation: "mt-test-empty-ok", now: new Date("2027-01-09T07:30:00Z"), overwrite: true, allowMassRetract: true });
+  const e = cli([`--db=${db}`, `--dir=${empty}`]);
+  assert.equal(e.status, 0, e.stdout + e.stderr);
+  const d = new Database(db);
+  try {
+    assert.equal(d.prepare("SELECT COUNT(*) n FROM machine_transcripts").get().n, 0);
+  } finally {
+    d.close();
+  }
+});
+
+test("mass retraction: allow_mass_retract must be a boolean", () => {
+  const dir = exportDir();
+  const m = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+  assert.deepEqual(verifyGeneration(dir).errors, []);
+  writeFileSync(join(dir, "manifest.json"), JSON.stringify({ ...m, allow_mass_retract: true }));
+  assert.deepEqual(verifyGeneration(dir).errors, []);
+  writeFileSync(join(dir, "manifest.json"), JSON.stringify({ ...m, allow_mass_retract: "yes" }));
+  assert.match(verifyGeneration(dir).errors.join(" "), /allow_mass_retract must be true or false/);
+});
+
+// ─── generation order (#177 review, round 3) ─────────────────────────────────
+
+test("generation order: the same created_at with fewer files is refused (it would retract); exit 3", { skip }, () => {
+  const db = storedFixtures();
+  const before = digest(db, [...MACHINE, "sync_state"]);
+  const dir = exportDirWithout([FILES.senate]);
+  writeGenerationManifest(dir, { generation: "mt-test-same-time", now: new Date("2027-01-07T07:30:00Z"), overwrite: true, allowMassRetract: true });
+  const r = cli([`--db=${db}`, `--dir=${dir}`]);
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.match(r.stderr, /not newer than the generation already imported/);
+  assert.equal(digest(db, [...MACHINE, "sync_state"]), before);
+});
+
+test("generation order: after an all-unchanged Jan 9 generation, a Jan 8 one is refused", { skip }, () => {
+  const db = storedFixtures();
+  const jan9 = exportDirWithout([]);
+  writeGenerationManifest(jan9, { generation: "mt-test-jan9", now: new Date("2027-01-09T07:30:00Z"), overwrite: true });
+  const r9 = cli([`--db=${db}`, `--dir=${jan9}`]);
+  assert.equal(r9.status, 0, r9.stdout + r9.stderr);
+  assert.match(r9.stdout, /imported 0, unchanged 4/);
+  const d = new Database(db, { readonly: true });
+  try {
+    assert.equal(d.prepare("SELECT value FROM sync_state WHERE key = 'machine_transcripts_created_at'").get().value, "2027-01-09T02:30:00-05:00");
+  } finally {
+    d.close();
+  }
+  const jan8 = exportDirWithout([FILES.senate]);
+  writeGenerationManifest(jan8, { generation: "mt-test-jan8", now: new Date("2027-01-08T07:30:00Z"), overwrite: true, allowMassRetract: true });
+  const r8 = cli([`--db=${db}`, `--dir=${jan8}`]);
+  assert.equal(r8.status, 3, r8.stdout + r8.stderr);
+  assert.match(r8.stderr, /older than the generation already imported/);
+});
+
+// ─── migration from the branch's earlier table shape (#177 review, round 3) ───
+// At 7ebe2e3 machine_transcript_segments had no text_index and the index was fts5(text).
+
+const OLD_SHAPE = `
+  DROP TABLE IF EXISTS machine_transcript_fts;
+  ALTER TABLE machine_transcript_segments DROP COLUMN text_index;
+  CREATE VIRTUAL TABLE machine_transcript_fts USING fts5(text, content='machine_transcript_segments', content_rowid='seg_id');
+  INSERT INTO machine_transcript_fts(machine_transcript_fts) VALUES('rebuild');`;
+
+test("migration: an empty database at the earlier table shape takes every file and its search works", { skip }, () => {
+  const db = corpus(join(tmp, `c${++n}.db`));
+  const d0 = new Database(db);
+  ensureMachineTranscriptTables(d0);
+  d0.exec(OLD_SHAPE);
+  d0.close();
+  const r = cli([`--db=${db}`, `--dir=${FIX}`]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /imported 4/);
+  const d = new Database(db);
+  try {
+    assert.ok(d.prepare("SELECT COUNT(*) n FROM machine_transcript_fts WHERE machine_transcript_fts MATCH ?").get('"senate"').n > 0);
+    d.prepare("INSERT INTO machine_transcript_fts(machine_transcript_fts) VALUES('integrity-check')").run();
+  } finally {
+    d.close();
+  }
+});
+
+test("migration: a filled database at the earlier table shape gets text_index backfilled, the index rebuilt, and retraction works", { skip }, () => {
+  const db = storedFixtures();
+  const d0 = new Database(db);
+  d0.prepare("UPDATE machine_transcript_segments SET text = text || ' and S10,571, by Senator Smith' WHERE source_id = 'yt:fixtureSen1' AND i = 0").run();
+  d0.exec(OLD_SHAPE);
+  d0.close();
+  // An all-unchanged generation: the migration alone must fix the column and the index.
+  const same = exportDirWithout([]);
+  writeGenerationManifest(same, { generation: "mt-test-migrate", now: new Date("2027-01-08T07:30:00Z"), overwrite: true });
+  const r = cli([`--db=${db}`, `--dir=${same}`]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const d = new Database(db);
+  try {
+    const cols = d.prepare("PRAGMA table_info(machine_transcript_segments)").all().map((c) => c.name);
+    assert.ok(cols.includes("text_index"), cols.join());
+    assert.equal(d.prepare("SELECT COUNT(*) n FROM machine_transcript_segments WHERE text_index = ''").get().n, 0, "every row backfilled");
+    assert.equal(d.prepare("SELECT COUNT(*) n FROM machine_transcript_fts WHERE machine_transcript_fts MATCH ?").get('"s10571"*').n, 1, "the rebuilt index holds normalized numbers");
+    d.prepare("INSERT INTO machine_transcript_fts(machine_transcript_fts) VALUES('integrity-check')").run();
+  } finally {
+    d.close();
+  }
+  const drop = exportDirWithout([FILES.senate]);
+  writeGenerationManifest(drop, { generation: "mt-test-migrate-drop", now: new Date("2027-01-09T07:30:00Z"), overwrite: true, allowMassRetract: true });
+  const r2 = cli([`--db=${db}`, `--dir=${drop}`]);
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.match(r2.stdout, /retracted 1/);
+});
+
+test("mass retraction: the importer's rule is the exporter's is_mass_retract", async () => {
+  const { isMassRetract } = await import("../scripts/lib/machine-transcripts.js");
+  assert.equal(isMassRetract(1, 4, 3), false, "one record dropping never needs the flag");
+  assert.equal(isMassRetract(2, 4, 2), true, "2 of 4 is more than 20%");
+  assert.equal(isMassRetract(2, 10, 8), false, "2 of 10 is 20%, not more");
+  assert.equal(isMassRetract(3, 10, 7), true);
+  assert.equal(isMassRetract(6, 100, 94), true, "more than 5");
+  assert.equal(isMassRetract(5, 100, 95), false);
+  assert.equal(isMassRetract(1, 1, 0), true, "every record dropping always needs it");
+  assert.equal(isMassRetract(0, 0, 0), false, "nothing stored, nothing dropped");
+});

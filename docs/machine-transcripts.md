@@ -74,7 +74,8 @@ A folder handed to the importer is one **generation**: the export files and a `m
 ```
 
 `node scripts/import-machine-transcripts.js manifest --dir=<folder> --generation=<id>` writes one
-(the exporter can do the same in Python). How a generation travels to a host is in
+(the exporter can do the same in Python). One more key is allowed, only when a mass retraction
+is meant: `"allow_mass_retract": true` (a boolean; see Import). How a generation travels to a host is in
 [machine-transcripts-transport.md](machine-transcripts-transport.md).
 
 ## Import
@@ -98,7 +99,13 @@ node scripts/import-machine-transcripts.js --db=<corpus.db> --dir=<generation fo
   removed, and each is reported as `retracted <source_id>: <reason>` (the reason from the
   exporter's `unexportable.json` beside the generation folder, else "not in generation <id>").
   A listed file that is rejected keeps its earlier rows. A generation made before the one
-  already imported (`created_at`) is refused whole (exit 3): it would retract newer records.
+  already imported (`created_at`) is refused whole (exit 3): it would retract newer records. One
+  made at the same time is refused when it would retract anything (a repeat import is fine).
+- A **mass retraction** is refused whole (exit 3, nothing deleted), the exporter's own rule: an
+  empty generation after stored recordings, or one dropping 2 or more recordings AND (more than 5
+  or more than 20% of the stored ones). The exporter writes `"allow_mass_retract": true` in the
+  manifest only when the operator meant it (`--allow-mass-retract`); then it is imported. One
+  recording dropping never needs the flag.
 - Official tables (`floor_transcripts`, `hearing_transcripts`, `assembly_transcripts`) are never
   read or written.
 
@@ -108,7 +115,10 @@ Tables (schema version 4): `video_sittings`, `video_recordings`, `machine_transc
 thousands ("S10,571" -> "S10571"), so a search for S10571 finds it and one for S10 does not; the
 query side normalizes the same way. `sync_state` gets `machine_transcripts_imported_at`,
 `_generation`, `_created_at` (the generation's own date) and `_count`, written only when
-something changed. `fetch-data.js` and `sync.js` create the tables
+something changed, except that a newer generation's `_generation` and `_created_at` are always
+saved (so an older one after it is still refused). A database made with this branch's earlier
+table shape (no `text_index`, index on `text`) is migrated when the tables are ensured: the
+column is added and filled, and the index rebuilt. `fetch-data.js` and `sync.js` create the tables
 empty, so every corpus release ships them; `verify-release.js` treats them as growing by design,
 and a smaller segment count (a re-transcribed recording) as a note.
 

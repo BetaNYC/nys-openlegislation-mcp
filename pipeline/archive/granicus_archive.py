@@ -30,7 +30,7 @@ on 3 media files in a row stops the run at once with exit code 3 (one 403 on a m
 missing file: it is noted in media.json under "missing" and the run goes on), so a scheduler
 can wait before trying again.
 """
-import asyncio, base64, hashlib, html as H, json, os, random, re, shutil, subprocess, sys, time
+import asyncio, base64, hashlib, html as H, json, os, random, re, shutil, subprocess, sys, threading, time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -90,11 +90,29 @@ def ledger_media():
 
 
 def ledger_add(clip, files, root, folder):
-    """One line per saved clip: the media saved, the root and the folder under it."""
+    """One line per saved clip: the media saved, the root and the folder under it. Only media
+    whose file is really in the folder at its recorded size are listed."""
+    files = {m: info for m, info in files.items() if present(folder, info, m)}
     with LEDGER.open("a") as f:
         f.write(json.dumps({"clip": clip, "media": sorted(files), "root": str(root),
                             "path": str(folder.relative_to(root)),
                             "bytes": {m: files[m].get("bytes") for m in sorted(files)}, "at": now()}) + "\n")
+
+
+def write_atomic(path, data):
+    """Write text or bytes to a temporary sibling, then rename it into place, so an interrupted
+    write never leaves a cut-short media.json (or page) behind."""
+    tmp = path.with_name(f".{path.name}.partial")
+    (tmp.write_bytes if isinstance(data, bytes) else tmp.write_text)(data)
+    os.replace(tmp, path)
+
+
+def device(path):
+    """st_dev of path, or of its nearest existing parent."""
+    p = Path(path)
+    while not p.exists() and p != p.parent:
+        p = p.parent
+    return p.stat().st_dev
 
 
 class Blocked(Exception):
@@ -152,6 +170,10 @@ def estimate_bytes(row, m):
 def check_space(need, what):
     """Stop (LowDisk) unless the destination and the local staging folder can each take `need`
     more bytes and still keep their floor."""
+    if device(ROOT) == device(STAGE):  # one disk: the file lands once (a rename), keep the higher floor
+        check_room(ROOT, max(MIN_FREE_GB, STAGE_MIN_FREE_GB), need, f"{what}, up to {need / 1e9:.1f} GB",
+                   "archive and staging")
+        return
     for path, floor, label in ((ROOT, MIN_FREE_GB, "archive"), (STAGE, STAGE_MIN_FREE_GB, "staging")):
         check_room(path, floor, need, f"{what}, up to {need / 1e9:.1f} GB", label)
 
@@ -246,11 +268,21 @@ def place(src, dest, url, total, started):
     size = src.stat().st_size
     if total and size != total:
         raise RuntimeError(f"size {size} != {total} for {url}")
-    check_room(ROOT, MIN_FREE_GB, size, f"{dest.name} ({size / 1e9:.2f} GB staged)", "archive")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    same_disk = device(src) == device(dest.parent)
+    if not same_disk:  # a copy to another disk needs room there; a rename needs none
+        check_room(ROOT, MIN_FREE_GB, size, f"{dest.name} ({size / 1e9:.2f} GB staged)", "archive")
     secs = probe_seconds(src) if dest.suffix in (".mp3", ".mp4") else None
     digest = sha256(src)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(src), str(dest))
+    if same_disk:
+        os.replace(src, dest)
+    else:  # copy to a temporary sibling, check it, then rename: no cut-short file under the real name
+        tmp = dest.with_name(f".{dest.name}.partial")
+        shutil.copyfile(src, tmp)
+        if tmp.stat().st_size != size:
+            raise RuntimeError(f"copy of {dest.name} is {tmp.stat().st_size} bytes, expected {size}")
+        os.replace(tmp, dest)
+        src.unlink()  # the staged copy, now safely in the archive
     return {"url": url, "file": dest.name, "bytes": size, "sha256": digest, "seconds": secs,
             "fetched": now(), "download_seconds": round(time.time() - started, 1)}
 
@@ -267,7 +299,10 @@ class Chrome:
         # The player page starts streaming video by itself; we never need that stream.
         await self.web.route(re.compile(r"archive-stream\.granicus\.com|\.m3u8|\.ts(\?|$)"), lambda r: r.abort())
         self.dl = await self.ctx.new_page()
-        await self.dl.goto(SITE + "/ViewPublisher.php?view_id=" + VIEWS[0], wait_until="domcontentloaded")
+        try:  # any same-site page will do for the download tab; a slow one must not stop the run
+            await self.dl.goto(SITE + "/ViewPublisher.php?view_id=" + VIEWS[0], wait_until="domcontentloaded")
+        except Exception as e:
+            log(f"download tab: first page did not load ({' '.join(str(e).split())[:200]}); going on")
         self.cdp = await self.ctx.new_cdp_session(self.dl)
         await self.cdp.send("Browser.setDownloadBehavior",
                             {"behavior": "allowAndName", "downloadPath": str(STAGE), "eventsEnabled": True})
@@ -405,7 +440,8 @@ async def archive_clip(ch, view, row):
     meta = json.loads(mpath.read_text()) if mpath.exists() else {}
     have = {m for m in want if meta.get("missing", {}).get(m) or present(folder, meta.get("files", {}).get(m), m)}
     pages_done = meta.get("pages_fetched")
-    caps_pending = meta.get("captions") == "pending"
+    caps_pending = meta.get("captions") == "pending" or (
+        meta.get("captions") == "yes" and not (folder / "captions.vtt").is_file())  # captions lost: fetch again
     if have == want and pages_done and not caps_pending:
         return False
     check_space(estimate_bytes(row, "pages"), f"c{row['clip']} pages")
@@ -425,14 +461,14 @@ async def archive_clip(ch, view, row):
             log(f"c{row['clip']} {m}: media.json lists it but the file is missing or short; fetching again")
     if not pages_done or caps_pending:
         src = await ch.page(meta["player_url"] + "&redirect=true")
-        (folder / "player.html").write_text(src)
+        write_atomic(folder / "player.html", src)
         cues, stream = parse_player(src)
-        (folder / "index.json").write_text(json.dumps(cues, indent=1))
+        write_atomic(folder / "index.json", json.dumps(cues, indent=1))
         meta["index_points"], meta["stream_url"] = len(cues), stream
         c = await ch.fetch_text(f"/videos/{row['clip']}/captions.vtt")
         body = base64.b64decode(c["b64"])
         if c["status"] == 200 and len(body) > 20:
-            (folder / "captions.vtt").write_bytes(body)
+            write_atomic(folder / "captions.vtt", body)
             meta["captions"] = "yes"
         else:
             meta["captions"] = "pending"
@@ -441,22 +477,46 @@ async def archive_clip(ch, view, row):
             meta["agenda"] = await ch.download(f"{SITE}/AgendaViewer.php?view_id={view}&clip_id={row['clip']}",
                                                folder / "agenda", keep_ext=True)
         meta["pages_fetched"] = now()
-        mpath.write_text(json.dumps(meta, indent=1))
+        write_atomic(mpath, json.dumps(meta, indent=1))
     for m in sorted(want - have):
         check_space(estimate_bytes(row, m), f"c{row['clip']} {m}")
         try:
             info = await ch.download(row[m], folder / ("audio.mp3" if m == "mp3" else "video.mp4"))
         except Gone:
             meta.setdefault("missing", {})[m] = {"url": row[m], "status": 403, "checked": now()}
-            mpath.write_text(json.dumps(meta, indent=1))
+            write_atomic(mpath, json.dumps(meta, indent=1))
             log(f"missing c{row['clip']} {m}: the source file answers 403 (not on Granicus's storage)")
             continue
         meta["files"][m] = info
-        mpath.write_text(json.dumps(meta, indent=1))
+        write_atomic(mpath, json.dumps(meta, indent=1))
     ledger_add(row["clip"], meta["files"], ROOT, folder)
     log(f"ok c{row['clip']} {kind} {d} {row['name'][:60]} "
         f"[{','.join(sorted(meta['files']))}; captions {meta['captions']}; {meta.get('index_points', 0)} index pts]")
     return True
+
+
+SCAN_TIMEOUT = 300  # seconds for the first look at ARCHIVE_ROOT (exists, _index, clip folders)
+
+
+def bounded(fn, timeout=None):
+    """(True, fn()) or (False, None) when fn takes longer than the timeout. fn runs in a daemon
+    thread, so a call stuck on an unreachable share cannot hold up the run."""
+    box = {}
+
+    def run():
+        try:
+            box["value"] = fn()
+        except BaseException as e:  # passed back to the caller
+            box["error"] = e
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(SCAN_TIMEOUT if timeout is None else timeout)
+    if t.is_alive():
+        return False, None
+    if "error" in box:
+        raise box["error"]
+    return True, box["value"]
 
 
 LISTING_MIN_RATIO = 0.5  # a listing under half as long as the last good one is taken as partial
@@ -510,19 +570,22 @@ async def main(open_browser=None):
     """open_browser: async function returning an object with page/fetch_text/download/close
     (tests pass a stub; the default is the real Chrome).
     Exit codes: 0 done, 3 refused (try later), 4 low disk, 5 a listing failed, was empty or partial,
-    6 some clips failed (the others were saved)."""
+    6 some clips failed (the others were saved), 7 ARCHIVE_ROOT did not respond."""
     if ROOT is None:
         sys.exit("set ARCHIVE_ROOT")
-    if not ROOT.is_dir():  # never create the root: an unmounted share would fill the local disk
-        sys.exit(f"ARCHIVE_ROOT {ROOT} does not exist (is the share mounted?)")
     STATE.mkdir(parents=True, exist_ok=True)
-    (ROOT / "_index").mkdir(parents=True, exist_ok=True)
+    ok, found = bounded(lambda: ROOT.is_dir() and ((ROOT / "_index").mkdir(exist_ok=True) or scan_clip_dirs()))
+    if not ok:
+        log(f"SHARE NOT RESPONDING: {ROOT} did not answer within {SCAN_TIMEOUT} s. Stopping.")
+        return 7
+    if found is False:  # never create the root: an unmounted share would fill the local disk
+        sys.exit(f"ARCHIVE_ROOT {ROOT} does not exist (is the share mounted?)")
     LEDGER_HAVE.clear()
     LEDGER_HAVE.update(ledger_media())
     if LEDGER_SKIP and not LEDGER_ROOT:
         log("ledger: LEDGER_SKIP is set but LEDGER_ROOT is not, so no ledger line counts as saved")
     CLIP_DIRS.clear()
-    CLIP_DIRS.update(scan_clip_dirs())
+    CLIP_DIRS.update(found)
     log(f"start views={','.join(VIEWS)} media={','.join(sorted(MEDIA))} root={ROOT}")
     done, counts, failed, listing_bad = 0, {}, [], False
     rc, why = 0, "done"
@@ -530,6 +593,11 @@ async def main(open_browser=None):
     try:
         for view in VIEWS:
             c = counts[view] = {"listed": 0, "saved": 0, "skipped": 0, "failed": 0}
+            if STOP.exists():
+                STOP.rename(STATE / f"STOP.used-{int(time.time())}")
+                report(counts, failed, "stopped")
+                log("stopped (STOP file)")
+                return 5 if listing_bad else 6 if failed else 0
             check_space(estimate_bytes({}, "pages"), f"view {view} listing")
             try:
                 src = await ch.page(f"{SITE}/ViewPublisher.php?view_id={view}")
@@ -547,10 +615,10 @@ async def main(open_browser=None):
                 check_listing(view, rows)
             except ListingError as e:
                 log(f"{e}. Skipping this view.")
-                snap.with_suffix(".rejected.json").write_text(json.dumps(rows, indent=1))
+                write_atomic(snap.with_suffix(".rejected.json"), json.dumps(rows, indent=1))
                 listing_bad = True
                 continue
-            snap.write_text(json.dumps(rows, indent=1))
+            write_atomic(snap, json.dumps(rows, indent=1))
             log(f"view {view}: {len(rows)} clips listed")
             for row in rows:  # newest first, as listed
                 if STOP.exists():

@@ -6,7 +6,7 @@ Every setting is read from a path you pass in:
   python3 preflight.py --job JOB.plist            # the scheduler's job file (launchd plist)
                        --mirror MIRROR_DIR        # the helper's copy of the archive, if any
                        [--year 2027]              # calendar year the mirror must have (default: this year, New York)
-                       [--root ARCHIVE_ROOT --stage STAGING_DIR --min-free-gb 25]
+                       [--root ARCHIVE_ROOT --stage STAGING_DIR --min-free-gb 25 --stage-min-free-gb 10]
 
 Checks:
   hearing_view   the job's VIEWS (default 6,8,7) includes floor sessions (6), hearings (8), events (7)
@@ -17,11 +17,13 @@ Prints PASS or FAIL per check; exit 1 if any check fails.
 """
 import argparse
 import plistlib
-import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from granicus_archive import free_bytes  # noqa: E402
 
 REQUIRED_VIEWS = {"6", "8", "7"}
 
@@ -43,7 +45,7 @@ def check_mirror(mirror, year):
 
 
 def check_free(path, floor_gb):
-    free = shutil.disk_usage(path).free / 1e9
+    free = free_bytes(path) / 1e9  # df, as the archive reads it (statvfs wraps on a large share)
     return free > floor_gb, f"{path}: {free:.1f} GB free (floor {floor_gb:g} GB)"
 
 
@@ -54,16 +56,17 @@ def main(argv=None):
     ap.add_argument("--year", type=int, default=datetime.now(ZoneInfo("America/New_York")).year)
     ap.add_argument("--root")
     ap.add_argument("--stage")
-    ap.add_argument("--min-free-gb", type=float, default=25)
+    ap.add_argument("--min-free-gb", type=float, default=25, help="floor for --root")
+    ap.add_argument("--stage-min-free-gb", type=float, default=10, help="floor for --stage")
     a = ap.parse_args(argv)
     checks = []
     if a.job:
         checks.append(("hearing_view", *check_views(a.job)))
     if a.mirror:
         checks.append(("mirror_year", *check_mirror(a.mirror, a.year)))
-    for p in (a.root, a.stage):
+    for p, floor in ((a.root, a.min_free_gb), (a.stage, a.stage_min_free_gb)):
         if p:
-            checks.append(("free_space", *check_free(p, a.min_free_gb)))
+            checks.append(("free_space", *check_free(p, floor)))
     if not checks:
         ap.error("nothing to check: pass --job, --mirror, --root or --stage")
     for name, ok, detail in checks:

@@ -13,7 +13,8 @@ merged. An existing main-archive media.json keeps its own fields: a legacy file 
 data key (the index computes it). A clip is matched by
 its id (the folder's -c<id> ending), so a clip whose title changed between the two copies goes
 into the main archive's existing folder, not a second one. Nothing is deleted: every held file
-stays in the holding folder, which is left for you to move to the Trash after a look.
+stays in the holding folder, which is left for you to move to the Trash after a look. Exit 0 clean, 1 a folder had a problem
+(reported, not merged), 4 stopped for low disk.
 """
 import json
 import os
@@ -70,12 +71,13 @@ def safe_copy(src, dest, want):
 
 
 def merge(nas, hold, apply=False):
-    """(moved, kept, merged) counts. Problems are printed and the clip's media.json is not merged."""
+    """(copied, kept, merged, status). Problems are printed and the clip's media.json is not merged.
+    status: 0 clean, 1 a folder had a problem, 4 stopped for low disk."""
     nas, hold = Path(nas), Path(hold)
     if not nas.is_dir() or not hold.is_dir():
         raise FileNotFoundError(f"{nas if not nas.is_dir() else hold} is not a folder (is the share mounted?)")
     existing = clip_dirs(nas)
-    moved = kept = merged = 0
+    moved = kept = merged = status = 0
     for hm in sorted(hold.glob("*/*/*/media.json")):
         hdir = hm.parent
         m = re.search(r"-c(\d+)$", hdir.name)
@@ -89,8 +91,18 @@ def merge(nas, hold, apply=False):
             n = json.loads(nm.read_text()) if nm.exists() else {}
         except (OSError, ValueError) as e:
             print(f"PROBLEM {hdir.relative_to(hold)}: media.json unreadable ({e}); skipped")
+            status = max(status, 1)
             continue
         problems, files_out = [], {**h.get("files", {}), **n.get("files", {})}
+        cid = m.group(1) if m else None
+        for side, meta, folder in (("held", h, hdir), ("main archive", n, ndir)):
+            if meta and str(meta.get("clip_id") or "") != cid:
+                problems.append(f"{side} media.json says clip {meta.get('clip_id')}, its folder says {cid}")
+        if problems:  # never mix two clips' files
+            status = max(status, 1)
+            for p in problems:
+                print(f"PROBLEM {hdir.relative_to(hold)}: {p}")
+            continue
         if apply:
             ndir.mkdir(parents=True, exist_ok=True)
         for f in sorted(hdir.iterdir()):
@@ -112,13 +124,25 @@ def merge(nas, hold, apply=False):
             if apply:
                 if free_bytes(ndir) - f.stat().st_size < MIN_FREE_GB * 1e9:
                     print(f"LOW DISK on the main archive before {f.relative_to(hold)}; stopping")
-                    return moved, kept, merged
+                    return moved, kept, merged, 4
                 err = safe_copy(f, dest, want)
                 if err:
                     problems.append(err)
                     continue
             moved += 1
+        # Every file the merged media.json will claim must be in the main archive folder at its
+        # recorded size (or, on a dry run, in one of the two folders), and captions marked yes too.
+        for medium, info in sorted(files_out.items()):
+            name = info.get("file") or ("audio.mp3" if medium == "mp3" else "video.mp4")
+            places = [ndir / name] if apply else [ndir / name, hdir / name]
+            if not any(p.is_file() and (info.get("bytes") is None or p.stat().st_size == info["bytes"]) for p in places):
+                problems.append(f"{medium}: media.json lists {name} but no copy of the right size is there")
+        if "yes" in (h.get("captions"), n.get("captions")):
+            places = [ndir / "captions.vtt"] if apply else [ndir / "captions.vtt", hdir / "captions.vtt"]
+            if not any(p.is_file() for p in places):
+                problems.append("captions marked yes but captions.vtt is missing")
         if problems:
+            status = max(status, 1)
             for p in problems:
                 print(f"PROBLEM {hdir.relative_to(hold)}: {p}")
             continue  # media.json is not merged, so the clip is not claimed as complete
@@ -134,11 +158,13 @@ def merge(nas, hold, apply=False):
             tmp.write_text(json.dumps(out, indent=1))
             tmp.replace(nm)
         merged += 1
-    return moved, kept, merged
+    return moved, kept, merged, status
 
 
 if __name__ == "__main__":
     APPLY = "--apply" in sys.argv
-    moved, kept, merged = merge(os.environ["NAS_ROOT"], os.environ["HOLD_ROOT"], APPLY)
-    print(f"{'done' if APPLY else 'dry run'}: {moved} files copied, {kept} already in the main archive, "
-          f"{merged} media.json merged")
+    moved, kept, merged, status = merge(os.environ["NAS_ROOT"], os.environ["HOLD_ROOT"], APPLY)
+    print(f"{'stopped (low disk)' if status == 4 else 'done' if APPLY else 'dry run'}: {moved} files copied, "
+          f"{kept} already in the main archive, {merged} media.json merged"
+          + ("; some folders had problems (above)" if status == 1 else ""))
+    sys.exit(status)

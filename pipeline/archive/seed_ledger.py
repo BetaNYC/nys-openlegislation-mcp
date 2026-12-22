@@ -91,8 +91,8 @@ def seed(root, ledger, apply=False):
                 "path": str(folder.relative_to(root))}
         if problems:
             bad.append((clip, problems))
-            if clip in cur and not cur[clip] <= set(good):
-                corrected.append({**line, "at": f"corrected {stamp}", "problems": problems})
+            if clip in cur and cur[clip]:  # an incomplete clip is not claimed: a holding run fetches it again
+                corrected.append({**line, "media": [], "bytes": {}, "at": f"corrected {stamp}", "problems": problems})
             continue
         if cur.get(clip) != set(good):
             (corrected if clip in cur else seeded).append({**line, "at": f"seeded {stamp}"})

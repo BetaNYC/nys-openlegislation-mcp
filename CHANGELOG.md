@@ -38,7 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ledger reader only trusts lines for the main archive (`LEDGER_ROOT`), and `seed_ledger.py`
   checks clip ids, files and captions before it seeds any line. `preflight.py` checks a machine's
   own job settings (views, the helper's mirror year, free space) by hand, never in CI. Offline
-  Python tests: `python3 -m unittest discover -s pipeline/archive`.
+  Python tests: `python3 -m unittest discover -s pipeline/archive`. Exit 7 when the archive folder
+  does not answer; files and `media.json` are written to a temporary name and renamed into place.
 
 ### Fixed
 

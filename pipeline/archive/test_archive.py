@@ -121,6 +121,11 @@ class Scratch(unittest.TestCase):
     async def _open(browser):
         return browser
 
+    def two_disks(self):
+        """Pretend the staging folder and the archive are on different disks."""
+        stage = str(ga.STAGE)
+        return mock.patch.object(ga, "device", lambda p: 1 if str(p).startswith(stage) else 2)
+
     def summary(self):
         return json.loads((self.state / "last-run.json").read_text())
 
@@ -244,7 +249,7 @@ class Disk(Scratch):
             return 6 * 10 ** 9 if str(p).startswith(stage) else 10 ** 15
 
         b = FakeBrowser({"6": listing(ROWS6)})
-        with mock.patch.object(ga, "free_bytes", free):
+        with mock.patch.object(ga, "free_bytes", free), self.two_disks():
             rc = self.run_main(b)
         self.assertEqual(rc, 4)
         self.assertNotIn("https://example.invalid/101.mp4", b.downloads)
@@ -323,11 +328,30 @@ class RoundOne(Scratch):
         src = ga.STAGE / "guid"
         src.write_bytes(b"x" * 100)
         with mock.patch.object(ga, "free_bytes", lambda p: 25 * 10 ** 9 + 50), \
-                mock.patch.object(ga, "probe_seconds", lambda p: None):
+                mock.patch.object(ga, "probe_seconds", lambda p: None), self.two_disks():
             with self.assertRaises(ga.LowDisk):
                 ga.place(src, self.root / "a" / "audio.mp3", "u", 100, 0)
         self.assertTrue(src.exists())
         self.assertFalse((self.root / "a" / "audio.mp3").exists())
+
+    def test_place_cross_disk_copies_then_renames(self):
+        self.configure()
+        ga.STAGE.mkdir(parents=True)
+        src = ga.STAGE / "guid"
+        src.write_bytes(b"x" * 100)
+        with mock.patch.object(ga, "probe_seconds", lambda p: None), self.two_disks():
+            info = ga.place(src, self.root / "a" / "audio.mp3", "u", 100, 0)
+        self.assertEqual(((self.root / "a" / "audio.mp3").stat().st_size, info["bytes"]), (100, 100))
+        self.assertEqual(list((self.root / "a").glob(".*")), [])
+        self.assertFalse(src.exists())
+
+    def test_same_disk_counts_the_file_once(self):
+        """Staging and archive on one disk: 30 GB free takes a 4 GB file over a 25 GB floor."""
+        self.configure(MIN_FREE_GB="25", STAGE_MIN_FREE_GB="10")
+        with mock.patch.object(ga, "free_bytes", lambda p: 30 * 10 ** 9):
+            ga.check_space(4 * 10 ** 9, "x")
+            with self.assertRaises(ga.LowDisk):
+                ga.check_space(6 * 10 ** 9, "x")
 
     def test_stop_keeps_an_earlier_failure(self):
         self.configure(VIEWS="6")
@@ -350,6 +374,83 @@ class RoundOne(Scratch):
         self.assertFalse((self.tmp / "i").exists())
         with mock.patch("builtins.print"):
             self.assertEqual(build_index.main([str(self.root), "--out", str(self.tmp / "i")]), 2)
+
+
+class RoundTwo(Scratch):
+    def test_audio_pass_does_not_restore_a_missing_video_claim(self):
+        self.configure(VIEWS="6", MEDIA="mp3,mp4")
+        self.run_main(FakeBrowser({"6": listing(ROWS6[:1])}))
+        folder = next(self.root.glob("sessions/2027/*-c101"))
+        (folder / "video.mp4").rename(self.tmp / "gone.mp4")
+        (folder / "captions.vtt").rename(self.tmp / "gone.vtt")  # makes the audio pass touch the clip
+        self.configure(VIEWS="6", MEDIA="mp3")
+        self.run_main(FakeBrowser({"6": listing(ROWS6[:1])}))
+        last = json.loads(ga.LEDGER.read_text().splitlines()[-1])
+        self.assertEqual(last["media"], ["mp3"])
+        self.assertTrue((folder / "captions.vtt").exists())  # lost captions were fetched again
+
+    def test_media_json_writes_are_atomic(self):
+        self.configure(VIEWS="6")
+        self.run_main(FakeBrowser({"6": listing(ROWS6[:1])}))
+        self.assertEqual(list(self.root.rglob(".*.partial")), [])
+
+    def test_share_not_responding_is_exit_7(self):
+        self.configure(VIEWS="6")
+        with mock.patch.object(ga, "bounded", lambda fn, timeout=None: (False, None)):
+            self.assertEqual(self.run_main(FakeBrowser({"6": listing(ROWS6)})), 7)
+
+    def test_bounded_times_out(self):
+        import threading
+        ev = threading.Event()
+        self.assertEqual(ga.bounded(lambda: ev.wait(5), timeout=0.05), (False, None))
+        ev.set()
+        self.assertEqual(ga.bounded(lambda: 42, timeout=5), (True, 42))
+
+    def test_stop_before_the_first_listing(self):
+        self.configure(VIEWS="6")
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "STOP").touch()
+        b = FakeBrowser({"6": listing(ROWS6)})
+        self.assertEqual(self.run_main(b), 0)
+        self.assertEqual([u for u in b.pages if "ViewPublisher" in u], [])
+
+    def test_merge_refuses_mismatched_clip_ids(self):
+        nas, hold = self.tmp / "nas", self.tmp / "hold"
+        n = make_clip(nas, "sessions", "2026", "a", 104)
+        h = make_clip(hold, "sessions", "2026", "b", 104, files=("mp4",))
+        m = json.loads((h / "media.json").read_text())
+        m["clip_id"] = "105"
+        (h / "media.json").write_text(json.dumps(m))
+        with mock.patch("builtins.print"), mock.patch.object(merge_holding, "free_bytes", lambda p: 10 ** 15):
+            *_, status = merge_holding.merge(nas, hold, apply=True)
+        self.assertEqual(status, 1)
+        self.assertFalse((n / "video.mp4").exists())
+
+    def test_merge_refuses_a_claim_with_no_file(self):
+        nas, hold = self.tmp / "nas", self.tmp / "hold"
+        nas.mkdir()
+        h = make_clip(hold, "sessions", "2026", "a", 9)
+        (h / "audio.mp3").rename(self.tmp / "gone.mp3")
+        with mock.patch("builtins.print"), mock.patch.object(merge_holding, "free_bytes", lambda p: 10 ** 15):
+            *_, status = merge_holding.merge(nas, hold, apply=True)
+        self.assertEqual(status, 1)
+        self.assertEqual(list(nas.glob("*/*/*/media.json")), [])
+
+    def test_merge_low_disk_is_exit_4(self):
+        nas, hold = self.tmp / "nas", self.tmp / "hold"
+        nas.mkdir()
+        make_clip(hold, "sessions", "2026", "a", 9)
+        with mock.patch("builtins.print"), mock.patch.object(merge_holding, "free_bytes", lambda p: 0):
+            *_, status = merge_holding.merge(nas, hold, apply=True)
+        self.assertEqual(status, 4)
+
+    def test_seed_withdraws_a_claim_when_captions_are_gone(self):
+        d = make_clip(self.root, "sessions", "2027", "s", 101, date="2027-01-06")
+        ledger = self.tmp / "l.jsonl"
+        ledger.write_text(json.dumps({"clip": "101", "media": ["mp3"], "root": str(self.root)}) + "\n")
+        (d / "captions.vtt").rename(self.tmp / "gone.vtt")
+        _, bad, corrected = seed_ledger.seed(self.root, ledger, apply=True)
+        self.assertEqual([(e["clip"], e["media"]) for e in corrected], [("101", [])])
 
 
 class SessionKey(unittest.TestCase):
@@ -514,7 +615,8 @@ class Merge(Scratch):
         (h / "video.mp4").write_bytes(b"v")  # held file cut short
         before = (n / "media.json").read_text()
         with mock.patch("builtins.print"), mock.patch.object(merge_holding, "free_bytes", lambda p: 10 ** 15):
-            merge_holding.merge(nas, hold, apply=True)
+            *_, status = merge_holding.merge(nas, hold, apply=True)
+        self.assertEqual(status, 1)
         self.assertFalse((n / "video.mp4").exists())
         self.assertEqual((n / "media.json").read_text(), before)
 
@@ -612,6 +714,25 @@ class Runner(unittest.TestCase):
         fake.chmod(0o755)
         rc, calls = self.run_with([], ARCHIVE_CMD=str(fake))
         self.assertEqual((rc, calls), (6, ["mp3"]))
+
+    def test_stop_in_a_later_phase_keeps_the_earlier_failure(self):
+        fake = self.tmp / "phased.sh"
+        fake.write_text('#!/bin/sh\necho "$MEDIA" >> "$CALLS"\n'
+                        'if [ "$MEDIA" = "mp3" ]; then exit 6; fi\n'
+                        'touch "$STATE_DIR/STOP.used-$(date +%s)"; exit 0\n')
+        fake.chmod(0o755)
+        rc, calls = self.run_with([], ARCHIVE_CMD=str(fake), MAX_TRIES="1")
+        self.assertEqual((rc, calls), (6, ["mp3", "mp3,mp4"]))
+
+    def test_stop_during_a_wait(self):
+        (self.tmp / "state").mkdir(exist_ok=True)
+        (self.tmp / "state" / "STOP").touch()
+        rc, calls = self.run_with([1, 1, 1], MAX_TRIES="3", RETRY_WAIT="1")
+        self.assertEqual(len(calls), 1)
+        self.assertFalse((self.tmp / "state" / "STOP").exists())
+
+    def test_share_not_responding_stops_at_once(self):
+        self.assertEqual(self.run_with([7, 0]), (7, ["mp3"]))
 
     def test_low_disk_stops_at_once(self):
         self.assertEqual(self.run_with([4, 0]), (4, ["mp3"]))

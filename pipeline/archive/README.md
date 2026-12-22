@@ -76,10 +76,14 @@ A job setting such as `VIEWS=6` leaves out hearings and events. Check the instal
 | 4 | Low disk (below) | Exits 4 at once |
 | 5 | A listing failed to load, or was empty for a view known to have clips (6, 8, 7, or any view with an earlier non-empty listing), or under half as long as the last good one. That view is skipped and its listing is saved as `….rejected.json`, never as the snapshot | Retries `MAX_TRIES` times, then exits 5 |
 | 6 | Some clips failed; the others were saved | Retries `MAX_TRIES` times, then goes on to the video pass and ends with 6 |
+| 7 | `ARCHIVE_ROOT` did not answer within 5 minutes (a share gone quiet after the scheduler's check) | Exits 7 at once |
 | other | A crash | Retries `MAX_TRIES` times, then exits with that code |
 
-A STOP file ends the run after the current clip and keeps its status (6 if a clip had failed);
-the runner sees the used STOP file and stops too, whatever the exit code.
+A STOP file ends the run after the current clip (or before the first listing) and keeps its
+status (6 if a clip had failed). The runner sees the used STOP file and stops too, whatever the
+exit code; a STOP file that appears while the runner waits to retry ends it as well. The
+runner's exit keeps the worst status of the night: a later good phase or a stop never hides a
+failure.
 
 Every run logs one line per view, `view 6: found 1702, saved 3, skipped 1698, failed 1`, and
 writes the same counts and the failed clip ids to `STATE_DIR/last-run.json`.
@@ -95,7 +99,10 @@ it starts the download, and again with the file's real size before it moves a fi
 from staging into the archive. A zero listed length counts as unknown. Nothing is written,
 not even the listing snapshot, when there is no room. Free space is read with `df`, since
 Python's own reading wraps on a large network share; a `df` that hangs for 30 seconds (an
-unreachable share) reads as no free space.
+unreachable share) reads as no free space. When staging and the archive are on the same disk
+the file is counted once (the move is a rename) against the higher floor. Moving to another disk
+copies to a hidden temporary name, checks the size, then renames, so a cut-short file never sits
+under its real name; `media.json`, pages and captions are written the same way.
 
 ### On a schedule, and when the share is out of reach
 
@@ -121,9 +128,12 @@ python3 seed_ledger.py /path/to/archive/nys-assembly --ledger ~/.granicus-archiv
 Pass the same path the scheduler uses as `NAS_ROOT`, or the lines won't count. The archive
 reads the latest ledger line per clip. When `seed_ledger.py` finds that the ledger claims more
 than the archive holds (a file missing or cut short, or no clip folder at all), it writes a
-correcting line listing only what is really there, so the next holding run fetches the rest. It
+correcting line listing only what is really there (nothing, for a clip whose captions are
+lost), so the next holding run fetches the rest. Each ledger line the archive writes lists only
+media whose file is in the folder at its recorded size. It
 exits 2, writing nothing, when the root is not there. A normal run checks this itself: a file
-`media.json` lists but that is missing or short is fetched again.
+`media.json` lists but that is missing or short is fetched again, and so are captions marked
+`yes` whose file is gone.
 
 This matters on macOS: a launchd job may be refused a network share until the user allows it
 in System Settings → Privacy & Security. The refusal shows up as a hang, not an error, so
@@ -139,8 +149,10 @@ NAS_ROOT=... HOLD_ROOT=... python3 merge_holding.py --apply
 
 It copies in the files the main archive lacks (to a temporary name, checked against the size
 `media.json` records, then renamed, with a free-space check first), merges each `media.json`,
-and deletes nothing: held files stay in the holding folder. A folder with a short file on
-either side is reported and its `media.json` is not merged. A legacy `media.json` in the main
+and deletes nothing: held files stay in the holding folder. A folder is reported and its
+`media.json` is not merged when a file is short on either side, when a `media.json` names a
+different clip than its folder, or when the merged `media.json` would list a file (or captions)
+that is not there. Exit 0 clean, 1 some folders had problems, 4 stopped for low disk. A legacy `media.json` in the main
 archive is not given the data key. A clip is matched by its id, so one whose title changed goes into the folder the main archive already has.
 The archive itself does the same: a renamed clip keeps its folder. After a merge, run `seed_ledger.py` on
 the main archive, so the merged clips count in the next holding run.

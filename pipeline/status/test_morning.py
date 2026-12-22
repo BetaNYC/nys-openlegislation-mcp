@@ -412,6 +412,45 @@ class Stalled(Base):
         self.assertIn("still running", self.line(lines, "Senate nightly"))
         self.assertIn("still running", self.line(lines, "Transcription"))
 
+    def with_lock(self):
+        lock = self.write(os.path.join(self.s.diar, "run_all.lock"), "")
+        cfg = self.job("Senate nightly", batch_lock=lock)
+        for j in cfg["jobs"]:
+            if j["name"] == "Transcription":
+                j["batch_lock"] = lock
+        return cfg, lock
+
+    def test_batch_died_is_a_failure_before_the_stall_time(self):
+        """Died at 04:00, checked at 05:00: the lock is free, so it is not 'still running'."""
+        self.running("2027-01-07T04:00:00-05:00")
+        cfg, _ = self.with_lock()
+        code, lines = self.report(cfg)
+        self.assertEqual(code, 1, "\n".join(lines))
+        for name in ("Senate nightly", "Transcription"):
+            l = self.line(lines, name)
+            self.assertTrue(l.startswith("FAIL"), l)
+            self.assertIn("not running", l)
+
+    def test_batch_holding_its_lock_is_still_running(self):
+        import fcntl
+        self.running("2027-01-07T04:00:00-05:00")
+        cfg, lock = self.with_lock()
+        with open(lock, "a") as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            code, lines = self.report(cfg)
+        self.assertEqual(code, 0, "\n".join(lines))
+        self.assertIn("still running", self.line(lines, "Transcription"))
+
+    def test_generic_record_started_with_its_lock_free_is_a_failure(self):
+        rec = self.write(os.path.join(self.s.root, "refresh.json"), json.dumps(
+            {"started": "2027-01-07T04:30:00-05:00", "finished": "2027-01-06T04:41:00-05:00"}))
+        cfg = self.load_config()
+        cfg["jobs"].append({"name": "MCP refresh", "type": "record", "path": rec, "schedule": "daily 04:30",
+                            "lock": os.path.join(self.s.root, "refresh.lock")})
+        code, lines = self.report(cfg)
+        self.assertEqual(code, 1, "\n".join(lines))
+        self.assertIn("not running", self.line(lines, "MCP refresh"))
+
     def test_running_with_no_progress_is_stalled(self):
         self.running("2027-01-07T00:30:00-05:00")     # 4.5 h quiet, stall_hours 3
         code, lines = self.report()

@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fcntl
 import glob
 import json
 import os
@@ -126,6 +127,40 @@ def mtime(path) -> dt.datetime | None:
         return dt.datetime.fromtimestamp(os.stat(path).st_mtime, UTC)
     except OSError:
         return None
+
+
+def lock_held(path) -> bool | None:
+    """Whether a job holds its flock(2) lock file now (run_all.lock, the YouTube lock). A missing
+    file means nobody holds it. None: the file could not be opened. The probe takes the lock for
+    an instant and gives it back; flock locks are freed by the system when a job dies."""
+    try:
+        f = open(path, "r")
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return None
+    with f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        except OSError:
+            return None
+        fcntl.flock(f, fcntl.LOCK_UN)
+        return False
+
+
+def alive(r, step, lock) -> bool:
+    """A step with no end line: alive unless its lock (when configured) proves it is gone."""
+    if not lock:
+        return True                               # no lock to read: the stall time decides
+    held = lock_held(lock)
+    if held is None:
+        r.flag("FAIL", f"{step}: its lock file could not be read")
+        return False
+    if not held:
+        r.flag("FAIL", f"{step} not running (its lock is free) and logged no end line")
+    return held
 
 
 def ny(t: dt.datetime) -> str:
@@ -264,9 +299,9 @@ def senate_nightly(job, now, zone, start) -> Result:
     if batch_end and "FAILED" in batch_end:
         r.flag("FAIL", batch_end)
     pending = []
-    if started and dl_expected and not dl_end:
+    if started and dl_expected and not dl_end and alive(r, "download", job.get("download_lock")):
         pending.append(("download", job.get("download_log")))
-    if started and not batch_end:
+    if started and not batch_end and alive(r, "batch", job.get("batch_lock")):
         pending.append(("batch", job.get("batch_log")))
     if pending:
         r.running = True
@@ -306,9 +341,10 @@ def audio_batch(job, now, zone, start) -> Result:
     r.last = parse_time(u.get("at"), zone)
     log_t = mtime(job["batch_log"]) if job.get("batch_log") else None
     if log_t and r.last and log_t > r.last + dt.timedelta(minutes=1):
-        r.running, r.activity = True, log_t      # the log moved on after the last finish
-        r.notes.append("still running")
-        r.last = log_t
+        r.last = log_t                            # the log moved on after the last finish
+        if alive(r, "batch", job.get("batch_lock")):
+            r.running, r.activity = True, log_t
+            r.notes.append("still running")
     done, failed, toobig, unsent, by = 0, 0, 0, 0, {}
     try:
         rows = [json.loads(l) for l in read_text(os.path.join(out, "runs.jsonl")).splitlines() if l.strip()]
@@ -398,8 +434,12 @@ def record(job, now, zone, start) -> Result:
     r.last = parse_time(d.get("finished"), zone)
     started = parse_time(d.get("started"), zone)
     if started and (not r.last or started > r.last):
-        r.running, r.activity, r.last = True, mtime(job["path"]) or started, started
-        r.notes.append("still running")
+        r.last = started
+        if alive(r, "the job", job.get("lock")):
+            r.running, r.activity = True, mtime(job["path"]) or started
+            r.notes.append("still running")
+        else:
+            return r
     for k, v in (d.get("counts") or {}).items():
         if k in COUNT_FIELDS and isinstance(v, int):
             r.counts[k] = v

@@ -12,6 +12,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { nyCalendarYear } from "../scripts/lib/session-clock.js";
 
 let Database = null;
 try {
@@ -83,7 +84,7 @@ const readState = (db) => {
 /** A corpus built by fetch-data.js, given dates and settings, then synced. */
 function syncWith({ fail = "", state = {}, lawText = true, transcriptText = false, args = [] } = {}) {
   const db = join(tmp, `c-${Math.random().toString(36).slice(2)}.db`);
-  const built = node("fetch-data.js", ["--types=agendas", `--start-year=${new Date().getFullYear()}`, "--delay-ms=0"], db);
+  const built = node("fetch-data.js", ["--types=agendas", `--start-year=${nyCalendarYear()}`, "--delay-ms=0"], db);
   assert.equal(built.status, 0, built.stderr);
   const w = new Database(db);
   const set = w.prepare("INSERT INTO sync_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value");
@@ -204,7 +205,7 @@ test("sync: a type whose previous date is before the window (or missing) gets no
 
 test("fetch-data.js leaves include_law_text alone when it does not download laws, and writes schema_version", { skip }, () => {
   const db = join(tmp, "flags.db");
-  const year = `--start-year=${new Date().getFullYear()}`;
+  const year = `--start-year=${nyCalendarYear()}`;
   assert.equal(node("fetch-data.js", ["--types=agendas", year, "--delay-ms=0"], db).status, 0);
   const w = new Database(db);
   w.prepare("INSERT INTO sync_state (key, value) VALUES ('include_law_text', '1'), ('include_transcript_text', '1') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();

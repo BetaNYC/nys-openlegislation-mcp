@@ -69,31 +69,62 @@ export function plainPassage(s: string): string {
     .trim();
 }
 
-/** Every place in `text` (already plain) that names this bill, with the chamber it names. */
-function mentionsIn(text: string, chamber: "S" | "A", number: string): Array<{ index: number; end: number; named: boolean }> {
+/** A mention's explicit year, when the number is followed by one ("S1-2025", "S1/2025",
+ * "Senate Bill 1 of 2025"). */
+const EXPLICIT_YEAR = /^(?:\s*[-/]\s*|,?\s+of\s+)((?:19|20)\d\d)\b/i;
+
+type Mention = { index: number; end: number; named: boolean; year: number | null; confirmed: boolean };
+
+/**
+ * Every place in `text` (already plain) that names this bill's number, never the other chamber's
+ * bill of the same number. `confirmed` (#200, H6): the mention names this chamber ("Senate Print
+ * 1", "S1", "s-8583") and, when it gives a year, that year is in `session`'s Legislature. A
+ * chamberless "Bill Number 1" could be S1 or A1, and "S1-2025" in a 2027 transcript is the 2025
+ * bill: both are kept here unconfirmed, never as a hit. With no `session`, a mention giving a
+ * year is not confirmed.
+ */
+function mentionsIn(text: string, chamber: "S" | "A", number: string, session?: number): Mention[] {
   const re = new RegExp(
     String.raw`(?:\b(Senate|Assembly)\s+(?:Bill|Print)(?:\s+\d{1,2}(?=\s+(?:Number|No)))?(?:\s+(?:Number|No\.?))?\s*|\b([SA])\s*[.-]?\s*|(?<!Calendar\s)\b(?:Bill|Print|Number|No\.?)\s+)0*${number}[A-Z]?\b`,
     "gi"
   );
-  const out: Array<{ index: number; end: number; named: boolean }> = [];
+  const out: Mention[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
     const word = m[1] ?? m[2];
     const named = word ? word[0].toUpperCase() : null;
     if (named && named !== chamber) continue; // the other chamber's bill with the same number
-    out.push({ index: m.index, end: m.index + m[0].length, named: named !== null });
+    const y = EXPLICIT_YEAR.exec(text.slice(m.index + m[0].length));
+    const year = y ? Number(y[1]) : null;
+    const yearOk = year === null || (session !== undefined && sessionOf(year) === sessionOf(session));
+    out.push({ index: m.index, end: m.index + m[0].length, named: named !== null, year, confirmed: named !== null && yearOk });
   }
   return out;
 }
 
-/** Passages of `text` around each mention: `before` and `after` characters, at most `max`, with
- * overlapping ones merged. */
-export function passagesIn(text: string, chamber: "S" | "A", number: string, opts: { before?: number; after?: number; max?: number } = {}): string[] {
+/** Whether `text` mentions this bill's number at all, confirmed or not (a chamberless number, or
+ * one giving another Legislature's year): such a transcript is listed as not confirmed. */
+export function mentionsLoosely(text: string, chamber: "S" | "A", number: string): boolean {
+  return mentionsIn(plainPassage(text), chamber, number).length > 0;
+}
+
+/** A chamberless mention with no year: shown as context in a transcript that names the bill
+ * (confirmed elsewhere), never enough on its own. */
+const context = (m: Mention) => m.confirmed || (!m.named && m.year === null);
+
+/** Passages of `text` around each mention, when at least one mention is confirmed: `before` and
+ * `after` characters, at most `max`, with overlapping ones merged. Chamberless mentions are
+ * shown beside a confirmed one; mentions giving another Legislature's year never are. `session`:
+ * the bill's session year, for mentions that give a year. */
+export function passagesIn(text: string, chamber: "S" | "A", number: string, opts: { before?: number; after?: number; max?: number; session?: number } = {}): string[] {
   const plain = plainPassage(text);
   const before = opts.before ?? 200;
   const after = opts.after ?? 300;
   const spans: Array<[number, number]> = [];
-  for (const m of mentionsIn(plain, chamber, number)) {
+  const all = mentionsIn(plain, chamber, number, opts.session);
+  if (!all.some((m) => m.confirmed)) return [];
+  for (const m of all) {
+    if (!context(m)) continue;
     const s = Math.max(0, m.index - before);
     const e = Math.min(plain.length, m.end + after);
     const last = spans[spans.length - 1];
@@ -103,14 +134,15 @@ export function passagesIn(text: string, chamber: "S" | "A", number: string, opt
   return spans.slice(0, opts.max ?? 3).map(([s, e]) => `${s > 0 ? "…" : ""}${plain.slice(s, e).trim()}${e < plain.length ? "…" : ""}`);
 }
 
-/** The API's highlight fragments that name this bill (plain text), at most `max`. */
-export function confirmedHighlights(fragments: unknown, chamber: "S" | "A", number: string, max = 3): string[] {
+/** The API's highlight fragments that name this bill (plain text), at most `max`: none unless
+ * one fragment confirms it (as passagesIn confirms), then also those with a chamberless mention. */
+export function confirmedHighlights(fragments: unknown, chamber: "S" | "A", number: string, max = 3, session?: number): string[] {
   if (!Array.isArray(fragments)) return [];
-  return fragments
+  const frags = fragments
     .filter((f): f is string => typeof f === "string")
-    .map(plainPassage)
-    .filter((p) => mentionsIn(p, chamber, number).length > 0)
-    .slice(0, max);
+    .map((f) => { const p = plainPassage(f); return { p, ms: mentionsIn(p, chamber, number, session) }; });
+  if (!frags.some((f) => f.ms.some((m) => m.confirmed))) return [];
+  return frags.filter((f) => f.ms.some(context)).map((f) => f.p).slice(0, max);
 }
 
 type Obj = Record<string, unknown>;
@@ -145,7 +177,7 @@ type Found = {
   unconfirmed: string[];
   note: string;
 };
-export type SenateFound = { floor: Found; hearings: Found };
+export type SenateFound = { floor: Found; hearings: Found; session?: number };
 
 /** Whether an answer's source includes the live search / the local copy (for source lines). */
 export const usedLive = (from: string) => from.includes("Open Legislation API search");
@@ -161,12 +193,13 @@ export const usedLocal = (from: string) => from.startsWith("local copy");
 export async function findSenate(apiKey: ApiKey, printNo: string, session: number, opts: { localLimit?: number } = {}): Promise<SenateFound> {
   const bill = billNumber(printNo)!;
   const years = [sessionOf(session), sessionOf(session) + 1];
-  const out = {} as SenateFound;
+  const out = { session: years[0] } as SenateFound;
   for (const kind of ["floor", "hearings"] as const) {
     const k = KINDS[kind];
     // Confirmed while paging, so unrelated rows holding the same digits never crowd out a real mention.
     const local = await localTranscriptsContaining(k.local, years, bill.number, {
-      confirm: (rec) => passagesIn(String(rec.text ?? ""), bill.chamber, bill.number, { max: 1 }).length > 0,
+      // Any mention of the number: confirmed ones are hits, the rest are listed as not confirmed.
+      confirm: (rec) => mentionsLoosely(String(rec.text ?? ""), bill.chamber, bill.number),
       limit: opts.localLimit ?? 200,
     });
     const plan = planYears(years, local, apiKey);
@@ -225,17 +258,19 @@ export function senateSide(found: SenateFound, printNo: string, lim: Limits): Se
     const missed: string[] = [];
     for (const h of f.hits) {
       const passages = h.text !== undefined
-        ? passagesIn(h.text, bill.chamber, bill.number, { before: Math.floor(half * 0.8), after: half, max: lim.passages })
-        : confirmedHighlights(h.highlights, bill.chamber, bill.number, lim.passages).map((p) => p.slice(0, lim.chars));
+        ? passagesIn(h.text, bill.chamber, bill.number, { before: Math.floor(half * 0.8), after: half, max: lim.passages, session: found.session })
+        : confirmedHighlights(h.highlights, bill.chamber, bill.number, lim.passages, found.session).map((p) => p.slice(0, lim.chars));
       if (passages.length) hits.push({ ...pick(h.record, KINDS[kind].keys), passages });
-      else if (h.text === undefined) missed.push(String(h.record.dateTime ?? h.record.filename ?? h.record.id ?? ""));
+      else if (h.text === undefined || mentionsLoosely(h.text, bill.chamber, bill.number)) {
+        missed.push(String(h.record.dateTime ?? h.record.filename ?? h.record.id ?? ""));
+      }
     }
     side[kind] = hits.slice(0, lim.transcripts);
     let note = f.note;
     if (hits.length > lim.transcripts) note += ` Showing ${lim.transcripts} of ${hits.length}, to keep the answer small.`;
     if (missed.length) {
       unconfirmed[kind] = missed;
-      note += " Matches whose excerpts do not show this bill's number are under not_confirmed.";
+      note += " Matches that do not name this bill with its chamber in this Legislature (a number with no chamber, such as \"Bill Number 1\", or another session's year, such as \"S1-2025\") are under not_confirmed.";
     }
     side.notes.push(note);
   }

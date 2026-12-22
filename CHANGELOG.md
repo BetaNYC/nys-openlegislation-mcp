@@ -53,7 +53,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   run exit 3 with a `WARN` line. Sittings join across "- Continued" / "Pt. 2" and a joint
   hearing's topic list; ordinals are kept once given (`sittings.json`). One bad turn end no longer
   stretches the duration (unexportable past 60 s or 2%); one ASR piece is not `chunked`. The
-  transport (#192) is not built. `datakey.py` stays, pinned to the session clock.
+  transport (#192) is not built. `datakey.py` stays, pinned to the session clock. Since round 3:
+  a lost `LATEST` falls back to the newest readable generation and an unknown published set is
+  refused (exit 4); a person's date decision lives in `out/<id>.date-review.json`, which
+  `run_all.py` never writes; no upload time, or a title date after the upload, holds a video; the
+  audio folder and Assembly roots need their `.pipeline-folder` marker; a missing `info.json` or
+  `media.json` never nulls a published field; a bad `sittings.json` is exit 2
+  (`--rebuild-sittings`); numbers and "and" keep sittings apart and published ordinals never move;
+  unexportable plus retracted is exit 5.
 - **`pipeline/audio/`: Senate video audio scripts** (#172). The batch scripts that download
   Senate YouTube audio, transcribe it locally (mlx-whisper), group voices (TitaNet via
   sherpa-onnx) and name speakers from cues, the official floor transcript and a voiceprint

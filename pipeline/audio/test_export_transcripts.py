@@ -66,6 +66,9 @@ class Source:
         os.makedirs(os.path.join(self.out, "done"), exist_ok=True)
         self.archive = os.path.join(self.s.root, "archive")
         os.makedirs(self.archive, exist_ok=True)   # a named Assembly root that is missing is exit 2
+        # the install step marks each folder (.pipeline-folder); an unmarked root is exit 2
+        write(os.path.join(self.s.audio, ".pipeline-folder"), "audio\n")
+        write(os.path.join(self.archive, ".pipeline-folder"), "assembly\n")
         self.export_dir = os.path.join(self.s.root, "exports")
 
     def close(self):
@@ -89,8 +92,11 @@ class Source:
         if done:
             open(os.path.join(self.out, "done", vid), "a").close()
 
-    def senate(self, vid, title, date, kind, chamber, duration, turns, published=None, guests=None, year=None,
+    def senate(self, vid, title, date, kind, chamber, duration, turns, published="auto", guests=None, year=None,
                date_source="title", asr_extra=None, session_year=None):
+        """published: the upload time (epoch); "auto" = 6 pm on the event date; None = no upload evidence."""
+        if published == "auto":
+            published = epoch(f"{date}T18:00:00-05:00") if date else None
         info = {"id": vid, "title": title, "duration": duration}
         if published is not None:
             info["timestamp"] = published
@@ -754,6 +760,357 @@ class Round2(unittest.TestCase):
         r = subprocess.run(cmd, env=dict(env, PIPELINE_FAKE_NOW="2027-01-29T04:15:00-05:00"), capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
         self.assertIn("WARN", r.stdout)
+
+
+class Round3(unittest.TestCase):
+    """Fable review, round 3 (#177 review): an unknown baseline is refused, a person's date decision
+    lives in its own file, missing evidence holds, sittings never renumber."""
+
+    def setUp(self):
+        self.src = Source()
+
+    def tearDown(self):
+        self.src.close()
+
+    def files_in(self, gen):
+        return sorted(f for f in os.listdir(gen) if f.endswith(".machine-transcript.json"))
+
+    def gens(self):
+        return sorted(f for f in os.listdir(self.src.export_dir) if f.startswith("mt-"))
+
+    def many(self, n, day="2027-01-06"):
+        for k in range(n):
+            self.src.senate(f"manyVid{k:04d}", f"Senate Standing Committee on Topic{chr(97 + k)}", day, "committee",
+                            "senate", 600, [one_turn()])
+
+    def move_meta(self, vid):
+        shutil.move(os.path.join(self.src.out, vid + ".meta.json"), os.path.join(self.src.s.root, vid + ".moved"))
+
+    def lose_latest(self):
+        os.rename(os.path.join(self.src.export_dir, "LATEST"), os.path.join(self.src.s.root, "LATEST.lost"))
+
+    def review(self, vid, **data):
+        body = {"event_date": "2027-01-06", "decided_by_role": "maintainer", "note": "checked against the Senate calendar"}
+        body.update(data)
+        write(os.path.join(self.src.out, vid + ".date-review.json"), {k: v for k, v in body.items() if v is not None})
+
+    # HIGH 1: a lost LATEST or an unreadable last manifest never makes an empty baseline
+    def test_lost_latest_and_a_mass_drop_is_still_refused(self):
+        self.many(10)
+        self.src.run()
+        self.lose_latest()
+        for k in range(1, 10):
+            self.move_meta(f"manyVid{k:04d}")
+        before = self.gens()
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertTrue(r["refused"])
+        self.assertIsNone(r["generation"])
+        self.assertEqual(len(r["retracted"]), 9)
+        self.assertEqual(self.gens(), before)
+        self.assertIn("LATEST", r["baseline"])
+
+    def test_lost_latest_uses_the_newest_readable_generation(self):
+        self.many(3)
+        self.src.run()
+        self.src.change_turn("manyVid0000", "Changed once.")
+        second = self.src.run(now="2027-01-29T04:15:00-05:00")["generation"]
+        self.lose_latest()
+        self.src.change_turn("manyVid0001", "Changed too.")
+        r = self.src.run(now="2027-01-30T04:15:00-05:00")
+        self.assertFalse(r["refused"])
+        self.assertEqual(r["exported"], ["yt:manyVid0001"])
+        self.assertEqual(sorted(r["unchanged"]), ["yt:manyVid0000", "yt:manyVid0002"])
+        self.assertIn(second, r["baseline"])
+        rep = load(os.path.join(self.src.export_dir, "unexportable.json"))
+        self.assertIn(second, rep["baseline"])
+
+    def test_an_unreadable_last_manifest_is_refused_unless_allowed(self):
+        self.many(3)
+        self.src.run()
+        write(os.path.join(self.src.latest(), "manifest.json"), '{"files": [')
+        self.src.change_turn("manyVid0000", "Changed.")
+        before = self.gens()
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertTrue(r["refused"])
+        self.assertIn("baseline", load(os.path.join(self.src.export_dir, "unexportable.json"))["refused"])
+        self.assertEqual(self.gens(), before)
+        r = self.src.run(now="2027-01-29T04:20:00-05:00", allow_mass_retract=True)
+        self.assertIsNotNone(r["generation"])
+        self.assertIs(load(os.path.join(self.src.latest(), "manifest.json"))["allow_mass_retract"], True)
+
+    def test_cli_unknown_baseline_is_exit_4_with_the_reason(self):
+        self.many(3)
+        self.src.run()
+        write(os.path.join(self.src.latest(), "manifest.json"), "not json")
+        self.src.change_turn("manyVid0000", "Changed.")
+        env = self.src.s.env(ASSEMBLY=self.src.archive, PIPELINE_COMMIT=COMMIT, PIPELINE_FAKE_NOW="2027-01-29T04:15:00-05:00")
+        r = subprocess.run(self.src.s.sandboxed([sys.executable, os.path.join(HERE, "export_transcripts.py"), "--out",
+                                                 self.src.export_dir]), env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("WARN", r.stdout)
+        self.assertIn("baseline", r.stdout)
+
+    # HIGH 2: a person's date decision is its own file, which run_all.py never writes
+    def test_a_date_review_file_clears_an_upload_guess(self):
+        self.src.senate("guessed0001", "Senator remarks", "2027-01-05", "event", "senate", 600, [one_turn()],
+                        date_source="upload")
+        self.assertEqual(self.src.run()["exported"], [])
+        self.review("guessed0001", event_date="2027-01-06")
+        r = self.src.run(now="2027-01-28T05:00:00-05:00")
+        self.assertEqual(r["exported"], ["yt:guessed0001"])
+        self.assertEqual(self.src.exported("yt:guessed0001")["data_key"]["event_date"], "2027-01-06")
+
+    def test_a_date_review_file_dates_an_undated_video(self):
+        self.src.senate("undated0002", "Senator remarks", None, "event", "senate", 600, [one_turn()], year=2027)
+        self.review("undated0002", event_date="2027-01-12")
+        r = self.src.run()
+        self.assertEqual(r["exported"], ["yt:undated0002"])
+        self.assertEqual(self.src.exported("yt:undated0002")["data_key"]["event_date"], "2027-01-12")
+
+    def test_a_date_review_file_clears_a_needs_review_hold(self):
+        self.src.senate("oldTitle003", "Senate Session 01/06/2026", "2026-01-06", "floor", "senate", 600, [one_turn()],
+                        published=epoch("2027-01-06T18:00:00-05:00"), year=2027, session_year=2025)
+        self.review("oldTitle003", event_date="2027-01-06")
+        r = self.src.run()
+        self.assertEqual(r["exported"], ["yt:oldTitle003"])
+        self.assertEqual(self.src.exported("yt:oldTitle003")["data_key"]["session_year"], 2027)
+
+    def test_a_bad_date_review_file_holds_the_video(self):
+        for vid, data in (("badReview01", {"event_date": "Jan 6"}), ("badReview02", {"decided_by_role": "script"}),
+                          ("badReview03", {"note": " "})):
+            self.src.senate(vid, "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()])
+            self.review(vid, **data)
+        write(os.path.join(self.src.out, "badReview04.date-review.json"), "{not json")
+        self.src.senate("badReview04", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()])
+        r = self.src.run()
+        self.assertEqual(r["exported"], [])
+        self.assertEqual(sorted(p["id"] for p in r["pending"]), ["badReview01", "badReview02", "badReview03", "badReview04"])
+        self.assertTrue(all("date-review" in p["reason"] for p in r["pending"]))
+
+    def test_a_reviewed_date_after_today_still_waits(self):
+        self.src.senate("future00001", "Senator remarks", "2027-01-05", "event", "senate", 600, [one_turn()],
+                        date_source="upload")
+        self.review("future00001", event_date="2027-02-10")
+        r = self.src.run()
+        self.assertEqual([p["id"] for p in r["pending"]], ["future00001"])
+        self.assertIn("after today", r["pending"][0]["reason"])
+
+    # MED 3: no upload evidence = held, never OK
+    def test_no_upload_evidence_holds_a_title_date(self):
+        self.src.senate("noUpload001", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()],
+                        published=None)
+        r = self.src.run()
+        self.assertEqual(r["exported"], [])
+        self.assertEqual([p["id"] for p in r["pending"]], ["noUpload001"])
+        self.assertIn("upload", r["pending"][0]["reason"])
+
+    def test_lost_info_json_keeps_the_published_record(self):
+        fixture_day(self.src)
+        self.src.run()
+        old = slurp(os.path.join(self.src.latest(), "yt_fixtureSen1.machine-transcript.json"))
+        shutil.move(os.path.join(self.src.s.year_dir(2027), "fixtureSen1.info.json"), os.path.join(self.src.s.root, "info.moved"))
+        self.src.change_turn("fixtureJnt1", "Changed.")
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertEqual(r["retracted"], [])
+        self.assertEqual([k["source_id"] for k in r["kept"]], ["yt:fixtureSen1"])
+        self.assertEqual(slurp(os.path.join(self.src.latest(), "yt_fixtureSen1.machine-transcript.json")), old)
+
+    # MED 4: a root is valid only with its marker; a missing source never nulls a published field
+    def test_an_unmarked_audio_root_is_exit_2(self):
+        fixture_day(self.src)
+        os.rename(os.path.join(self.src.s.audio, ".pipeline-folder"), os.path.join(self.src.s.root, "marker.moved"))
+        with self.assertRaises(ex.InputMissing) as cm:
+            self.src.run()
+        self.assertIn(".pipeline-folder", str(cm.exception))
+        self.assertFalse(os.path.exists(os.path.join(self.src.export_dir, "LATEST")))
+
+    def test_an_empty_unmarked_assembly_root_is_exit_2(self):
+        fixture_day(self.src)
+        empty = os.path.join(self.src.s.root, "empty-mount")
+        os.makedirs(empty)
+        with self.assertRaises(ex.InputMissing) as cm:
+            ex.run(self.src.export_dir, home=self.src.s.diar, audio=self.src.s.audio, assembly=[empty], now=NOW,
+                   pipeline_commit=COMMIT)
+        self.assertIn(".pipeline-folder", str(cm.exception))
+
+    def test_a_wrongly_marked_root_is_exit_2(self):
+        fixture_day(self.src)
+        write(os.path.join(self.src.archive, ".pipeline-folder"), "audio\n")
+        with self.assertRaises(ex.InputMissing):
+            self.src.run()
+
+    def test_a_lost_media_json_never_nulls_the_published_hash(self):
+        fixture_day(self.src)
+        clip = os.path.join(self.src.out, "asm-970001.meta.json")
+        media = os.path.join(self.src.archive, load(clip)["clip_dir"], "media.json")
+        m = load(media)
+        m["files"]["mp3"]["sha256"] = "a" * 64
+        write(media, m)
+        self.src.run()
+        old = slurp(os.path.join(self.src.latest(), "granicus_970001.machine-transcript.json"))
+        self.assertEqual(json.loads(old)["media"]["sha256_audio"], "a" * 64)
+        shutil.move(media, os.path.join(self.src.s.root, "media.moved"))
+        self.src.change_turn("fixtureJnt1", "Changed.")
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertEqual([k["source_id"] for k in r["kept"]], ["granicus:970001"])
+        self.assertEqual(slurp(os.path.join(self.src.latest(), "granicus_970001.machine-transcript.json")), old)
+
+    def test_a_lost_info_json_never_nulls_published_at_of_an_official_date(self):
+        self.src.senate("officialD01", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()],
+                        date_source="official")
+        self.src.senate("otherVid002", "Senate Session 01/07/2027", "2027-01-07", "floor", "senate", 600, [one_turn()])
+        self.src.run()
+        old = slurp(os.path.join(self.src.latest(), "yt_officialD01.machine-transcript.json"))
+        shutil.move(os.path.join(self.src.s.year_dir(2027), "officialD01.info.json"), os.path.join(self.src.s.root, "i.moved"))
+        self.src.change_turn("otherVid002", "Changed.")
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertEqual([k["source_id"] for k in r["kept"]], ["yt:officialD01"])
+        self.assertEqual(slurp(os.path.join(self.src.latest(), "yt_officialD01.machine-transcript.json")), old)
+
+    # MED 5: a title date after the upload is held (beyond one day for time zones)
+    def test_a_title_date_after_the_upload_is_held(self):
+        self.src.senate("futureTtl01", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()],
+                        published=epoch("2027-01-03T12:00:00-05:00"))
+        self.src.senate("tzSlack0001", "Senate Session 01/07/2027", "2027-01-07", "floor", "senate", 600, [one_turn()],
+                        published=epoch("2027-01-06T23:30:00-05:00"))
+        r = self.src.run()
+        self.assertEqual(r["exported"], ["yt:tzSlack0001"])
+        self.assertEqual([p["id"] for p in r["pending"]], ["futureTtl01"])
+        self.assertIn("after the upload", r["pending"][0]["reason"])
+
+    # MED 6: sittings.json problems stop the run; rebuild only on request
+    def sittings_case(self, body):
+        self.many(2)
+        self.src.run()
+        write(os.path.join(self.src.export_dir, "sittings.json"), body)
+        self.src.change_turn("manyVid0000", "Changed.")
+
+    def test_empty_sittings_with_published_records_is_exit_2(self):
+        self.sittings_case({"format": 1, "days": {}})
+        before = self.gens()
+        with self.assertRaises(ex.InputMissing) as cm:
+            self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertIn("sittings.json", str(cm.exception))
+        self.assertEqual(self.gens(), before)
+
+    def test_a_malformed_sittings_slot_is_exit_2_not_a_traceback(self):
+        self.sittings_case({"format": 1, "days": {"senate:2027-01-06:committee:regular": [5]}})
+        with self.assertRaises(ex.InputMissing):
+            self.src.run(now="2027-01-29T04:15:00-05:00")
+
+    def test_corrupt_sittings_and_lost_latest_is_exit_2(self):
+        self.sittings_case("{broken")
+        self.lose_latest()
+        with self.assertRaises(ex.InputMissing):
+            self.src.run(now="2027-01-29T04:15:00-05:00")
+
+    def test_missing_sittings_after_a_generation_is_exit_2(self):
+        self.many(2)
+        self.src.run()
+        os.rename(os.path.join(self.src.export_dir, "sittings.json"), os.path.join(self.src.s.root, "s.moved"))
+        with self.assertRaises(ex.InputMissing):
+            self.src.run(now="2027-01-29T04:15:00-05:00")
+
+    def test_rebuild_sittings_is_seeded_from_the_last_manifest(self):
+        self.src.senate("zebraHear02", "Senate Standing Committee on Transportation", "2027-02-03", "committee", "senate",
+                        600, [one_turn()])
+        self.src.run(now="2027-02-04T04:15:00-05:00")
+        first = self.src.exported("yt:zebraHear02")["sitting_id"]
+        write(os.path.join(self.src.export_dir, "sittings.json"), "{broken")
+        self.src.senate("alphaHear02", "Senate Standing Committee on Aging", "2027-02-03", "committee", "senate",
+                        600, [one_turn()])
+        r = self.src.run(now="2027-02-05T04:15:00-05:00", rebuild_sittings=True)
+        self.assertIsNotNone(r["generation"])
+        self.assertEqual(self.src.exported("yt:zebraHear02")["sitting_id"], first)
+        self.assertEqual(self.src.exported("yt:alphaHear02")["sitting_id"], first[:-1] + "2")
+
+    def test_cli_bad_sittings_is_exit_2(self):
+        self.sittings_case({"days": {}})
+        env = self.src.s.env(ASSEMBLY=self.src.archive, PIPELINE_COMMIT=COMMIT, PIPELINE_FAKE_NOW="2027-01-29T04:15:00-05:00")
+        cmd = self.src.s.sandboxed([sys.executable, os.path.join(HERE, "export_transcripts.py"), "--out", self.src.export_dir])
+        r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("--rebuild-sittings", r.stderr)
+        r = subprocess.run(cmd + ["--rebuild-sittings"], env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    # MED 7: digits and "and" keep sittings apart; continuation words still join
+    def test_numbers_and_and_keep_sittings_apart(self):
+        apart = [("Senate Standing Committee on Cities 1", "Senate Standing Committee on Cities 2"),
+                 ("Senate Standing Committee on Health and Aging", "Senate Standing Committee on Aging"),
+                 ("Senate Standing Committee on Children and Families", "Senate Standing Committee on Families"),
+                 ("Senate Standing Committee on Cities II", "Senate Standing Committee on Cities III")]
+        for a, b in apart:
+            with self.subTest(a=a, b=b):
+                self.assertFalse(ex.same_sitting(a, b))
+        joined = [("Senate Session 01/06/2027", "Senate Session 01/06/2027 - Continued"),
+                  ("Senate Session 01/06/2027", "Senate Session 01/06/2027 Pt. 2"),
+                  ("Senate Session 01/06/2027", "Senate Session 01/06/2027 Part II"),
+                  ("Joint Legislative Budget Hearing Topic Health/Medicaid", "Joint Legislative Budget Hearing - Health"),
+                  ("Joint Legislative Budget Hearing on Health and Aging (2027-28)", "Joint Legislative Budget Hearing on Health and Aging Pt. 2")]
+        for a, b in joined:
+            with self.subTest(a=a, b=b):
+                self.assertTrue(ex.same_sitting(a, b))
+
+    def test_cities_1_and_cities_2_are_two_sittings_end_to_end(self):
+        self.src.senate("cities00001", "Senate Standing Committee on Cities 1", "2027-02-03", "committee", "senate",
+                        600, [one_turn()])
+        self.src.senate("cities00002", "Senate Standing Committee on Cities 2", "2027-02-03", "committee", "senate",
+                        600, [one_turn()])
+        self.src.run(now="2027-02-04T04:15:00-05:00")
+        self.assertNotEqual(self.src.exported("yt:cities00001")["sitting_id"], self.src.exported("yt:cities00002")["sitting_id"])
+
+    # MED 8: a bridging title never moves a published ordinal
+    def test_a_bridging_title_never_renumbers(self):
+        self.src.senate("healthHr001", "Joint Legislative Budget Hearing on Health", "2027-02-03", "hearing", "joint",
+                        600, [one_turn()])
+        self.src.senate("medicaidH01", "Joint Legislative Budget Hearing on Medicaid", "2027-02-03", "hearing", "joint",
+                        600, [one_turn()])
+        self.src.run(now="2027-02-04T04:15:00-05:00")
+        health, medicaid = (self.src.exported(f"yt:{v}")["sitting_id"] for v in ("healthHr001", "medicaidH01"))
+        self.assertEqual((health[-1], medicaid[-1]), ("1", "2"))
+        self.src.senate("bridgeHr001", "Joint Legislative Budget Hearing Topic Health/Medicaid", "2027-02-03", "hearing",
+                        "joint", 600, [one_turn()])
+        self.src.run(now="2027-02-05T04:15:00-05:00")
+        self.assertEqual(self.src.exported("yt:healthHr001")["sitting_id"], health)
+        self.assertEqual(self.src.exported("yt:medicaidH01")["sitting_id"], medicaid)
+        self.assertEqual(self.src.exported("yt:bridgeHr001")["sitting_id"], health)
+
+    def test_a_bridging_title_in_one_run_keeps_the_two_topics_apart(self):
+        for vid, t in (("healthHr002", "on Health"), ("medicaidH02", "on Medicaid"), ("bridgeHr002", "Topic Health/Medicaid")):
+            self.src.senate(vid, f"Joint Legislative Budget Hearing {t}", "2027-02-03", "hearing", "joint", 600, [one_turn()])
+        self.src.run(now="2027-02-04T04:15:00-05:00")
+        e = lambda v: self.src.exported(f"yt:{v}")["sitting_id"]  # noqa: E731
+        self.assertNotEqual(e("healthHr002"), e("medicaidH02"))
+        self.assertEqual(e("bridgeHr002"), e("healthHr002"))
+
+    # LOW 9: a retraction is never hidden behind exit 1
+    def test_cli_unexportable_and_retracted_together_is_exit_5(self):
+        fixture_day(self.src)
+        self.src.run()
+        self.move_meta("asm-970001")
+        self.src.senate("janFloor", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()])
+        env = self.src.s.env(ASSEMBLY=self.src.archive, PIPELINE_COMMIT=COMMIT, PIPELINE_FAKE_NOW="2027-01-29T04:15:00-05:00")
+        r = subprocess.run(self.src.s.sandboxed([sys.executable, os.path.join(HERE, "export_transcripts.py"), "--out",
+                                                 self.src.export_dir]), env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
+        self.assertRegex(r.stdout, r"WARN .*retracted")
+        self.assertRegex(r.stdout, r"WARN .*unexportable")
+
+    # LOW 13: exit 4 writes nothing to the published generations; only the reason file
+    def test_a_refused_run_changes_only_the_reason_file(self):
+        self.many(8)
+        self.src.run()
+        state = {f: slurp(os.path.join(self.src.export_dir, f), "rb") for f in ("LATEST", "sittings.json")}
+        before = self.gens()
+        for k in range(6):
+            self.move_meta(f"manyVid{k:04d}")
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertTrue(r["refused"])
+        self.assertEqual(self.gens(), before)
+        self.assertEqual({f: slurp(os.path.join(self.src.export_dir, f), "rb") for f in state}, state)
+        self.assertIn("refused", load(os.path.join(self.src.export_dir, "unexportable.json")))
+        self.assertIn("unexportable.json", ex.__doc__.split("Exit codes")[1])
 
 
 class PublicHygiene(unittest.TestCase):

@@ -34,6 +34,9 @@ const recordings = [
   // The year is said in the segment before: this is the 2025 bill, not S10571 of 2027.
   ["mtSearch007", "2027-02-07", "Senate Bill 10571 was vetoed.", "Let us recall the 2025"],
 ];
+// Long turns naming S12 in many recordings: an answer over the size budget (#177 review, round 2).
+const LONG = (k) => `Turn ${k}. ` + "The sponsor spoke at length about the measure and its history. ".repeat(6) + "Senate Bill 12 is the subject. " + "Members asked about costs, the timeline and the agencies involved. ".repeat(6);
+for (let d = 1; d <= 14; d++) recordings.push([`mtBig${String(d).padStart(6, "0")}`, `2027-04-${String(d).padStart(2, "0")}`, LONG(1), LONG(0), [LONG(2), LONG(3), LONG(4)]]);
 for (let d = 1; d <= 12; d++) recordings.push([`mtLimit${String(d).padStart(4, "0")}`, `2027-03-${String(d).padStart(2, "0")}`, "Senate Bill 11 is read a third time."]);
 
 if (Database) {
@@ -41,12 +44,13 @@ if (Database) {
   const lib = await import("../scripts/lib/machine-transcripts.js");
   const dir = join(tmp, "gen");
   mkdirSync(dir);
-  for (const [id, date, line, before] of recordings) {
+  for (const [id, date, line, before, more = []] of recordings) {
     const source_id = `yt:${id}`;
     const title = `Senate Session - ${date} (test)`;
     const segments = [
       { i: 0, start_s: 0, end_s: 5, text: before ?? "The Senate will come to order.", speaker: { label: "SPEAKER_00", name_guess: null, name_source: null, confidence: null } },
       { i: 1, start_s: 5, end_s: 12, text: line, speaker: { label: "SPEAKER_01", name_guess: null, name_source: null, confidence: null } },
+      ...more.map((text, k) => ({ i: 2 + k, start_s: 12 + 7 * k, end_s: 19 + 7 * k, text, speaker: { label: "SPEAKER_01", name_guess: null, name_source: null, confidence: null } })),
     ];
     const rec = {
       format: 1, kind_of_text: "machine transcript", label: "machine", source_id,
@@ -55,7 +59,7 @@ if (Database) {
       media: { url: `https://www.youtube.com/watch?v=${id}`, duration_s: 60, title, published_at: null, sha256_audio: null },
       asr: { engine: "test engine", engine_version: null, pipeline_commit: null, made_at: "2027-03-13T02:00:00-04:00", language: "en", chunked: false },
       segments,
-      checks: { segments: 2, chars: segments.reduce((n, s) => n + [...s.text].length, 0), content_sha256: lib.contentSha256(segments) },
+      checks: { segments: segments.length, chars: segments.reduce((n, s) => n + [...s.text].length, 0), content_sha256: lib.contentSha256(segments) },
     };
     writeFileSync(join(dir, lib.exportFileName(source_id)), JSON.stringify(rec));
   }
@@ -123,4 +127,33 @@ test("more than ten recordings: the newest ten first, and the answer says how ma
   assert.equal(m.items[9].sitting.event_date, "2027-03-03");
   assert.equal(m.more, 2);
   assert.match(machineNote(m.items, m.more), /2 more recordings name this bill/);
+});
+
+// #177 review round 2 (G): the answer size cut never removes the "N more recordings" note, and
+// machine-only matches never sit beside a sentence saying nothing was found.
+test("find_bill_video over the size budget keeps the 'more recordings' note (passages are cut first)", { skip }, async () => {
+  const { callTool } = await import("../dist/handlers.js");
+  const { ANSWER_BUDGET } = await import("../dist/limits.js");
+  const out = (await callTool(null, "find_bill_video", { print_no: "S12", session_year: 2027 })).content[0].text;
+  assert.ok(Buffer.byteLength(out, "utf8") <= ANSWER_BUDGET, `answer is ${Buffer.byteLength(out, "utf8")} bytes`);
+  assert.match(out, /4 more recordings name this bill/);
+  assert.doesNotMatch(out, /\[Cut: this answer was/, "cut by trimming passages, not by chopping the JSON");
+});
+
+test("find_bill_video with only machine-transcript matches never says nothing was found anywhere", { skip }, async () => {
+  const { callTool } = await import("../dist/handlers.js");
+  const out = (await callTool(null, "find_bill_video", { print_no: "S6953", session_year: 2027 })).content[0].text;
+  const body = JSON.parse(out.split("\n\n---\n")[0]);
+  assert.ok(body.machine_transcripts.length > 0);
+  assert.doesNotMatch(out, /was found in any source this server has/);
+  assert.match(body.notes.join(" "), /machine transcripts/i);
+});
+
+test("find_video_by_date with only a machine transcript that day never says nothing was found", { skip }, async () => {
+  const { callTool } = await import("../dist/handlers.js");
+  const out = (await callTool(null, "find_video_by_date", { date: "2027-02-01" })).content[0].text;
+  const body = JSON.parse(out.split("\n\n---\n")[0]);
+  assert.equal(body.machine_transcripts.length, 1);
+  assert.doesNotMatch(body.notes.join(" "), /^Nothing found/m);
+  assert.match(body.notes.join(" "), /machine transcripts/i);
 });

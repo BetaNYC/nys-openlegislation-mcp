@@ -1482,11 +1482,45 @@ async function videoAnswer(
   // Machine transcripts (#199): their own field and their own source line, never inside the events.
   if (machine.length) lines.push(machineSourceLine(await machineImportedAt()));
   if (lines.length === 0) lines.push("Sources: none of this server's sources had anything for this question.");
-  lines.push(CAVEAT);
-  const body = machine.length
-    ? { ...payload, machine_transcripts: machine, betanyc: { video: VIDEO_RULES_NOTE, machine_transcripts: machineNote(machine, machineMore) } }
-    : { ...payload, betanyc: { video: VIDEO_RULES_NOTE } };
-  return { content: [{ type: "text", text: `${JSON.stringify(body, null, 2)}${FOOTER_SEP}${lines.join("\n")}` }] };
+  if (!machine.length) {
+    lines.push(CAVEAT);
+    const body = { ...payload, betanyc: { video: VIDEO_RULES_NOTE } };
+    return { content: [{ type: "text", text: `${JSON.stringify(body, null, 2)}${FOOTER_SEP}${lines.join("\n")}` }] };
+  }
+  // An absence sentence never sits beside machine-transcript matches (#177 review, round 2).
+  const notes = payload.notes.map(machineAwareNote);
+  // Over the size budget, passages are cut first, then recordings (counted as "more"), so the
+  // "N more recordings" note always survives (#177 review, round 2); it is in the footer too.
+  const shrink = (items: MachineItem[], chars: number, per: number): MachineItem[] => items.map((it) => it.passages
+    ? { ...it, passages: it.passages.slice(0, per).map((p) => (p.text.length > chars ? { ...p, text: `${p.text.slice(0, chars).trimEnd()}…` } : p)) }
+    : it);
+  const build = (items: MachineItem[], more: number): string => {
+    const foot = more > 0 ? [...lines, `Machine transcripts: ${more} more recording${more === 1 ? "" : "s"} not listed in this answer.`, CAVEAT] : [...lines, CAVEAT];
+    const body = { ...payload, notes, machine_transcripts: items, betanyc: { video: VIDEO_RULES_NOTE, machine_transcripts: machineNote(items, more) } };
+    return `${JSON.stringify(body, null, 2)}${FOOTER_SEP}${foot.join("\n")}`;
+  };
+  let text = build(machine, machineMore);
+  for (const [chars, per] of [[400, 3], [400, 1], [200, 1], [100, 1]] as const) {
+    if (byteLength(text) <= ANSWER_BUDGET) break;
+    text = build(shrink(machine, chars, per), machineMore);
+  }
+  for (let k = machine.length - 1; k >= 1 && byteLength(text) > ANSWER_BUDGET; k--) {
+    text = build(shrink(machine.slice(0, k), 100, 1), machineMore + machine.length - k);
+  }
+  return { content: [{ type: "text", text }] };
+}
+
+/** The finder's "nothing found" sentences, said of the official records when machine
+ * transcripts did match (they are not official records, and are listed below). */
+function machineAwareNote(n: string): string {
+  if (/^No committee meeting, floor session or hearing for this bill was found in any source this server has\.$/.test(n)) {
+    return "No committee meeting, floor session or hearing for this bill was found in the official records this server has; machine transcripts (speech recognition from video, not official records) name it: see machine_transcripts.";
+  }
+  if (/^Nothing found for this day/.test(n)) {
+    return n.replace(/^Nothing found for this day( in any source this server has)?/, "No official record of this day was found$1")
+      .replace(/\.$/, "; machine transcripts (speech recognition from video, not official records) exist for it: see machine_transcripts.");
+  }
+  return n;
 }
 
 const API = "The Open Legislation API";

@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/main/schema/machine-transcript-export.v1.schema.json",
+  "title": "Machine transcript export, format 1",
+  "description": "One recording's machine transcript, as the video pipeline exports it and scripts/import-machine-transcripts.js imports it (#199). A machine transcript is made by speech recognition from the video: it is not the official record. File name: <source_id with ':' replaced by '_'>.machine-transcript.json. Rules this schema cannot say are checked by scripts/lib/machine-transcripts.js and listed in docs/machine-transcripts.md: data_key must equal dataKey() of its own fields and media.title; sitting_id must agree with data_key; segments are numbered 0..n-1, in order, never overlapping, and end inside the recording; times and confidence are whole milliseconds (multiples of 0.001); checks must match the segments; an Assembly recording (granicus:) carries no speaker name guesses; no field may hold a file path, an email address or a login.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "kind_of_text", "label", "source_id", "sitting_id", "data_key", "media", "asr", "segments", "checks"],
+  "properties": {
+    "format": { "const": 1 },
+    "kind_of_text": { "const": "machine transcript" },
+    "label": { "const": "machine" },
+    "source_id": { "type": "string", "pattern": "^(yt:[A-Za-z0-9_-]{11}|granicus:[0-9]{1,9})$" },
+    "sitting_id": {
+      "type": "string",
+      "description": "<chamber>:<event_date>:<kind>:<session_type>:<ordinal>. One sitting can have several recordings (a joint hearing filmed by both chambers).",
+      "pattern": "^(senate|assembly|joint):[0-9]{4}-[0-9]{2}-[0-9]{2}:(floor|committee|hearing|event):(regular|extraordinary):[1-9][0-9]?$"
+    },
+    "data_key": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_year", "event_date", "calendar_year", "chamber", "chambers", "kind", "session_type", "source_id", "term_year", "fiscal_year"],
+      "properties": {
+        "session_year": { "type": "integer", "description": "The odd start year of the two-year Legislature." },
+        "event_date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "New York civil date." },
+        "calendar_year": { "type": "integer" },
+        "chamber": { "enum": ["senate", "assembly", "joint"] },
+        "chambers": { "type": "array", "minItems": 1, "maxItems": 2, "items": { "enum": ["senate", "assembly"] } },
+        "kind": { "enum": ["floor", "committee", "hearing", "event"] },
+        "session_type": { "enum": ["regular", "extraordinary"] },
+        "source_id": { "type": "string" },
+        "term_year": { "enum": [1, 2, null] },
+        "fiscal_year": { "type": ["string", "null"], "pattern": "^[0-9]{4}-[0-9]{2}$" }
+      }
+    },
+    "media": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "duration_s", "title", "published_at", "sha256_audio"],
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "yt:<id> -> https://www.youtube.com/watch?v=<id>; granicus:<clip> -> https://nystateassembly.granicus.com/MediaPlayer.php?view_id=<n>&clip_id=<clip> (no meta_id).",
+          "pattern": "^https://(www\\.youtube\\.com/watch\\?v=[A-Za-z0-9_-]{11}|nystateassembly\\.granicus\\.com/MediaPlayer\\.php\\?view_id=[0-9]{1,4}&clip_id=[0-9]{1,9})$"
+        },
+        "duration_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "published_at": { "type": ["string", "null"], "description": "ISO 8601 with an offset, or null." },
+        "sha256_audio": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "asr": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine", "engine_version", "pipeline_commit", "made_at", "language", "chunked"],
+      "properties": {
+        "engine": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "engine_version": { "type": ["string", "null"], "maxLength": 80 },
+        "pipeline_commit": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
+        "made_at": { "type": "string", "description": "ISO 8601 with an offset (New York time)." },
+        "language": { "const": "en" },
+        "chunked": { "type": "boolean" }
+      }
+    },
+    "segments": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["i", "start_s", "end_s", "text", "speaker"],
+        "properties": {
+          "i": { "type": "integer", "minimum": 0 },
+          "start_s": { "type": "number", "minimum": 0, "description": "Seconds from the start of media.url, whole milliseconds." },
+          "end_s": { "type": "number", "exclusiveMinimum": 0 },
+          "text": { "type": "string", "minLength": 1, "maxLength": 20000 },
+          "speaker": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "name_guess", "name_source", "confidence"],
+            "properties": {
+              "label": { "type": ["string", "null"], "pattern": "^SPEAKER_[0-9]{1,4}$" },
+              "name_guess": { "type": ["string", "null"], "minLength": 1, "maxLength": 120, "description": "A machine guess, never a confirmed name. Null for every Assembly recording until a voiceprint library exists (#189)." },
+              "name_source": { "enum": ["cue", "voiceprint", "official-transcript-alignment", null] },
+              "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+            }
+          }
+        }
+      }
+    },
+    "checks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["segments", "chars", "content_sha256"],
+      "properties": {
+        "segments": { "type": "integer", "minimum": 1 },
+        "chars": { "type": "integer", "minimum": 1, "description": "Sum of the segments' text lengths in Unicode code points." },
+        "content_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of the canonical segments (docs/machine-transcripts.md)." }
+      }
+    }
+  }
+}

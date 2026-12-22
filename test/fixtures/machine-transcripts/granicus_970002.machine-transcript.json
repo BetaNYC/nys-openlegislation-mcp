@@ -1,0 +1,68 @@
+{
+ "format": 1,
+ "kind_of_text": "machine transcript",
+ "label": "machine",
+ "source_id": "granicus:970002",
+ "sitting_id": "joint:2027-01-27:hearing:regular:1",
+ "data_key": {
+  "session_year": 2027,
+  "event_date": "2027-01-27",
+  "calendar_year": 2027,
+  "chamber": "joint",
+  "chambers": [
+   "senate",
+   "assembly"
+  ],
+  "kind": "hearing",
+  "session_type": "regular",
+  "source_id": "granicus:970002",
+  "term_year": 1,
+  "fiscal_year": "2027-28"
+ },
+ "media": {
+  "url": "https://nystateassembly.granicus.com/MediaPlayer.php?view_id=8&clip_id=970002",
+  "duration_s": 7300,
+  "title": "Joint Legislative Public Hearing on 2027-2028 Executive Budget Proposal: Transportation (rehearsal fixture)",
+  "published_at": null,
+  "sha256_audio": null
+ },
+ "asr": {
+  "engine": "whisper-large-v3-turbo (mlx)",
+  "engine_version": null,
+  "pipeline_commit": "0123456789abcdef0123456789abcdef01234567",
+  "made_at": "2027-01-07T02:15:00-05:00",
+  "language": "en",
+  "chunked": false
+ },
+ "segments": [
+  {
+   "i": 0,
+   "start_s": 65,
+   "end_s": 80,
+   "text": "Good morning. This is the joint legislative hearing on the 2027-28 executive budget for transportation.",
+   "speaker": {
+    "label": "SPEAKER_00",
+    "name_guess": null,
+    "name_source": null,
+    "confidence": null
+   }
+  },
+  {
+   "i": 1,
+   "start_s": 3721,
+   "end_s": 3750,
+   "text": "Thank you. That concludes the morning panel.",
+   "speaker": {
+    "label": "SPEAKER_01",
+    "name_guess": null,
+    "name_source": null,
+    "confidence": null
+   }
+  }
+ ],
+ "checks": {
+  "segments": 2,
+  "chars": 147,
+  "content_sha256": "b5333ac961e1c156f05e3cc7f995bf1c6434483f3141ffe9cfd1cba6bb3c73cd"
+ }
+}

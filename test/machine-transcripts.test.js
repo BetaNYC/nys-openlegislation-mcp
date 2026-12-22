@@ -1,0 +1,388 @@
+// Machine transcripts, format 1 (#199): the export's schema and checks, and the importer.
+//
+// Fixtures (test/fixtures/machine-transcripts/, made by make-fixtures.mjs there): one Senate floor
+// day on YouTube, one Assembly floor clip on Granicus, and one joint budget hearing filmed by both
+// chambers (two recordings, one sitting). Every video id and clip id is made up. No network.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { dataKey } from "../scripts/lib/session-clock.js";
+import { SCHEMA_VERSION } from "../scripts/lib/corpus-schema.js";
+import {
+  EXPORT_FORMAT, MACHINE_TABLES, canonicalSegments, contentSha256, ensureMachineTranscriptTables, exportFileName,
+  importDirectory, validateExport, verifyGeneration, writeGenerationManifest,
+} from "../scripts/lib/machine-transcripts.js";
+
+const ROOT = join(import.meta.dirname, "..");
+const FIX = join(ROOT, "test", "fixtures", "machine-transcripts");
+const SCHEMA = JSON.parse(readFileSync(join(ROOT, "schema", "machine-transcript-export.v1.schema.json"), "utf8"));
+const tmp = mkdtempSync(join(tmpdir(), "nys-mt-"));
+process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
+
+let Database = null;
+try {
+  ({ default: Database } = await import("better-sqlite3"));
+} catch {
+  Database = null;
+}
+const skip = Database ? false : "better-sqlite3 unavailable";
+
+const FILES = {
+  senate: "yt_fixtureSen1.machine-transcript.json",
+  assembly: "granicus_970001.machine-transcript.json",
+  jointYt: "yt_fixtureJnt1.machine-transcript.json",
+  jointGranicus: "granicus_970002.machine-transcript.json",
+};
+const load = (name) => JSON.parse(readFileSync(join(FIX, name), "utf8"));
+const clone = (o) => structuredClone(o);
+const errorsOf = (rec, name) => validateExport(rec, { fileName: name ?? exportFileName(rec?.source_id ?? "yt:xxxxxxxxxxx") }).errors;
+
+// ── The schema file and the validator say the same thing ─────────────────────
+
+test("the JSON Schema file and the validator name the same required fields at every level", () => {
+  assert.equal(EXPORT_FORMAT, 1);
+  assert.equal(SCHEMA.properties.format.const, 1);
+  assert.equal(SCHEMA.properties.kind_of_text.const, "machine transcript");
+  assert.equal(SCHEMA.properties.label.const, "machine");
+  const req = (o) => [...o.required].sort();
+  const top = load(FILES.senate);
+  assert.deepEqual(req(SCHEMA), Object.keys(top).sort());
+  assert.deepEqual(req(SCHEMA.properties.data_key), Object.keys(top.data_key).sort());
+  assert.deepEqual(req(SCHEMA.properties.media), Object.keys(top.media).sort());
+  assert.deepEqual(req(SCHEMA.properties.asr), Object.keys(top.asr).sort());
+  assert.deepEqual(req(SCHEMA.properties.segments.items), Object.keys(top.segments[0]).sort());
+  assert.deepEqual(req(SCHEMA.properties.segments.items.properties.speaker), Object.keys(top.segments[0].speaker).sort());
+  assert.deepEqual(req(SCHEMA.properties.checks), Object.keys(top.checks).sort());
+  // Every object in the schema refuses fields it does not name.
+  const walk = (s) => {
+    if (s?.type === "object") assert.equal(s.additionalProperties, false, JSON.stringify(Object.keys(s.properties ?? {})));
+    for (const v of Object.values(s?.properties ?? {})) walk(v);
+    if (s?.items) walk(s.items);
+  };
+  walk(SCHEMA);
+});
+
+// ── The fixtures ──────────────────────────────────────────────────────────────
+
+test("every fixture passes the checks, under its own file name, with the shared session-clock data key", () => {
+  for (const name of Object.values(FILES)) {
+    const rec = load(name);
+    const v = validateExport(rec, { fileName: name });
+    assert.deepEqual(v.errors, [], name);
+    assert.equal(exportFileName(rec.source_id), name);
+    // Built by the shared helper, never re-implemented: the file's key is dataKey() of its own fields.
+    assert.deepEqual(rec.data_key, dataKey({ ...rec.data_key, title: rec.media.title }), name);
+    assert.equal(rec.checks.content_sha256, contentSha256(rec.segments), name);
+  }
+});
+
+test("the Senate floor day, the Assembly floor clip, and the joint hearing's two recordings of one sitting", () => {
+  const s = load(FILES.senate);
+  assert.equal(s.source_id, "yt:fixtureSen1");
+  assert.equal(s.sitting_id, "senate:2027-01-06:floor:regular:1");
+  assert.equal(s.data_key.session_year, 2027);
+  assert.equal(s.data_key.term_year, 1);
+  assert.ok(s.segments.some((x) => x.speaker.name_guess), "the Senate fixture has a labeled name guess");
+  const a = load(FILES.assembly);
+  assert.equal(a.source_id, "granicus:970001");
+  assert.equal(a.data_key.chamber, "assembly");
+  assert.ok(a.segments.every((x) => x.speaker.name_guess === null), "Assembly names are null (#189)");
+  const j1 = load(FILES.jointYt);
+  const j2 = load(FILES.jointGranicus);
+  assert.equal(j1.sitting_id, j2.sitting_id, "one sitting");
+  assert.notEqual(j1.source_id, j2.source_id, "two recordings");
+  assert.equal(j1.sitting_id, "joint:2027-01-27:hearing:regular:1");
+  for (const j of [j1, j2]) {
+    assert.equal(j.data_key.chamber, "joint");
+    assert.deepEqual(j.data_key.chambers, ["senate", "assembly"]);
+    assert.equal(j.data_key.fiscal_year, "2027-28");
+  }
+});
+
+test("the canonical segments are integer milliseconds in a fixed order, so the Python exporter can hash the same bytes", () => {
+  const segs = [{ i: 0, start_s: 1.5, end_s: 2, text: "Senate Bill 11 — “yes”", speaker: { label: "SPEAKER_01", name_guess: null, name_source: null, confidence: 0.25 } }];
+  assert.equal(canonicalSegments(segs), '[[0,1500,2000,"Senate Bill 11 — “yes”","SPEAKER_01",null,null,250]]');
+  assert.equal(contentSha256(segs), createHash("sha256").update(canonicalSegments(segs), "utf8").digest("hex"));
+});
+
+// ── What the checks refuse ────────────────────────────────────────────────────
+
+const refused = [
+  ["a label other than machine", (r) => { r.label = "official"; }, /label/],
+  ["kind_of_text other than machine transcript", (r) => { r.kind_of_text = "transcript"; }, /kind_of_text/],
+  ["an even session year", (r) => { r.data_key.session_year = 2028; }, /data_key/],
+  ["a data key that is not dataKey() of its fields", (r) => { r.data_key.term_year = 2; }, /data_key/],
+  ["a date that does not exist", (r) => { r.data_key.event_date = "2027-02-30"; }, /data_key|event_date/],
+  ["a sitting id that disagrees with the data key", (r) => { r.sitting_id = "senate:2027-01-07:floor:regular:1"; }, /sitting_id/],
+  ["checks that do not match the segments", (r) => { r.checks.segments += 1; }, /checks/],
+  ["a content hash that does not match", (r) => { r.segments[0].text += " changed"; }, /checks/],
+  ["segments out of order", (r) => { [r.segments[0], r.segments[1]] = [r.segments[1], r.segments[0]]; }, /order|numbered/],
+  ["overlapping segments", (r) => { r.segments[1].start_s = r.segments[0].end_s - 0.5; }, /overlap/],
+  ["a segment ending after the recording", (r) => { r.segments.at(-1).end_s = r.media.duration_s + 10; }, /duration/],
+  ["a time finer than a millisecond", (r) => { r.segments[0].start_s += 0.0004; }, /millisecond/],
+  ["a field the schema does not name", (r) => { r.extra = 1; }, /extra/],
+  ["a nested field the schema does not name", (r) => { r.asr.host = "x"; }, /asr\.host/],
+  ["a file path in a field", (r) => { r.asr.engine_version = "/Users/someone/models/whisper"; }, /path/],
+  ["an email address in a field", (r) => { r.media.title = "Session (contact someone@example.org)"; }, /email/],
+  ["a URL that is not the source's video", (r) => { r.media.url = "https://www.youtube.com/watch?v=otherVideo1"; }, /media\.url/],
+  ["a name guess with no source", (r) => { r.segments[0].speaker.name_source = null; r.segments[0].speaker.name_guess = "Sen. X"; }, /name_source/],
+];
+for (const [what, change, why] of refused) {
+  test(`refused: ${what}`, () => {
+    const r = load(FILES.senate);
+    change(r);
+    const errors = errorsOf(r, FILES.senate);
+    assert.ok(errors.length > 0, "refused");
+    assert.match(errors.join("; "), why);
+  });
+}
+
+test("refused: an Assembly recording with a speaker name guess (no Assembly voiceprint library yet, #189)", () => {
+  const r = load(FILES.assembly);
+  r.segments[0].speaker = { label: "SPEAKER_00", name_guess: "Speaker Heastie", name_source: "cue", confidence: null };
+  r.checks.content_sha256 = contentSha256(r.segments);
+  assert.match(errorsOf(r, FILES.assembly).join("; "), /Assembly/);
+});
+
+test("refused: a file whose name is not its source id's", () => {
+  assert.match(errorsOf(load(FILES.senate), "renamed.machine-transcript.json").join("; "), /file name/);
+});
+
+// ── The importer ──────────────────────────────────────────────────────────────
+
+/** An empty corpus with official tables that the importer must never touch. */
+function corpus(path) {
+  const db = new Database(path);
+  db.exec(`
+    CREATE TABLE sync_state (key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE floor_transcripts (date_time TEXT PRIMARY KEY, year INTEGER, has_text INTEGER DEFAULT 0, raw_json TEXT);
+    INSERT INTO floor_transcripts VALUES ('2027-01-06T11:00', 2027, 1, '{"text":"official"}');
+    CREATE TABLE hearing_transcripts (filename TEXT PRIMARY KEY, year INTEGER, has_text INTEGER DEFAULT 0, raw_json TEXT);
+    CREATE TABLE assembly_transcripts (session INTEGER, file_name TEXT, date TEXT, html_url TEXT, PRIMARY KEY (session, file_name));
+  `);
+  db.close();
+  return path;
+}
+const digest = (path, tables) => {
+  const db = new Database(path, { readonly: true });
+  try {
+    return tables.map((t) => JSON.stringify(db.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all())).join("\n");
+  } finally {
+    db.close();
+  }
+};
+const OFFICIAL = ["floor_transcripts", "hearing_transcripts", "assembly_transcripts"];
+const MACHINE = ["video_sittings", "video_recordings", "machine_transcripts", "machine_transcript_segments"];
+let n = 0;
+/** A copy of the fixture folder (with its manifest) to change. */
+function exportDir() {
+  const d = join(tmp, `export-${++n}`);
+  cpSync(FIX, d, { recursive: true, filter: (p) => !p.endsWith(".mjs") });
+  return d;
+}
+const cli = (argv) => spawnSync(process.execPath, [join(ROOT, "scripts", "import-machine-transcripts.js"), ...argv], { encoding: "utf8", env: { PATH: process.env.PATH, TZ: "UTC" } });
+
+test("the schema version is bumped once for the machine-transcript tables and lane D's quarantine table", () => {
+  assert.equal(SCHEMA_VERSION, 4);
+  const text = readFileSync(join(ROOT, "scripts", "lib", "corpus-schema.js"), "utf8");
+  assert.match(text, /4\s+.*machine_transcripts/s);
+  assert.match(text, /assembly_transcript_link_quarantine/);
+  assert.deepEqual(MACHINE_TABLES, MACHINE);
+});
+
+test("the fixture folder's generation manifest verifies: file list, SHA-256, segment counts", () => {
+  const v = verifyGeneration(FIX);
+  assert.deepEqual(v.errors, []);
+  assert.equal(v.manifest.files.length, 4);
+});
+
+test("import: the fixtures go into the explicit database; official tables untouched; text search works", { skip }, () => {
+  const db = corpus(join(tmp, `c${++n}.db`));
+  const before = digest(db, OFFICIAL);
+  const r = cli([`--db=${db}`, `--dir=${FIX}`, "--now=2027-01-07T03:00:00Z"]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /imported 4, unchanged 0, rejected 0/);
+  assert.equal(digest(db, OFFICIAL), before, "official tables untouched");
+  const d = new Database(db, { readonly: true });
+  try {
+    assert.equal(d.prepare("SELECT COUNT(*) n FROM video_sittings").get().n, 3, "the joint hearing is one sitting");
+    assert.equal(d.prepare("SELECT COUNT(*) n FROM video_recordings").get().n, 4);
+    assert.deepEqual(d.prepare("SELECT DISTINCT label, kind_of_text FROM machine_transcripts").all(), [{ label: "machine", kind_of_text: "machine transcript" }]);
+    const hit = d.prepare("SELECT s.source_id, s.start_s FROM machine_transcript_fts f JOIN machine_transcript_segments s ON s.seg_id = f.rowid WHERE machine_transcript_fts MATCH ? ORDER BY s.source_id").all('"Senate Bill 11"');
+    assert.ok(hit.some((h) => h.source_id === "yt:fixtureSen1"), JSON.stringify(hit));
+    const state = Object.fromEntries(d.prepare("SELECT key, value FROM sync_state").all().map((x) => [x.key, x.value]));
+    assert.equal(state.machine_transcripts_imported_at, "2027-01-06T22:00:00-05:00");
+    assert.equal(state.machine_transcripts_count, "4");
+    assert.equal(state.machine_transcripts_generation, load("manifest.json").generation);
+    assert.equal(state.schema_version, String(SCHEMA_VERSION));
+    // The Assembly's speaker names stay null; the Senate's guess is kept, labeled by its source.
+    assert.equal(d.prepare("SELECT COUNT(*) n FROM machine_transcript_segments WHERE source_id LIKE 'granicus:%' AND speaker_name_guess IS NOT NULL").get().n, 0);
+    assert.ok(d.prepare("SELECT COUNT(*) n FROM machine_transcript_segments WHERE source_id = 'yt:fixtureSen1' AND speaker_name_guess IS NOT NULL AND speaker_name_source IS NOT NULL").get().n > 0);
+  } finally {
+    d.close();
+  }
+});
+
+test("import: a repeat import is a no-op (same rows, same sync_state, nothing written)", { skip }, () => {
+  const db = corpus(join(tmp, `c${++n}.db`));
+  assert.equal(cli([`--db=${db}`, `--dir=${FIX}`, "--now=2027-01-07T03:00:00Z"]).status, 0);
+  const all = [...MACHINE, "sync_state"];
+  const first = digest(db, all);
+  const r = cli([`--db=${db}`, `--dir=${FIX}`, "--now=2027-01-08T03:00:00Z"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /imported 0, unchanged 4, rejected 0/);
+  assert.equal(digest(db, all), first);
+});
+
+test("import: a bad file is rejected whole and reported; the others are imported; exit 1", { skip }, () => {
+  const dir = exportDir();
+  const bad = load(FILES.assembly);
+  [bad.segments[0], bad.segments[1]] = [bad.segments[1], bad.segments[0]];
+  writeFileSync(join(dir, FILES.assembly), JSON.stringify(bad));
+  writeGenerationManifest(dir, { generation: "mt-test-bad-file", now: new Date("2027-01-07T08:00:00Z"), overwrite: true });
+  const db = corpus(join(tmp, `c${++n}.db`));
+  const r = cli([`--db=${db}`, `--dir=${dir}`]);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout + r.stderr, new RegExp(`rejected ${FILES.assembly.replace(/\./g, "\\.")}: .*order`));
+  assert.match(r.stdout, /imported 3, unchanged 0, rejected 1/);
+  const d = new Database(db, { readonly: true });
+  assert.equal(d.prepare("SELECT COUNT(*) n FROM machine_transcripts WHERE source_id = 'granicus:970001'").get().n, 0);
+  d.close();
+});
+
+test("import: a rejected re-export keeps the previous good rows for that recording", { skip }, () => {
+  const db = corpus(join(tmp, `c${++n}.db`));
+  assert.equal(cli([`--db=${db}`, `--dir=${FIX}`]).status, 0);
+  const before = digest(db, MACHINE);
+  const dir = exportDir();
+  const bad = load(FILES.senate);
+  bad.label = "official";
+  writeFileSync(join(dir, FILES.senate), JSON.stringify(bad));
+  writeGenerationManifest(dir, { generation: "mt-test-label", now: new Date("2027-01-07T08:00:00Z"), overwrite: true });
+  const r = cli([`--db=${db}`, `--dir=${dir}`]);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout + r.stderr, /label/);
+  assert.equal(digest(db, MACHINE), before);
+});
+
+test("import: a changed re-export replaces that recording's segments and keeps search in step", { skip }, () => {
+  const db = corpus(join(tmp, `c${++n}.db`));
+  assert.equal(cli([`--db=${db}`, `--dir=${FIX}`]).status, 0);
+  const dir = exportDir();
+  const rec = load(FILES.senate);
+  rec.segments[0].text = "Rehearsal word zanzibarquux spoken.";
+  rec.checks.chars = rec.segments.reduce((s, x) => s + [...x.text].length, 0);
+  rec.checks.content_sha256 = contentSha256(rec.segments);
+  writeFileSync(join(dir, FILES.senate), JSON.stringify(rec));
+  writeGenerationManifest(dir, { generation: "mt-test-change", now: new Date("2027-01-07T08:00:00Z"), overwrite: true });
+  const r = cli([`--db=${db}`, `--dir=${dir}`]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /imported 1, unchanged 3, rejected 0/);
+  const d = new Database(db, { readonly: true });
+  try {
+    const q = (w) => d.prepare("SELECT COUNT(*) n FROM machine_transcript_fts f JOIN machine_transcript_segments s ON s.seg_id = f.rowid WHERE machine_transcript_fts MATCH ? AND s.source_id = 'yt:fixtureSen1'").get(w).n;
+    assert.equal(q("zanzibarquux"), 1);
+    assert.equal(q('"Good morning"'), 0, "the old first segment's words are gone from the index");
+    assert.equal(d.prepare("SELECT COUNT(*) n FROM machine_transcript_fts WHERE machine_transcript_fts MATCH ?").get('"Good morning"').n, 2, "the joint hearing's two recordings still match");
+    assert.equal(d.prepare("SELECT COUNT(*) n FROM machine_transcript_segments WHERE source_id = 'yt:fixtureSen1'").get().n, rec.segments.length);
+  } finally {
+    d.close();
+  }
+  const w = new Database(db);
+  try {
+    w.prepare("INSERT INTO machine_transcript_fts(machine_transcript_fts) VALUES('integrity-check')").run(); // throws when the index is out of step
+  } finally {
+    w.close();
+  }
+});
+
+test("import: a corrupt generation (a file that does not match its manifest) is refused whole; nothing is written; exit 3", { skip }, () => {
+  const db = corpus(join(tmp, `c${++n}.db`));
+  assert.equal(cli([`--db=${db}`, `--dir=${FIX}`]).status, 0);
+  const before = digest(db, [...MACHINE, "sync_state"]);
+  const dir = exportDir();
+  const raw = readFileSync(join(dir, FILES.jointYt), "utf8");
+  writeFileSync(join(dir, FILES.jointYt), raw.replace("Good morning", "Good evening")); // the manifest's SHA-256 no longer matches
+  const r = cli([`--db=${db}`, `--dir=${dir}`]);
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.match(r.stderr, /generation .* refused/);
+  assert.match(r.stderr, /SHA-256/);
+  assert.equal(digest(db, [...MACHINE, "sync_state"]), before);
+  // A file the manifest does not list, or a listed file that is missing, is refused the same way.
+  const extra = exportDir();
+  writeFileSync(join(extra, "yt_unlistedVid1.machine-transcript.json"), raw);
+  assert.equal(cli([`--db=${db}`, `--dir=${extra}`]).status, 3);
+  const missing = exportDir();
+  const m = JSON.parse(readFileSync(join(missing, "manifest.json"), "utf8"));
+  m.files.push({ name: "yt_missingVid1.machine-transcript.json", sha256: "0".repeat(64), bytes: 1, segments: 1 });
+  writeFileSync(join(missing, "manifest.json"), JSON.stringify(m));
+  assert.equal(cli([`--db=${db}`, `--dir=${missing}`]).status, 3);
+  assert.equal(digest(db, [...MACHINE, "sync_state"]), before);
+});
+
+test("import: no default database: --db is required, must already exist, and NYS_CORPUS_DB is ignored", { skip }, () => {
+  const r = spawnSync(process.execPath, [join(ROOT, "scripts", "import-machine-transcripts.js"), `--dir=${FIX}`], { encoding: "utf8", env: { PATH: process.env.PATH, NYS_CORPUS_DB: join(tmp, "never.db") } });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /--db/);
+  assert.equal(cli([`--db=${join(tmp, "no-such.db")}`, `--dir=${FIX}`]).status, 2);
+  assert.deepEqual(readdirSync(tmp).filter((f) => f === "never.db" || f === "no-such.db"), []);
+});
+
+test("import: a sitting two recordings share must agree on its data key; a conflicting second file is rejected", { skip }, () => {
+  const dir = exportDir();
+  const rec = load(FILES.jointGranicus);
+  // Same sitting id, but a title with no fiscal year: its data key disagrees with the other recording's.
+  rec.data_key = dataKey({ ...rec.data_key, title: "Joint hearing, no fiscal year in this title" });
+  rec.media.title = "Joint hearing, no fiscal year in this title";
+  writeFileSync(join(dir, FILES.jointGranicus), JSON.stringify(rec));
+  writeGenerationManifest(dir, { generation: "mt-test-conflict", now: new Date("2027-01-07T08:00:00Z"), overwrite: true });
+  const db = corpus(join(tmp, `c${++n}.db`));
+  const r = cli([`--db=${db}`, `--dir=${dir}`]);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout + r.stderr, /sitting joint:2027-01-27:hearing:regular:1/);
+});
+
+test("import: nothing personal reaches the database: no path, email, or field outside the schema", { skip }, () => {
+  const db = corpus(join(tmp, `c${++n}.db`));
+  assert.equal(cli([`--db=${db}`, `--dir=${FIX}`]).status, 0);
+  const d = new Database(db, { readonly: true });
+  try {
+    for (const t of [...MACHINE, "sync_state"]) {
+      const text = JSON.stringify(d.prepare(`SELECT * FROM ${t}`).all());
+      assert.doesNotMatch(text, /\/Users\/|\/home\/|\/Volumes\/|[A-Za-z]:\\\\|@[A-Za-z0-9-]+\.[A-Za-z]{2,}|clip_dir|cookie/i, t);
+    }
+  } finally {
+    d.close();
+  }
+});
+
+test("ensureMachineTranscriptTables is idempotent and creates empty tables an older corpus lacks", { skip }, () => {
+  const d = new Database(":memory:");
+  ensureMachineTranscriptTables(d);
+  ensureMachineTranscriptTables(d);
+  for (const t of MACHINE) assert.equal(d.prepare(`SELECT COUNT(*) n FROM ${t}`).get().n, 0, t);
+  assert.ok(d.prepare("SELECT 1 FROM sqlite_master WHERE name = 'machine_transcript_fts'").get());
+  // The label is enforced by the table itself, not only by the importer.
+  d.prepare("INSERT INTO video_sittings (sitting_id, session_year, event_date, calendar_year, chamber, chambers, kind, session_type, ordinal) VALUES ('s', 2027, '2027-01-06', 2027, 'senate', 'senate', 'floor', 'regular', 1)").run();
+  d.prepare("INSERT INTO video_recordings (source_id, sitting_id, url, duration_s, title) VALUES ('yt:x', 's', 'u', 1, 't')").run();
+  assert.throws(() => d.prepare("INSERT INTO machine_transcripts (source_id, label, kind_of_text, engine, made_at, language, chunked, content_sha256, record_sha256, segments, chars) VALUES ('yt:x', 'official', 'machine transcript', 'e', 'm', 'en', 0, 'c', 'r', 1, 1)").run(), /CHECK/);
+  d.close();
+});
+
+test("importDirectory reports per file and never throws on a bad file", { skip }, () => {
+  const d = new Database(":memory:");
+  const dir = join(tmp, `plain-${++n}`);
+  mkdirSync(dir);
+  writeFileSync(join(dir, "yt_notJsonAtAl.machine-transcript.json"), "{");
+  writeGenerationManifest(dir, { generation: "mt-test-notjson", now: new Date("2027-01-07T08:00:00Z") });
+  const r = importDirectory(d, dir, { now: new Date("2027-01-07T08:00:00Z") });
+  assert.equal(r.refused, null);
+  assert.equal(r.rejected.length, 1);
+  assert.match(r.rejected[0].errors.join("; "), /JSON/);
+  d.close();
+});

@@ -97,8 +97,9 @@ const NOT_A_NUMBER = String.raw`(?<![\w$\u00a7.\-/])(?<!\b(?:Number|No\.?|Calend
 /** What a legislature does to a bill, said in the past: a year beside it dates the bill. */
 const PAST_ACT = String.raw`(?:passed|introduced|filed|prefiled|signed|vetoed|carried|sponsored|enacted|adopted|considered|voted|chaptered|delivered|reported)`;
 /** A year or range right before the mention: "the 2025 Senate Bill 1", "2025-26 Senate Bill 1",
- * "the 2025-26 session's Senate Bill 1". */
-const ATTACHED_BEFORE = new RegExp(String.raw`${NOT_A_NUMBER}${YEAR}(?:['\u2019]s)?\s+(?:session(?:['\u2019]s)?\s+)?$`, "i");
+ * "the 2025-26 session's Senate Bill 1". Never the object of a preposition ("the budget in 2025
+ * Senate Print 1 is before us", as speech recognition runs sentences together). */
+const ATTACHED_BEFORE = new RegExp(String.raw`(?<!\b(?:in|since|through|until|till|by|during|before|after|to)\s+)${NOT_A_NUMBER}${YEAR}(?:['\u2019]s)?\s+(?:session(?:['\u2019]s)?\s+)?$`, "i");
 /** "In 2025 ... carried Senate Bill 1": a time said with a past act on the bill in the clause. */
 const ADVERBIAL_BEFORE = new RegExp(String.raw`\b(?:in|during)\s+(?:the\s+)?(?:[A-Z][a-z]+\s+)?${NOT_A_NUMBER}${YEAR}(?=[^.!?;]*\b${PAST_ACT}\b)`, "gi");
 /** ", which we passed in June 2025", ", signed in 2025": a past act on the bill, with its year. */
@@ -174,7 +175,7 @@ function mentionsIn(text: string, chamber: "S" | "A", number: string, session?: 
     // A year after the number or right before the mention (#177 review): either one outside the
     // bill's Legislature means another session's bill.
     // A year attached to the mention in its clause blocks confirmation too (#177 review, round 3).
-    const years = [explicitYearAfter(text.slice(m.index + m[0].length)), explicitYearBefore(text.slice(0, m.index)), ...yearsNear(text, m.index, m.index + m[0].length)].filter((y): y is number => y !== null);
+    const years = [explicitYearAfter(text.slice(m.index + m[0].length)), ...yearsNear(text, m.index, m.index + m[0].length)].filter((y): y is number => y !== null);
     const year = years[0] ?? null;
     const yearOk = years.every((y) => session !== undefined && sessionOf(y) === sessionOf(session));
     out.push({ index: m.index, end: m.index + m[0].length, named: named !== null, year, confirmed: named !== null && yearOk });

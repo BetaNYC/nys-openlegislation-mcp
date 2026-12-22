@@ -147,6 +147,7 @@ test("a year blocks only when it attaches to the mention, not when it is elsewhe
     "Since 1999 the state has waited, and Senate Print 1234 is before us.",
     "Senate Print 1234 funds 2025 units of housing.",
     "The budget in 2025 was late, and Senate Print 1234 is before the house.",
+    "We closed the budget in 2025 Senate Print 1234 is before the house.",
   ]) assert.equal(passagesIn(t, "S", "1234", { session: 2027 }).length, 1, t);
   for (const t of [
     "The 2025 Senate Bill 1234 was signed.",

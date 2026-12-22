@@ -41,6 +41,9 @@ for (const c of f.years_through) {
   eq("sessionYearsThrough " + c.start_year + " " + c.now, m.sessionYearsThrough(c.start_year, new Date(c.now)), c.session_years);
   eq("calendarYearsThrough " + c.start_year + " " + c.now, m.calendarYearsThrough(c.start_year, new Date(c.now)), c.calendar_years);
 }
+for (const c of f.first_session_days) eq("firstSessionDay " + c.calendar_year, m.firstSessionDay(c.calendar_year), c.first_session_day);
+for (const c of f.session_phases) eq("sessionPhase " + c.instant, m.sessionPhase(new Date(c.instant)), c.expect);
+for (const c of f.session_phase_dates) eq("sessionPhaseForDate " + c.event_date, m.sessionPhaseForDate(c.event_date), c.expect);
 for (const c of f.data_keys) eq("dataKey " + c.about, m.dataKey(c.input), c.expect);
 for (const c of f.invalid_data_keys) {
   try { m.dataKey(c.input); out.push("dataKey accepted: " + c.about); } catch (e) { if (!(e instanceof RangeError)) out.push("dataKey threw " + e.name + ": " + c.about); }

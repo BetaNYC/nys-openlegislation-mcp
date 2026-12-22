@@ -48,7 +48,7 @@ import {
   type ScheduleItem,
 } from "./assemblySite.js";
 import { quoteHyphenated } from "./searchTerms.js";
-import { nyCalendarYear } from "./sessionClock.js";
+import { nyCalendarYear, sessionPhase, nyDate } from "./sessionClock.js";
 import { findDistrict, withLayerParty } from "./districts.js";
 import { listLaws, getLawTree, getLawSection, withNysenateUrl } from "./laws.js";
 import { listMembers, getMember, searchMembers, forSession, memberSummary, sessionEntry, midSessionNote, FORMER_MEMBERS_NOTE } from "./members.js";
@@ -276,7 +276,7 @@ async function siteCommitteeMeetings(name: string, sessionYear: number, page: Pa
 
 /** Today in New York, YYYY-MM-DD. */
 function nyToday(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  return nyDate();
 }
 
 /** `iso` plus `n` days. */
@@ -386,14 +386,30 @@ export function pagingLine(payload: unknown, page: Page, local = false, emptyHin
  * session is two years, named by its odd year), or the calendar year before for the tools whose
  * year is a calendar year (calendars, agendas, transcripts, hearings).
  */
-export function tryAnotherYear(year: number, given: boolean, kind: "session" | "year"): string {
+export function tryAnotherYear(year: number, given: boolean, kind: "session" | "year", now: Date = new Date()): string {
   const earlier = kind === "session" ? sessionOf(year) - 2 : year - 1;
   const asked = given
     ? `Nothing for ${year}.`
     : kind === "session"
       ? `No session_year was given, so this asked the current session, ${year}.`
       : `No year was given, so this asked this year, ${year}.`;
-  return `${asked} Try another year, such as ${earlier}.`;
+  return `${asked}${given ? "" : notStartedNote(year, kind, now)} Try another year, such as ${earlier}.`;
+}
+
+/**
+ * Jan 1 to the day before the Legislature first meets (review finding C, #177): the default year
+ * is right, but nothing has happened in it yet. Said only for the default year, never claimed for
+ * the regular session's end (that is the Legislature's calendar, not a rule).
+ */
+function notStartedNote(year: number, kind: "session" | "year", now: Date): string {
+  const p = sessionPhase(now);
+  if (kind === "session" && year === p.session_year && !p.session_started) {
+    return ` The ${year}-${year + 1} Legislature first meets on ${p.session_first_day}: its session has not started yet.`;
+  }
+  if (kind === "year" && year === p.calendar_year && !p.year_started) {
+    return ` The Legislature first meets this year on ${p.year_first_day}.`;
+  }
+  return "";
 }
 
 /** search_members' hint when a later session has the name (#82). */

@@ -28,7 +28,7 @@ import {
   sessionOf,
   type AssemblyBillMention,
 } from "./db.js";
-import { planYears, yearSource, overallSource, failure, type YearSource } from "./coverage.js";
+import { planYears, yearSource, overallSource, failure, copyDate, type YearSource } from "./coverage.js";
 
 /** The plain line for Assembly hearings (issue #103's wording). */
 export const ASSEMBLY_HEARINGS_LINE =
@@ -70,12 +70,23 @@ export function plainPassage(s: string): string {
 }
 
 /** A mention's explicit year, when the number is followed by one ("S1-2025", "S1/2025",
- * "Senate Bill 1 of 2025"). */
-const EXPLICIT_YEAR = /^(?:\s*[-/\u2010-\u2015]\s*|,?\s+of\s+|\s*\(\s*)((?:19|20)\d\d)\b/i;
+ * "Senate Bill 1 of 2025", "Senate Print 1, 2025 version", "S1 from the 2025 session"). */
+const EXPLICIT_YEAR = /^(?:\s*[-/\u2010-\u2015]\s*|,\s*|,?\s+(?:of|from|in)\s+(?:the\s+)?|\s*\(\s*)((?:19|20)\d\d)\b/i;
 
-/** The year a citation gives right after a print number ("-2025", " of 2025", " (2025)"), or null. */
+/** A year said right before the mention ("the 2025 Senate Bill 1", "2025's S1"); never a
+ * calendar or bill number ("Calendar Number 2025 Senate Print 1"). */
+const YEAR_BEFORE = /(?<!\b(?:Number|No\.?|Calendar|Print|Bill)\s*)\b((?:19|20)\d\d)(?:['\u2019]s)?\s+(?:session(?:['\u2019]s)?\s+)?$/i;
+
+/** The year a citation gives right after a print number ("-2025", " of 2025", " (2025)",
+ * ", 2025", " from 2025"), or null. */
 export function explicitYearAfter(rest: string): number | null {
   const y = EXPLICIT_YEAR.exec(rest);
+  return y ? Number(y[1]) : null;
+}
+
+/** The year said right before a mention ("the 2025 Senate Bill 1"), or null. */
+export function explicitYearBefore(head: string): number | null {
+  const y = YEAR_BEFORE.exec(head.slice(-40));
   return y ? Number(y[1]) : null;
 }
 
@@ -91,20 +102,25 @@ type Mention = { index: number; end: number; named: boolean; year: number | null
  */
 function mentionsIn(text: string, chamber: "S" | "A", number: string, session?: number): Mention[] {
   const re = new RegExp(
-    String.raw`(?:\b(Senate|Assembly)\s+(?:Budget\s+)?(?:Bill|Print)(?:\s+\d{1,2}(?=\s+(?:Number|No)))?(?:\s+(?:Number|No\.?))?\s*|\b([SA])(?:\s*[.-]\s*|(\s+))?|(?<!Calendar\s)\b(?:Bill|Print|Number|No\.?)\s+)0*${number}[A-Z]?\b`,
+    String.raw`(?:\b(Senate|Assembly)\s+(?:Budget\s+)?(?:Bill|Print)(?:\s+\d{1,2}(?=\s+(?:Number|No)))?(?:\s+(?:Number|No\.?))?\s*|(?<![\w'\u2019])\b([SA])(?:\s*[.-]\s*|(\s+))?|(?<!Calendar\s)\b(?:Bill|Print|Number|No\.?)\s+)0*${number}[A-Z]?\b`,
     "gi"
   );
   const out: Mention[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
     // "A 1" (a letter, a space, a number) is as likely English ("a 1 percent increase") as a bill:
-    // never confirmation on its own, and never the other chamber's bill either.
+    // never confirmation on its own, and never the other chamber's bill either. An S or A right
+    // after a letter or an apostrophe ("it's 5", "Senator's 1") is never a chamber letter at all
+    // (the look-behind above; #177 review).
     const spaced = m[2] !== undefined && m[3] !== undefined && m[2].toUpperCase() === "A";
     const word = spaced ? undefined : m[1] ?? m[2];
     const named = word ? word[0].toUpperCase() : null;
     if (named && named !== chamber) continue; // the other chamber's bill with the same number
-    const year = explicitYearAfter(text.slice(m.index + m[0].length));
-    const yearOk = year === null || (session !== undefined && sessionOf(year) === sessionOf(session));
+    // A year after the number or right before the mention (#177 review): either one outside the
+    // bill's Legislature means another session's bill.
+    const years = [explicitYearAfter(text.slice(m.index + m[0].length)), explicitYearBefore(text.slice(0, m.index))].filter((y): y is number => y !== null);
+    const year = years[0] ?? null;
+    const yearOk = years.every((y) => session !== undefined && sessionOf(y) === sessionOf(session));
     out.push({ index: m.index, end: m.index + m[0].length, named: named !== null, year, confirmed: named !== null && yearOk });
   }
   return out;
@@ -222,7 +238,7 @@ export async function findSenate(apiKey: ApiKey, printNo: string, session: numbe
       },
       limit: opts.localLimit ?? 200,
     });
-    const plan = planYears(years, local, apiKey);
+    const plan = planYears(years, local, apiKey, await copyDate(kind === "floor" ? "floor_transcripts" : "hearing_transcripts"));
     const hits: Found["hits"] = [];
     const seen = new Set<string>();
     const unconfirmed = (local?.unconfirmed ?? []).map((r) => String(r[k.id] ?? r.id ?? ""));

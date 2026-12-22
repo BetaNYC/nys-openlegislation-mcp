@@ -26,6 +26,7 @@
 
 import { decodeEntities, dropNonContent } from "./html.js";
 import { transcriptFileInfo } from "./parse/bill.js";
+import { sessionYearOf } from "../lib/session-clock.js";
 
 /** The `transcript-anchor` and `bill-page` rows' source names. */
 export const SOURCE_BILL_PAGE = "bill-page";
@@ -153,7 +154,7 @@ export function storeAssemblyTranscriptLinks(db, printNo, session, transcripts, 
   const pn = basePrintNo(printNo);
   if (!pn) throw new Error(`storeAssemblyTranscriptLinks: not a print number: ${printNo}`);
   if (!Number.isInteger(session)) throw new Error(`storeAssemblyTranscriptLinks: session must be a year, got ${session}`);
-  const sess = session % 2 === 0 ? session - 1 : session;
+  const sess = sessionYearOf(session);
   const upsert = insertFile(db);
   const del = db.prepare("DELETE FROM assembly_transcript_bills WHERE print_no = ? AND session = ? AND source = ?");
   const ins = db.prepare(`

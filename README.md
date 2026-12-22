@@ -550,10 +550,14 @@ year-scoped transcript and hearing searches for each year the copy does not cove
 holds: twelve at most; unread matches are said). One year's local text never stops the search for the other year;
 `answered_from` says `local copy`, `Open Legislation API search`, `local copy and Open Legislation
 API search`, any of those with ` (partial)` when a year or part of one was not searched or the
-search failed, or `not available`, and the notes say which year is missing and why. A hit must name
+search failed, or `not available`, and the notes say which year is missing and why. A year the copy
+alone answers that was not over when the copy was made adds the copy's date (`local copy (as of
+2027-01-10)`, or `(date unknown)`): it is complete only as of then. A hit must name
 this bill with its chamber ("Senate Print 1", "S1", "s-8583"), never the other chamber's bill with
 the same number; a number with no chamber ("Bill Number 1") or with another Legislature's year
-("S1-2025" in a 2027 transcript) is listed under `not_confirmed`, never as a hit. The local copy's
+("S1-2025", "Senate Print 1, 2025 version", "S1 from 2025", "the 2025 Senate Bill 1" in a 2027
+transcript) is listed under `not_confirmed`, never as a hit. An S right after a letter or an
+apostrophe ("it's 5", "Senator's 1") is never read as a Senate bill. The local copy's
 candidates are read and confirmed page by page, so unrelated transcripts holding the same digits
 cannot crowd out a real mention. The Assembly side comes from the local copy (below). Video is linked, never fetched: the Assembly's video host (Granicus)
 disallows robots, and Senate Rule XV limits reuse of floor and committee footage. Assembly hearing

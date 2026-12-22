@@ -55,7 +55,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `chamber`, `kind`, `session_type`, `source_id`, `term_year`, `fiscal_year`). All three read
   one shared fixture, `test/fixtures/session-clock.json`, under UTC and New York hosts. The
   JavaScript copy is generated from the TypeScript (`scripts/gen-session-clock-js.mjs`; a test
-  fails when it is stale).
+  fails when it is stale). The clock also knows the Legislature's first meeting each year, the
+  first Wednesday after the first Monday in January (NY Constitution, article XIII, section 4;
+  2027: January 6), so an empty answer for the default year before that day says the session
+  has not started yet. It claims no "off-season": the regular session's end is the
+  Legislature's own calendar. A data key's `session_year` must be the date's own session, the
+  next one only from an even year (a prefile), or the one before only from an odd year.
 - **Local release rehearsal, `npm run rehearse`** (#191, Tier 0). One offline command that
   imports generated data into an explicit scratch database (a repeat import must change no
   row), packages and installs it with `build-release.js` and `pull-corpus.sh --from-dir`, asks
@@ -92,6 +97,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Floor moments follow the same rule: a Secretary's reading with no chamber word counts only
   with a sponsor ("by Senator", "by Assemblymember", "by the Committee"), and a print number
   with a year counts only when the year is in the bill's session.
+- **Bill mentions: everyday English and years said apart from the number** (#177 review). "it's 5
+  o'clock", "there's 10 percent" and "the Senator's 1 amendment" no longer read as S5, S10, S1. A
+  year after a comma or "from"/"in" ("Senate Print 1, 2025 version", "Senate Bill 1 from 2025") or
+  right before the mention ("the 2025 Senate Bill 1") counts as the mention's year, so it is not
+  confirmed for the 2027 bill; a calendar number before the mention is not a year.
+- **Joint hearing titles worded differently by each chamber** (#177 review). The Senate's
+  transcript of a joint hearing joins the joint record by date and the word "joint" (of several
+  joint hearings that day, the one sharing the most subject words), not only on an identical
+  title; a same-day title that may be the hearing is shown as a possible transcript, so the answer
+  never says "No transcript found" while one may exist.
+- **A year the local copy covers carries the copy's date** (#177 review). `answered_from` and each
+  year's coverage say `local copy (as of <date>)` (or `(date unknown)`) for a year not over when
+  the copy was made, never plain `local copy`.
 - **Joint hearings are one record for either chamber** (#200, H8). A hearing that lists both
   chambers was filed under the Assembly, so `find_video_by_date` with `chamber: "senate"` lost its
   notice and video. It is now one event with `chamber: "joint"` and `chambers: ["senate",
@@ -116,6 +134,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Senate video candidates on the days the clocks change** (#202, M3). The YouTube search window
   took the day's offset at noon and added 24 hours, so on 2027-03-14 and 2027-11-07 it started an
   hour off. Both midnights are now computed on their own (`nyMidnight`).
+- **A full bill fetch in an even year also fetches the next session's prefiled bills**, as the
+  member fetch already did (#177 review). In Nov-Dec 2026 bills prefiled for 2027 are filed
+  under session 2027; the default session stays 2025.
 - **`fetch-data.js --start-year` with an even year no longer skips the 2027 session** (#197,
   M1). `--start-year=2026` stepped through 2026, 2028... and never fetched session 2027. The
   session loop now starts at the year's session (2025); agendas, calendars and transcripts,
@@ -136,7 +157,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `corpus-<build_id>.db`, but the build id already starts with `corpus-`; it is `<build_id>.db`.
 - **Tests no longer take their fixture year from the host's clock**, so they pass on a UTC host
   on the evening of Dec 31 in New York.
-
 - **Corpus build: the Assembly resolutions calendar no longer fails the nyassembly.gov step**
   (#145). `fetch-assembly-site` rejected floor calendar 903 ("ASSEMBLY RESOLUTIONS Wednesday
   June 3 , 2026") because its cover has no calendar number, and one rejected page fails the

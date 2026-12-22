@@ -169,6 +169,19 @@ test("an S after a one-letter sentence end or an initial is a Senate bill; U.S. 
   assert.deepEqual(passagesIn("U.S. 1 is a highway.", "S", "1", { session: 2027 }), []);
 });
 
+// #177 review round 3 (D, HIGH): a dotted abbreviation glued to S or A ("P.S. 234", a school;
+// "L.A. 2028") is never a chamber letter. One after a space ("A. S. 1234", "e.g. S1234") still is.
+test("dotted abbreviations (P.S. 234, I.S. 318, L.A. 2028) are never bills", () => {
+  for (const [t, c, n] of [["The children at P.S. 234 in Tribeca.", "S", "234"], ["I.S. 318 won again.", "S", "318"],
+    ["M.S. 51 is closed.", "S", "51"], ["J.H.S. 123 students came.", "S", "123"], ["H.S. 560 is new.", "S", "560"],
+    ["The L.A. 2028 Olympics.", "A", "2028"], ["She has an M.A. 10 years ago.", "A", "10"], ["The D.A. 5 times said no.", "A", "5"]]) {
+    assert.deepEqual(passagesIn(t, c, n, { session: 2027 }), [], t);
+  }
+  for (const t of ["The bill by Senator A. S. 1234 is before us.", "A bill, e.g. S1234, is next.", "We have Plan B. S1234 is next."]) {
+    assert.equal(passagesIn(t, "S", "1234", { session: 2027 }).length, 1, t);
+  }
+});
+
 // #177 review round 2 (D, LOW): a quoted bill is a bill; "U.S. 1" is a highway.
 test("a quoted S1 is a mention; U.S. 1 is not", () => {
   for (const t of ["We support 'S1' today.", "We support \u2018S1\u2019 today.", "We support \"S1\" today."]) {

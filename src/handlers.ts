@@ -48,6 +48,7 @@ import {
   type ScheduleItem,
 } from "./assemblySite.js";
 import { quoteHyphenated } from "./searchTerms.js";
+import { nyCalendarYear } from "./sessionClock.js";
 import { findDistrict, withLayerParty } from "./districts.js";
 import { listLaws, getLawTree, getLawSection, withNysenateUrl } from "./laws.js";
 import { listMembers, getMember, searchMembers, forSession, memberSummary, sessionEntry, midSessionNote, FORMER_MEMBERS_NOTE } from "./members.js";
@@ -995,7 +996,7 @@ async function callToolUncapped(
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 50, 200);
-        const calYear = year ?? new Date().getFullYear();
+        const calYear = year ?? nyCalendarYear();
         const hint = tryAnotherYear(calYear, year !== undefined, "year");
         const local = await localListCalendars(calYear, page.limit, page.offset);
         const localResp = await localResponse(local, "calendars", page, localOrderLine("highest calendar number first"), hint);
@@ -1021,7 +1022,7 @@ async function callToolUncapped(
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 50, 200);
-        const agYear = year ?? new Date().getFullYear();
+        const agYear = year ?? nyCalendarYear();
         const hint = tryAnotherYear(agYear, year !== undefined, "year");
         const local = await localListAgendas(agYear, page.limit, page.offset);
         const localResp = await localResponse(local, "agendas", page, localOrderLine("highest agenda number first"), hint);
@@ -1048,7 +1049,7 @@ async function callToolUncapped(
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 50, 200);
-        const ftYear = year ?? new Date().getFullYear();
+        const ftYear = year ?? nyCalendarYear();
         const hint = tryAnotherYear(ftYear, year !== undefined, "year");
         if (chamber === "assembly") return listAssemblyTranscripts(ftYear, page, hint);
         const local = await localListFloorTranscripts(ftYear, page.limit, page.offset);
@@ -1078,7 +1079,7 @@ async function callToolUncapped(
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 50, 200);
-        const htYear = year ?? new Date().getFullYear();
+        const htYear = year ?? nyCalendarYear();
         const hint = tryAnotherYear(htYear, year !== undefined, "year");
         const local = await localListHearingTranscripts(htYear, page.limit, page.offset);
         const localResp = await localResponse(local, "hearing_transcripts", page, localOrderLine("newest first"), hint);

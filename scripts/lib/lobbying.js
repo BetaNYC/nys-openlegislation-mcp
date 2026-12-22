@@ -19,6 +19,8 @@
  * "State Bill" rows in t9kf-dqbc timed out after 240 s, and one 50,000-row page after 300 s.
  */
 
+import { sessionYearsThrough } from "./session-clock.js";
+
 export const REGISTRATIONS_ID = "se5j-cmbb";
 export const DATASET_PAGE = (id) => `https://data.ny.gov/d/${id}`;
 export const METADATA_URL = (id) => `https://data.ny.gov/api/views/${id}.json`;
@@ -56,13 +58,9 @@ export function sessionFromReportingYear(value) {
   return Number(m[2]) === start + 1 && start % 2 === 1 ? start : null;
 }
 
-/** Every session from 2019 to the one `now` falls in. */
+/** Every session from 2019 to the one `now` falls in, by the New York date (#197). */
 export function sessionsThrough(now = new Date()) {
-  const y = now.getFullYear();
-  const last = y % 2 === 0 ? y - 1 : y;
-  const out = [];
-  for (let s = FIRST_SESSION; s <= last; s += 2) out.push(s);
-  return out;
+  return sessionYearsThrough(FIRST_SESSION, now);
 }
 
 /** The SoQL query for one session's "State Bill" rows, grouped to distinct rows (#101). */

@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { currentSessionYear } from "../scripts/lib/session-clock.js";
 
 let Database = null;
 try {
@@ -23,9 +24,9 @@ const ASSEMBLY = fx("assembly.geojson");
 const SENATE_LAYER = fx("senate-layer.json");
 const ASSEMBLY_LAYER = fx("assembly-layer.json");
 
-// The session the server treats as current (src/api.ts currentSessionYear), so the test holds in any year.
-const Y = new Date().getFullYear();
-const SESSION = Y % 2 === 0 ? Y - 1 : Y;
+// The session the server treats as current (src/api.ts currentSessionYear, New York date), so the
+// test holds in any year and on a host in any zone.
+const SESSION = currentSessionYear();
 const FETCHED = "2026-12-13T01:01:52-05:00";
 const ROSTER_AT = "2026-12-01T03:00:00-05:00"; // newer than both layers' edit dates
 

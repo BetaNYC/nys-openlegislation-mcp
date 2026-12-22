@@ -20,9 +20,27 @@ try {
   sqlite = false;
 }
 const zstd = spawnSync("zstd", ["--version"], { stdio: "ignore" }).status === 0;
-const skip = !sqlite ? "better-sqlite3 unavailable" : !zstd ? "zstd not installed" : false;
+const missing = !sqlite ? "better-sqlite3 unavailable" : !zstd ? "zstd not installed" : false;
+
+// A missing tool FAILS (a CI run must not pass by skipping the rehearsal, #177 review round 2).
+// ALLOW_MISSING_TOOLS=1 turns it into a skip, for a laptop without npm ci or zstd.
+export function skipOrFail(missingWhat, env) {
+  if (!missingWhat) return { skip: false, fail: null };
+  if (env.ALLOW_MISSING_TOOLS === "1") return { skip: `${missingWhat} (ALLOW_MISSING_TOOLS=1)`, fail: null };
+  return { skip: false, fail: `${missingWhat}: install it (npm ci; zstd), or set ALLOW_MISSING_TOOLS=1 to skip locally` };
+}
+const { skip, fail } = skipOrFail(missing, process.env);
+
+test("a missing tool fails the rehearsal test unless ALLOW_MISSING_TOOLS=1", () => {
+  assert.deepEqual(skipOrFail(false, {}), { skip: false, fail: null });
+  assert.equal(skipOrFail("zstd not installed", {}).skip, false);
+  assert.match(skipOrFail("zstd not installed", {}).fail, /zstd not installed/);
+  assert.match(skipOrFail("zstd not installed", { ALLOW_MISSING_TOOLS: "1" }).skip, /zstd not installed/);
+  assert.equal(skipOrFail("zstd not installed", { ALLOW_MISSING_TOOLS: "1" }).fail, null);
+});
 
 test("the local MCP rehearsal passes every check (quick form)", { skip, timeout: 300_000 }, () => {
+  if (fail) assert.fail(fail);
   const parent = mkdtempSync(join(tmpdir(), "nys-rehearsal-test-"));
   try {
     const r = spawnSync(process.execPath, [join(ROOT, "scripts", "rehearse-local-mcp.js"), "--quick", `--scratch=${join(parent, "scratch")}`], {

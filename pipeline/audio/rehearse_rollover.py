@@ -28,7 +28,9 @@ The rollover scenarios, once per host zone:
 With no --python-only it then runs the two existing rehearsals: rehearse.py under each host zone,
 and the Node rehearsal (scripts/rehearse-local-mcp.js, full: both zones, every rollover clock).
 Needs a built dist/ and better-sqlite3 (npm ci && npm run build); without them the import and MCP
-checks FAIL (never skipped). Exit 0 all passed, 1 any FAIL.
+checks FAIL (never skipped). Each child passes only with exit 0, no FAIL line, its summary line
+and exactly EXPECTED_CHECKS PASS lines (exit 0 with fewer or none is a FAIL). Exit 0 all passed,
+1 any FAIL.
 
 Also at the clocks before Jan 6, 2027: a video titled "Senate Session 01/06/2027" already listed is
 filed under calendar year 2027, session year 2027 (never 2025-2026), and the export holds it back
@@ -339,22 +341,49 @@ def first_day(r: Report, tz: str, term: Term):
 
 
 # --- the two existing rehearsals ------------------------------------------------------------------
+# How many PASS lines each child rehearsal prints when every check runs (#177 review, round 2). A
+# child that exits 0 with fewer (or none: it skipped, or ran nothing) fails here. Adding a check to
+# a child means changing its number here, on purpose.
+EXPECTED_CHECKS = {"rehearse.py": 43, "rehearse-local-mcp.js": 196}
+
+
+def child_verdict(stdout: str, stderr: str, code: int, expected: int, summary: str):
+    """(ok, detail) for one child rehearsal: exit 0, no FAIL line, exactly `expected` PASS lines,
+    and its own summary line (`summary`) printed."""
+    lines = stdout.splitlines()
+    passes = sum(1 for l in lines if l.startswith("PASS"))
+    fails = [l for l in lines if l.startswith("FAIL")]
+    problems = []
+    if code != 0:
+        problems.append(f"exit {code}")
+    if fails:
+        problems.append(f"{len(fails)} FAIL line(s)")
+    if passes != expected:
+        problems.append(f"{passes} PASS line(s), expected {expected}")
+    if summary not in stdout:
+        problems.append(f"no summary line ({summary!r})")
+    detail = "; ".join(problems) + ("\n" + "\n".join(fails[:20]) if fails else "") + \
+        ("\n" + stdout[-2000:] + stderr[-1000:] if problems else "")
+    return not problems, detail
+
+
 def existing(r: Report):
+    n = EXPECTED_CHECKS["rehearse.py"]
     for tz in ZONES:
-        env = dict(os.environ, TZ=tz)
+        env = {k: v for k, v in os.environ.items() if k != "ALLOW_MISSING_TOOLS"}
+        env["TZ"] = tz
         p = subprocess.run([sys.executable, os.path.join(HERE, "rehearse.py")], env=env, capture_output=True, text=True, timeout=900)
-        tail = p.stdout.strip().splitlines()[-1:] or [""]
-        r.check(f"rehearse.py TZ={tz}", f"every scenario passes ({tail[0]})", p.returncode == 0, p.stdout[-3000:] + p.stderr[-1000:])
+        ok, detail = child_verdict(p.stdout, p.stderr, p.returncode, n, f"{n} passed, 0 failed")
+        r.check(f"rehearse.py TZ={tz}", f"every scenario passes ({n} checks)", ok, detail)
     node = shutil.which("node")
     if not node or not os.path.exists(os.path.join(ROOT, "dist", "index.js")):
         r.check("rehearse-local-mcp.js", "node and a built dist/ (npm ci && npm run build)", False)
         return
     p = subprocess.run([node, os.path.join(ROOT, "scripts", "rehearse-local-mcp.js")], cwd=ROOT,
                        capture_output=True, text=True, timeout=1800)
-    lines = p.stdout.strip().splitlines()
-    fails = [l for l in lines if l.startswith("FAIL")]
-    r.check("rehearse-local-mcp.js", f"every check passes, both host zones, every rollover clock ({lines[-1] if lines else ''})",
-            p.returncode == 0 and not fails, "\n".join(fails[:20]) + p.stderr[-1000:])
+    n = EXPECTED_CHECKS["rehearse-local-mcp.js"]
+    ok, detail = child_verdict(p.stdout, p.stderr, p.returncode, n, "rehearse-local-mcp: all checks passed")
+    r.check("rehearse-local-mcp.js", f"every check passes, both host zones, every rollover clock ({n} checks)", ok, detail)
 
 
 def main(argv=None) -> int:

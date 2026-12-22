@@ -34,6 +34,36 @@ class Expectations(unittest.TestCase):
         self.assertEqual(rr.ZONES, ("UTC", "America/New_York"))
 
 
+class ChildCounts(unittest.TestCase):
+    """#177 review, round 2: a child rehearsal passes only with the expected number of PASS lines,
+    no FAIL line, its summary and exit 0. Exit 0 with no checks (or fewer) is a failure."""
+
+    def test_exit_0_with_no_checks_fails(self):
+        ok, _ = rr.child_verdict("", "", 0, 43, "43 passed, 0 failed")
+        self.assertFalse(ok)
+
+    def test_fewer_checks_than_expected_fails(self):
+        out = "PASS a\nPASS b\n2 passed, 0 failed\n"
+        ok, detail = rr.child_verdict(out, "", 0, 43, "2 passed, 0 failed")
+        self.assertFalse(ok)
+        self.assertIn("43", detail)
+
+    def test_a_fail_line_or_nonzero_exit_fails(self):
+        out = "PASS a\n" * 42 + "FAIL b\n42 passed, 1 failed\n"
+        self.assertFalse(rr.child_verdict(out, "", 1, 43, "")[0])
+        out = "PASS a\n" * 43 + "43 passed, 0 failed\n"
+        self.assertFalse(rr.child_verdict(out, "", 1, 43, "43 passed, 0 failed")[0])
+
+    def test_the_expected_count_and_summary_pass(self):
+        out = "PASS a\n" * 43 + "43 passed, 0 failed\n"
+        self.assertTrue(rr.child_verdict(out, "", 0, 43, "43 passed, 0 failed")[0])
+        self.assertFalse(rr.child_verdict(out, "", 0, 43, "all checks passed")[0])   # summary missing
+
+    def test_expected_counts_are_stated(self):
+        self.assertEqual(set(rr.EXPECTED_CHECKS), {"rehearse.py", "rehearse-local-mcp.js"})
+        self.assertTrue(all(isinstance(n, int) and n > 0 for n in rr.EXPECTED_CHECKS.values()))
+
+
 class InstalledFiles(unittest.TestCase):
     """installed-files.txt, the revision check's list for the audio jobs."""
 

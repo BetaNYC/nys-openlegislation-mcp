@@ -165,4 +165,8 @@ Each year, before Dec 31: confirm the first session day from the published sessi
 dates for 2028 and 2029 above are computed), run the rehearsal, run the preflights and the
 revision check, and keep this runbook's tables current. The rehearsal's clocks and first session
 days live in `pipeline/audio/rehearse_rollover.py` (`CLOCKS`, `TERMS`) and
-`scripts/rehearse-local-mcp.js` (`CLOCKS`); add the next term there.
+`scripts/rehearse-local-mcp.js` (`CLOCKS`); add the next term there. Adding clocks or checks changes
+how many PASS lines each child rehearsal prints: update `EXPECTED_CHECKS` in
+`rehearse_rollover.py` in the same change (a child that passes with fewer checks fails on purpose).
+Missing node, better-sqlite3 or zstd fails the rehearsals and their tests; `ALLOW_MISSING_TOOLS=1`
+makes those a skip on a laptop only.

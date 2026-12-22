@@ -8,11 +8,16 @@ to the list for the current New York calendar year and is also written to undate
 "Known" means: in any year's urls.txt, done.txt or skip.txt, or in discovery.json from an earlier run.
 Videos filed by a run whose listing failed are kept, but do not count as the place to stop until a
 later listing gets past them (discovery.json "unconfirmed").
-First listing: with nothing confirmed known, a short or empty page proves nothing, so a first run
-never certifies the channel (exit 1). It files what it saw and records discovery.json
-"first_listing": {"state": "incomplete", "seen": <videos listed>, "last": <oldest id>}. Each later
-run walks past known videos (up to MAX_PAGES pages beyond that point) until it has seen that oldest
-video or as many videos; only a short page after that ends the listing and clears the state.
+First listing (nothing confirmed known yet, or the last first listing incomplete): the whole channel in
+one yt-dlp call, no paging. It certifies (exit 0) only on positive evidence of the channel's end:
+yt-dlp reports the entry count (playlist_count, which it fills in for a channel only once its walk ran
+out of entries) and the walk listed that many distinct videos. A short or empty listing proves
+nothing, even twice at the same spot: exit 1, what was seen is filed, discovery.json records
+"first_listing": {"state": "incomplete", "seen": <n>}, and the next run lists the whole channel
+again. yt-dlp runs with the youtube extractor argument raise_incomplete_data, and an "Incomplete
+data received" warning also fails the listing: otherwise yt-dlp stops a walk at one bad page with
+exit 0 and counts only what it got. Limit: the count proves the walk ended cleanly, not that YouTube
+served every page it has.
 
 No login: listing the channel needs none. Downloads are download.py's job.
 
@@ -23,7 +28,8 @@ Settings (environment):
   CHANNEL_URL        default https://www.youtube.com/@NYSenate/videos
   PAGE_SIZE          videos per listing page (default 60)
   OVERLAP            videos to read past the first known one (default 20)
-  MAX_PAGES          pages before giving up on reaching a known video (default 10)
+  MAX_PAGES          pages before giving up on reaching a known video (default 10; a first listing
+                     is one full call instead, timeout FULL_LIST_TIMEOUT seconds, default 3600)
 
 Exit codes: 0 listed back to a known video; 1 the listing failed or stopped short (what was listed
 is still filed); 2 the audio folder is missing; 3 YouTube asked for a bot check; 10 another
@@ -51,17 +57,35 @@ CHANNEL = "https://www.youtube.com/@NYSenate/videos"
 KEEP_KNOWN = 5000
 
 
-def ytdlp_lister(ytdlp: str, channel: str, timeout: int = 300):
-    """A lister that runs yt-dlp. Returns (rows, ok, error text) for listing positions start..end."""
+PRINT = "%(playlist_count)s\t%(id)s\t%(title)s"
+INCOMPLETE_RE = re.compile(r"Incomplete data received", re.I)
+
+
+def ytdlp_lister(ytdlp: str, channel: str, timeout: int = 300, full_timeout: int = 3600):
+    """A lister that runs yt-dlp. lister(start, end) returns (rows, ok, error text, count) for listing
+    positions start..end; end=None lists the whole channel in one call. count is yt-dlp's entry count
+    (playlist_count) or None when it prints NA. For a channel tab yt-dlp fills it in only after the walk
+    ran out of entries with nothing left unrequested (yt-dlp's PlaylistEntries.get_full_count): its own
+    record that the listing reached the end. A walk stopped by --playlist-end prints NA."""
     def lister(start, end):
+        rng = [] if end is None else ["--playlist-start", str(start), "--playlist-end", str(end)]
         try:
-            r = subprocess.run([ytdlp, "--flat-playlist", "--playlist-start", str(start), "--playlist-end", str(end),
-                                "--print", "%(id)s\t%(title)s", channel],
-                               capture_output=True, text=True, timeout=timeout)
+            r = subprocess.run([ytdlp, "--flat-playlist", "--extractor-args", "youtube:raise_incomplete_data=1",
+                                *rng, "--print", PRINT, channel],
+                               capture_output=True, text=True, timeout=full_timeout if end is None else timeout)
         except (OSError, subprocess.TimeoutExpired) as e:
-            return [], False, str(e)
-        rows = [tuple(l.split("\t", 1)) for l in r.stdout.splitlines() if "\t" in l]
-        return rows, r.returncode == 0, r.stderr.strip()[-500:]
+            return [], False, str(e), None
+        rows, counts = [], set()
+        for line in r.stdout.splitlines():
+            parts = line.split("\t", 2)
+            if len(parts) == 3:
+                counts.add(parts[0])
+                rows.append((parts[1], parts[2]))
+        only = counts.pop() if len(counts) == 1 else ""
+        # yt-dlp stops a walk on a bad page with only a warning and exit 0, then counts what it got;
+        # raise_incomplete_data makes it an error, and the warning text is checked as a second guard.
+        ok = r.returncode == 0 and not INCOMPLETE_RE.search(r.stderr or "")
+        return rows, ok, r.stderr.strip()[-500:], int(only) if only.isdigit() else None
     return lister
 
 
@@ -127,44 +151,38 @@ def _run(root, lister, now, log, page_size, overlap, max_pages) -> int:
     # failed page 2 must not make page 1's new videos look like the old boundary next time.
     unconfirmed = set(state.get("unconfirmed", []))
     stop_at = known - unconfirmed
-    # First listing (maintainer decision, 2026-12-22): with nothing confirmed known, a short or empty
-    # page proves nothing, so a first run never certifies the channel. It records "first listing
-    # incomplete", how many videos it saw and the oldest one; the next run walks past known videos
-    # until it has reached that point (seen the same oldest video, or at least as many videos), and
-    # only a short page after that ends the listing.
+    # First listing (review round 3): with nothing confirmed known there is no place to stop, so the
+    # whole channel is listed in one call (one night, not one page budget a night). It certifies only
+    # on positive evidence of the channel's end: yt-dlp reports the entry count and the walk listed
+    # that many distinct videos. A short or empty listing, or the same short listing twice, proves
+    # nothing: the run fails, files what it saw, and the next run lists the whole channel again.
     fl = state.get("first_listing") if isinstance(state.get("first_listing"), dict) else None
     backfill = not stop_at or (fl or {}).get("state") == "incomplete"
-    prev_seen = int((fl or {}).get("seen") or 0) if backfill else 0
-    prev_last = (fl or {}).get("last") if backfill else None
-    page_limit = max_pages + (-(-prev_seen // page_size) if backfill else 0)
     rows, code, why, pages = [], OK, "", 0
     start = 1
-    while True:
-        got, ok, err = lister(start, start + page_size - 1)
+    if backfill:
+        got, ok, err, count = lister(1, None)
+        pages = 1
+        rows = [r for r in got if len(r) == 2 and r[0]]
+        distinct = len({r[0] for r in rows})
+        if not ok:
+            code, why = (BOT if BOT_RE.search(err or "") else FAILED), err
+        elif not rows:
+            code, why = FAILED, "the listing came back empty (exit 0); nothing proves the channel is empty"
+        elif count is None:
+            code = FAILED
+            why = (f"first listing: {distinct} videos, but yt-dlp did not report the channel's entry count, so"
+                   " nothing proves the listing reached the end. The next run lists the whole channel again")
+        elif count != distinct:
+            code = FAILED
+            why = f"first listing: listed {distinct} of the {count} videos yt-dlp reports. The next run lists it again"
+    while not backfill:
+        got, ok, err, _count = lister(start, start + page_size - 1)
         pages += 1
         rows += [r for r in got if len(r) == 2 and r[0]]
         if not ok:
             code, why = (BOT if BOT_RE.search(err or "") else FAILED), err
             break
-        if backfill:
-            if len(got) < page_size:
-                if not rows:
-                    code, why = FAILED, "the listing came back empty (exit 0); nothing proves the channel is empty"
-                elif not prev_seen:
-                    code = FAILED
-                    why = (f"first listing on this folder ended with a short page ({len(got)} of {page_size}) after"
-                           f" {len(rows)} videos; a first run never proves the end. The next run walks past it")
-                elif len(rows) < prev_seen and prev_last not in {r[0] for r in rows}:
-                    code = FAILED
-                    why = (f"first listing still incomplete: page {pages} came back short after {len(rows)} videos,"
-                           f" before the previous run's {prev_seen} (oldest {prev_last})")
-                break
-            if pages >= page_limit:
-                code = FAILED
-                why = f"first listing still incomplete: read {len(rows)} videos in {pages} pages; the next run goes on"
-                break
-            start += page_size
-            continue
         first = next((i for i, r in enumerate(rows) if r[0] in stop_at), None)
         if first is not None and len(rows) >= first + 1 + overlap:
             break                                    # past the newest known video, plus overlap
@@ -216,8 +234,7 @@ def _run(root, lister, now, log, page_size, overlap, max_pages) -> int:
     else:
         state["unconfirmed"] = sorted(unconfirmed | set(new_ids))
         if backfill:
-            seen, last = (len(rows), rows[-1][0]) if rows and len(rows) >= prev_seen else (prev_seen, prev_last)
-            state["first_listing"] = {"state": "incomplete", "seen": seen, "last": last}
+            state["first_listing"] = {"state": "incomplete", "seen": len({r[0] for r in rows})}
     _write_json(state_path, state)
 
     summary = ", ".join(f"{y}: {len(v)}" for y, v in sorted(added.items())) or "none"
@@ -232,8 +249,10 @@ def _run(root, lister, now, log, page_size, overlap, max_pages) -> int:
 
 
 def main() -> int:
+    folders.require(["SENATE_AUDIO_ROOT"])   # unset, missing or unmarked: exit 2, say which
     root = folders.audio_root()
-    lister = ytdlp_lister(os.environ.get("YTDLP") or "yt-dlp", os.environ.get("CHANNEL_URL") or CHANNEL)
+    lister = ytdlp_lister(os.environ.get("YTDLP") or "yt-dlp", os.environ.get("CHANNEL_URL") or CHANNEL,
+                          full_timeout=int(os.environ.get("FULL_LIST_TIMEOUT") or 3600))
     return run(root, lister, log=lambda m: print(time.strftime("%F %T"), m, flush=True),
                page_size=int(os.environ.get("PAGE_SIZE") or 60), overlap=int(os.environ.get("OVERLAP") or 20),
                max_pages=int(os.environ.get("MAX_PAGES") or 10))

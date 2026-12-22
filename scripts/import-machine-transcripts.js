@@ -24,6 +24,9 @@
  *      label, nothing personal). A bad file is rejected whole and reported; the others go on.
  *   3. Upsert by source_id. A file whose content is unchanged is a no-op; a repeat import writes
  *      nothing at all.
+ *   4. A generation is cumulative: a recording stored earlier and not listed now was retracted
+ *      and is removed (reported with the exporter's reason from unexportable.json beside the
+ *      folder, when there). A generation older than the one imported is refused (exit 3).
  *
  * Manifest: writes <dir>/manifest.json for the export files there (the exporter's reference, and
  * how the test fixtures are made). Refuses to overwrite one.
@@ -86,5 +89,6 @@ if (r.refused) {
   process.exit(3);
 }
 for (const x of r.rejected) console.error(`import-machine-transcripts: rejected ${x.file}: ${x.errors.slice(0, 5).join("; ")}`);
-console.log(`import-machine-transcripts: generation ${r.generation}: imported ${r.imported.length + r.metadata.length}, unchanged ${r.unchanged.length}, rejected ${r.rejected.length}`);
+for (const x of r.retracted) console.log(`import-machine-transcripts: retracted ${x.source_id}: ${x.reason}`);
+console.log(`import-machine-transcripts: generation ${r.generation}: imported ${r.imported.length + r.metadata.length}, unchanged ${r.unchanged.length}, ${r.retracted.length ? `retracted ${r.retracted.length}, ` : ""}rejected ${r.rejected.length}`);
 process.exit(r.rejected.length ? 1 : 0);

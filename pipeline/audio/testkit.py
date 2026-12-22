@@ -136,6 +136,8 @@ class Scratch:
         self.now = now
         for d in (self.audio, os.path.join(self.diar, "out"), os.path.join(self.diar, "work"), self.bin):
             os.makedirs(d, exist_ok=True)
+        for d, role in ((self.audio, "audio"), (self.diar, "pipeline")):    # what the install step writes
+            open(os.path.join(d, ".pipeline-folder"), "w").write(role + "\n")
         self.scenario({})
         self._write_stubs()
 

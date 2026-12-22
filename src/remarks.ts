@@ -18,7 +18,7 @@ import { search } from "./search.js";
 import { getFloorTranscript, getHearingTranscript } from "./transcripts.js";
 import { localTranscriptTexts, localAssemblyTranscriptTexts, sessionOf } from "./db.js";
 import { plainPassage } from "./billDiscussion.js";
-import { planYears, yearSource, overallSource, failure } from "./coverage.js";
+import { planYears, yearSource, overallSource, failure, copyDate } from "./coverage.js";
 
 const LIVE_SOURCE = "Open Legislation API (search, then the newest matching transcripts read whole)";
 
@@ -178,7 +178,7 @@ export async function findRemarks(apiKey: ApiKey, o: {
     const words = kind === "floor" ? "floor" : "hearing";
     const Label = `Senate ${words} transcripts`;
     // The live search cannot tell one Assemblymember's label from another's without the text.
-    const plan = planYears(years, local, o.chamber === "senate" ? apiKey : null);
+    const plan = planYears(years, local, o.chamber === "senate" ? apiKey : null, await copyDate(kind === "floor" ? "floor_transcripts" : "hearing_transcripts"));
     const seen = new Set<string>();
     if (local && local.rows.length) {
       const sources: Source[] = local.rows

@@ -31,6 +31,7 @@
 // and session_year is the odd year a session starts, so rows join to bills.
 
 import { recordHash } from "../assembly/html.js";
+import { sessionYearOf } from "./session-clock.js";
 
 export const ASSEMBLY_SCHEMA = `
   CREATE TABLE IF NOT EXISTS assembly_bill_reads (
@@ -93,7 +94,10 @@ export function ensureAssemblyTables(db) {
 }
 
 /** The odd year a session starts (API Conventions, "Session years"). */
-export const sessionOf = (year) => (Number(year) % 2 === 0 ? Number(year) - 1 : Number(year));
+export const sessionOf = (year) => {
+  const n = Number(year);
+  return Number.isInteger(n) ? sessionYearOf(n) : n;
+};
 
 /** "A06453", "a6453", "A6453B" -> "A6453" (the API's base print number); null if not A or S. */
 export function basePrint(printNo) {

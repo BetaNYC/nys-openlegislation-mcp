@@ -145,6 +145,26 @@ class Batch(unittest.TestCase):
         self.assertIsNone(m["session_year"])
         self.assertEqual(m["upload_date_guess"], "2027-01-07")
 
+    def test_dictionary_remade_when_its_date_differs(self):
+        # review round 2 MED: an old .dict.json made with a guessed (different) date was left out of
+        # the export forever and never made again
+        self.s.add_video(2027, "d", "Senate Session 01/06/2027")
+        steno = os.path.join(self.s.diar, "work", "steno")
+        os.makedirs(steno)
+        open(os.path.join(steno, "steno_2027-01-06.txt"), "w").write("fixture\n")
+        json.dump({"result": {}, "turns": []}, open(os.path.join(self.out, "d.named.thr0.6.json"), "w"))
+        cmds = []
+        with self.s.guard():
+            self.start()
+            run_all.run = lambda cmd, vid, step: (cmds.append(cmd), True)[1]
+            json.dump({"video_id": "d", "date": "2027-01-07"}, open(os.path.join(self.out, "d.dict.json"), "w"))
+            run_all.dictionary_missing()
+            self.assertEqual(len(cmds), 1, cmds)                       # made again, from the known date
+            self.assertIn("2027-01-06", cmds[0])
+            json.dump({"video_id": "d", "date": "2027-01-06"}, open(os.path.join(self.out, "d.dict.json"), "w"))
+            run_all.dictionary_missing()
+            self.assertEqual(len(cmds), 1, cmds)                       # current: left alone
+
     def test_dated_floor_session_uses_its_official_transcript(self):
         self.s.add_video(2027, "d", "Senate Session 01/06/2027")
         steno = os.path.join(self.s.diar, "work", "steno")

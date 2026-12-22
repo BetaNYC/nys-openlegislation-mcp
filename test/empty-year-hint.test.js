@@ -101,3 +101,31 @@ test("without a key, a default year not in the local copy says to try another ye
   assert.match(t, /not_found_in_local_corpus/);
   assert.match(t, /Try another year, such as 2025\./);
 });
+
+// Review finding C (#177 review): Jan 1-5, 2027 is session year 2027, but the Legislature first
+// meets on Jan 6 (the first Wednesday after the first Monday in January). The hint says so, so an
+// empty answer is not read as "the session has no bills".
+test("January 2, 2027, no session_year: the hint says the 2027 session has not started yet", async () => {
+  mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-02T17:00:00Z") });
+  serveFixtures(() => "bills-list-2027");
+  const t = text(await callTool(KEY, "list_bills", {}));
+  assert.match(t, /The 2027-2028 Legislature first meets on 2027-01-06: its session has not started yet\./);
+});
+
+test("from the first session day the not-started note is gone", async () => {
+  mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-06T17:00:00Z") });
+  serveFixtures(() => "bills-list-2027");
+  assert.doesNotMatch(text(await callTool(KEY, "list_bills", {})), /has not started yet/);
+});
+
+test("a session_year given by the caller gets no not-started note", async () => {
+  mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-02T17:00:00Z") });
+  serveFixtures(() => "bills-list-2027");
+  assert.doesNotMatch(text(await callTool(KEY, "list_bills", { session_year: 2027 })), /has not started yet/);
+});
+
+test("January 3, 2028, no year: an empty calendar list says this year's first meeting is January 5", async () => {
+  mock.timers.enable({ apis: ["Date"], now: new Date("2028-01-03T17:00:00Z") });
+  serveFixtures(() => "calendars-2027");
+  assert.match(text(await callTool(KEY, "list_calendars", {})), /The Legislature first meets this year on 2028-01-05\./);
+});

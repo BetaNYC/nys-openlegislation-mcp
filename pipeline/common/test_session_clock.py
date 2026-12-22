@@ -46,6 +46,19 @@ class SharedFixture(unittest.TestCase):
                 self.assertEqual(sc.session_years_through(c["start_year"], t), c["session_years"])
                 self.assertEqual(sc.calendar_years_through(c["start_year"], t), c["calendar_years"])
 
+    def test_first_session_days(self):
+        for c in FIXTURE["first_session_days"]:
+            with self.subTest(c["calendar_year"]):
+                self.assertEqual(sc.first_session_day(c["calendar_year"]), c["first_session_day"])
+
+    def test_session_phases(self):
+        for c in FIXTURE["session_phases"]:
+            with self.subTest(c["instant"]):
+                self.assertEqual(sc.session_phase(instant(c["instant"])), c["expect"])
+        for c in FIXTURE["session_phase_dates"]:
+            with self.subTest(c["event_date"]):
+                self.assertEqual(sc.session_phase_for_date(c["event_date"]), c["expect"])
+
     def test_data_keys(self):
         for c in FIXTURE["data_keys"]:
             with self.subTest(c["about"]):

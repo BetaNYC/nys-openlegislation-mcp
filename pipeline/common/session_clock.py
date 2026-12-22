@@ -21,6 +21,8 @@ _NY = ZoneInfo(NY_TIME_ZONE)
 
 CHAMBERS = ("senate", "assembly", "joint")
 KINDS = ("floor", "committee", "hearing", "event")
+# Kinds that may carry another session than their date's: a prefile or a late bill action.
+BILL_ACTION_KINDS = ("event",)
 SESSION_TYPES = ("regular", "extraordinary")
 
 _ISO_DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
@@ -100,6 +102,38 @@ def calendar_years_through(start_year: int, instant: _dt.datetime | None = None)
     return list(range(start_year, ny_calendar_year(instant) + 1))
 
 
+def first_session_day(calendar_year: int) -> str:
+    """The Legislature's first meeting in a calendar year: the first Wednesday after the first
+    Monday in January (NY Constitution, article XIII, section 4). 2027: January 6."""
+    if isinstance(calendar_year, bool) or not isinstance(calendar_year, int):
+        raise ValueError(f"not a calendar year: {calendar_year!r}")
+    jan1 = _dt.date(calendar_year, 1, 1)
+    first_monday = 1 + (7 - jan1.weekday()) % 7  # weekday(): Monday 0
+    return _dt.date(calendar_year, 1, first_monday + 2).isoformat()
+
+
+def session_phase_for_date(event_date: str) -> dict:
+    """Inside the session year but before its first meeting, or after. The regular session's end
+    is set by the Legislature's calendar each year, so no "off-season" is claimed."""
+    cal = calendar_year_of(event_date)
+    sy = session_year_of(cal)
+    session_first = first_session_day(sy)
+    year_first = first_session_day(cal)
+    return {
+        "ny_date": event_date,
+        "calendar_year": cal,
+        "session_year": sy,
+        "session_first_day": session_first,
+        "session_started": event_date >= session_first,
+        "year_first_day": year_first,
+        "year_started": event_date >= year_first,
+    }
+
+
+def session_phase(instant: _dt.datetime | None = None) -> dict:
+    return session_phase_for_date(ny_date(instant))
+
+
 def source_id_of(raw: str) -> str:
     """yt:<YouTube id> or granicus:<clip id>; a bare YouTube id and asm-<clip> map to them."""
     s = raw if isinstance(raw, str) else ""
@@ -142,8 +176,21 @@ def data_key(record: dict) -> dict:
     if given is not None:
         if isinstance(given, bool) or not isinstance(given, int) or given % 2 == 0:
             raise ValueError(f"session_year must be an odd year: {given!r}")
-        if given > from_date + 2:
-            raise ValueError(f"session_year {given} is more than one term after {event_date}")
+        # Own session; next one only from an even year (prefile); previous one only from an odd
+        # year (action after the term ended). A 2027 date is never session 2029 or 1999.
+        # Both exceptions are for bill actions (kind "event") only: a floor session, committee
+        # meeting or hearing always sits in its own date's session (#177 review, round 2).
+        # Month bounds (same as src/sessionClock.ts): a prefile only Nov 1 - Dec 31 of the even
+        # year (fetch-data.js's prefile window); a late action only in January of the new term
+        # (NY Const. art. IV sec. 7: 30 days after final adjournment, so Jan 30; Jan 31 is one
+        # day of slack, an assumption) (#177 review, round 3).
+        month = int(event_date[5:7])
+        even = cal % 2 == 0
+        bill_action = record.get("kind") in BILL_ACTION_KINDS
+        prefile = bill_action and even and month >= 11 and given == from_date + 2
+        late_action = bill_action and not even and month == 1 and given == from_date - 2
+        if not (given == from_date or prefile or late_action):
+            raise ValueError(f"session_year {given} cannot hold an event on {event_date} (its session is {from_date})")
         session_year = given
     chamber = _one_of("chamber", record.get("chamber"), CHAMBERS)
     kind = _one_of("kind", record.get("kind"), KINDS)

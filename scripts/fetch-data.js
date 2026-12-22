@@ -46,7 +46,7 @@ import { mkdirSync, existsSync } from "fs";
 import { START_OFFSET, nextOffset, isLastPage, basePrintNo } from "./lib/api-helpers.js";
 import { flattenLawTree } from "./lib/law-tree.js";
 import { backfillMemberFullNames, ensureMemberSchema, sessionAt, writeMemberRecords } from "./lib/members.js";
-import { calendarYearsThrough, nyCalendarYear, sessionYearsThrough } from "./lib/session-clock.js";
+import { calendarYearsThrough, nyCalendarYear, sessionYearOf, sessionYearsThrough } from "./lib/session-clock.js";
 import { initialWatermark, nyStamp, rangeEnd } from "./lib/ny-time.js";
 import { createApiClient } from "./lib/api-client.js";
 import { ensureDetailLevel } from "./lib/detail-level.js";
@@ -114,7 +114,7 @@ if (DETAIL || SESSION_ARG !== undefined) {
     process.exit(2);
   }
   const y = Number(SESSION_ARG);
-  DETAIL_SESSION = y % 2 === 0 ? y - 1 : y; // an even year means the session it falls in
+  DETAIL_SESSION = sessionYearOf(y); // an even year means the session it falls in
   const other = [...TYPES].filter((t) => !DETAIL_TYPES.includes(t));
   if (other.length) {
     console.error(`Error: --detail covers ${DETAIL_TYPES.join(", ")} only, not ${other.join(", ")}.`);
@@ -448,7 +448,7 @@ async function fetchBills() {
     for (const b of bills) upsertBill.run(billRow(b, "summary"));
   });
 
-  for (const year of sessionYears()) {
+  for (const year of withNextSessionInEvenYear(sessionYears())) {
     const bills = await fetchAllPages(`/bills/${year}`, {}, `bills/${year}`);
     insertMany(bills);
     await sleep(DELAY_MS);
@@ -547,7 +547,13 @@ async function fetchLaws() {
 // In an even year the next session is fetched too: the API files some members there before it
 // starts (recorded 2026-12-13: /members/2027/assembly holds Frank Jereis, memberId 1579, only).
 function memberSessionYears(now = new Date()) {
-  const years = sessionYears();
+  return withNextSessionInEvenYear(sessionYears(), now);
+}
+
+// The session years plus, in an even New York year, the next session: the API files prefiled
+// bills (Nov-Dec of an even year) and some members there before it starts. The default session
+// does not change; an empty next session is one empty list (#177 review).
+function withNextSessionInEvenYear(years, now = new Date()) {
   const next = sessionAt(now) + 2;
   if (nyCalendarYear(now) % 2 === 0 && !years.includes(next)) years.push(next);
   return years;

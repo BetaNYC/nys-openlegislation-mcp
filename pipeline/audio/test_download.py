@@ -258,5 +258,45 @@ class Downloader(unittest.TestCase):
         self.assertNotIn("list finished", r.stdout)
 
 
+    # --- review round 3 ---------------------------------------------------------------------------
+    def test_long_permanent_reason_stays_skipped(self):
+        # L2: the reason was cut to 200 characters, so the re-check no longer saw the whole phrase and
+        # the video went back to retries every night
+        d = self.queue(2027, "blk1")
+        holder = "A Very Long Rights Holder Name " * 5   # under the pattern's 200, but the line is over 200
+        self.s.scenario(download={"blk1": f"say:Video unavailable. This video contains content from {holder.strip()},"
+                                          " who has blocked it in your country on copyright grounds"})
+        self.assertEqual(self.dl().returncode, 0)
+        self.assertIn("blk1\t", open(os.path.join(d, "skip.txt")).read())
+        n = len(self.s.calls("yt-dlp"))
+        self.assertEqual(self.dl(YOUTUBE_COOLDOWN=os.path.join(self.s.root, "cd2")).returncode, 0)
+        self.assertEqual(len(self.s.calls("yt-dlp")), n)       # stays skipped: not tried again
+
+    def test_archive_year_without_list_is_skipped(self):
+        # a past year with audio and done.txt but no urls.txt (what get_2025.sh leaves) is an archive
+        # year: one line, not a nightly failure. The current year, or a year asked for, still fails.
+        d = self.s.year_dir(2025)
+        open(os.path.join(d, "done.txt"), "w").write("youtube a1\n")
+        open(os.path.join(d, "a1.m4a"), "wb").write(b"x")
+        self.queue(2027, "j1")
+        r = self.dl()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("2025: archive year", r.stdout)
+        self.assertEqual(r.stdout.count("2025"), 1, r.stdout)
+        self.assertNotEqual(self.dl("--year", "2025", YOUTUBE_COOLDOWN=os.path.join(self.s.root, "cd2")).returncode, 0)
+        cur = self.s.year_dir(2027)
+        os.rename(os.path.join(cur, "urls.txt"), os.path.join(self.s.root, "urls-2027.txt"))
+        r = self.dl(YOUTUBE_COOLDOWN=os.path.join(self.s.root, "cd3"))
+        self.assertNotEqual(r.returncode, 0, r.stdout)          # this year's list is never optional
+        self.assertIn("FAIL 2027", r.stdout)
+
+    def test_files_get_the_download_time(self):
+        # lane F: without --no-mtime yt-dlp gives the file YouTube's date, and the morning status
+        # (which counts tonight's downloads by file time) runs low
+        self.queue(2027, "m1")
+        self.dl()
+        self.assertIn("--no-mtime", self.s.calls("yt-dlp")[0]["argv"])
+
+
 if __name__ == "__main__":
     unittest.main()

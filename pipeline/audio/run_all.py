@@ -18,10 +18,23 @@ Two machines can share the work, split by year:
   MAX_RSS_GB  hard memory cap per step (default: none). A step whose processes together use more
             than this many GB is stopped, and the video gets out/<id>.toobig so this machine skips it
             and a bigger machine takes it. Not marked failed.
+  ASSEMBLY  colon list of Granicus archive roots (folders holding sessions/, hearings/, events/).
+            Adds Assembly clips to the queue, ids "asm-<clip_id>" (see assembly.py). They get words and
+            voiceprints (asr, embed); naming waits for an Assembly voiceprint library.
+            Output: out/asm-<clip>.asr.json, .titanetsent.*, .meta.json.
+  ASSEMBLY_CAPTIONS  "missing" (default): only clips without usable captions (none, pending or
+            thin; see assembly.py); "all": every clip.
   STOP      touch ~/senate-diarize/STOP to finish the current video and exit (the file is removed).
 Each step runs as its own process, so the models leave memory between videos and the batch holds
-nothing once it exits."""
-import glob, json, os, re, subprocess, time
+nothing once it exits.
+
+Every finished, failed or capped video adds one line to out/runs.jsonl: id, chamber, kind, date,
+hours of audio, minutes taken, result and, for a failure, the step and the reason. It is the record
+the pipeline learns from: which kinds of video fail, how long each kind takes, what to fix next."""
+import glob, json, os, re, subprocess, sys, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import assembly
 
 H = os.path.expanduser("~/senate-diarize")
 A = os.path.expanduser("~/senate-audio")
@@ -32,6 +45,10 @@ SEND_TO = os.environ.get("SEND_TO", "")
 MAX_HOURS = float(os.environ.get("MAX_HOURS") or 0)
 MAX_RSS_GB = float(os.environ.get("MAX_RSS_GB") or 0)
 STOP = f"{H}/STOP"
+ASM_ROOTS = [r for r in os.environ.get("ASSEMBLY", "").split(":") if r]
+ASM_CAPTIONS = os.environ.get("ASSEMBLY_CAPTIONS", "missing")
+ASM = {}            # id -> Assembly work item (assembly.clips)
+LAST_FAIL = {}      # id -> (step, reason) of its last failed step
 
 
 def log(m):
@@ -74,6 +91,14 @@ def queue():
             if MAX_HOURS and hours > MAX_HOURS:
                 continue
             items.append((kind, year, date, vid, t))
+    for c in assembly.clips(ASM_ROOTS, YEARS, ASM_CAPTIONS) if ASM_ROOTS else []:
+        vid = c["id"]
+        if any(os.path.exists(f"{H}/out/{vid}{x}") for x in (".titanetsent.emb.npy", ".failed", ".toobig")):
+            continue
+        if MAX_HOURS and c["hours"] > MAX_HOURS:
+            continue
+        ASM[vid] = c
+        items.append((c["kind"], c["year"], c["date"], vid, c["title"]))
     # floor first, newest year first, newest date first
     items.sort(key=lambda x: (x[0], -int(x[1]), -int(x[2].replace("-", ""))))
     return items
@@ -102,6 +127,7 @@ def run(cmd, vid, step):
             if gb > MAX_RSS_GB:
                 os.killpg(p.pid, 9)
                 p.wait()
+                LAST_FAIL[vid] = (step, f"memory cap {gb:.1f} GB")
                 open(f"{H}/out/{vid}.toobig", "w").write(f"{step} {gb:.1f} GB > {MAX_RSS_GB:g} GB\n")
                 log(f"memory cap {vid} {step}: {gb:.1f} GB > {MAX_RSS_GB:g} GB; left for a bigger machine")
                 return False
@@ -112,6 +138,7 @@ def run(cmd, vid, step):
         # a negative code is a signal: -9 is usually the system killing the process for memory
         why = f"killed by signal {-r.returncode}" if r.returncode < 0 else f"exit {r.returncode}"
         log(f"FAIL {vid} {step} ({why}): {(r.stderr or r.stdout)[-400:]}")
+        LAST_FAIL[vid] = (step, f"{why}: {(r.stderr or r.stdout)[-200:].strip()}")
     return r.returncode == 0
 
 
@@ -138,6 +165,16 @@ def dictionary_missing():
         steno = f"work/steno/steno_{date}.txt"
         if kind == 0 and os.path.exists(f"{H}/{steno}"):
             run([PY, "dictionary_candidates.py", "--steno", steno, "--date", date, "--", vid], vid, "dictionary")
+
+
+def record(vid, chamber, kind, date, hours, minutes, result):
+    """One line per video in out/runs.jsonl (see the module docstring)."""
+    row = {"at": time.strftime("%FT%T"), "id": vid, "chamber": chamber, "kind": kind, "date": date,
+           "hours": round(hours, 2), "minutes": minutes, "result": result}
+    if result != "ok" and vid in LAST_FAIL:
+        row["step"], row["reason"] = LAST_FAIL[vid]
+    with open(f"{H}/out/runs.jsonl", "a") as f:
+        f.write(json.dumps(row) + "\n")
 
 
 def send(vid):
@@ -167,6 +204,26 @@ while True:
     kind, year, date, vid, title = q[0]
     t0 = time.time()
     log(f"start {vid} [{title}]")
+    if assembly.is_assembly(vid):
+        c = ASM[vid]
+        ok = (
+            (os.path.exists(f"{H}/out/{vid}.asr.json")
+             or run([PY, "asr.py", vid, year, "--src", c["audio"], "--chamber", "assembly"], vid, "asr"))
+            and run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed")
+        )
+        if ok:
+            json.dump({k: c[k] for k in ("id", "kind", "year", "date", "title", "hours", "caption_status")}
+                      | {"chamber": "assembly", "clip_dir": os.path.relpath(c["dir"], os.path.dirname(os.path.dirname(os.path.dirname(c["dir"]))))},
+                      open(f"{H}/out/{vid}.meta.json", "w"))
+        toobig = os.path.exists(f"{H}/out/{vid}.toobig")
+        if not ok and not toobig:
+            open(f"{H}/out/{vid}.failed", "w").write(time.strftime("%F %T"))
+        if SEND_TO and not toobig:
+            send(vid)
+        mins = round((time.time() - t0) / 60, 1)
+        record(vid, "assembly", kind, date, c["hours"], mins, "ok" if ok else "toobig" if toobig else "failed")
+        log(f"{'ok' if ok else 'failed'} {vid} {mins} min (assembly)")
+        continue
     steno = f"work/steno/steno_{date}.txt"
     args = ["name.py", "--emb", "titanetsent", "--thr", "0.6", "--use-lib", "out/lib_floor.npz", "--quiet"]
     used_steno = kind == 0 and os.path.exists(f"{H}/{steno}")
@@ -187,4 +244,6 @@ while True:
     if SEND_TO and not toobig:
         send(vid)
     note = " (steno)" if used_steno else ""
+    record(vid, "senate", kind, date, video_meta(year, vid)[3], round((time.time() - t0) / 60, 1),
+           "ok" if ok else "toobig" if toobig else "failed")
     log(f"{'ok' if ok else 'failed'} {vid} {round((time.time() - t0) / 60, 1)} min{note}")

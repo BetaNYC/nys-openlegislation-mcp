@@ -24,6 +24,7 @@ meetings have no transcript at all. Local transcription gives both.
 |---|---|---|
 | 1. Download | `get_2025.sh`, `download_retry_v2.sh` | yt-dlp, audio only (`m4a`), one video at a time, random 5-10 min gap, stop at the first "confirm you're not a bot" and back off |
 | 2. Words | `asr.py` | mlx-whisper `whisper-large-v3-turbo` on the Apple GPU, word timestamps |
+| 2a. Assembly clips | `assembly.py`, `caption_offset.py` | Granicus archive audio instead of YouTube; queues clips with no usable captions; measures caption-to-audio offset (see "Assembly clips") |
 | 3. Voiceprints | `embed_sentences.py` | one TitaNet voiceprint per spoken sentence (sherpa-onnx) |
 | 4. Names | `name.py` | groups voices, then names them from (a) cues like "Thank you, Senator X", (b) the official floor transcript, aligned word by word, (c) a voiceprint library |
 | 5. Guest names | `verify_guests.py` | checks each guest name (nominee, witness) against official lists; keeps the official spelling and its page and line, or marks the name unverified |
@@ -99,6 +100,49 @@ one open pull request there (it opens one when none is open). Rules:
 First run, 2026-12-19, 46 floor sessions: 320 new pairs, such as "counter" / "calendar",
 "homeroom" / "home rule", "gennaris" / "Gianaris" and "Kansas City" / "Canzoneri".
 Tests: `python3 pipeline/audio/test_dictionary_candidates.py`.
+
+## Assembly clips (#189)
+
+The Assembly's video comes from its Granicus archive (`pipeline/archive/`), not YouTube. Set
+`ASSEMBLY` to one or more archive roots (colon-separated) and `run_all.py` adds Assembly clips to
+the queue as `asm-<clip_id>`. `assembly.py` reads each clip's `media.json` and `audio.mp3`.
+
+- By default only clips without usable captions are queued (`ASSEMBLY_CAPTIONS=missing`): no
+  captions, captions still pending, or **thin** captions. Some clips marked as captioned hold a few
+  hundred words for hours of audio; on 2026-12-21, 8 of 278 captioned 2025-2026 clips were thin.
+  Under 30 words a minute counts as thin (normal floor captions run 100-130).
+- Assembly clips get words and voiceprints (steps 2 and 3), with an Assembly prompt for Whisper.
+  Naming waits for an Assembly voiceprint library.
+- Each clip also gets `out/asm-<clip>.meta.json`: kind, date, title, caption status and the clip's
+  folder in the archive.
+
+### Captions versus audio: the offset
+
+Granicus captions look like live captions: upper case, typed during the session, a few seconds
+behind. `caption_offset.py <clip_dir> ...` measures that: it transcribes two 4-minute windows (15%
+and 85% into the clip), lines Whisper's words up with the captions' words, and reports the median
+gap and how much it changes across the clip (drift).
+
+First sample, six 2025-2026 floor sessions (2026-12-21):
+
+| Clip | Date | Offset (captions behind) | Drift |
+|---|---|---|---|
+| 8721 | 2025-01-08 | 7.4 s | 0.0 s |
+| 9041 | 2025-05-08 | 8.7 s, then 7.1 s | -1.7 s |
+| 9329 | 2026-01-13 | 3.5 s | -0.3 s |
+| 9500 | 2026-03-26 | 3.3 s | +0.3 s |
+| 9592 | 2026-05-14 | 3.5 s | 0.0 s |
+| 8928 | 2025-03-26 | no match: captions are thin | |
+
+So one offset per clip is close enough for comparing words (within about 2 seconds), but it
+differs between clips (3-9 s), so it has to be measured per clip, not assumed.
+
+## Run record: out/runs.jsonl
+
+Every video `run_all.py` finishes, fails or caps adds one line: id, chamber, kind, date, hours of
+audio, minutes taken, result (`ok`, `failed`, `toobig`) and, on a failure, the step and the reason.
+It is the record to learn from: which kinds of video fail, how long each kind takes per hour of
+audio, and what to fix next.
 
 ## Running it every night
 

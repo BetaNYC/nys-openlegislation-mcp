@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stops the step and leaves the video for a bigger machine), logs each failed step's exit code, and stops cleanly on a
   `STOP` file. `helper_loop.sh` keeps a helper pulling new audio while the main machine is still
   downloading.
+- **`pipeline/audio/`: Assembly clips** (#189). `run_all.py` takes Assembly clips from the
+  Granicus archive (`ASSEMBLY`, `ASSEMBLY_CAPTIONS`), ids `asm-<clip_id>`; `asr.py` reads any audio
+  file (`--src`) with a prompt per chamber (`--chamber`). Clips whose captions are missing, pending
+  or thin are queued. `caption_offset.py` measures how far captions sit behind the audio and
+  whether the gap drifts. Every video adds a line to `out/runs.jsonl` (result, time, failure step
+  and reason).
 - **`pipeline/audio/verify_guests.py`: guest names checked against official lists** (#172).
   Nominee and witness names heard in committee video are matched to the floor transcript's
   nomination list and to public hearing speaker labels, by spelling and sound. A match keeps

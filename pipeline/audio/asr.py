@@ -1,12 +1,31 @@
 """Step 1: local transcript with word timestamps (mlx-whisper, Apple Silicon GPU).
-Usage: asr.py <video_id> [year]   -> out/<id>.asr.json
+Usage: asr.py <video_id> [year] [--src PATH] [--chamber senate|assembly]   -> out/<id>.asr.json
+
+--src      audio file to read (default: ~/senate-audio/<year>/<id>.m4a, a Senate YouTube download)
+--chamber  picks Whisper's prompt: the words it should expect (default: senate)
 """
 import json, os, subprocess, sys, time
-import mlx_whisper
 
-vid = sys.argv[1]; year = sys.argv[2] if len(sys.argv) > 2 else "2026"
+args, opts = [], {}
+it = iter(sys.argv[1:])
+for a in it:
+    if a in ("--src", "--chamber"):
+        opts[a[2:]] = next(it)
+    else:
+        args.append(a)
+vid = args[0]; year = args[1] if len(args) > 1 else "2026"
 home = os.path.expanduser("~")
-src = f"{home}/senate-audio/{year}/{vid}.m4a"
+src = opts.get("src") or f"{home}/senate-audio/{year}/{vid}.m4a"
+chamber = opts.get("chamber", "senate")
+SENATE_PROMPT = ("New York State Senate. Senator Gianaris, Senator Krueger, Senator Stewart-Cousins, "
+                 "Senator Ortt, Senator Hoylman-Sigal, Senator Skoufis, Senator Martins. Acting President. "
+                 "The Secretary will read.")
+if chamber == "assembly":
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from assembly import PROMPT
+else:
+    PROMPT = SENATE_PROMPT
+import mlx_whisper
 wav = f"{home}/senate-diarize/work/{vid}.wav"
 out = f"{home}/senate-diarize/out/{vid}.asr.json"
 if not os.path.exists(wav):
@@ -18,10 +37,10 @@ r = mlx_whisper.transcribe(
     word_timestamps=True,
     condition_on_previous_text=False,   # avoids long repetition loops in 3-9 h files
     language="en",
-    initial_prompt="New York State Senate. Senator Gianaris, Senator Krueger, Senator Stewart-Cousins, Senator Ortt, Senator Hoylman-Sigal, Senator Skoufis, Senator Martins. Acting President. The Secretary will read.",
+    initial_prompt=PROMPT,
 )
 words = [{"s": w["start"], "e": w["end"], "w": w["word"].strip(), "p": round(w.get("probability", 0), 3)}
          for seg in r["segments"] for w in seg.get("words", [])]
-json.dump({"id": vid, "asr_seconds": round(time.time() - t0, 1), "model": "whisper-large-v3-turbo (mlx)",
+json.dump({"id": vid, "chamber": chamber, "source": os.path.basename(src), "asr_seconds": round(time.time() - t0, 1), "model": "whisper-large-v3-turbo (mlx)",
            "words": words}, open(out, "w"))
 print(vid, "words", len(words), "asr_s", round(time.time() - t0, 1))

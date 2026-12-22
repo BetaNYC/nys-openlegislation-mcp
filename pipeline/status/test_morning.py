@@ -403,6 +403,54 @@ class Failures(Base):
             self.assertTrue(l.startswith("FAIL"), l)
             self.assertIn("in the future", l)
 
+    def test_null_view_is_a_status_line(self):
+        self.write(os.path.join(self.archive_state, "last-run.json"), json.dumps(
+            {"finished": utc("2027-01-06T21:40:00-05:00"), "result": "done",
+             "views": {"6": None, "8": {"listed": "many"}}}))
+        code, lines = self.report()
+        self.assertEqual(code, 1, "\n".join(lines))
+        l = self.line(lines, "Assembly archive")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("unreadable", l)
+
+    def test_bad_log_date_is_a_status_line(self):
+        log = self.read_log()
+        self.nightly_log(log + ["2027-13-45 21:00:01 nightly start", "2027-01-07 99:00:00 batch: finished"])
+        code, lines = self.report()
+        l = self.line(lines, "Senate nightly")
+        self.assertIn("unreadable time", l)
+        self.assertFalse(l.startswith("OK"), l)
+
+    def test_a_crashing_check_is_a_failure_line(self):
+        def boom(*a):
+            raise KeyError("x")
+        real = dict(morning.ADAPTERS)
+        self.addCleanup(morning.ADAPTERS.update, real)
+        morning.ADAPTERS["granicus-archive"] = boom
+        code, lines = self.report()
+        self.assertEqual(code, 1, "\n".join(lines))
+        l = self.line(lines, "Assembly archive")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("could not be checked", l)
+
+    def test_a_hung_share_is_a_failure_line(self):
+        def hang(*a):
+            time.sleep(3)
+        real = dict(morning.ADAPTERS)
+        self.addCleanup(morning.ADAPTERS.update, real)
+        morning.ADAPTERS["granicus-archive"] = hang
+        real_ft = morning.floor_transcripts
+        self.addCleanup(setattr, morning, "floor_transcripts", real_ft)
+        morning.floor_transcripts = hang
+        cfg = self.load_config()
+        cfg["read_timeout_seconds"] = 0.3
+        t0 = time.time()
+        code, lines = self.report(cfg, now="2027-01-08T05:00:00-05:00")
+        self.assertLess(time.time() - t0, 2.5)
+        self.assertEqual(code, 1)
+        self.assertIn("did not answer within", self.line(lines, "Assembly archive"))
+        self.assertIn("did not answer within", self.line(lines, "Session days"))
+
     def test_generic_record_with_imported(self):
         rec = self.write(os.path.join(self.s.root, "refresh.json"), json.dumps(
             {"finished": "2027-01-07T04:41:00-05:00", "result": "ok", "exit": 0,

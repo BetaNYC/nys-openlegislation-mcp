@@ -103,13 +103,42 @@ class Result:
 
 
 # --- small helpers -------------------------------------------------------------------------------
-def bounded(fn, seconds=20, default=None):
-    """fn() in a thread; default if it has not answered in `seconds` (a network share gone quiet)."""
+TIMED_OUT = object()
+
+
+def bounded(fn, seconds=20, default=TIMED_OUT):
+    """fn() in a daemon thread; `default` if it has not answered in `seconds` (a network share
+    gone quiet). An exception inside fn() is raised here."""
     box = []
-    t = threading.Thread(target=lambda: box.append(fn()), daemon=True)
+
+    def run():
+        try:
+            box.append((True, fn()))
+        except BaseException as e:                # noqa: BLE001  (handed back to the caller)
+            box.append((False, e))
+
+    t = threading.Thread(target=run, daemon=True)
     t.start()
     t.join(seconds)
-    return box[0] if box else default
+    if not box:
+        return default
+    ok, value = box[0]
+    if not ok:
+        raise value
+    return value
+
+
+def guarded(label, fn, seconds) -> list[tuple[str, str]]:
+    """Rows from fn(), or one FAIL row when it hangs or breaks: never a traceback, never silence."""
+    try:
+        rows = bounded(fn, seconds=seconds)
+    except ConfigError:
+        raise
+    except Exception as e:                        # noqa: BLE001
+        return [("FAIL", f"{label}: could not be checked ({type(e).__name__})")]
+    if rows is TIMED_OUT:
+        return [("FAIL", f"{label}: its files did not answer within {seconds:g} s (a share not answering?)")]
+    return rows
 
 
 def parse_time(value, zone) -> dt.datetime | None:
@@ -248,8 +277,12 @@ def senate_nightly(job, now, zone, start) -> Result:
     try:
         rows = [(parse_time(m.group(1), zone), m.group(2)) for m in
                 (LOG_LINE.match(l) for l in read_text(job["path"]).splitlines()) if m]
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return r
+    bad = sum(t is None for t, _ in rows)
+    rows = [(t, msg) for t, msg in rows if t is not None]
+    if bad:                                       # it could hide a newer run: not an OK night
+        r.flag("FAIL", f"{bad} log line(s) with an unreadable time")
     starts = [i for i, (_, msg) in enumerate(rows) if msg.startswith("nightly start")]
     block = None
     for i in reversed(starts):                    # a second start that stopped at once is not a run
@@ -417,12 +450,25 @@ def granicus_archive(job, now, zone, start) -> Result:
         return r
     r.last = parse_time(d.get("finished"), zone)
     views = d.get("views") or {}
-    found = sum(int(v.get("listed", 0)) for v in views.values())
-    saved = sum(int(v.get("saved", 0)) for v in views.values())
-    failed = sum(int(v.get("failed", 0)) for v in views.values())
+
+    def count(v, k):
+        n = v.get(k, 0) if isinstance(v, dict) else None
+        if isinstance(n, bool) or not isinstance(n, int):
+            raise ValueError(k)
+        return n
+
+    try:
+        if not isinstance(views, dict):
+            raise ValueError("views")
+        found = sum(count(v, "listed") for v in views.values())
+        saved = sum(count(v, "saved") for v in views.values())
+        failed = sum(count(v, "failed") for v in views.values())
+    except ValueError:
+        r.flag("FAIL", "record unreadable: a view is empty or not counted")
+        return r
     r.counts.update(found=found, downloaded=saved, failed=failed)
-    r.breakdown["downloaded"] = ", ".join(f"{VIEW_KIND.get(k, 'view ' + k)} {int(v.get('saved', 0))}"
-                                          for k, v in views.items() if int(v.get("saved", 0)))
+    r.breakdown["downloaded"] = ", ".join(f"{VIEW_KIND.get(k, 'view ' + k)} {count(v, 'saved')}"
+                                          for k, v in views.items() if count(v, "saved"))
     if d.get("result") != "done":
         r.flag("FAIL", str(d.get("result") or "no result"))
     elif failed:
@@ -679,14 +725,22 @@ def report(cfg, now) -> list[tuple[str, str]]:
     jobs = cfg.get("jobs")
     if not isinstance(jobs, list) or not jobs:
         raise ConfigError("'jobs' must be a non-empty list")
+    try:
+        limit = float(cfg.get("read_timeout_seconds", 60))
+    except (TypeError, ValueError):
+        raise ConfigError("'read_timeout_seconds' must be a number") from None
     rows = []
     for job in jobs:
-        status, text = check_job(job, now, zone)
-        rows.append((status, f"{job['name']}: {text}"))
+        if not isinstance(job, dict):
+            raise ConfigError("each job must be an object")
+        name = job.get("name") or "?"
+        rows += guarded(name, lambda: [(lambda s, x: (s, f"{name}: {x}"))(*check_job(job, now, zone))], limit)
     for d in cfg.get("disks") or []:
-        rows.append(check_disk(d))
+        if not isinstance(d, dict):
+            raise ConfigError("each disk must be an object")
+        rows += guarded(f"Disk {d.get('name') or '?'}", lambda: [check_disk(d)], limit)
     if cfg.get("session_days"):
-        rows += check_session_days(cfg["session_days"], now)
+        rows += guarded("Session days", lambda: check_session_days(cfg["session_days"], now), limit)
     return rows
 
 

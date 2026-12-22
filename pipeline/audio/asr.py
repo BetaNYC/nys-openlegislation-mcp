@@ -17,6 +17,7 @@ for a in it:
 vid = args[0]; year = args[1] if len(args) > 1 else "2026"
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import folders
+folders.require()
 src = opts.get("src") or os.path.join(folders.audio_root(), year, f"{vid}.m4a")
 diar = folders.diarize_home()
 chamber = opts.get("chamber", "senate")

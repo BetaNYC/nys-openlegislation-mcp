@@ -40,6 +40,7 @@ import glob, json, os, re, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import assembly
 import folders
+folders.require()   # unset folder settings: exit 2 before anything is made
 import shared_state
 
 H = folders.diarize_home()

@@ -11,11 +11,12 @@ Naming methods:
   c) voiceprint library: compare each voice cluster's average embedding to saved voiceprints.
 """
 import argparse, collections, difflib, json, os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import folders
+folders.require()
 import numpy as np
 from scipy.cluster.hierarchy import linkage, fcluster
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import folders
 H = folders.diarize_home()
 ap = argparse.ArgumentParser()
 ap.add_argument("id"); ap.add_argument("--thr", type=float, default=0.6); ap.add_argument("--emb", default="titanet")

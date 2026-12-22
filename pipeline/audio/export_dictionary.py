@@ -132,6 +132,7 @@ def plan(pairs: dict[str, dict], *, existing: set[str], exported: set[str], legi
 
 
 def main() -> None:
+    folders.require(["SENATE_DIARIZE_HOME"])
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dict", required=True, help="hearings-transcripts/lexicon/civic-dictionary")
     ap.add_argument("--min-count", type=int, default=3)

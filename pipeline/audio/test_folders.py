@@ -64,6 +64,33 @@ class Folders(unittest.TestCase):
         self.assertIn("SENATE_AUDIO_ROOT is not set", r.stderr)
         self.assertIn("SENATE_AUDIO_ROOT is not set", open(os.path.join(diar, "nightly.log")).read())
 
+    def test_python_entry_points_refuse_unset_folders(self):
+        # review round 2: a batch started straight from Python (launchd plist, old helper job) made
+        # <HOME>/legislature-pipeline, logged "all done" and exited 0 with no folder settings at all
+        cases = [("run_all.py", []), ("asr.py", ["vid", "2026"]), ("embed_sentences.py", ["vid"]),
+                 ("diarize.py", ["vid"]), ("name.py", ["--", "vid"]), ("caption_offset.py", ["clip"]),
+                 ("verify_guests.py", []), ("export_dictionary.py", []), ("dictionary_candidates.py", [])]
+        for script, args in cases:
+            home = tempfile.mkdtemp()
+            r = subprocess.run([sys.executable, os.path.join(HERE, script)] + args, cwd=home,
+                               env={"PATH": "/usr/bin:/bin", "HOME": home}, capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 2, (script, r.stdout, r.stderr[-500:]))
+            self.assertIn("SENATE_DIARIZE_HOME is not set", r.stderr, script)
+            self.assertEqual(os.listdir(home), [], script)          # created nothing
+        home, diar = tempfile.mkdtemp(), tempfile.mkdtemp()
+        r = subprocess.run([sys.executable, os.path.join(HERE, "run_all.py")], cwd=home,
+                           env={"PATH": "/usr/bin:/bin", "HOME": home, "SENATE_DIARIZE_HOME": diar},
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("SENATE_AUDIO_ROOT is not set", r.stderr)
+        self.assertEqual((os.listdir(home), os.listdir(diar)), ([], []))
+        r = subprocess.run([sys.executable, os.path.join(HERE, "run_all.py")], cwd=home,
+                           env={"PATH": "/usr/bin:/bin", "HOME": home, "SENATE_DIARIZE_HOME": os.path.join(home, "gone"),
+                                "SENATE_AUDIO_ROOT": diar}, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("missing", r.stderr)
+        self.assertEqual(os.listdir(home), [])
+
     def test_scripts_read_folders_through_the_helper(self):
         # No script names a fixed home folder of its own.
         for f in sorted(os.listdir(HERE)):

@@ -160,6 +160,7 @@ def video_date(vid):
 
 
 def main():
+    folders.require()
     ap = argparse.ArgumentParser()
     ap.add_argument("id"); ap.add_argument("--date"); ap.add_argument("--days", type=int, default=14)
     ap.add_argument("--thr", default="0.6")

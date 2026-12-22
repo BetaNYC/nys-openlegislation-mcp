@@ -537,7 +537,7 @@ new doc type in a browser before adding it.
 | `get_floor_transcript` | Get one floor session transcript, in parts (`text_offset`); for the Assembly, by date, with the bills taken up |
 | `list_hearing_transcripts` | List public hearing transcripts |
 | `get_hearing_transcript` | Get a specific hearing transcript, in parts (`text_offset`) |
-| `search_remarks` | What a member said, by speaker: their own turns in Senate floor and hearing transcripts (and Assembly floor transcripts in a local copy), optionally holding every word of `topic`, newest first, as passages of at most 500 characters with the speaker label as printed and the transcript to open. `kind` (`floor` or `hearing`), `until` (last day), `limit` (default 10, max 25), `offset`. From the local copy's transcript text when it has some for the session; otherwise the Senate's search finds the transcripts and the newest three are read whole, so every passage is the member's own turn. Presiding officers' turns are left out; an Assembly member whose short name has an initial is matched only with that initial. What can and cannot be searched: [docs/speaker-data-map.md](docs/speaker-data-map.md) |
+| `search_remarks` | What a member said, by speaker: their own turns in Senate floor and hearing transcripts (and Assembly floor transcripts in a local copy), optionally holding every word of `topic`, newest first, as passages of at most 500 characters with the speaker label as printed and the transcript to open. `kind` (`floor` or `hearing`), `until` (last day), `limit` (default 10, max 25), `offset`. Per kind and per calendar year of the session (#202): from the local copy's transcript text for a year whose listed transcripts all have text; for the other years, with an API key, the Senate's search finds the transcripts and the newest three are read whole, so every passage is the member's own turn. `answered_from` and the notes say which years were not searched or could not be read. Presiding officers' turns are left out; an Assembly member whose short name has an initial is matched only with that initial. What can and cannot be searched: [docs/speaker-data-map.md](docs/speaker-data-map.md) |
 | `find_bill_discussion` | What was said about a bill: passages from Senate floor and hearing transcripts that name it, and the Assembly floor days where it came up, with transcript and video links |
 
 `find_bill_discussion` returns passages and links, never whole transcripts. The Senate side is
@@ -588,10 +588,12 @@ local copy: the bill's actions (dates only), its floor transcript list and floor
 Committee meetings have no transcripts in either chamber; each answer says what is missing.
 A Senate floor day the local copy does not list is asked of the Senate's transcript list (with a
 key), even when the copy lists other days of that year; without a key the answer says the copy may
-be behind. In `find_video_by_date` each Senate floor sitting is its own event with `sitting`
+be behind. In both video tools each Senate floor sitting on a day with more than one is its own event with `sitting`
 (`date_time`, `session_type`, null when the record gives none), so a regular and an extraordinary
 session on one day stay two; a floor calendar, dated by day, joins the day's one sitting and stays
-apart when there are two.
+apart when there are two (so do a bill's votes and actions, which are dated by day). A failed
+live lookup (meetings, hearings, transcript list) is named in the notes and the rest of the answer
+kept.
 
 Each Senate floor session also lists `moments`: where the bill was read in that day's transcript
 ([#155](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/155)). A moment starts at "THE

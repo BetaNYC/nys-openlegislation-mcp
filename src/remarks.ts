@@ -192,6 +192,7 @@ export async function findRemarks(apiKey: ApiKey, o: {
     if (plan.some((p) => p.local)) out.local = true;
 
     const failed = new Map<number, string>();
+    const readFailed = new Set<number>();
     const liveYears = plan.filter((p) => p.live).map((p) => p.year);
     if (liveYears.length) {
       out.live = true;
@@ -221,6 +222,8 @@ export async function findRemarks(apiKey: ApiKey, o: {
           full = (kind === "floor" ? await getFloorTranscript(apiKey, String(c.r.dateTime)) : await getHearingTranscript(apiKey, String(c.r.id ?? c.r.filename))) as unknown as Obj;
         } catch (err) {
           unread.push(`${c.date || String(c.r.filename ?? c.r.id ?? "")} (${failure(err)})`);
+          const y = Number((c.date || "").slice(0, 4));
+          readFailed.add(liveYears.includes(y) ? y : liveYears[liveYears.length - 1]);
           continue;
         }
         const src: Source = kind === "floor"
@@ -234,11 +237,16 @@ export async function findRemarks(apiKey: ApiKey, o: {
       }
       if (dated.length > LIVE_TRANSCRIPTS) {
         const oldest = dated[LIVE_TRANSCRIPTS - 1].date.slice(0, 10);
-        out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: ${dated.length} transcripts matched; the newest ${LIVE_TRANSCRIPTS} were read. For older ones, call again with until set to the day before ${oldest}.`);
+        const read = LIVE_TRANSCRIPTS - unread.length;
+        out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: ${dated.length} transcripts matched; ${read === LIVE_TRANSCRIPTS ? `the newest ${LIVE_TRANSCRIPTS} were read` : `${read} of the newest ${LIVE_TRANSCRIPTS} were read`}. For older ones, call again with until set to the day before ${oldest}.`);
       }
     }
 
-    const sources = plan.map((p) => yearSource(p, failed.has(p.year)));
+    const sources = plan.map((p) => {
+      const src = yearSource(p, failed.has(p.year));
+      // A matching transcript that could not be read leaves its year partial.
+      return readFailed.has(p.year) && src === "Open Legislation API search" ? "search failed" : readFailed.has(p.year) && src === "local copy and Open Legislation API search" ? "local copy (partial)" : src;
+    });
     const overall = overallSource(sources);
     if (overall === "not available") {
       out.answered_from[key] = !apiKey ? "not available" : o.chamber === "assembly" ? "not searched" : "search failed";

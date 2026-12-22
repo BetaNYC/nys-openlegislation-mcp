@@ -1439,7 +1439,8 @@ async function videoAnswer(
     const d = await corpusDateFor("floor_transcripts");
     lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: LOCAL_CHANGES }).text);
   }
-  const usesSite = payload.events.some((e) => e.chamber !== "senate" && e.record.some((r) => r.url?.includes("nyassembly.gov"))) ||
+  // A joint hearing comes only from the copy of nyassembly.gov, with or without a link.
+  const usesSite = payload.events.some((e) => e.chamber === "joint" || (e.chamber === "assembly" && e.record.some((r) => r.url?.includes("nyassembly.gov")))) ||
     payload.events.some((e) => e.video.some((v) => /granicus/.test(v.url)) && e.kind === "public_hearing");
   if (usesSite) {
     lines.push(provenance({ ...ASSEMBLY_SITE_SOURCE, kind: "snapshot", asOf: src.assemblySite ?? undefined, changedByBetanyc: ASSEMBLY_SITE_CHANGES }).text);

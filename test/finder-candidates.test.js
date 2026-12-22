@@ -34,7 +34,7 @@ if (Database) {
   const floor = db.prepare("INSERT INTO floor_transcripts VALUES (?, 2027, 1, ?)");
   const hearing = db.prepare("INSERT INTO hearing_transcripts VALUES (?, 2027, 1, ?)");
   for (let i = 0; i < 201; i++) {
-    const text = i === 200 ? REAL : `page 1 of 21, item ${i}: unrelated business`;
+    const text = i === 200 ? REAL : `Bill Number 1 was read; page 1 of 21, item ${i}: unrelated business`;
     floor.run(`${day(i)}T11:00`, JSON.stringify({ dateTime: `${day(i)}T11:00`, sessionType: "Regular Session", text }));
     const fn = `hearing-${String(i).padStart(3, "0")}.txt`;
     hearing.run(fn, JSON.stringify({ filename: fn, title: `Hearing ${i}`, date: day(i), text }));
@@ -79,4 +79,10 @@ test("candidate paging: the answer says when the local search stopped early", { 
   const { findSenate } = await import("../dist/billDiscussion.js");
   const found = await findSenate(null, "S1", 2027, { localLimit: 0 });
   assert.match(found.floor.note, /stopped after 0 confirmed transcripts/);
+});
+
+test("candidate_cap, chamberless crowd: 200 'Bill Number 1' transcripts before a real S1 do not use up the limit", { skip }, async () => {
+  const { findSenate } = await import("../dist/billDiscussion.js");
+  const found = await findSenate(null, "S1", 2027, { localLimit: 5 });
+  assert.deepEqual(found.floor.hits.map((h) => h.record.dateTime), [`${day(200)}T11:00`]);
 });

@@ -179,3 +179,68 @@ test("one sitting: the day's calendar joins it", { skip }, async () => {
   assert.equal(p.events.length, 1);
   assert.ok(p.events[0].record.some((r) => r.tool?.name === "get_calendar"));
 });
+
+// ── Review round 1 ────────────────────────────────────────────────────────────
+
+test("H6 edge cases: an article is not a bill, dashes and brackets give a year, a budget bill keeps its chamber", () => {
+  assert.deepEqual(passagesIn("A 1 percent increase in the budget.", "A", "1"), [], "'A 1' alone is not A1");
+  assert.deepEqual(passagesIn("We passed S1–2025 last year.", "S", "1", { session: 2027 }), [], "en dash");
+  assert.deepEqual(passagesIn("We passed S1—2025 last year.", "S", "1", { session: 2027 }), [], "em dash");
+  assert.deepEqual(passagesIn("Senate Bill 1 (2025) was signed.", "S", "1", { session: 2027 }), [], "year in brackets");
+  assert.equal(passagesIn("Assembly Budget Bill 2400A, by Ms. Weinstein.", "A", "2400").length, 1, "budget bill named");
+  assert.deepEqual(passagesIn("Assembly Budget Bill 2400A, by Ms. Weinstein.", "S", "2400"), [], "budget bill is the Assembly's");
+  assert.equal(passagesIn("We support S-8583 and S.8583.", "S", "8583").length, 1);
+});
+
+test("M4 in find_bill_video: two sittings that both name the bill are two events, each with its own transcript", { skip }, async () => {
+  const db = new Database(CORPUS);
+  const ins = db.prepare("INSERT INTO floor_transcripts VALUES (?, 2027, 1, ?)");
+  for (const [t, type] of [["10:00", "Regular Session"], ["18:00", "Extraordinary Session"]]) {
+    ins.run(`2027-03-01T${t}`, JSON.stringify({ dateTime: `2027-03-01T${t}`, sessionType: type, text: "THE SECRETARY: Calendar Number 30, Senate Print 1, by Senator Krueger." }));
+  }
+  db.close();
+  noNetwork();
+  const p = payload(await callTool(null, "find_bill_video", { print_no: "S1", session_year: 2027 }));
+  const day = p.events.filter((e) => e.chamber === "senate" && e.kind === "floor_session" && e.date === "2027-03-01");
+  assert.deepEqual(day.map((e) => e.sitting?.date_time), ["2027-03-01T10:00", "2027-03-01T18:00"]);
+  for (const e of day) {
+    assert.equal(e.record.filter((r) => r.tool?.name === "get_floor_transcript").length, 1);
+    assert.ok(e.what_happened.includes("Named in the floor transcript"));
+  }
+});
+
+test("H8, Assembly side with a key: the Senate's transcript of the joint hearing is looked for too", { skip }, async () => {
+  const f = fixture("hearings-2025-search-date-2025-11-18");
+  const body = structuredClone(f.body);
+  body.result.items = body.result.items.slice(0, 1).map((it) => ({ ...it, result: { ...it.result, title: JOINT_TITLE, date: "2027-01-26", filename: "01-26-27 Joint.txt" } }));
+  body.total = 1;
+  mock.method(globalThis, "fetch", async (u) => {
+    const url = new URL(String(u));
+    if (url.pathname === "/api/3/hearings/2027/search") return { ok: true, status: 200, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) };
+    throw new Error(`no fixture for ${url}`);
+  });
+  const p = payload(await callTool(KEY, "find_video_by_date", { date: "2027-01-26", chamber: "assembly", kind: "public_hearing" }));
+  assert.equal(p.events.length, 1);
+  assert.ok(p.events[0].record.some((r) => r.tool?.name === "get_hearing_transcript"));
+});
+
+test("H8, no key: a joint hearing says the Senate's transcripts were not searched, not that none exists", { skip }, async () => {
+  noNetwork();
+  const p = payload(await callTool(null, "find_video_by_date", { date: "2027-01-26", kind: "public_hearing" }));
+  assert.match(p.events[0].missing.join(" "), /Senate's hearing transcripts were not searched/);
+});
+
+test("M4: a day's calendar event beside two sittings does not claim the day has no transcript", { skip }, async () => {
+  noNetwork();
+  const p = payload(await callTool(null, "find_video_by_date", { date: "2027-02-03", chamber: "senate", kind: "floor_session" }));
+  const day = p.events.find((e) => !e.sitting);
+  assert.doesNotMatch(day.missing.join(" "), /No transcript found/);
+  assert.match(day.missing.join(" "), /under its sittings/);
+});
+
+test("floor moments: a Secretary's reading that gives a year is a citation, not a reading of this session's bill", async () => {
+  const { blocksFor } = await import("../dist/floorBlocks.js");
+  const t = (item) => ` 1                 THE SECRETARY:   Calendar Number 12, ${item}, by Senator Krueger.\n 2                 ACTING PRESIDENT MAYER:   Read the last section.`;
+  assert.equal(blocksFor(t("Senate Print 1-2025"), ["S1"]).length, 0);
+  assert.equal(blocksFor(t("Senate Print 1"), ["S1"]).length, 1);
+});

@@ -71,7 +71,7 @@ export function plainPassage(s: string): string {
 
 /** A mention's explicit year, when the number is followed by one ("S1-2025", "S1/2025",
  * "Senate Bill 1 of 2025"). */
-const EXPLICIT_YEAR = /^(?:\s*[-/]\s*|,?\s+of\s+)((?:19|20)\d\d)\b/i;
+const EXPLICIT_YEAR = /^(?:\s*[-/\u2010-\u2015]\s*|,?\s+of\s+|\s*\(\s*)((?:19|20)\d\d)\b/i;
 
 type Mention = { index: number; end: number; named: boolean; year: number | null; confirmed: boolean };
 
@@ -85,13 +85,16 @@ type Mention = { index: number; end: number; named: boolean; year: number | null
  */
 function mentionsIn(text: string, chamber: "S" | "A", number: string, session?: number): Mention[] {
   const re = new RegExp(
-    String.raw`(?:\b(Senate|Assembly)\s+(?:Bill|Print)(?:\s+\d{1,2}(?=\s+(?:Number|No)))?(?:\s+(?:Number|No\.?))?\s*|\b([SA])\s*[.-]?\s*|(?<!Calendar\s)\b(?:Bill|Print|Number|No\.?)\s+)0*${number}[A-Z]?\b`,
+    String.raw`(?:\b(Senate|Assembly)\s+(?:Budget\s+)?(?:Bill|Print)(?:\s+\d{1,2}(?=\s+(?:Number|No)))?(?:\s+(?:Number|No\.?))?\s*|\b([SA])(?:\s*[.-]\s*|(\s+))?|(?<!Calendar\s)\b(?:Bill|Print|Number|No\.?)\s+)0*${number}[A-Z]?\b`,
     "gi"
   );
   const out: Mention[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
-    const word = m[1] ?? m[2];
+    // "A 1" (a letter, a space, a number) is as likely English ("a 1 percent increase") as a bill:
+    // never confirmation on its own, and never the other chamber's bill either.
+    const spaced = m[2] !== undefined && m[3] !== undefined;
+    const word = spaced ? undefined : m[1] ?? m[2];
     const named = word ? word[0].toUpperCase() : null;
     if (named && named !== chamber) continue; // the other chamber's bill with the same number
     const y = EXPLICIT_YEAR.exec(text.slice(m.index + m[0].length));
@@ -174,8 +177,11 @@ type Found = {
   from: From;
   coverage: Record<number, YearSource>;
   hits: Array<{ record: Obj; text?: string; highlights?: unknown }>;
+  /** Local transcripts that mention the number only unconfirmed (no chamber, another session's year). */
   unconfirmed: string[];
   note: string;
+  /** The local search stopped at its limit of confirmed transcripts. */
+  truncated?: boolean;
 };
 export type SenateFound = { floor: Found; hearings: Found; session?: number };
 
@@ -198,13 +204,20 @@ export async function findSenate(apiKey: ApiKey, printNo: string, session: numbe
     const k = KINDS[kind];
     // Confirmed while paging, so unrelated rows holding the same digits never crowd out a real mention.
     const local = await localTranscriptsContaining(k.local, years, bill.number, {
-      // Any mention of the number: confirmed ones are hits, the rest are listed as not confirmed.
-      confirm: (rec) => mentionsLoosely(String(rec.text ?? ""), bill.chamber, bill.number),
+      // Confirmed mentions are hits and count toward the limit; a transcript with only unconfirmed
+      // mentions (no chamber, another session's year) is listed as not confirmed and never does.
+      confirm: (rec) => {
+        const t = String(rec.text ?? "");
+        if (passagesIn(t, bill.chamber, bill.number, { max: 1, session: years[0] }).length) return true;
+        return mentionsLoosely(t, bill.chamber, bill.number) ? "unconfirmed" : false;
+      },
       limit: opts.localLimit ?? 200,
     });
     const plan = planYears(years, local, apiKey);
     const hits: Found["hits"] = [];
     const seen = new Set<string>();
+    const unconfirmed = (local?.unconfirmed ?? []).map((r) => String(r[k.id] ?? r.id ?? ""));
+    for (const id of unconfirmed) seen.add(id);
     // Local rows exist only for years with text, so each belongs to a year the copy answers.
     for (const r of local?.rows ?? []) {
       hits.push({ record: r, text: String(r.text ?? "") });
@@ -212,15 +225,27 @@ export async function findSenate(apiKey: ApiKey, printNo: string, session: numbe
     }
     const coverage: Record<number, YearSource> = {};
     const parts: string[] = [];
+    const leftOver: number[] = [];
     for (const p of plan) {
       let failed: string | null = null;
       if (p.live) {
         try {
-          const res = await search(apiKey, senateSearchTerm(bill.chamber, bill.number), k.api, p.year, 10, 0);
-          for (const it of (res.items ?? []) as Array<{ result?: Obj; highlights?: Record<string, unknown> }>) {
-            const rec = it.result ?? {};
-            if (seen.has(String(rec[k.id] ?? ""))) continue;
-            hits.push({ record: rec, highlights: it.highlights?.text });
+          // When matches the copy already holds fill a page, ask the next one (at most three pages),
+          // so a live-only match is not hidden behind them; say when more were left.
+          let offset = 0;
+          for (let pageNo = 0; pageNo < 3; pageNo++) {
+            const res = await search(apiKey, senateSearchTerm(bill.chamber, bill.number), k.api, p.year, 10, offset);
+            const items = (res.items ?? []) as Array<{ result?: Obj; highlights?: Record<string, unknown> }>;
+            let dropped = 0;
+            for (const it of items) {
+              const rec = it.result ?? {};
+              if (seen.has(String(rec[k.id] ?? ""))) { dropped++; continue; }
+              hits.push({ record: rec, highlights: it.highlights?.text });
+            }
+            offset += items.length;
+            const more = typeof res.total === "number" && res.total > offset;
+            if (!dropped || !more || !items.length) break;
+            if (pageNo === 2) leftOver.push(p.year);
           }
         } catch (err) {
           failed = failure(err);
@@ -231,7 +256,7 @@ export async function findSenate(apiKey: ApiKey, printNo: string, session: numbe
       const bits: string[] = [];
       if (p.local) bits.push(`searched the text of the ${c?.withText ?? local?.perYear?.[p.year] ?? 0} ${k.words} transcript(s) in the local copy`);
       if (p.gap && !p.live) bits.push(`${p.gap.missing} of the ${p.gap.listed} ${k.words} transcripts listed for ${p.year} have no text in the local copy and were not searched`);
-      if (p.live && !failed) bits.push(`asked the Senate's transcript search${p.local ? " for the rest" : ""} (its first 10 matches; the passages are its own excerpts)`);
+      if (p.live && !failed) bits.push(`asked the Senate's transcript search${p.local ? " for the rest" : ""} (its first 10 new matches; the passages are its own excerpts)${leftOver.includes(p.year) ? "; more matches were left unread" : ""}`);
       if (failed) bits.push(`the Senate's search did not answer (${failed}), so ${p.local ? "the rest of " : ""}this year is missing from the answer`);
       if (!p.local && !p.live) bits.push(`no ${k.words} transcript text in the local copy, so not searched`);
       parts.push(`${p.year}: ${bits.join("; ")}`);
@@ -241,7 +266,7 @@ export async function findSenate(apiKey: ApiKey, printNo: string, session: numbe
     if (!apiKey && plan.every((p) => !p.local)) {
       note = `${k.words}: the local copy holds no ${k.words} transcript text for ${years.join(" and ")}, and without NYS_LEGISLATION_API_KEY the Senate's search cannot be asked.`;
     } else if (!apiKey && plan.some((p) => !p.local || p.gap)) note += " Without NYS_LEGISLATION_API_KEY the Senate's search cannot be asked.";
-    out[kind] = { from: overallSource(Object.values(coverage)), coverage, hits, unconfirmed: [], note };
+    out[kind] = { from: overallSource(Object.values(coverage)), coverage, hits, unconfirmed, note, truncated: Boolean(local?.truncated) };
   }
   return out;
 }
@@ -265,11 +290,16 @@ export function senateSide(found: SenateFound, printNo: string, lim: Limits): Se
         missed.push(String(h.record.dateTime ?? h.record.filename ?? h.record.id ?? ""));
       }
     }
+    missed.push(...f.unconfirmed.filter((id) => !missed.includes(id)));
+    missed.sort();
+    const cap = lim.transcripts * 2;
+    const extra = missed.length > cap ? missed.splice(cap).length : 0;
     side[kind] = hits.slice(0, lim.transcripts);
     let note = f.note;
     if (hits.length > lim.transcripts) note += ` Showing ${lim.transcripts} of ${hits.length}, to keep the answer small.`;
     if (missed.length) {
       unconfirmed[kind] = missed;
+      if (extra) note += ` not_confirmed lists ${cap} of ${cap + extra}.`;
       note += " Matches that do not name this bill with its chamber in this Legislature (a number with no chamber, such as \"Bill Number 1\", or another session's year, such as \"S1-2025\") are under not_confirmed.";
     }
     side.notes.push(note);

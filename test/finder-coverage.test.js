@@ -222,3 +222,49 @@ test("remarks, a matching transcript that fails to load: the others stay, the fa
   assert.equal(found.remarks.length, 1, "the local 2027 turn stays");
   assert.match(found.notes.join(" "), /did not return 1 matching transcript\(s\): 2028-01-10T11:00 \(HTTP 500\)/);
 });
+
+// ── Review round 1 ────────────────────────────────────────────────────────────
+
+test("day, every live source failing: the local floor session stays and each failed source is named", { skip }, async () => {
+  serve(() => failed());
+  const p = payload(await callTool(KEY, "find_video_by_date", { date: "2027-01-05", chamber: "senate" }));
+  assert.equal(p.events.filter((e) => e.kind === "floor_session").length, 1);
+  const notes = p.notes.join(" ");
+  assert.match(notes, /committee meetings.*did not answer \(HTTP 500\)/);
+  assert.match(notes, /hearing.*did not answer \(HTTP 500\)/);
+});
+
+test("remarks: a failed whole-transcript read marks that year partial", { skip }, async () => {
+  const f = fixture("transcripts-2025-search-krueger-workers");
+  const body = structuredClone(f.body);
+  body.result.items = body.result.items.slice(0, 1).map((it) => ({ ...it, result: { ...it.result, dateTime: "2028-01-10T11:00" } }));
+  body.total = 1;
+  serve((u) => {
+    if (u.pathname === "/api/3/transcripts/2028/search") return { ok: true, status: 200, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) };
+    if (u.pathname.startsWith("/api/3/transcripts/2028-01-10")) return failed();
+    return null;
+  });
+  const found = await findRemarks(KEY, { chamber: "senate", shortName: "KRUEGER", session: 2027, kinds: ["floor"] });
+  assert.match(found.answered_from.senate_floor, /\(partial\)$/);
+  assert.doesNotMatch(found.notes.join(" "), /were read\. For older/);
+});
+
+test("discussion, mixed year: when the API's first matches are all transcripts the copy already has, the next page is asked", { skip }, async () => {
+  const f = fixture("hearings-2025-search-s8583");
+  const mk = (filename, hl, total) => {
+    const body = structuredClone(f.body);
+    body.result.items = [{ ...body.result.items[0], result: { ...body.result.items[0].result, filename, date: "2027-01-27" }, highlights: { text: [hl] } }];
+    body.total = total;
+    return { ok: true, status: 200, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) };
+  };
+  const asked = [];
+  serve((u) => {
+    if (u.pathname === "/api/3/hearings/2027/search") {
+      asked.push(u.searchParams.get("offset"));
+      return (u.searchParams.get("offset") ?? "1") === "1" ? mk("h-2027-a.txt", "Senate Bill <em>1</em>", 2) : mk("h-2027-b.txt", "on Senate Bill <em>1</em> today", 2);
+    }
+    return emptySearch(u);
+  });
+  const found = await findSenate(KEY, "S1", 2027);
+  assert.ok(found.hearings.hits.some((h) => h.record.filename === "h-2027-b.txt"), `asked offsets ${asked.join(",")}`);
+});

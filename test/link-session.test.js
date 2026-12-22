@@ -65,3 +65,30 @@ test("link_session: a page with no links (empty list) still clears the bill's ea
   storeAssemblyTranscriptLinks(db, "A1", 2027, [], READ);
   assert.deepEqual(links(db), []);
 });
+
+// ── Review round 1 ────────────────────────────────────────────────────────────
+
+test("link_session: a good HTML link paired with a PDF from another session is quarantined whole", { skip }, () => {
+  const db = new Database(":memory:");
+  const pdf = "http://www2.assembly.state.ny.us/write/upload/transcripts/2025/1-6-27.pdf";
+  const r = storeAssemblyTranscriptLinks(db, "A1", 2027, [{ htmlUrl: URL_OF(2027, "1-6-27"), pdfUrl: pdf }], READ);
+  assert.equal(r.quarantined, 1);
+  assert.deepEqual(files(db), []);
+  assert.match(quarantine(db)[0].reason, /HTML and PDF links name different files/);
+});
+
+test("link_session: a link that names no readable file does not wipe good links", { skip }, () => {
+  const db = new Database(":memory:");
+  storeAssemblyTranscriptLinks(db, "A1", 2027, [{ htmlUrl: URL_OF(2027, "1-6-27") }], READ);
+  const r = storeAssemblyTranscriptLinks(db, "A1", 2027, [{ htmlUrl: "https://www2.assembly.state.ny.us/write/upload/transcripts/2027/notes.html" }], READ);
+  assert.equal(r.quarantined, 1);
+  assert.deepEqual(links(db).map((l) => l.file_name), ["1-6-27"]);
+  assert.match(quarantine(db)[0].reason, /names no transcript file/);
+});
+
+test("link_session: a date that does not exist (February 30) is quarantined", { skip }, () => {
+  const db = new Database(":memory:");
+  const r = storeAssemblyTranscriptLinks(db, "A1", 2027, [{ htmlUrl: URL_OF(2027, "2-30-27") }], READ);
+  assert.equal(r.quarantined, 1);
+  assert.match(quarantine(db)[0].reason, /not a real date/);
+});

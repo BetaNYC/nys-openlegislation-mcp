@@ -130,11 +130,12 @@ const insertFile = (db) => db.prepare(`
  * read). `transcripts` is parseBillPage(html).transcripts: [{ day, date, session, anchor, htmlUrl,
  * pdfUrl, videoUrl, videoOffset }] (null or [] when the page had no such links). It records each
  * linked file (so scripts/fetch-assembly-transcripts.js reads it) and replaces this bill's
- * bill-page rows, so reading a page again changes nothing. A row whose links name no transcript
- * file is skipped. Video links are stored as links only, never fetched. Idempotent.
+ * bill-page rows, so reading a page again changes nothing. A row with no transcript links at all
+ * is skipped. Video links are stored as links only, never fetched. Idempotent.
  *
  * Each link is checked before it replaces anything (#202, M5): the file's session folder must be
- * the bill's session, and the file's date must fall in that Legislature's two calendar years. A
+ * the bill's session, the file's date must be a real date in that Legislature's two calendar
+ * years, the HTML and PDF links must name the same file, and a link naming no file is unreadable. A
  * link that fails is not stored; it goes to assembly_transcript_link_quarantine with the reason,
  * for a person to look at. When the page has links and none passes, the bill's earlier links are
  * kept, never wiped by a bad page. A page with no links still clears them.
@@ -168,11 +169,17 @@ export function storeAssemblyTranscriptLinks(db, printNo, session, transcripts, 
     const good = [];
     let quarantined = 0;
     for (const t of transcripts ?? []) {
-      const info = transcriptFileInfo(t?.htmlUrl ?? "") ?? transcriptFileInfo(t?.pdfUrl ?? "");
-      if (!info) continue;
-      const reason = linkMismatch(info, sess);
+      const given = [t?.htmlUrl, t?.pdfUrl].filter((u) => typeof u === "string" && u.trim());
+      if (given.length === 0) continue; // a row with no transcript links at all
+      const infos = given.map((u) => transcriptFileInfo(u));
+      const info = infos.find(Boolean) ?? null;
+      let reason = null;
+      if (infos.some((i) => !i)) reason = "unreadable link: names no transcript file (M-D-YY in a session folder)";
+      else if (infos.length === 2 && (infos[0].session !== infos[1].session || infos[0].fileName !== infos[1].fileName)) {
+        reason = `session mismatch: the HTML and PDF links name different files (${infos[0].session}/${infos[0].fileName}, ${infos[1].session}/${infos[1].fileName})`;
+      } else reason = linkMismatch(info, sess);
       if (reason) {
-        quarantine.run(pn, sess, bare(t.htmlUrl) ?? bare(t.pdfUrl), reason, readAt, readAt);
+        quarantine.run(pn, sess, bare(given[0]), reason, readAt, readAt);
         quarantined++;
       } else good.push({ t, info });
     }
@@ -212,6 +219,8 @@ export function storeAssemblyTranscriptLinks(db, printNo, session, transcripts, 
  * @returns {string|null}
  */
 export function linkMismatch(info, sess) {
+  const d = new Date(`${info.date}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== info.date) return `the file name's date ${info.date} is not a real date`;
   if (info.session !== sess) return `session mismatch: the file is in the ${info.session} folder, the bill is of session ${sess}`;
   const year = Number(info.date.slice(0, 4));
   if (year !== sess && year !== sess + 1) return `session mismatch: the file's date ${info.date} is outside the ${sess}-${sess + 1} Legislature`;

@@ -59,13 +59,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   regular and an extraordinary session on the same day into one event. Each sitting is now its own
   event with `sitting` (`date_time`, `session_type`; a missing session type stays null and reads
   "session type not given"). A floor calendar, dated by day, joins the day's one sitting and stays
-  apart when there are two.
+  apart when there are two. `find_bill_video` does the same for a day with two sittings that
+  name the bill; its votes and actions, dated by day, stay on the day's event.
+- **A failed live lookup no longer loses the whole answer** (#202, H9). A Senate meeting list,
+  hearing search or transcript read that fails is named in the notes; local events stay.
 - **Assembly transcript links are checked against the bill's session** (#202, M5).
   `storeAssemblyTranscriptLinks` filed a link under the bill's session even when the file sat in
   another session's folder, so the join lost it. A link whose folder is not the bill's session, or
   whose date falls outside that Legislature's two years, is now kept out and written to the new
   `assembly_transcript_link_quarantine` table with the reason; a page whose links all mismatch
-  keeps the bill's earlier links. The return value gains `quarantined`.
+  keeps the bill's earlier links. HTML and PDF links naming different files, a link naming no
+  file, and a date that does not exist (February 30) are quarantined too. The return value gains
+  `quarantined`.
 - **Senate video candidates on the days the clocks change** (#202, M3). The YouTube search window
   took the day's offset at noon and added 24 hours, so on 2027-03-14 and 2027-11-07 it started an
   hour off. Both midnights are now computed on their own (`nyMidnight`).

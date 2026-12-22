@@ -117,6 +117,9 @@ function readsIn(body: string): Read[] {
   for (const m of turn.matchAll(ITEM)) {
     if (!(m[2] || m[3] || m[4])) continue; // "Calendar Number 1224 is high": no print
     const rest = turn.slice(m.index! + m[0].length);
+    // "Senate Print 1-2025": a print number with a year is a citation of another session's bill,
+    // never this day's reading (#200, H6).
+    if (/^\s*(?:[-/\u2010-\u2015]\s*|\(\s*)(?:19|20)\d\d\b/.test(rest)) continue;
     const chamber = m[2] ? m[2][0].toUpperCase() : /^[^.]*?\bby\s+Assembly\s*member/i.test(rest) ? "A" : "S";
     out.push({ calendar_no: Number(m[1]), print_no: `${chamber}${m[5].toUpperCase().replace(/^0+/, "")}` });
   }

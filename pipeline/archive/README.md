@@ -74,7 +74,7 @@ A job setting such as `VIEWS=6` leaves out hearings and events. Check the instal
 | 0 | Done (or stopped by the STOP file, or `LIMIT` reached) | Next phase |
 | 3 | Refused: a 429, a 403 on a page, or three media 403s in a row | Waits `BLOCK_WAIT`, at most `MAX_BLOCKS` times, then exits 3 |
 | 4 | Low disk (below) | Exits 4 at once |
-| 5 | A listing was empty for a view known to have clips (6, 8, 7, or any view with an earlier non-empty listing), or under half as long as the last good one. That view is skipped and its listing is saved as `….rejected.json`, never as the snapshot | Retries `MAX_TRIES` times, then exits 5 |
+| 5 | A listing failed to load, or was empty for a view known to have clips (6, 8, 7, or any view with an earlier non-empty listing), or under half as long as the last good one. That view is skipped and its listing is saved as `….rejected.json`, never as the snapshot | Retries `MAX_TRIES` times, then exits 5 |
 | 6 | Some clips failed; the others were saved | Retries `MAX_TRIES` times, then goes on to the video pass and ends with 6 |
 | other | A crash | Retries `MAX_TRIES` times, then exits with that code |
 
@@ -128,7 +128,8 @@ NAS_ROOT=... HOLD_ROOT=... python3 merge_holding.py --apply
 
 It moves files the main archive lacks, merges each `media.json`, and deletes nothing. A clip is
 matched by its id, so one whose title changed goes into the folder the main archive already has.
-The archive itself does the same: a renamed clip keeps its folder.
+The archive itself does the same: a renamed clip keeps its folder. After a merge, run `seed_ledger.py` on
+the main archive, so the merged clips count in the next holding run.
 
 `launchd/granicus-archive.plist.example` is a template for the scheduler job. Fill in your own
 paths; do not set `VIEWS` unless you mean to leave views out.

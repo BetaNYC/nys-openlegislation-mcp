@@ -476,7 +476,7 @@ def report(counts, failed, why):
 async def main(open_browser=None):
     """open_browser: async function returning an object with page/fetch_text/download/close
     (tests pass a stub; the default is the real Chrome).
-    Exit codes: 0 done, 3 refused (try later), 4 low disk, 5 a listing was empty or partial,
+    Exit codes: 0 done, 3 refused (try later), 4 low disk, 5 a listing failed, was empty or partial,
     6 some clips failed (the others were saved)."""
     if ROOT is None:
         sys.exit("set ARCHIVE_ROOT")
@@ -497,7 +497,14 @@ async def main(open_browser=None):
     try:
         for view in VIEWS:
             c = counts[view] = {"listed": 0, "saved": 0, "skipped": 0, "failed": 0}
-            src = await ch.page(f"{SITE}/ViewPublisher.php?view_id={view}")
+            try:
+                src = await ch.page(f"{SITE}/ViewPublisher.php?view_id={view}")
+            except Blocked:
+                raise
+            except Exception as e:  # a timeout on one listing must not hide the other views
+                log(f"LISTING FAILED for view {view}: {' '.join(str(e).split())[:300]}. Skipping this view.")
+                listing_bad = True
+                continue
             rows = parse_listing(src)
             c["listed"] = len(rows)
             stamp = clock().astimezone().strftime("%Y-%m-%d")
@@ -536,7 +543,7 @@ async def main(open_browser=None):
             if LIMIT and done >= LIMIT:
                 break
         if listing_bad:
-            rc, why = 5, "listing empty or partial"
+            rc, why = 5, "a listing failed, was empty or partial"
         elif failed:
             rc, why = 6, f"{len(failed)} clips failed"
         log(f"all done ({done} clips this run)" if rc == 0 else f"finished with errors: {why} (exit {rc})")

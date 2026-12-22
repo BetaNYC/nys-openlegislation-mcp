@@ -151,6 +151,19 @@ class Listings(Scratch):
         self.assertEqual(rc, 5)
         self.assertIn("PARTIAL LISTING", (self.state / "archive.log").read_text())
 
+    def test_listing_timeout_does_not_hide_other_views(self):
+        class Flaky(FakeBrowser):
+            async def page(self, url):
+                if url.endswith("view_id=6"):
+                    raise TimeoutError("listing timed out")
+                return await super().page(url)
+
+        self.configure(VIEWS="6,8")
+        rc = self.run_main(Flaky({"8": listing(ROWS8)}))
+        self.assertEqual(rc, 5)
+        self.assertEqual(self.summary()["views"]["8"]["saved"], 1)
+        self.assertIn("LISTING FAILED for view 6", (self.state / "archive.log").read_text())
+
     def test_unknown_view_empty_is_not_an_error(self):
         self.configure(VIEWS="99")
         self.assertEqual(self.run_main(FakeBrowser({})), 0)

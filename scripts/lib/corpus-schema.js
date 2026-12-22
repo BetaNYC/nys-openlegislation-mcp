@@ -17,6 +17,10 @@
 //           assembly_agendas and _items, assembly_floor_calendars and _entries, assembly_hearings,
 //           legislature_session_days) and sync_state.fetched_at_assembly_<part> (#98, #99, #100)
 //
+//           Also (no bump: only scripts/assembly/store-transcripts.js writes it, and creates it when
+//           missing; nothing reads it): assembly_transcript_link_quarantine, bill-page transcript
+//           links whose file is not in the bill's session (#202, M5).
+//
 // Bump it when a table or column the server or a script relies on is added, and say here what
 // the new number adds. Every change is additive: an older copy still opens.
 

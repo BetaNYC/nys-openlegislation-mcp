@@ -109,6 +109,10 @@ export async function readBillPages(o) {
     if (page.transcripts) {
       const t = storeAssemblyTranscriptLinks(o.db, printNo, session, page.transcripts, res.fetchedAt);
       out.transcriptLinks += t.links;
+      if (t.quarantined) {
+        out.transcriptLinksQuarantined = (out.transcriptLinksQuarantined ?? 0) + t.quarantined;
+        log("transcript_links_quarantined", { bill: `${printNo}-${session}`, quarantined: t.quarantined });
+      }
     }
     log("bill", { bill: `${printNo}-${session}`, votes: s.votes, members: s.members, matched: s.matched, memo: s.memo });
   }

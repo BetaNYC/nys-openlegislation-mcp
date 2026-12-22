@@ -1,0 +1,67 @@
+// Assembly transcript links are checked against the bill's session before they replace anything
+// (#202, M5). Pinning test link_session from the 2026-12-22 session review: a 2027 bill page
+// linking a file in the 2025 folder must not file the link under 2027 and the file under 2025.
+// Mismatches are quarantined, and good links already stored are not wiped. In-memory SQLite; the
+// URLs use the www2 file form transcriptFileInfo reads (scripts/assembly/parse/bill.js).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+let Database = null;
+try {
+  ({ default: Database } = await import("better-sqlite3"));
+} catch {
+  Database = null;
+}
+const skip = Database ? false : "better-sqlite3 unavailable";
+const { storeAssemblyTranscriptLinks, ensureAssemblyTranscriptTables } = await import("../scripts/assembly/store-transcripts.js");
+const URL_OF = (folder, file) => `https://www2.assembly.state.ny.us/write/upload/transcripts/${folder}/${file}.html`;
+const READ = "2027-01-07T03:00:00.000Z";
+
+const links = (db) => db.prepare("SELECT print_no, session, file_name FROM assembly_transcript_bills ORDER BY session, file_name").all();
+const files = (db) => db.prepare("SELECT session, file_name, date FROM assembly_transcripts ORDER BY session, file_name").all();
+const quarantine = (db) => db.prepare("SELECT print_no, session, html_url, reason FROM assembly_transcript_link_quarantine ORDER BY html_url").all();
+
+test("link_session: a 2025-folder file on a 2027 bill page is quarantined, not linked under 2027", { skip }, () => {
+  const db = new Database(":memory:");
+  const r = storeAssemblyTranscriptLinks(db, "A1", 2027, [{ htmlUrl: URL_OF(2025, "6-4-26") }], READ);
+  assert.deepEqual(r, { files: 0, links: 0, quarantined: 1 });
+  assert.deepEqual(links(db), []);
+  assert.deepEqual(files(db), [], "a mismatched link files nothing");
+  const q = quarantine(db);
+  assert.equal(q.length, 1);
+  assert.equal(q[0].session, 2027);
+  assert.match(q[0].reason, /2025 folder.*session 2027/);
+});
+
+test("link_session: a file dated outside the bill's Legislature is quarantined even in the right folder", { skip }, () => {
+  const db = new Database(":memory:");
+  const r = storeAssemblyTranscriptLinks(db, "A1", 2027, [{ htmlUrl: URL_OF(2027, "6-4-26") }], READ);
+  assert.equal(r.quarantined, 1);
+  assert.match(quarantine(db)[0].reason, /2026-06-04.*2027-2028/);
+});
+
+test("link_session: good links already stored are not replaced by a page whose links all mismatch", { skip }, () => {
+  const db = new Database(":memory:");
+  storeAssemblyTranscriptLinks(db, "A1", 2027, [{ htmlUrl: URL_OF(2027, "1-6-27") }], READ);
+  assert.deepEqual(links(db), [{ print_no: "A1", session: 2027, file_name: "1-6-27" }]);
+  const r = storeAssemblyTranscriptLinks(db, "A1", 2027, [{ htmlUrl: URL_OF(2025, "6-4-26") }], READ);
+  assert.equal(r.quarantined, 1);
+  assert.deepEqual(links(db), [{ print_no: "A1", session: 2027, file_name: "1-6-27" }]);
+});
+
+test("link_session: a page with good and bad links keeps the good ones and quarantines the rest; a second read changes nothing", { skip }, () => {
+  const db = new Database(":memory:");
+  const page = [{ htmlUrl: URL_OF(2027, "1-6-27") }, { htmlUrl: URL_OF(2025, "6-4-26") }, { htmlUrl: URL_OF(2027, "3-2-28") }];
+  assert.deepEqual(storeAssemblyTranscriptLinks(db, "A1", 2027, page, READ), { files: 2, links: 2, quarantined: 1 });
+  assert.deepEqual(storeAssemblyTranscriptLinks(db, "A1", 2027, page, READ), { files: 2, links: 2, quarantined: 1 });
+  assert.deepEqual(links(db).map((l) => l.file_name), ["1-6-27", "3-2-28"]);
+  assert.equal(quarantine(db).length, 1, "the same mismatch is quarantined once");
+});
+
+test("link_session: a page with no links (empty list) still clears the bill's earlier links", { skip }, () => {
+  const db = new Database(":memory:");
+  ensureAssemblyTranscriptTables(db);
+  storeAssemblyTranscriptLinks(db, "A1", 2027, [{ htmlUrl: URL_OF(2027, "1-6-27") }], READ);
+  storeAssemblyTranscriptLinks(db, "A1", 2027, [], READ);
+  assert.deepEqual(links(db), []);
+});

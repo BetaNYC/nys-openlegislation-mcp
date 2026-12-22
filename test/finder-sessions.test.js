@@ -61,6 +61,11 @@ if (Database) {
     committees: ["Senate Finance Committee", "Assembly Standing Committee on Ways and Means"],
     chairs: [], joint: true, title: JOINT_TITLE, noticeUrl: "https://nyassembly.gov/comm/?id=1&sec=story&story=900001",
     storyId: 900001, place: "Hearing Room B, Legislative Office Building", time: "9:30 A.M.", invitationOnly: true,
+  }, {
+    id: "hrg-9002", dateLabel: "Jan. 27", date: "2027-01-27",
+    committees: ["Senate Committee on Insurance", "Assembly Standing Committee on Insurance"],
+    chairs: [], joint: true, title: "Joint Public Hearing: Housing Discrimination in Insurance", noticeUrl: "https://nyassembly.gov/comm/?id=2&sec=story&story=900002",
+    storyId: 900002, place: "Hearing Room A, Legislative Office Building", time: "10:00 A.M.", invitationOnly: false,
   }] }, { observedAt: AT, sourceUrl: "https://nyassembly.gov/leg/?sh=hear" });
   site.storeCommitteeHearings(db, "asm-comm-1", [{
     subject: JOINT_TITLE, date: "2027-01-26", dateText: "January 26, 2027",
@@ -318,11 +323,11 @@ test("H8, Assembly side with a key: the Senate's transcript of the joint hearing
 // #177 review (D, MED): the Senate words a joint hearing's title its own way. A differently worded
 // title that day is joined by date and the word "joint", or shown as a possible match; never a
 // false "No transcript found".
-function senateHearingsAnswer(titles) {
+function senateHearingsAnswer(titles, date = "2027-01-26") {
   const f = fixture("hearings-2025-search-date-2025-11-18");
   const body = structuredClone(f.body);
   const one = body.result.items[0];
-  body.result.items = titles.map((title, i) => ({ ...one, result: { ...one.result, title, date: "2027-01-26", filename: `01-26-27 Hearing ${i}.txt` } }));
+  body.result.items = titles.map((title, i) => ({ ...one, result: { ...one.result, title, date, filename: `${date.slice(5)}-${date.slice(2, 4)} Hearing ${i}.txt` } }));
   body.total = titles.length;
   mock.method(globalThis, "fetch", async (u) => {
     const url = new URL(String(u));
@@ -388,6 +393,21 @@ test("joint_hearing: weak title evidence never confirms; it is a possible match"
     assert.ok(e.record.some((r) => /possible/i.test(r.what) && r.tool?.name === "get_hearing_transcript"), title);
     assert.doesNotMatch(e.missing.join(" "), /No transcript found/, title);
   }
+});
+
+// #177 review round 3 (D, LOW): a short Senate title that names one subject word of a longer
+// joint title is not the same hearing; the joint title's own subject words must be mostly covered.
+test("joint_hearing: a Senate title covering only part of the joint title's subject is possible, not confirmed", { skip }, async () => {
+  senateHearingsAnswer(["JOINT HEARING: HOUSING"], "2027-01-27");
+  const p = payload(await callTool(KEY, "find_video_by_date", { date: "2027-01-27", chamber: "assembly", kind: "public_hearing" }));
+  const e = p.events.find((x) => x.chamber === "joint");
+  assert.ok(e, JSON.stringify(p.events));
+  assert.equal(e.record.some((r) => r.what === "hearing transcript"), false, "confirmed on a subset title");
+  assert.ok(e.record.some((r) => /possible/i.test(r.what) && r.tool?.name === "get_hearing_transcript"));
+  mock.restoreAll();
+  senateHearingsAnswer(["JOINT LEGISLATIVE HEARING ON HOUSING DISCRIMINATION IN INSURANCE"], "2027-01-27");
+  const q = payload(await callTool(KEY, "find_video_by_date", { date: "2027-01-27", chamber: "assembly", kind: "public_hearing" }));
+  assert.ok(q.events.find((x) => x.chamber === "joint").record.some((r) => r.what === "hearing transcript"), "a title covering the joint subject still confirms");
 });
 
 test("joint_hearing: a same-day hearing in other words (no shared subject word) is possible, never 'No transcript found'", { skip }, async () => {

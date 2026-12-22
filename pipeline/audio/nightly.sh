@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Nightly Senate audio job, for the transcription machine. Run it once a night (launchd:
-# launchd/senate-audio-nightly.plist.example). Each step is skipped if it is already running.
+# launchd/audio-nightly.plist.example). Each step is skipped if it is already running.
 #   1. Look at the newest videos on the Senate's YouTube channel (one page, no login) and add
 #      this year's new ones to <year>/urls.txt.
 #   2. Start the paced downloader (download_retry_v2.sh) for this year if it is not running.
@@ -9,10 +9,12 @@
 #   4. Put new civic dictionary candidates in a pull request on hearings-transcripts
 #      (dictionary_pr.sh). Runs even on a night YouTube shows a bot check.
 # Settings (environment): YTDLP (default yt-dlp on PATH), PLAYLIST_END (default 60).
-# Log: ~/senate-diarize/nightly.log
+# Folders: SENATE_AUDIO_ROOT and SENATE_DIARIZE_HOME (folders.sh; set both in the job).
+# Log: <SENATE_DIARIZE_HOME>/nightly.log
 set -u
-AUDIO=~/senate-audio
-DIAR=~/senate-diarize
+source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME
+AUDIO=$SENATE_AUDIO_ROOT
+DIAR=$SENATE_DIARIZE_HOME
 YTDLP=${YTDLP:-yt-dlp}
 YEAR=$(date +%Y)
 log() { echo "$(date '+%F %T') $*" >> $DIAR/nightly.log; }

@@ -5,13 +5,18 @@
 # A second machine can do 2025 with get_2025.sh (different internet address).
 # Settings: YEAR (default this year), FIRST_WAIT seconds before the first video (default 0),
 # YTDLP path to yt-dlp (default: yt-dlp on PATH), COOKIES a YouTube cookie file to download
-# signed in (default ~/.config/senate-audio/youtube-cookies.txt, used only if it exists).
+# signed in (no default: unset means no sign-in, and the log says so), SENATE_AUDIO_ROOT the
+# audio folder (folders.sh).
 # nightly.sh starts it.
 set -u
 YEAR=${YEAR:-$(date +%Y)}
-cd ~/senate-audio/$YEAR
-COOKIES=${COOKIES:-$HOME/.config/senate-audio/youtube-cookies.txt}
-ck=(); [[ -f $COOKIES ]] && ck=(--cookies $COOKIES)
+source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME
+cd "$SENATE_AUDIO_ROOT/$YEAR" || exit 1
+COOKIES=${COOKIES:-}
+ck=()
+if [[ -z $COOKIES ]]; then echo "$(date +%F\ %T) COOKIES not set: downloading without sign-in"
+elif [[ -f $COOKIES ]]; then ck=(--cookies "$COOKIES")
+else echo "$(date +%F\ %T) COOKIES file not found: downloading without sign-in"; fi
 backoff=(7200 14400 28800 43200)
 b=1
 w0=${FIRST_WAIT:-0}; [[ $w0 -gt 0 ]] && { echo "$(date +%F\ %T) first wait ${w0}s"; sleep $w0; }

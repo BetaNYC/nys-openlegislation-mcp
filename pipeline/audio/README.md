@@ -8,9 +8,12 @@ them. The MCP server will only read its output (a later PR). Part of #153; this 
 groundwork for #155 step 2 (video times for each floor-transcript moment).
 
 These are the working scripts as they ran on 2026-12-18, saved here so nothing is lost.
-Machine names and the cookie file path come from environment settings (see each script's header).
-They still use fixed home-folder paths (`~/senate-audio`, `~/senate-diarize`) and are not
-packaged or tested in CI yet. Nothing here is in the npm package.
+Machine names and the cookie file come from environment settings (see each script's header).
+The two folders do too, read through `folders.py` (and `folders.sh` for the shell scripts):
+`SENATE_AUDIO_ROOT` (downloaded audio, one folder per calendar year; neutral default
+`~/legislature-audio`) and `SENATE_DIARIZE_HOME` (the scripts, `out/`, `work/` and logs; neutral
+default `~/legislature-pipeline`). Set both in the scheduled job. YouTube sign-in is used only when
+`COOKIES` names a cookie file; there is no default. The scripts are not packaged or tested in CI yet. Nothing here is in the npm package.
 
 ## Why
 
@@ -30,7 +33,7 @@ meetings have no transcript at all. Local transcription gives both.
 | 5. Guest names | `verify_guests.py` | checks each guest name (nominee, witness) against official lists; keeps the official spelling and its page and line, or marks the name unverified |
 | 6. Dictionary candidates | `dictionary_candidates.py`, `export_dictionary.py`, `dictionary_pr.sh` | floor sessions: where Whisper's words differ from the official transcript, lists "heard X, record says Y" pairs; new repeated pairs go to a pull request on [hearings-transcripts](https://github.com/BetaNYC/hearings-transcripts) |
 | Batch | `run_all.py` | runs 2-5 on every downloaded video: floor sessions first, newest first; uses the floor transcript when one exists for that date |
-| Nightly | `nightly.sh` + `launchd/senate-audio-nightly.plist.example` | 9:30 pm each night: adds this year's new channel videos to `<year>/urls.txt` (one page, no login), then starts the downloader and the batch if they are not already running. Log: `~/senate-diarize/nightly.log` |
+| Nightly | `nightly.sh` + `launchd/audio-nightly.plist.example` | 9:30 pm each night: adds this year's new channel videos to `<year>/urls.txt` (one page, no login), then starts the downloader and the batch if they are not already running. Log: `<SENATE_DIARIZE_HOME>/nightly.log` |
 | Optional | `transcribe.sh` | sends audio to Deepgram Nova-3 (paid). Kept for rush jobs only; reads the key from a mode-600 header file, never the command line |
 | Kept for comparison | `diarize.py` | pyannote-segmentation variant; not used |
 
@@ -169,16 +172,20 @@ connections. Tests: `python3 pipeline/audio/test_shared_state.py`.
 
 ## Running it every night
 
-1. Copy the scripts to `~/senate-diarize/` on the transcription machine.
-2. Copy `launchd/senate-audio-nightly.plist.example` to
-   `~/Library/LaunchAgents/nyc.betanyc.senate-audio-nightly.plist`, replace `HOME_DIR` with
-   your home folder, and load it:
-   `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/nyc.betanyc.senate-audio-nightly.plist`
-3. Test it now: `launchctl kickstart gui/$(id -u)/nyc.betanyc.senate-audio-nightly`, then
-   read `~/senate-diarize/nightly.log`.
+1. Pick the two folders and copy the scripts (with `folders.py` and `folders.sh`) into the
+   scripts folder on the transcription machine.
+2. Copy `launchd/audio-nightly.plist.example` to `~/Library/LaunchAgents/<label>.plist`, using
+   your own label in place of `org.example.audio-nightly`. In the job, set both folders:
+   `SENATE_DIARIZE_HOME` (replace `PIPELINE_DIR`, the scripts folder) and `SENATE_AUDIO_ROOT`
+   (replace `AUDIO_DIR`). To download signed in, also add `COOKIES` with the path of a cookie
+   file kept outside the repo (mode 600); without it the downloader runs with no sign-in and its
+   log says so. Load it:
+   `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist`
+3. Test it now: `launchctl kickstart gui/$(id -u)/<label>`, then read
+   `<SENATE_DIARIZE_HOME>/nightly.log`.
 
 The dictionary step needs `gh` signed in on that machine. It clones hearings-transcripts to
-`~/senate-diarize/hearings-transcripts` on its first run (`HEARINGS_REPO` changes the place).
+`<SENATE_DIARIZE_HOME>/hearings-transcripts` on its first run (`HEARINGS_REPO` changes the place).
 
 If YouTube shows a bot check while listing videos, that night's downloads are skipped. The
 guest-name check uses the floor and hearing transcripts already in `work/steno/` and
@@ -189,25 +196,27 @@ guest-name check uses the floor and hearing transcripts already in `work/steno/`
 A second Mac can take some years so the batch goes faster. Nothing stays loaded: each step is its
 own process, so the models leave memory between videos, and the batch holds nothing once it exits.
 
-1. On the helper, make `~/senate-diarize/` with `out/`, `work/` and `models/`, copy the models,
+1. On the helper, make the scripts folder (`SENATE_DIARIZE_HOME`) with `out/`, `work/` and `models/`, copy the models,
    `work/steno/`, `work/members.json` and `out/lib_floor.npz` from the main machine, and build the
    Python environment (`mlx-whisper sherpa-onnx soundfile scipy numpy scikit-learn`). The audio
-   must be at `~/senate-audio/<year>/`.
+   must be at `<SENATE_AUDIO_ROOT>/<year>/`.
 2. Copy the main machine's `out/*.named.thr0.6.json` and `out/*.failed` to the helper, so it skips
    videos already done.
-3. On the main machine, put the years it keeps in `~/senate-diarize/years.txt` (for example `2026`)
+3. On the main machine, put the years it keeps in `<SENATE_DIARIZE_HOME>/years.txt` (for example `2026`)
    and restart `run_all.py`.
-4. Install the on-demand job: copy `launchd/senate-transcribe.plist.example` to
-   `~/Library/LaunchAgents/nyc.betanyc.senate-transcribe.plist`, fill in `HOME_DIR`, `YEARS` and
-   `MAIN_HOST`, and load it once with `launchctl bootstrap gui/$(id -u) <that file>`. It never
+4. Install the on-demand job: copy `launchd/transcribe.plist.example` to
+   `~/Library/LaunchAgents/<label>.plist` (your own label in place of `org.example.transcribe`),
+   set both folders (`PIPELINE_DIR`, `AUDIO_DIR`) and fill in `YEARS`, `MAIN_HOST` and
+   `MAIN_PIPELINE_DIR`, and load it once with `launchctl bootstrap gui/$(id -u) <that file>`. It never
    starts by itself.
-5. Start it: `launchctl kickstart gui/$(id -u)/nyc.betanyc.senate-transcribe`. It copies each
+5. Start it: `launchctl kickstart gui/$(id -u)/<label>`. It copies each
    finished video's `out/<id>.*` files to the main machine, which runs the guest and dictionary
    steps, and exits when its years are done.
-6. Stop it early: `touch ~/senate-diarize/STOP` finishes the current video and exits.
+6. Stop it early: `touch <SENATE_DIARIZE_HOME>/STOP` finishes the current video and exits.
 
 If the main machine is still downloading those years, run `helper_loop.sh` instead of
-`run_all.py` (point the job's `ProgramArguments` at `/bin/zsh helper_loop.sh` and add `MAIN`).
+`run_all.py` (point the job's `ProgramArguments` at `/bin/zsh helper_loop.sh` and add `MAIN`; `MAIN_AUDIO_ROOT` and `MAIN_DIARIZE_HOME` name the main machine's folders
+when they differ from the helper's).
 Every 15 minutes it copies new audio and the main machine's finished-video markers to the helper,
 runs `run_all.py`, and stops once nothing is left and each year's `retry.log` on the main machine
 says "<year> list finished". The same `STOP` file stops it.

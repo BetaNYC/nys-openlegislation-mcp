@@ -28,7 +28,7 @@ Two machines can share the work, split by year:
             for example on the NAS. A video finished on any machine is skipped on all of them, and
             a video one machine is working on is left alone by the others. Unset: this machine's
             list only.
-  STOP      touch ~/senate-diarize/STOP to finish the current video and exit (the file is removed).
+  STOP      touch <SENATE_DIARIZE_HOME>/STOP to finish the current video and exit (the file is removed).
 Each step runs as its own process, so the models leave memory between videos and the batch holds
 nothing once it exits.
 
@@ -39,10 +39,11 @@ import glob, json, os, re, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import assembly
+import folders
 import shared_state
 
-H = os.path.expanduser("~/senate-diarize")
-A = os.path.expanduser("~/senate-audio")
+H = folders.diarize_home()
+A = folders.audio_root()
 PY = f"{H}/.venv/bin/python"
 _y = os.environ.get("YEARS") or (open(f"{H}/years.txt").read().strip() if os.path.exists(f"{H}/years.txt") else "")
 YEARS = {y.strip() for y in _y.split(",") if y.strip()}

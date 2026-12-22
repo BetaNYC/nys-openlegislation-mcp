@@ -10,11 +10,13 @@ Naming methods:
   b) steno  : align our words to the stenographer's text (names in caps) -> every word gets a name.
   c) voiceprint library: compare each voice cluster's average embedding to saved voiceprints.
 """
-import argparse, collections, difflib, json, os, re
+import argparse, collections, difflib, json, os, re, sys
 import numpy as np
 from scipy.cluster.hierarchy import linkage, fcluster
 
-H = os.path.expanduser("~/senate-diarize")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import folders
+H = folders.diarize_home()
 ap = argparse.ArgumentParser()
 ap.add_argument("id"); ap.add_argument("--thr", type=float, default=0.6); ap.add_argument("--emb", default="titanet")
 ap.add_argument("--steno"); ap.add_argument("--save-lib"); ap.add_argument("--use-lib"); ap.add_argument("--deepgram", action="store_true")
@@ -261,7 +263,7 @@ if truth:
     for c, cc in agg.items(): oracle[c] = cc.most_common(1)[0][0]
     res["oracle_naming_upper_bound"] = score_names(oracle)
     if A.deepgram:
-        p = os.path.expanduser(f"~/senate-audio/transcripts/{A.id}.json")
+        p = os.path.join(folders.audio_root(), "transcripts", f"{A.id}.json")
         if os.path.exists(p):
             U = json.load(open(p))["results"]["utterances"]; us = np.array([u["start"] for u in U])
             def dg(w):

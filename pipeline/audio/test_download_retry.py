@@ -48,7 +48,7 @@ class Cookies(unittest.TestCase):
             for rx in shapes:
                 self.assertIsNone(rx.search(src), f"{f}: {rx.pattern}")
         # the guard itself catches the shapes it is meant to
-        for bad in ('COOKIES=${COOKIES:-$HOME/x/c.txt}', 'os.environ.get("COOKIES", "/a/b")', "~/cfg/yt-cookies.txt"):
+        for bad in ('COOKIES=${COOKIES:-$HOME/x/c.txt}', 'os.environ.get("COOKIES", "/a/b")', "~/cfg/jar.cookie.json"):
             self.assertTrue(any(rx.search(bad) for rx in shapes), bad)
 
 

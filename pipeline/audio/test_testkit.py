@@ -98,5 +98,14 @@ class Guards(unittest.TestCase):
         self.assertEqual(tiny_audio()[:4], b"RIFF")
 
 
+
+class StubImport(unittest.TestCase):
+    def test_importing_the_stub_without_env_does_nothing(self):
+        """Plain `python3 -m unittest discover` imports every module; the stub must not run then."""
+        env = {k: v for k, v in os.environ.items() if k not in ("STUB_CALLS", "STUB_SCENARIO")}
+        r = subprocess.run([sys.executable, "-c", "import testkit_stub"], cwd=os.path.dirname(os.path.abspath(__file__)),
+                           env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
 if __name__ == "__main__":
     unittest.main()

@@ -785,5 +785,6 @@ def _main():
 
 
 if __name__ == "__main__":
+    folders.require()   # unset folder settings: exit 2 before anything is made
     configure()
     sys.exit(main())

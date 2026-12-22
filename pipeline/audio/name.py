@@ -10,13 +10,12 @@ Naming methods:
   b) steno  : align our words to the stenographer's text (names in caps) -> every word gets a name.
   c) voiceprint library: compare each voice cluster's average embedding to saved voiceprints.
 """
-import argparse, collections, difflib, json, os, re
-import numpy as np
-from scipy.cluster.hierarchy import linkage, fcluster
-
-import sys
+import argparse, collections, difflib, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import folders
+folders.require()
+import numpy as np
+from scipy.cluster.hierarchy import linkage, fcluster
 H = folders.diarize_home()
 ap = argparse.ArgumentParser()
 ap.add_argument("id"); ap.add_argument("--thr", type=float, default=0.6); ap.add_argument("--emb", default="titanet")

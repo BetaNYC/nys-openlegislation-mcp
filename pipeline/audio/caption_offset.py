@@ -132,6 +132,7 @@ def check(clip_dir: str, minutes: float = 4):
 
 
 if __name__ == "__main__":
+    folders.require(["SENATE_DIARIZE_HOME"])
     argv, minutes = sys.argv[1:], 4.0
     if argv[:1] == ["--minutes"]:
         minutes, argv = float(argv[1]), argv[2:]

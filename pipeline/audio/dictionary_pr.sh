@@ -4,10 +4,13 @@
 # the open one, or opens a new one from main). A person reviews and merges; nothing is merged here.
 # The rows go to lexicon/civic-dictionary/misheard-unchecked.csv only, never misheard.csv.
 # Needs: git, gh (signed in), and the clone (made on first run).
-# Settings (environment): HEARINGS_REPO (default ~/senate-diarize/hearings-transcripts),
+# Settings (environment): SENATE_DIARIZE_HOME (folders.sh), HEARINGS_REPO (default
+#   <SENATE_DIARIZE_HOME>/hearings-transcripts),
 #   DICT_MIN_COUNT (default 3).
 set -eu
-DIAR=~/senate-diarize
+source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME, folders_problem
+why=$(folders_problem SENATE_DIARIZE_HOME) || { print -r -- "$(date '+%F %T') FAIL $why" >&2; exit 2; }
+DIAR=$SENATE_DIARIZE_HOME
 REPO=${HEARINGS_REPO:-$DIAR/hearings-transcripts}
 PREFIX=senate-dictionary-
 FILE=lexicon/civic-dictionary/misheard-unchecked.csv

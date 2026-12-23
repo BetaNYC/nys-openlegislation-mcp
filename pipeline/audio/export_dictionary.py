@@ -33,7 +33,10 @@ import io
 import json
 import os
 
-H = os.path.expanduser("~/senate-diarize")
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import folders
+H = folders.diarize_home()
 STATE = f"{H}/out/dictionary-exported.json"
 FIELDS = ["heard", "correct", "note", "added_by", "added"]
 ADDED_BY = ("AI assistant (Senate audio pipeline); checked against the Senate's official "
@@ -129,6 +132,7 @@ def plan(pairs: dict[str, dict], *, existing: set[str], exported: set[str], legi
 
 
 def main() -> None:
+    folders.require(["SENATE_DIARIZE_HOME"])
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dict", required=True, help="hearings-transcripts/lexicon/civic-dictionary")
     ap.add_argument("--min-count", type=int, default=3)

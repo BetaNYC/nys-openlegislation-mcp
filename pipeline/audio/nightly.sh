@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Nightly Senate audio job, for the transcription machine. Run it once a night (launchd:
-# launchd/senate-audio-nightly.plist.example). Each step is skipped if it is already running.
+# launchd/audio-nightly.plist.example). Each step is skipped if it is already running.
 #   1. Look at the newest videos on the Senate's YouTube channel (one page, no login) and add
 #      this year's new ones to <year>/urls.txt.
 #   2. Start the paced downloader (download_retry_v2.sh) for this year if it is not running.
@@ -9,10 +9,22 @@
 #   4. Put new civic dictionary candidates in a pull request on hearings-transcripts
 #      (dictionary_pr.sh). Runs even on a night YouTube shows a bot check.
 # Settings (environment): YTDLP (default yt-dlp on PATH), PLAYLIST_END (default 60).
-# Log: ~/senate-diarize/nightly.log
+# Folders: SENATE_AUDIO_ROOT and SENATE_DIARIZE_HOME (folders.sh; required, no default: unset,
+# missing or empty stops the job with exit 2 and the reason on stderr and in nightly.log when that
+# folder is usable).
+# Log: <SENATE_DIARIZE_HOME>/nightly.log
 set -u
-AUDIO=~/senate-audio
-DIAR=~/senate-diarize
+source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME, folders_problem
+if ! why=$(folders_problem); then
+  # Say why where someone will look: stderr (the job's launchd log) and, if the pipeline folder is
+  # usable, nightly.log. An old-style job without the folder settings lands here.
+  msg="$(date '+%F %T') nightly: FAIL $why; nothing run"
+  print -r -- "$msg" >&2
+  [[ -n $SENATE_DIARIZE_HOME && -d $SENATE_DIARIZE_HOME && -w $SENATE_DIARIZE_HOME ]] && print -r -- "$msg" >> "$SENATE_DIARIZE_HOME/nightly.log"
+  exit 2
+fi
+AUDIO=$SENATE_AUDIO_ROOT
+DIAR=$SENATE_DIARIZE_HOME
 YTDLP=${YTDLP:-yt-dlp}
 YEAR=$(date +%Y)
 log() { echo "$(date '+%F %T') $*" >> $DIAR/nightly.log; }

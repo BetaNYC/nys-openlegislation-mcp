@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Nightly Senate audio job (nightly.sh) at 9:30 pm. Copy to ~/Library/LaunchAgents/<label>.plist,
+     replace org.example.audio-nightly with your own label, PIPELINE_DIR with the folder holding the
+     scripts (SENATE_DIARIZE_HOME) and AUDIO_DIR with the audio folder (SENATE_AUDIO_ROOT), then:
+       launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>org.example.audio-nightly</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/zsh</string><string>PIPELINE_DIR/nightly.sh</string></array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>SENATE_DIARIZE_HOME</key><string>PIPELINE_DIR</string>
+    <key>SENATE_AUDIO_ROOT</key><string>AUDIO_DIR</string>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>21</integer><key>Minute</key><integer>30</integer></dict>
+  <key>StandardOutPath</key><string>PIPELINE_DIR/nightly.launchd.log</string>
+  <key>StandardErrorPath</key><string>PIPELINE_DIR/nightly.launchd.log</string>
+</dict>
+</plist>

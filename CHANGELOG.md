@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`pipeline/status/`: the 05:00 morning status line** (#201, first part). `morning.py` reads the
+  run records the night jobs already write (`nightly.log`, the batch's `out/unresolved.json` and
+  `runs.jsonl`, the Assembly archive's `last-run.json`, or a small generic record) and prints one
+  line per job: found / downloaded / transcribed / imported / failed / capped / still waiting /
+  unsent. A job that did not run in its window is a failure (the missing-run alarm), a running job
+  that has gone quiet or whose lock is free is a failure, each destination disk is checked against
+  its floor (and its mount point), and a session day from each chamber's own list stays a failure
+  until its floor transcript (Assembly: or usable Granicus captions) exists or a person
+  acknowledges it; an upload-date guess never clears a day. Missing, empty, unreadable or
+  future-dated records and hung shares give a failure line, never OK or a traceback. Exits 1 on
+  any failure. It prints and appends to a local log only; it never posts. Offline tests on a
+  frozen clock; launchd file as an example only. The weekly count and the searchable column wait
+  for #199. Every check goes through one evidence gate: a record counts only if it parses fully,
+  its time is valid, inside the window and not after now, and its result is a known value; step
+  lines cut short, unknown results, future files, file names with no real content and records
+  that are not regular files are failure lines. Tonight's start is required whatever is still
+  running. A malformed config exits 2 with a config error.
 - **One session clock and one data key** (#197). `src/sessionClock.ts`, its plain-JavaScript
   copy for the corpus scripts (`scripts/lib/session-clock.js`) and a standard-library Python
   helper for the video pipeline (`pipeline/common/session_clock.py`) give the session year (the

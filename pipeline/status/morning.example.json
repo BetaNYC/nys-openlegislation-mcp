@@ -1,0 +1,35 @@
+{
+  "log": "PIPELINE_HOME/morning-status.log",
+  "clock_zone": "America/New_York",
+  "read_timeout_seconds": 60,
+  "jobs": [
+    {"name": "Senate nightly", "type": "senate-nightly",
+     "path": "PIPELINE_HOME/nightly.log",
+     "audio_root": "AUDIO_ROOT",
+     "download_log": "AUDIO_ROOT/download.log",
+     "batch_log": "PIPELINE_HOME/run_all.log",
+     "download_lock": "AUDIO_ROOT/.youtube.lock",
+     "batch_lock": "PIPELINE_HOME/run_all.lock",
+     "schedule": "daily 21:30", "stall_hours": 3},
+    {"name": "Transcription", "type": "audio-batch",
+     "path": "PIPELINE_HOME/out",
+     "batch_log": "PIPELINE_HOME/run_all.log",
+     "batch_lock": "PIPELINE_HOME/run_all.lock",
+     "audio_root": "AUDIO_ROOT",
+     "schedule": "daily 21:30", "stall_hours": 3},
+    {"name": "Assembly archive", "type": "granicus-archive",
+     "path": "ARCHIVE_STATE_DIR/last-run.json",
+     "schedule": "daily 21:00"}
+  ],
+  "disks": [
+    {"name": "Senate audio", "path": "AUDIO_ROOT", "min_free_gb": 5},
+    {"name": "Assembly archive", "path": "ARCHIVE_ROOT", "mount_point": "ARCHIVE_MOUNT", "min_free_gb": 60}
+  ],
+  "session_days": {
+    "acknowledged": "PIPELINE_HOME/session-days-acknowledged.txt",
+    "senate": {"days": "PIPELINE_HOME/senate-session-days.txt",
+               "audio_root": "AUDIO_ROOT", "out": "PIPELINE_HOME/out"},
+    "assembly": {"days": "PIPELINE_HOME/assembly-session-days.txt",
+                 "archive_root": "ARCHIVE_ROOT", "out": "PIPELINE_HOME/out"}
+  }
+}

@@ -629,8 +629,8 @@ chamber) and its recording, and links to the moment. YouTube links open at the s
 (`&t=<s>`); the Assembly's Granicus player cannot, so a Granicus moment gives the clip link and the
 offset (HH:MM:SS) and says so. `find_bill_video` gives up to three
 passages a recording that name the bill in its own session, by its own number or its twin's in the
-other house (then marked `named_as`: S10642 was debated as A11560), and `named_at` lists every time
-when there are more. Speaker names appear only where the pipeline made a guess, shown as a guess; Assembly
+other house (then marked `named_as`: S10642 was debated as A11560), and `named_at` lists the times
+(40 at most) when there are more. Speaker names appear only where the pipeline made a guess, shown as a guess; Assembly
 recordings have none. Machine transcripts are not official records; `about_data` lists them as
 their own source (`machine-transcripts`), published by BetaNYC. Format, import and rules:
 [docs/machine-transcripts.md](docs/machine-transcripts.md); how they reach a host:

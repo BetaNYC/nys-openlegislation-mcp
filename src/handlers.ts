@@ -1172,9 +1172,17 @@ async function callToolUncapped(
           return videoAnswer({ printNo: r.printNo, session: r.session, events: r.events.slice(from, last), notes: [...paged, ...r.notes] }, r.sources, m?.items ?? [], m?.more ?? 0,
             { kind: "bill", possible: m?.possible ?? [], possibleMore: m?.possibleMore ?? 0 });
         };
-        const fits = (a: CallToolResult) => byteLength((a.content[0] as { text: string }).text) <= ANSWER_BUDGET;
+        const textOf = (a: CallToolResult) => (a.content[0] as { text: string }).text;
+        // Later events have a next page and recordings do not, so events give way first: a part fits
+        // when it also lists every recording, unless even one event leaves no room for them all.
+        const allRecordings = (a: CallToolResult) => ((JSON.parse(textOf(a).split(FOOTER_SEP)[0]) as { machine_transcripts?: unknown[] }).machine_transcripts?.length ?? 0) >= (m?.items.length ?? 0);
+        const inBudget = (a: CallToolResult) => byteLength(textOf(a)) <= ANSWER_BUDGET;
         const whole = await part(Math.max(0, total - from));
-        if (fits(whole) || total - from <= 1) return whole;
+        if (total - from <= 1 || (inBudget(whole) && allRecordings(whole))) return whole;
+        const one = await part(1);
+        const keepAll = inBudget(one) && allRecordings(one);
+        if (!keepAll && inBudget(whole)) return whole;
+        const fits = (a: CallToolResult) => inBudget(a) && (!keepAll || allRecordings(a));
         let lo = 1;
         let hi = total - from - 1;
         while (lo < hi) {

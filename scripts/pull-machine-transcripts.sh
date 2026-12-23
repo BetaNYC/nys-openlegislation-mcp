@@ -66,7 +66,7 @@ if [ -n "$FROM_DIR" ]; then
 else
   auth=()
   if [ -n "${GITHUB_TOKEN:-}" ]; then auth=(-H "Authorization: Bearer $GITHUB_TOKEN"); fi
-  curl -fsSL --retry 3 --retry-delay 5 -H "Accept: application/vnd.github+json" \
+  curl -fsSL --connect-timeout 20 --max-time 300 --retry 3 --retry-delay 5 -H "Accept: application/vnd.github+json" \
     -H "X-GitHub-Api-Version: 2022-11-28" -H "User-Agent: $AGENT" ${auth[@]+"${auth[@]}"} \
     -o "$STAGE/releases.json" "https://api.github.com/repos/$REPO/releases?per_page=100" \
     || die 6 "could not list the releases of github.com/$REPO"
@@ -82,8 +82,8 @@ else
   { read -r TAG; read -r URL; read -r SHA_URL; } <<< "$PICK"
   if [ "$URL" = "-" ] || [ "$SHA_URL" = "-" ]; then die 3 "release $TAG has no $NAME with its .sha256"; fi
   log "newest machine transcripts: $TAG"
-  curl -fsSL --retry 3 --retry-delay 5 -H "User-Agent: $AGENT" -o "$STAGE/$NAME" "$URL" || die 6 "could not download $NAME of $TAG"
-  curl -fsSL --retry 3 --retry-delay 5 -H "User-Agent: $AGENT" -o "$STAGE/$NAME.sha256" "$SHA_URL" || die 6 "could not download $NAME.sha256 of $TAG"
+  curl -fsSL --connect-timeout 20 --max-time 300 --retry 3 --retry-delay 5 -H "User-Agent: $AGENT" -o "$STAGE/$NAME" "$URL" || die 6 "could not download $NAME of $TAG"
+  curl -fsSL --connect-timeout 20 --max-time 300 --retry 3 --retry-delay 5 -H "User-Agent: $AGENT" -o "$STAGE/$NAME.sha256" "$SHA_URL" || die 6 "could not download $NAME.sha256 of $TAG"
 fi
 
 want="$(cut -c1-64 "$STAGE/$NAME.sha256" | head -n 1)"

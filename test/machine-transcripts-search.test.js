@@ -44,6 +44,7 @@ recordings.push(
   ["mtPoss00001", "2027-02-11", "Senate Bill 4321 of 2025 was discussed again."],
   ["mtPoss00002", "2027-02-12", "Bill Number 5432 was read."],
   ["mtTwin00001", "2027-02-13", "Calendar number 1787, Assembly number 7,777 by Assemblymember Barrett, an act to amend the law."],
+  ["mtBroke0001", "2027-02-17", "Senate print 41 36 20 by Senator Ortt. Assembly number 13 325 is substituted. Senate bill 43 3rd reading."],
   ["mtAyes00001", "2027-02-15", "Voting in the negative, Senator Weik. I-S-57, A-S-1. I.S. 58."],
   ["mtMany00001", "2027-02-16", "Senate Print 9999 is taken up.", undefined, ["Senate Print 9999 is debated.", "Senate Print 9999 again.", "Read Senate Print 9999.", "Senate Print 9999 is passed."]],
   ["mtTwin00002", "2027-02-14", "Bill Number 7777 was read."],
@@ -252,8 +253,13 @@ test("numbers speech recognition breaks in two after the bill words are joined, 
     assert.equal(f("Senate Print 10,000 167 by Senator Serrano"), "Senate Print 10167 by Senator Serrano");
     assert.equal(f("Assembly number 11,000 225 a by"), "Assembly number 11225 a by");
     assert.equal(f("Assembly Bill Number 94 36 and"), "Assembly Bill Number 9436 and");
+    assert.equal(f("Assembly number 10 325. Next"), "Assembly number 10325. Next");
+    assert.equal(f("Senate bill 10 012 third"), "Senate bill 10012 third");
+    assert.equal(f("Senate Print 77, 66 by"), "Senate Print 7766 by");
+    assert.equal(f("Senate bill 77 71 30 encounter"), "Senate bill 7771 30 encounter");
+    assert.equal(f("Senate bill 10,000 75 a third"), "Senate bill 10075 a third");
     assert.equal(f("Bill S-91-10, S10-210 and S44-1A"), "Bill S9110, S10210 and S441A");
-    for (const same of ["the Senate 40 22 on that vote", "Calendar number 11 56", "Senate Bill 12 34 56", "ayes 38 22", "Senate Print 94 365", "S1-2025", "I-S-57, A-S-1.", "S-7-8-4-3"]) assert.equal(f(same), same);
+    for (const same of ["the Senate 40 22 on that vote", "Calendar number 11 56", "Senate Bill 12 34 56", "Senate bill 88 30 encounter 9", "ayes 38 22", "Senate Print 94 365", "S1-2025", "I-S-57, A-S-1.", "S-7-8-4-3"]) assert.equal(f(same), same);
     assert.equal(f("we spent 10,000 167 times"), "we spent 10000 167 times");
   }
 });
@@ -266,5 +272,13 @@ test("a recording that names a bill more often than its passages show gives ever
   const m = await machineBillMentions("S", "9999", 2027);
   assert.equal(m.items[0].passages.length, 3);
   assert.deepEqual(m.items[0].named_at, ["00:00:05", "00:00:12", "00:00:19", "00:00:26", "00:00:33"]);
-  assert.match(machineNote(m.items), /named_at gives every time/);
+  assert.match(machineNote(m.items), /named_at gives the times/);
+});
+
+test("the first piece of a broken-up number never confirms a short bill number", { skip }, async () => {
+  const s41 = await machineBillMentions("S", "41", 2027);
+  assert.deepEqual([idsOf(s41), s41.possible.length], [[], 1], "possible, not confirmed");
+  assert.deepEqual(idsOf(await machineBillMentions("A", "13", 2027)), []);
+  assert.deepEqual(idsOf(await machineBillMentions("A", "13325", 2027)), ["yt:mtBroke0001"]);
+  assert.deepEqual(idsOf(await machineBillMentions("S", "43", 2027)), ["yt:mtBroke0001"], "third reading follows the whole number");
 });

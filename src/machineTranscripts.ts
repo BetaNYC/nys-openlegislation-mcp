@@ -60,7 +60,7 @@ export type MachineItem = {
   segments: number;
   opens_at?: TimedLink;
   passages?: MachinePassage[];
-  /** When the recording names the bill more often than `passages` shows: every time it does. */
+  /** When the recording names the bill more often than `passages` shows: the times it does. */
   named_at?: string[];
 };
 
@@ -132,14 +132,15 @@ export const MACHINE_MAX_TIMES = 40;
  * another such group ends the number ("Senate Print 10,571, by Senator Smith" is S10571;
  * #177 review, round 3).
  * Speech recognition also breaks a number in two right after its bill words: "Senate Print 10,000
- * 167" is 10167 and "Assembly Bill Number 94 36" is 9436; "S-91-10" and "S10-210" are S9110 and
+ * 167" is 10167, "Assembly number 10 325" is 10325 and "Assembly Bill Number 94 36" is 9436, also
+ * before "3" or "30" ("third reading", as it is heard); "S-91-10" and "S10-210" are S9110 and
  * S10210 (never "S1-2025", a year). Joined only there, never in other text.
  */
 export function normalizeBillNumbers(text: string): string {
   return String(text)
     .replace(/(?<![\d,])(\d{1,2}),(\d{3})(?!\d|,\d{3}(?!\d))/g, "$1$2")
-    .replace(/\b((?:Senate|Assembly)\s+(?:(?:Bill|Print)(?:\s+(?:Number|No\.?))?|Number|No\.?)\s+)(?:(\d{1,2})000 (\d{3})|(\d{2}) (\d{2}))(?![\d,.%]|\s+\d)/gi,
-      (_m, words, thousands, rest, first, second) => `${words}${thousands ? thousands + rest : first + second}`)
+    .replace(/\b((?:Senate|Assembly)\s+(?:(?:Bill|Print)(?:\s+(?:Number|No\.?))?|Number|No\.?)\s+)(?:(\d{1,2})000 (\d{2,3})|(1\d|\d),? (\d{3})|(\d{2}),? (?!30,?\s+(?:and|en|in|th))(\d{2}))(?!\d|[.,]\d|%|,?\s+(?!3(?:0|rd)?\b)\d)/gi,
+      (_m, words, thousands, rest, a, b, c, d) => words + (thousands ? thousands + rest.padStart(3, "0") : a ? a + b : c + d))
     .replace(/(?<![\w-])([SA])-?(\d{1,2})-(\d{1,3})(?=[A-Z]?\b)(?!-)/g, "$1$2$3");
 }
 
@@ -154,6 +155,15 @@ export function billNumberQuery(chamberLetter: "S" | "A", number: string): strin
   const forms = new Set([number, `${c}${number}`, `${c}${number.padStart(5, "0")}`]);
   return [...forms].map((f) => `"${f}"*`).join(" OR ");
 }
+
+/**
+ * A one- or two-digit number after its bill words with more digits right behind it is most likely the
+ * start of a longer number broken up ("Senate print 30 36 20", "Senate bill 70 121"), so it cannot
+ * confirm a bill. This hides it from the confirmed match; the plain text still makes it possible.
+ * "3", "30" and "3rd" behind it are "third reading".
+ */
+const hideBroken = (text: string): string =>
+  text.replace(/\b((?:Senate|Assembly)\s+(?:(?:Bill|Print)(?:\s+(?:Number|No\.?))?|Number|No\.?)\s+)(?=\d{1,2},?\s+(?!3(?:0|rd)?\b)\d)/gi, "$1#");
 
 export type BillName = { chamber: "S" | "A"; number: string };
 
@@ -198,7 +208,10 @@ export function machineBillMentions(chamberLetter: "S" | "A", number: string, se
       const next = seg.get(h.source_id, h.i + 1) as Row | undefined;
       // Each segment is read by itself; a year in the segment before or after counts only when it
       // attaches right at the mention (#177 review, round 3).
-      const read = (n: BillName) => segmentMention(text(prev), text(s), text(next), n.chamber, n.number, session);
+      const read = (n: BillName) => {
+        const status = segmentMention(text(prev), hideBroken(text(s)), text(next), n.chamber, n.number, session);
+        return status ?? (segmentMention(text(prev), text(s), text(next), n.chamber, n.number, session) && "possible");
+      };
       let status = read(names[0]);
       const twin = status === "confirmed" ? undefined : twins.find((n) => read(n) === "confirmed");
       if (twin) status = "confirmed";
@@ -257,7 +270,7 @@ export function machineNote(items: MachineItem[], more = 0, kind: "bill" | "date
     : kind === "bill"
       ? ` These are the newest ${items.length}; ${more} more recording${s} name this bill and are not listed.`
       : ` ${items.length} are listed; ${more} more recording${s} of this day are not listed.`;
-  const times = items.some((i) => i.named_at) ? " named_at gives every time in the recording the bill is named; passages shows only the first few." : "";
+  const times = items.some((i) => i.named_at) ? ` named_at gives the times in the recording the bill is named (the first ${MACHINE_MAX_TIMES} at most); passages shows only the first few.` : "";
   return MACHINE_NOTE + (named ? MACHINE_SPEAKER_NOTE : "") + twin + times + rest;
 }
 

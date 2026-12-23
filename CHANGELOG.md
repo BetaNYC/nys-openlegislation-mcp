@@ -120,7 +120,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each `corpus-*` release. Trouble there is a warning, never a failed build: the corpus keeps the
   machine transcripts it had. `find_bill_video` also reads the bill's twin in the other house (its
   same-as bill or substitute), marking such a passage `named_as`: the Senate debated S10642 as
-  A11560. When a recording names the bill more than three times, `named_at` gives every time.
+  A11560. When a recording names the bill more than three times, `named_at` gives the times (40 at most).
 - **`find_bill_video`: floor moments for Senate floor sessions** (#155, step 1; epic #153). Each
   Senate floor event now carries `moments`: every block of that day's floor transcript where the
   bill, an amendment, its same-as bill or its substitute is read, from "THE SECRETARY: Calendar
@@ -253,7 +253,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Bill numbers as speech recognition writes them** (#192). The exporter puts word pieces back
   together ("11 ,560", "long -term", "S -1242A"). The index and the search join a number broken in
-  two after its bill words ("Senate Print 10,000 167", "Bill S-91-10"). "Assembly number 11560" names
+  two after its bill words ("Senate Print 10,000 167", "Assembly number 10 325", "Bill S-91-10"); a short number
+  with loose digits behind it is only a possible match. A small retraction of machine transcripts no
+  longer fails the release check (`verify-release.js`). "Assembly number 11560" names
   the Assembly's bill, and ayes heard as "I-S-57" are never bill S57.
 - **`find_bill_video` left out a bill's last events with no way to ask for them** (#223). S6995 of
   2025 has 23 events and the answer held 22. A bill with more events than one answer holds now says

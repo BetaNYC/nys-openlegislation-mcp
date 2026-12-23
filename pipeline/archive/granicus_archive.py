@@ -30,41 +30,102 @@ on 3 media files in a row stops the run at once with exit code 3 (one 403 on a m
 missing file: it is noted in media.json under "missing" and the run goes on), so a scheduler
 can wait before trying again.
 """
-import asyncio, hashlib, html as H, json, os, random, re, shutil, subprocess, sys, time
+import asyncio, base64, hashlib, html as H, json, os, random, re, shutil, subprocess, sys, threading, time
 from datetime import datetime, timezone
 from pathlib import Path
-from playwright.async_api import async_playwright
+
+from session_key import data_key
 
 SITE = "https://nystateassembly.granicus.com"
 KINDS = {"6": "sessions", "8": "hearings", "7": "events"}
-ROOT = Path(os.environ.get("ARCHIVE_ROOT") or sys.exit("set ARCHIVE_ROOT"))
-VIEWS = [v.strip() for v in os.environ.get("VIEWS", "6,8,7").split(",") if v.strip()]
-MEDIA = {m.strip() for m in os.environ.get("MEDIA", "mp3").split(",") if m.strip()}
-LIMIT = int(os.environ.get("LIMIT") or 0)
-STATE = Path(os.environ.get("STATE_DIR") or "~/.granicus-archive").expanduser()
-STAGE, LOG, STOP = STATE / "staging", STATE / "archive.log", STATE / "STOP"
-# Ledger of saved clips, kept beside the log (not in ARCHIVE_ROOT), one JSON line per saved clip.
-# With LEDGER_SKIP=1 a clip the ledger already has is skipped without looking in ARCHIVE_ROOT,
-# so a run pointed at a holding folder does not fetch again what the main archive has.
-LEDGER, LEDGER_SKIP = STATE / "ledger.jsonl", os.environ.get("LEDGER_SKIP") == "1"
-MIN_FREE_GB = float(os.environ.get("MIN_FREE_GB") or 25)
+
+
+def configure(env=None):
+    """Read the settings from the environment (or a dict, for tests) into module globals."""
+    global ROOT, VIEWS, MEDIA, LIMIT, STATE, STAGE, LOG, STOP, LEDGER, LEDGER_SKIP, LEDGER_ROOT
+    global MIN_FREE_GB, STAGE_MIN_FREE_GB, WATCHDOG_SECS
+    env = os.environ if env is None else env
+    ROOT = Path(env["ARCHIVE_ROOT"]) if env.get("ARCHIVE_ROOT") else None
+    VIEWS = [v.strip() for v in env.get("VIEWS", "6,8,7").split(",") if v.strip()]
+    MEDIA = {m.strip() for m in env.get("MEDIA", "mp3").split(",") if m.strip()}
+    LIMIT = int(env.get("LIMIT") or 0)
+    STATE = Path(env.get("STATE_DIR") or "~/.granicus-archive").expanduser()
+    STAGE, LOG, STOP = STATE / "staging", STATE / "archive.log", STATE / "STOP"
+    # Ledger of saved clips, kept beside the log (not in ARCHIVE_ROOT), one JSON line per saved clip.
+    # With LEDGER_SKIP=1 a clip the ledger already has is skipped without looking in ARCHIVE_ROOT,
+    # so a run pointed at a holding folder does not fetch again what the main archive has.
+    # Only lines whose root is LEDGER_ROOT (the main archive) count: a clip saved in a holding
+    # folder, or anywhere else, is not taken as saved in the main archive.
+    LEDGER, LEDGER_SKIP = STATE / "ledger.jsonl", env.get("LEDGER_SKIP") == "1"
+    LEDGER_ROOT = env.get("LEDGER_ROOT") or None
+    # Free-space floors: the destination (ARCHIVE_ROOT) and the local staging folder Chrome
+    # downloads into. Each must keep this much free after the next file is written.
+    MIN_FREE_GB = float(env.get("MIN_FREE_GB") or 25)
+    # Seconds with no log line and no download progress before the run ends itself (exit 7).
+    WATCHDOG_SECS = float(env.get("WATCHDOG_SECS") or 3600)
+    STAGE_MIN_FREE_GB = float(env.get("STAGE_MIN_FREE_GB") or 10)
+
+
+configure()
+
+
+def same_root(a, b):
+    return bool(a and b) and os.path.normpath(str(a)) == os.path.normpath(str(b))
 
 
 def ledger_media():
+    """{clip: media} saved in LEDGER_ROOT, by the ledger. Lines for any other root are ignored.
+    Each line lists everything saved for the clip, so the latest line wins: seed_ledger.py
+    writes a correcting line when a copy turns out to be missing."""
     got = {}
-    if LEDGER.exists():
-        for line in LEDGER.read_text().splitlines():
-            try:
-                r = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            got.setdefault(r["clip"], set()).update(r.get("media", []))
+    if not LEDGER.exists() or not LEDGER_ROOT:
+        return got
+    for line in LEDGER.read_text().splitlines():
+        try:
+            r = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(r, dict) or "clip" not in r or not same_root(r.get("root"), LEDGER_ROOT):
+            continue
+        got[str(r["clip"])] = set(r.get("media", []))  # the latest line for a clip wins
     return got
 
 
-def ledger_add(clip, media, root):
-    with LEDGER.open("a") as f:
-        f.write(json.dumps({"clip": clip, "media": sorted(media), "root": str(root), "at": now()}) + "\n")
+def ledger_add(clip, files, root, folder):
+    """One line per saved clip: the media saved, the root and the folder under it. Only media
+    whose file is really in the folder at its recorded size are listed."""
+    files = {m: info for m, info in files.items() if present(folder, info, m)}
+    append_line(LEDGER, json.dumps({"clip": clip, "media": sorted(files), "root": str(root),
+                                    "path": str(folder.relative_to(root)),
+                                    "bytes": {m: files[m].get("bytes") for m in sorted(files)}, "at": now()}))
+
+
+def append_line(path, line):
+    """Append one line, first ending a cut-short last line (an interrupted write) so the new
+    line is never glued onto it and lost."""
+    with open(path, "ab+") as f:
+        f.seek(0, os.SEEK_END)
+        if f.tell():
+            f.seek(-1, os.SEEK_END)
+            if f.read(1) != b"\n":
+                f.write(b"\n")
+        f.write(line.encode() + b"\n")
+
+
+def write_atomic(path, data):
+    """Write text or bytes to a temporary sibling, then rename it into place, so an interrupted
+    write never leaves a cut-short media.json (or page) behind."""
+    tmp = path.with_name(f".{path.name}.partial")
+    (tmp.write_bytes if isinstance(data, bytes) else tmp.write_text)(data)
+    os.replace(tmp, path)
+
+
+def device(path):
+    """st_dev of path, or of its nearest existing parent."""
+    p = Path(path)
+    while not p.exists() and p != p.parent:
+        p = p.parent
+    return p.stat().st_dev
 
 
 class Blocked(Exception):
@@ -75,16 +136,77 @@ class LowDisk(Exception):
     pass
 
 
+class ListingError(Exception):
+    """A listing that is empty, or much shorter than the last good one, for a view with clips."""
+
+
 def free_bytes(path):
     """Free space on the disk that holds path. Asks df, because Python's statvfs on macOS
     keeps block counts in 32 bits: on an 11 TB SMB share it wraps around (8.6 TB free read as
-    60 GB), which stopped the run with a false LOW DISK on 2026-12-21."""
+    60 GB), which stopped the run with a false LOW DISK on 2026-12-21.
+    A df that hangs (an unreachable share) reads as no free space, so the run stops instead of
+    hanging in a second, unbounded call."""
     try:
         out = subprocess.run(["/bin/df", "-k", str(path)], capture_output=True, text=True,
                              timeout=30, check=True).stdout.splitlines()
         return int(out[-1].split()[3]) * 1024
-    except Exception:
-        return shutil.disk_usage(path).free
+    except subprocess.TimeoutExpired:
+        return 0
+    except (OSError, subprocess.CalledProcessError, ValueError, IndexError):
+        if not Path("/bin/df").exists():
+            return shutil.disk_usage(path).free
+        return 0
+
+
+# Bytes per listed hour, set high on purpose (measured: audio about 56 MB an hour, video about
+# 500 MB an hour, from the library's listed hours and sizes).
+BYTES_PER_HOUR = {"mp3": 120e6, "mp4": 1.2e9}
+UNKNOWN_HOURS = 12  # a clip whose length the listing does not give is treated as this long
+
+
+def listed_hours(duration):
+    """'09h 10m' -> 9.17. None when the listing gives no length (or a zero one)."""
+    parts = dict((u, int(n)) for n, u in re.findall(r"(\d+)\s*([hms])", duration or ""))
+    hours = parts.get("h", 0) + parts.get("m", 0) / 60 + parts.get("s", 0) / 3600
+    return hours if hours > 0 else None  # "00h 00m" is a listing without a length
+
+
+def estimate_bytes(row, m):
+    """A generous size for the next download of medium m ("mp3", "mp4"; anything else, such as
+    the pages and agenda, 50 MB)."""
+    if m not in BYTES_PER_HOUR:
+        return int(50e6)
+    hours = listed_hours(row.get("duration"))
+    return int(BYTES_PER_HOUR[m] * (hours if hours is not None else UNKNOWN_HOURS))
+
+
+def check_space(need, what):
+    """Stop (LowDisk) unless the destination and the local staging folder can each take `need`
+    more bytes and still keep their floor."""
+    if device(ROOT) == device(STAGE):  # one disk: the file lands once (a rename), keep the higher floor
+        check_room(ROOT, max(MIN_FREE_GB, STAGE_MIN_FREE_GB), need, f"{what}, up to {need / 1e9:.1f} GB",
+                   "archive and staging")
+        return
+    for path, floor, label in ((ROOT, MIN_FREE_GB, "archive"), (STAGE, STAGE_MIN_FREE_GB, "staging")):
+        check_room(path, floor, need, f"{what}, up to {need / 1e9:.1f} GB", label)
+
+
+def room_short(remaining):
+    """None when staging (and the archive, when on the same disk) can take `remaining` more bytes
+    above their floors; otherwise why not. Used once a download announces its real size."""
+    try:
+        check_room(STAGE, max(STAGE_MIN_FREE_GB, MIN_FREE_GB) if device(ROOT) == device(STAGE) else STAGE_MIN_FREE_GB,
+                   remaining, f"announced size {remaining / 1e9:.1f} GB", "staging")
+    except LowDisk as e:
+        return str(e)
+    return None
+
+
+def check_room(path, floor, need, what, label):
+    free = free_bytes(path)
+    if free - need < floor * 1e9:
+        raise LowDisk(f"{label} {path}: {free / 1e9:.1f} GB free, the next file ({what}) "
+                      f"would leave less than the {floor:g} GB floor")
 
 
 class Gone(Exception):
@@ -99,12 +221,51 @@ GONE_RUN = [0]
 LEDGER_HAVE = {}
 
 
+def clock():
+    """The current time, aware. Tests replace this to freeze the clock."""
+    return datetime.now(timezone.utc)
+
+
 def now():
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return clock().astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+HEARTBEAT = [time.monotonic()]
+
+
+def beat():
+    HEARTBEAT[0] = time.monotonic()
+
+
+def watchdog(limit, on_stall=None):
+    """Start a daemon thread that ends the process with exit 7 when nothing has happened (no
+    log line, no download progress) for `limit` seconds: a call stuck on an unreachable share
+    must not hold up the next scheduled run."""
+    def run():
+        while True:
+            time.sleep(min(60, limit / 4))
+            idle = time.monotonic() - HEARTBEAT[0]
+            if idle > limit:
+                (on_stall or stall)(idle)
+                return
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    return t
+
+
+def stall(idle):
+    try:
+        with LOG.open("a") as f:
+            f.write(f"{clock().astimezone():%Y-%m-%d %H:%M:%S} STALLED: nothing happened for {idle:.0f} s "
+                    f"(is the archive folder answering?). Stopping (exit 7).\n")
+    finally:
+        os._exit(7)
 
 
 def log(msg):
-    line = f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}"
+    beat()
+    line = f"{clock().astimezone():%Y-%m-%d %H:%M:%S} {msg}"
     print(line, flush=True)
     with LOG.open("a") as f:
         f.write(line + "\n")
@@ -159,6 +320,31 @@ def probe_seconds(p):
         return None
 
 
+def place(src, dest, url, total, started):
+    """Move a finished download from staging into the archive, after checking its size against
+    what the server sent and that the archive has room for it above the floor."""
+    size = src.stat().st_size
+    if total and size != total:
+        raise RuntimeError(f"size {size} != {total} for {url}")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    same_disk = device(src) == device(dest.parent)
+    if not same_disk:  # a copy to another disk needs room there; a rename needs none
+        check_room(ROOT, MIN_FREE_GB, size, f"{dest.name} ({size / 1e9:.2f} GB staged)", "archive")
+    secs = probe_seconds(src) if dest.suffix in (".mp3", ".mp4") else None
+    digest = sha256(src)
+    if same_disk:
+        os.replace(src, dest)
+    else:  # copy to a temporary sibling, check it, then rename: no cut-short file under the real name
+        tmp = dest.with_name(f".{dest.name}.partial")
+        shutil.copyfile(src, tmp)
+        if tmp.stat().st_size != size:
+            raise RuntimeError(f"copy of {dest.name} is {tmp.stat().st_size} bytes, expected {size}")
+        os.replace(tmp, dest)
+        src.unlink()  # the staged copy, now safely in the archive
+    return {"url": url, "file": dest.name, "bytes": size, "sha256": digest, "seconds": secs,
+            "fetched": now(), "download_seconds": round(time.time() - started, 1)}
+
+
 class Chrome:
     """One Chrome window, two tabs: `web` for pages, `dl` for downloads."""
 
@@ -171,7 +357,10 @@ class Chrome:
         # The player page starts streaming video by itself; we never need that stream.
         await self.web.route(re.compile(r"archive-stream\.granicus\.com|\.m3u8|\.ts(\?|$)"), lambda r: r.abort())
         self.dl = await self.ctx.new_page()
-        await self.dl.goto(SITE + "/ViewPublisher.php?view_id=" + VIEWS[0], wait_until="domcontentloaded")
+        try:  # any same-site page will do for the download tab; a slow one must not stop the run
+            await self.dl.goto(SITE + "/ViewPublisher.php?view_id=" + VIEWS[0], wait_until="domcontentloaded")
+        except Exception as e:
+            log(f"download tab: first page did not load ({' '.join(str(e).split())[:200]}); going on")
         self.cdp = await self.ctx.new_cdp_session(self.dl)
         await self.cdp.send("Browser.setDownloadBehavior",
                             {"behavior": "allowAndName", "downloadPath": str(STAGE), "eventsEnabled": True})
@@ -201,6 +390,14 @@ class Chrome:
     def _progress(self, ev):
         if ev.get("guid") != self.guid:
             return  # a late event from an earlier download
+        beat()
+        if ev["state"] == "inProgress" and not self.size_checked and ev.get("totalBytes"):
+            self.size_checked = True
+            short = room_short(ev["totalBytes"] - ev.get("receivedBytes", 0))
+            if short and self.wait and not self.wait.done():  # bigger than estimated: cancel, stop
+                asyncio.ensure_future(self.cdp.send("Browser.cancelDownload", {"guid": self.guid}))
+                self.wait.set_result({"state": "nospace", "why": short})
+                return
         if ev["state"] in ("completed", "canceled") and self.wait and not self.wait.done():
             self.wait.set_result(ev)
 
@@ -220,7 +417,7 @@ class Chrome:
     async def download(self, url, dest, keep_ext=False):
         """Save `url` through Chrome's download manager. keep_ext: use the served file's extension."""
         self.wait = asyncio.get_running_loop().create_future()
-        self.guid, self.status, self.suggested = None, None, ""
+        self.guid, self.status, self.suggested, self.size_checked = None, None, "", False
         t = time.time()
         try:
             await self.dl.goto(url, timeout=60000)
@@ -236,6 +433,8 @@ class Chrome:
                     raise Blocked(f"403 on {MAX_GONE} files in a row, last {url}")
                 raise Gone(url)
             raise RuntimeError(f"HTTP {ev['code']} on {url}")
+        if ev["state"] == "nospace":
+            raise LowDisk(f"{url}: {ev['why']}")
         if ev["state"] != "completed":
             raise RuntimeError(f"download {ev['state']} for {url}")
         GONE_RUN[0] = 0
@@ -244,21 +443,14 @@ class Chrome:
             if src.exists():
                 break
             await asyncio.sleep(0.5)
-        size = src.stat().st_size
-        if ev.get("totalBytes") and size != ev["totalBytes"]:
-            raise RuntimeError(f"size {size} != {ev['totalBytes']} for {url}")
         if keep_ext:
-            ext = Path(self.suggested).suffix.lower() or ".bin"
-            dest = dest.with_suffix(ext)
-        secs = probe_seconds(src) if dest.suffix in (".mp3", ".mp4") else None
-        digest = sha256(src)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(src), str(dest))
-        return {"url": url, "file": dest.name, "bytes": size, "sha256": digest, "seconds": secs,
-                "fetched": now(), "download_seconds": round(time.time() - t, 1)}
+            dest = dest.with_suffix(Path(self.suggested).suffix.lower() or ".bin")
+        return place(src, dest, url, ev.get("totalBytes"), t)
 
     async def close(self):
         await self.ctx.close()
+        if getattr(self, "playwright", None):
+            await self.playwright.stop()
 
 
 def parse_player(src):
@@ -276,41 +468,80 @@ def parse_player(src):
     return cues, stream and stream.group(1)
 
 
+def scan_clip_dirs():
+    """{clip id: folder} for every clip folder already in ROOT (<kind>/<calendar year>/...-c<id>).
+    A clip whose title changed keeps its folder: we look it up by id, not by name."""
+    found = {}
+    for d in sorted(ROOT.glob("*/[0-9][0-9][0-9][0-9]/*-c*")):
+        m = re.search(r"-c(\d+)$", d.name)
+        if m and d.is_dir():
+            found.setdefault(m.group(1), d)
+    return found
+
+
+CLIP_DIRS = {}
+
+
+def present(folder, info, m):
+    """True when media.json lists medium m and its file is really in the folder at that size.
+    A file removed or cut short is fetched again rather than taken as saved."""
+    if not info:
+        return False
+    f = folder / (info.get("file") or ("audio.mp3" if m == "mp3" else "video.mp4"))
+    try:
+        return f.stat().st_size == info["bytes"] if info.get("bytes") is not None else f.is_file()
+    except OSError:
+        return False
+
+
 async def archive_clip(ch, view, row):
+    """Save one clip. Returns True when something was fetched, False when it was already done."""
     kind = KINDS.get(view, f"view{view}")
     want = {m for m in MEDIA if row.get(m)}
     if LEDGER_SKIP:  # holding folder: fetch only what the main archive does not have yet
         want -= LEDGER_HAVE.get(row["clip"], set())
         if not want:
             return False
-    if free_bytes(ROOT) < MIN_FREE_GB * 1e9:
-        raise LowDisk(f"under {MIN_FREE_GB:g} GB free on {ROOT}")
     d = iso_date(row["date"])
-    folder = ROOT / kind / d[:4] / f"{d}-{slug(row['name'])}-c{row['clip']}"
+    folder = CLIP_DIRS.get(row["clip"]) or ROOT / kind / d[:4] / f"{d}-{slug(row['name'])}-c{row['clip']}"
     mpath = folder / "media.json"
     meta = json.loads(mpath.read_text()) if mpath.exists() else {}
-    have = {m for m in want if meta.get("files", {}).get(m) or meta.get("missing", {}).get(m)}
+    if meta and str(meta.get("clip_id") or "") != row["clip"]:  # never mix two clips' files
+        raise RuntimeError(f"{folder.name}: media.json says clip {meta.get('clip_id')}; left for a person to look at")
+    have = {m for m in want if meta.get("missing", {}).get(m) or present(folder, meta.get("files", {}).get(m), m)}
     pages_done = meta.get("pages_fetched")
-    caps_pending = meta.get("captions") == "pending"
+    caps_pending = meta.get("captions") == "pending" or (
+        meta.get("captions") == "yes" and not (folder / "captions.vtt").is_file())  # captions lost: fetch again
     if have == want and pages_done and not caps_pending:
         return False
+    check_space(estimate_bytes(row, "pages"), f"c{row['clip']} pages")
+    new = not meta
     folder.mkdir(parents=True, exist_ok=True)
-    meta.update({"chamber": "assembly", "kind": kind, "view_id": view, "clip_id": row["clip"],
+    CLIP_DIRS[row["clip"]] = folder
+    meta.setdefault("chamber", "assembly")  # a joint hearing's "joint" survives later passes
+    meta.update({"kind": kind, "view_id": view, "clip_id": row["clip"],
                  "name": row["name"], "date": d, "listed_duration": row["duration"],
                  "player_url": f"{SITE}/player/clip/{row['clip']}?view_id={view}",
                  "mp3_url": row.get("mp3"), "mp4_url": row.get("mp4")})
+    if new or "session_year" in meta:  # new and already-keyed files; old ones get it from the index
+        meta.update(data_key(view, row["name"], d, row["clip"]))  # a corrected listing date moves the key too
     meta.setdefault("files", {})
+    lost = [m for m in sorted(want - have) if meta["files"].pop(m, None)]
+    for m in lost:
+        log(f"c{row['clip']} {m}: media.json lists it but the file is missing or short; fetching again")
+    if lost:  # withdraw the ledger's claim now, in case the new fetch fails
+        write_atomic(mpath, json.dumps(meta, indent=1))
+        ledger_add(row["clip"], meta["files"], ROOT, folder)
     if not pages_done or caps_pending:
         src = await ch.page(meta["player_url"] + "&redirect=true")
-        (folder / "player.html").write_text(src)
+        write_atomic(folder / "player.html", src)
         cues, stream = parse_player(src)
-        (folder / "index.json").write_text(json.dumps(cues, indent=1))
+        write_atomic(folder / "index.json", json.dumps(cues, indent=1))
         meta["index_points"], meta["stream_url"] = len(cues), stream
-        import base64
         c = await ch.fetch_text(f"/videos/{row['clip']}/captions.vtt")
         body = base64.b64decode(c["b64"])
         if c["status"] == 200 and len(body) > 20:
-            (folder / "captions.vtt").write_bytes(body)
+            write_atomic(folder / "captions.vtt", body)
             meta["captions"] = "yes"
         else:
             meta["captions"] = "pending"
@@ -319,68 +550,191 @@ async def archive_clip(ch, view, row):
             meta["agenda"] = await ch.download(f"{SITE}/AgendaViewer.php?view_id={view}&clip_id={row['clip']}",
                                                folder / "agenda", keep_ext=True)
         meta["pages_fetched"] = now()
-        mpath.write_text(json.dumps(meta, indent=1))
+        write_atomic(mpath, json.dumps(meta, indent=1))
     for m in sorted(want - have):
+        check_space(estimate_bytes(row, m), f"c{row['clip']} {m}")
         try:
             info = await ch.download(row[m], folder / ("audio.mp3" if m == "mp3" else "video.mp4"))
         except Gone:
             meta.setdefault("missing", {})[m] = {"url": row[m], "status": 403, "checked": now()}
-            mpath.write_text(json.dumps(meta, indent=1))
+            write_atomic(mpath, json.dumps(meta, indent=1))
             log(f"missing c{row['clip']} {m}: the source file answers 403 (not on Granicus's storage)")
             continue
         meta["files"][m] = info
-        mpath.write_text(json.dumps(meta, indent=1))
-    ledger_add(row["clip"], meta["files"], ROOT)
+        write_atomic(mpath, json.dumps(meta, indent=1))
+    ledger_add(row["clip"], meta["files"], ROOT, folder)
     log(f"ok c{row['clip']} {kind} {d} {row['name'][:60]} "
         f"[{','.join(sorted(meta['files']))}; captions {meta['captions']}; {meta.get('index_points', 0)} index pts]")
     return True
 
 
-async def main():
-    if not ROOT.is_dir():  # never create the root: an unmounted share would fill the local disk
-        sys.exit(f"ARCHIVE_ROOT {ROOT} does not exist (is the share mounted?)")
-    STATE.mkdir(parents=True, exist_ok=True)
-    (ROOT / "_index").mkdir(parents=True, exist_ok=True)
-    LEDGER_HAVE.update(ledger_media())
-    log(f"start views={','.join(VIEWS)} media={','.join(sorted(MEDIA))} root={ROOT}")
-    done = 0
-    async with async_playwright() as p:
-        ch = Chrome()
-        await ch.start(p)
-        try:
-            for view in VIEWS:
-                src = await ch.page(f"{SITE}/ViewPublisher.php?view_id={view}")
-                rows = parse_listing(src)
-                stamp = datetime.now().strftime("%Y-%m-%d")
-                (ROOT / "_index" / f"view{view}-{KINDS.get(view, view)}-{stamp}.json").write_text(json.dumps(rows, indent=1))
-                log(f"view {view}: {len(rows)} clips listed")
-                for row in rows:  # newest first, as listed
-                    if STOP.exists():
-                        STOP.rename(STATE / f"STOP.used-{int(time.time())}")
-                        log("stopped (STOP file)")
-                        return 0
-                    try:
-                        if await archive_clip(ch, view, row):
-                            done += 1
-                            await asyncio.sleep(random.uniform(3, 8))
-                    except (Blocked, LowDisk):
-                        raise
-                    except Exception as e:
-                        log(f"FAIL c{row['clip']} {row['name'][:60]}: {' '.join(str(e).split())[:300]}")
-                    if LIMIT and done >= LIMIT:
-                        log(f"limit {LIMIT} reached")
-                        return 0
-            log(f"all done ({done} clips this run)")
-            return 0
-        except Blocked as e:
-            log(f"BLOCKED: {e}. Stopping; try again later.")
-            return 3
-        except LowDisk as e:
-            log(f"LOW DISK: {e}. Stopping.")
-            return 4
-        finally:
-            await ch.close()
+SCAN_TIMEOUT = 300  # seconds for the first look at ARCHIVE_ROOT (exists, _index, clip folders)
 
+
+def bounded(fn, timeout=None):
+    """(True, fn()) or (False, None) when fn takes longer than the timeout. fn runs in a daemon
+    thread, so a call stuck on an unreachable share cannot hold up the run."""
+    box = {}
+
+    def run():
+        try:
+            box["value"] = fn()
+        except BaseException as e:  # passed back to the caller
+            box["error"] = e
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(SCAN_TIMEOUT if timeout is None else timeout)
+    if t.is_alive():
+        return False, None
+    if "error" in box:
+        raise box["error"]
+    return True, box["value"]
+
+
+LISTING_MIN_RATIO = 0.5  # a listing under half as long as the last good one is taken as partial
+
+
+def last_listing_count(view):
+    """Row count of the newest good listing snapshot for a view, or None."""
+    snaps = sorted(p for p in (ROOT / "_index").glob(f"view{view}-*.json") if not p.name.endswith(".rejected.json"))
+    for p in reversed(snaps):
+        try:
+            return len(json.loads(p.read_text()))
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def check_listing(view, rows):
+    """Raise ListingError for an empty listing of a view known to have clips (views 6, 8, 7, or
+    any view with an earlier non-empty snapshot), or one far shorter than the last good one."""
+    prev = last_listing_count(view)
+    if not rows and (view in KINDS or prev):
+        raise ListingError(f"EMPTY LISTING for view {view}, which is known to have clips "
+                           f"(last good listing: {prev if prev is not None else 'none saved'})")
+    if prev and len(rows) < prev * LISTING_MIN_RATIO:
+        raise ListingError(f"PARTIAL LISTING for view {view}: {len(rows)} clips, last good listing had {prev}")
+
+
+async def playwright_chrome():
+    """The real browser: one Chrome window driven by Playwright."""
+    from playwright.async_api import async_playwright
+    p = await async_playwright().start()
+    ch = Chrome()
+    try:
+        await ch.start(p)
+    except BaseException:
+        await p.stop()
+        raise
+    ch.playwright = p
+    return ch
+
+
+def report(counts, failed, why):
+    """Log one line per view and write STATE/last-run.json (found / saved / skipped / failed)."""
+    for view, c in counts.items():
+        log(f"view {view}: found {c['listed']}, saved {c['saved']}, skipped {c['skipped']}, failed {c['failed']}")
+    (STATE / "last-run.json").write_text(json.dumps(
+        {"finished": now(), "result": why, "views": counts, "failed_clips": failed}, indent=1))
+
+
+async def main(open_browser=None):
+    """open_browser: async function returning an object with page/fetch_text/download/close
+    (tests pass a stub; the default is the real Chrome).
+    Exit codes: 0 done, 3 refused (try later), 4 low disk, 5 a listing failed, was empty or partial,
+    6 some clips failed (the others were saved), 7 ARCHIVE_ROOT did not respond or the run stalled."""
+    if ROOT is None:
+        sys.exit("set ARCHIVE_ROOT")
+    STATE.mkdir(parents=True, exist_ok=True)
+    if WATCHDOG_SECS:
+        beat()
+        watchdog(WATCHDOG_SECS)
+    ok, found = bounded(lambda: ROOT.is_dir() and ((ROOT / "_index").mkdir(exist_ok=True) or scan_clip_dirs()))
+    if not ok:
+        log(f"SHARE NOT RESPONDING: {ROOT} did not answer within {SCAN_TIMEOUT} s. Stopping.")
+        return 7
+    if found is False:  # never create the root: an unmounted share would fill the local disk
+        sys.exit(f"ARCHIVE_ROOT {ROOT} does not exist (is the share mounted?)")
+    LEDGER_HAVE.clear()
+    LEDGER_HAVE.update(ledger_media())
+    if LEDGER_SKIP and not LEDGER_ROOT:
+        log("ledger: LEDGER_SKIP is set but LEDGER_ROOT is not, so no ledger line counts as saved")
+    CLIP_DIRS.clear()
+    CLIP_DIRS.update(found)
+    log(f"start views={','.join(VIEWS)} media={','.join(sorted(MEDIA))} root={ROOT}")
+    done, counts, failed, listing_bad = 0, {}, [], False
+    rc, why = 0, "done"
+    ch = await (open_browser or playwright_chrome)()
+    try:
+        for view in VIEWS:
+            c = counts[view] = {"listed": 0, "saved": 0, "skipped": 0, "failed": 0}
+            if STOP.exists():
+                STOP.rename(STATE / f"STOP.used-{int(time.time())}")
+                report(counts, failed, "stopped")
+                log("stopped (STOP file)")
+                return 5 if listing_bad else 6 if failed else 0
+            check_space(estimate_bytes({}, "pages"), f"view {view} listing")
+            try:
+                src = await ch.page(f"{SITE}/ViewPublisher.php?view_id={view}")
+            except Blocked:
+                raise
+            except Exception as e:  # a timeout on one listing must not hide the other views
+                log(f"LISTING FAILED for view {view}: {' '.join(str(e).split())[:300]}. Skipping this view.")
+                listing_bad = True
+                continue
+            rows = parse_listing(src)
+            c["listed"] = len(rows)
+            stamp = clock().astimezone().strftime("%Y-%m-%d")
+            snap = ROOT / "_index" / f"view{view}-{KINDS.get(view, view)}-{stamp}.json"
+            try:
+                check_listing(view, rows)
+            except ListingError as e:
+                log(f"{e}. Skipping this view.")
+                write_atomic(snap.with_suffix(".rejected.json"), json.dumps(rows, indent=1))
+                listing_bad = True
+                continue
+            write_atomic(snap, json.dumps(rows, indent=1))
+            log(f"view {view}: {len(rows)} clips listed")
+            for row in rows:  # newest first, as listed
+                if STOP.exists():
+                    STOP.rename(STATE / f"STOP.used-{int(time.time())}")
+                    report(counts, failed, "stopped")
+                    log("stopped (STOP file)")  # the runner looks for this line, whatever the exit
+                    return 5 if listing_bad else 6 if failed else 0
+                try:
+                    if await archive_clip(ch, view, row):
+                        done += 1
+                        c["saved"] += 1
+                        await asyncio.sleep(random.uniform(3, 8))
+                    else:
+                        c["skipped"] += 1
+                except (Blocked, LowDisk):
+                    raise
+                except Exception as e:
+                    c["failed"] += 1
+                    failed.append(row["clip"])
+                    log(f"FAIL c{row['clip']} {row['name'][:60]}: {' '.join(str(e).split())[:300]}")
+                if LIMIT and done >= LIMIT:
+                    log(f"limit {LIMIT} reached")
+                    break
+            if LIMIT and done >= LIMIT:
+                break
+        if listing_bad:
+            rc, why = 5, "a listing failed, was empty or partial"
+        elif failed:
+            rc, why = 6, f"{len(failed)} clips failed"
+        log(f"all done ({done} clips this run)" if rc == 0 else f"finished with errors: {why} (exit {rc})")
+    except Blocked as e:
+        log(f"BLOCKED: {e}. Stopping; try again later.")
+        rc, why = 3, "blocked"
+    except LowDisk as e:
+        log(f"LOW DISK: {e}. Stopping.")
+        rc, why = 4, "low disk"
+    finally:
+        await ch.close()
+    report(counts, failed, why)
+    return rc
 
 if __name__ == "__main__":
     sys.exit(asyncio.run(main()))

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template for the Assembly archive scheduler job. Copy it, replace every /path/to/...,
+     and load it yourself. VIEWS is not set: the default walks floor sessions (6), hearings (8)
+     and events (7). Check an installed copy with preflight.py (see the README). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>org.example.granicus-archive</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>/path/to/nys-openlegislation-mcp/pipeline/archive/start_archive.sh</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>NAS_ROOT</key>
+    <string>/path/to/archive/nys-assembly</string>
+    <key>HOLD_ROOT</key>
+    <string>/path/to/local/disk/nys-assembly-holding</string>
+    <key>MIN_FREE_GB</key>
+    <string>60</string>
+    <key>STAGE_MIN_FREE_GB</key>
+    <string>20</string>
+  </dict>
+  <key>StartInterval</key>
+  <integer>1800</integer>
+  <key>StandardOutPath</key>
+  <string>/tmp/granicus-archive.out</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/granicus-archive.err</string>
+</dict>
+</plist>

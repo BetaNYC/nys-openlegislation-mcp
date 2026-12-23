@@ -100,6 +100,13 @@ class Preflight(unittest.TestCase):
         self.assertEqual(self.go()[1]["long_session"], "FAIL")
         self.job("transcribe", {"MAX_HOURS": "4", "LONG_BACKLOG": "/shared/long.txt", "ASSEMBLY": self.mirror})
         self.assertEqual(self.go()[1]["long_session"], "PASS")
+        # L7: with LONG_AUDIO=pieces the batch cuts long videos into pieces, so MAX_HOURS hides nothing
+        self.job("transcribe", {"MAX_HOURS": "4", "LONG_AUDIO": "pieces", "ASSEMBLY": self.mirror})
+        code, lines, text = self.go()
+        self.assertEqual(lines["long_session"], "PASS", text)
+        self.assertIn("pieces", text)
+        self.job("transcribe", {"MAX_HOURS": "4", "LONG_AUDIO": "off", "ASSEMBLY": self.mirror})
+        self.assertEqual(self.go()[1]["long_session"], "FAIL")
 
     def test_nightly_installed(self):
         os.rename(os.path.join(self.jobs, "nightly.plist"), os.path.join(self.s.root, "nightly.plist.off"))

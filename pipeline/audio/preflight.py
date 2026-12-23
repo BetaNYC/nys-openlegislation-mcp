@@ -17,8 +17,9 @@ Checks (PASS or FAIL, one line each; exit 1 if any FAIL):
   batch_years       the batch takes every calendar year: no YEARS on the main machine, and no
                      SEND_TO (the main machine keeps its results). Judged on the nightly job's own
                      settings (nightly.sh starts the batch with them) and on any separate batch job
-  long_session       MAX_HOURS does not hide long videos: unset, or set together with LONG_BACKLOG,
-                     the named list the helper machine takes them from
+  long_session       MAX_HOURS does not hide long videos: unset, set with LONG_AUDIO=pieces (the
+                     batch cuts them into pieces, pieces.py), or set together with LONG_BACKLOG, the
+                     named list the helper machine takes them from
   nightly_installed  a job runs nightly.sh on a schedule, the script exists, and AbandonProcessGroup
                      is true (else launchd stops the downloader and batch when nightly.sh exits)
   mirror_year        each Assembly root has the folder sessions/<this calendar year>. It fails from
@@ -140,7 +141,9 @@ def run(a, now=datakey.now_ny) -> int:
         problems, notes = [], []
         for n, e in envs:
             mh = float(e.get("MAX_HOURS") or 0)
-            if mh and not e.get("LONG_BACKLOG"):
+            if mh and (e.get("LONG_AUDIO") or "").strip().lower() == "pieces":
+                notes.append(f"{n}: MAX_HOURS={mh:g} with LONG_AUDIO=pieces: long videos are cut into pieces here")
+            elif mh and not e.get("LONG_BACKLOG"):
                 problems.append(f"{n}: MAX_HOURS={mh:g} hides longer videos and no LONG_BACKLOG names where they go")
             elif mh:
                 notes.append(f"{n}: over {mh:g} h listed in LONG_BACKLOG")

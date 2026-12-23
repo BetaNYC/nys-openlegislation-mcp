@@ -36,9 +36,11 @@ Settings (environment):
             left to that machine. A helper must also set SHARED (it will not start without it).
   MAX_HOURS skip videos longer than this many hours (default: no limit). Skipped videos are written
             to LONG_BACKLOG (default out/long-backlog.txt), one line each, for a machine that can
-            take them, and counted in the unresolved line. Not marked failed.
+            take them, and counted in the unresolved line. Not marked failed. With LONG_AUDIO=pieces
+            it skips nothing: long audio is cut into pieces instead (pieces.over_cap, pieces.py).
   MAX_RSS_GB  hard memory cap per step (default: none). A step whose processes together use more
-            than this many GB is stopped, and the video gets out/<id>.toobig so this machine skips it
+            than this many GB (memory footprint, GPU memory included; RSS only where the footprint
+            cannot be read) is stopped, and the video gets out/<id>.toobig so this machine skips it
             and a bigger machine takes it. Not marked failed.
   MAX_ATTEMPTS  tries per video before it stays on the unresolved list (default 3).
   MAX_DELIVERY_ATTEMPTS  helper only: copies tried per finished video (default 5), then it stays
@@ -79,6 +81,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import assembly
 import datakey
 import folders
+import pieces
 import shared_state
 import titles
 import youtube_lock
@@ -292,7 +295,7 @@ def queue():
                 LEFT_OUT[year] = LEFT_OUT.get(year, 0) + 1
                 continue
             kind, date, t, hours = video_meta(year, vid)
-            if MAX_HOURS and hours > MAX_HOURS:
+            if pieces.over_cap(hours, MAX_HOURS):
                 OVER_CAP[vid] = {"id": vid, "chamber": "senate", "hours": round(hours, 2),
                                  "source": audio_file(year, vid)}
                 continue
@@ -309,7 +312,7 @@ def queue():
         if YEARS and c["year"] not in YEARS:
             LEFT_OUT[c["year"]] = LEFT_OUT.get(c["year"], 0) + 1
             continue
-        if MAX_HOURS and c["hours"] > MAX_HOURS:
+        if pieces.over_cap(c["hours"], MAX_HOURS):
             OVER_CAP[vid] = {"id": vid, "chamber": "assembly", "hours": round(c["hours"], 2), "source": c["audio"]}
             continue
         ASM[vid] = c
@@ -320,10 +323,37 @@ def queue():
 
 
 # --- running one step -----------------------------------------------------------------------------
-def group_rss_gb(pgid):
-    """Memory in use (resident) by every process in one process group, in GB."""
-    o = subprocess.run(["ps", "-o", "rss=", "-g", str(pgid)], capture_output=True, text=True).stdout
-    return sum(int(x) for x in o.split() if x.isdigit()) / 1024 / 1024
+def pid_footprint_bytes(pid):
+    """A process's physical memory footprint in bytes (what Activity Monitor and `/usr/bin/time -l`
+    call memory), or None if it cannot be read. On Apple Silicon it includes GPU (Metal) memory, which
+    RSS leaves out: Whisper in MLX showed 0.85 GB RSS at a 12.4 GB footprint (#222). Read through
+    macOS libproc (proc_pid_rusage, rusage_info_v2: ri_phys_footprint is the eighth 64-bit field after
+    the 16-byte uuid)."""
+    if sys.platform != "darwin":
+        return None
+    try:
+        import ctypes
+        lib = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+        buf = ctypes.create_string_buffer(512)
+        if lib.proc_pid_rusage(ctypes.c_int(pid), ctypes.c_int(2), buf) != 0:
+            return None
+        return int.from_bytes(buf.raw[16 + 7 * 8:16 + 8 * 8], sys.byteorder)
+    except (OSError, AttributeError):
+        return None
+
+
+def group_memory_gb(pgid):
+    """Memory used by every process in one process group, in GB: each process's footprint (GPU memory
+    included), or its RSS where the footprint cannot be read."""
+    o = subprocess.run(["ps", "-o", "pid=,rss=", "-g", str(pgid)], capture_output=True, text=True).stdout
+    total = 0
+    for line in o.splitlines():
+        f = line.split()
+        if len(f) != 2 or not (f[0].isdigit() and f[1].isdigit()):
+            continue
+        fp = pid_footprint_bytes(int(f[0]))
+        total += fp if fp is not None else int(f[1]) * 1024
+    return total / (1 << 30)
 
 
 def run(cmd, vid, step):
@@ -338,7 +368,7 @@ def run(cmd, vid, step):
         t = threading.Thread(target=lambda: buf.append(p.stdout.read()), daemon=True)
         t.start()
         while p.poll() is None:
-            gb = group_rss_gb(p.pid)
+            gb = group_memory_gb(p.pid)
             if gb > MAX_RSS_GB:
                 os.killpg(p.pid, 9)
                 p.wait()

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Machine-transcript export (export_transcripts.py, #199) at 3:45 am New York time, on the main
+     machine only. The hosted refresh reads at 4:30, so this leaves 45 minutes; a run takes
+     minutes. A run that is late or still going at 4:30 does no harm: a generation appears only
+     when it is whole (renamed into place, then LATEST), so the refresh takes the last whole one
+     and the next night's run, which is cumulative, catches up. Videos the batch is still working
+     on are not exported (only finished, delivered ones are), so the batch may still be running.
+     StartCalendarInterval uses this machine's own clock: the machine must be set to New York time.
+     Copy export_transcripts.py and pipeline/common/session_clock.py next to the other scripts,
+     copy this file to the LaunchAgents folder under the name of its Label, and replace:
+       org.example.machine-transcript-export  a label of your own (reverse-DNS form)
+       PIPELINE_HOME     the pipeline folder (the batch job's SENATE_DIARIZE_HOME, with out/)
+       AUDIO_ROOT        the Senate audio folder (the batch job's SENATE_AUDIO_ROOT)
+       ASSEMBLY_ROOTS    the batch job's ASSEMBLY setting
+       PIPELINE_COMMIT   the 40-character commit the scripts were copied from (or delete that key:
+                         the files then say null)
+     then load it with launchctl bootstrap. It only writes a new generation folder under
+     PIPELINE_HOME/machine-transcripts/; moving it to the server or the public corpus is the
+     transport's job (#192), not this one's. Exit codes (see export_transcripts.py): 2 a folder
+     unset, missing or empty (an unmounted disk: nothing written); 4 a mass retraction refused;
+     3 records retracted or every video pending; each prints a WARN line in the job's log. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>org.example.machine-transcript-export</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>PIPELINE_HOME/export_transcripts.py</string>
+    <string>--out</string><string>PIPELINE_HOME/machine-transcripts</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/usr/bin:/bin</string>
+    <key>SENATE_DIARIZE_HOME</key><string>PIPELINE_HOME</string>
+    <key>SENATE_AUDIO_ROOT</key><string>AUDIO_ROOT</string>
+    <key>ASSEMBLY</key><string>ASSEMBLY_ROOTS</string>
+    <key>PIPELINE_COMMIT</key><string>PIPELINE_COMMIT</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>45</integer></dict>
+  <key>StandardOutPath</key><string>PIPELINE_HOME/export.launchd.log</string>
+  <key>StandardErrorPath</key><string>PIPELINE_HOME/export.launchd.log</string>
+</dict>
+</plist>

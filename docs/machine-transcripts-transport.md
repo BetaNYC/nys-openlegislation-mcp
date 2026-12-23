@@ -16,8 +16,32 @@ The exporter on the main machine writes one generation per night: the export fil
 
 The importer refuses the whole generation (nothing written, exit 3) if a file is missing,
 extra, a different size or a different SHA-256, or the counts do not add up. Each good file is
-then checked on its own. A generation is cumulative (every recording to date), so a lost night
-is repaired by the next one, and an unchanged file costs nothing (no-op).
+then checked on its own. A generation is cumulative (every recording the exporter can vouch for
+that night), so a lost night is repaired by the next one, and an unchanged file costs nothing
+(no-op).
+
+### Retraction: the newest manifest is the published set
+
+- **The contract.** The newest generation's `files` list is the full set of published recordings
+  (`source_id` = the file name, `yt_<id>` / `granicus_<clip>`). The importer deletes stored
+  recordings that are not in it, and refuses an empty generation or a mass drop (rule below)
+  unless the manifest carries `"allow_mass_retract": true`. A normal generation has exactly the six
+  keys above; `allow_mass_retract` is the only extra key, written only when the operator ran the
+  exporter with `--allow-mass-retract` and the drop crossed the rule. (Importer side: open, #199
+  follow-up; `verifyGeneration` must accept that one key.)
+- **What drops a recording.** Only a definite reason: its metadata is gone from `out/`; its event
+  date is now a guess, has a source that cannot date it, is after today, or needs review; it became
+  unexportable (session year disagrees, a private string, no speech, its times run far past its
+  length, ...). Each is listed under `retracted` in `unexportable.json`, with the reason.
+- **What never drops a recording.** A transient state: not marked done, its manifest missing or a
+  file not at the listed size (still growing, still copying). The last published file stays in the
+  generation, byte for byte, and is listed under `kept`.
+- **Mass drop.** Dropping `d` of the last generation's `n` records is a mass drop when `d >= 2` and
+  (`d > 5` or `d > 0.2 * n`), or when a non-empty generation would be followed by an empty one. The
+  exporter then writes no generation, lists everything under `retracted` with `refused` in
+  `unexportable.json`, prints a `WARN` line and exits 4. An unset, missing, unreadable or empty
+  folder (`out/` with no `<id>.meta.json`, a missing `--audio` or Assembly root) is exit 2 before
+  anything is compared or written.
 
 ## Option A: a public, versioned machine-transcript data release (recommended)
 
@@ -64,6 +88,9 @@ generation folder for replay.
 
 ## Owner and schedule (to fill in with the decision)
 
-Owner of the nightly export and publish: the main machine's pipeline (lane A's exporter, not yet
-written). Owner of the import: the corpus build and the hosted refresh. Schedule: after the main
-machine's transcription finishes, before the hosted refresh at 04:30 New York time.
+Owner of the nightly export and publish: the main machine's pipeline
+(`pipeline/audio/export_transcripts.py`, scheduled by
+`pipeline/audio/launchd/machine-transcript-export.plist.example` at 3:45 am; it writes
+`<folder>/<generation>/` and `<folder>/LATEST`, and sends nothing). Owner of the import: the
+corpus build and the hosted refresh. Schedule: after the main machine's transcription finishes,
+before the hosted refresh at 04:30 New York time.

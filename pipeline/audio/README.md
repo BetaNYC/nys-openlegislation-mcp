@@ -1,7 +1,7 @@
 # Senate video audio: download, transcribe, name the speakers
 
 Report generated 2026-12-18. Last revised 2026-12-22 (nightly discovery in Python, delivery that
-cannot lie, offline tests; #176, #191, #194).
+cannot lie, offline tests, the machine-transcript export; #176, #191, #194, #199).
 
 A batch job that runs **outside** the MCP server. It downloads NY State Senate YouTube
 audio, writes a local transcript with word times, groups the voices, and puts names on
@@ -43,6 +43,7 @@ meetings have no transcript at all. Local transcription gives both.
 | 4. Names | `name.py` | groups voices, then names them from (a) cues like "Thank you, Senator X", (b) the official floor transcript, aligned word by word, (c) a voiceprint library |
 | 5. Guest names | `verify_guests.py` | checks each guest name (nominee, witness) against official lists; keeps the official spelling and its page and line, or marks the name unverified |
 | 6. Dictionary candidates | `dictionary_candidates.py`, `export_dictionary.py`, `dictionary_pr.sh` | floor sessions: where Whisper's words differ from the official transcript, lists "heard X, record says Y" pairs; new repeated pairs go to a pull request on [hearings-transcripts](https://github.com/BetaNYC/hearings-transcripts) |
+| 7. Machine-transcript export | `export_transcripts.py` + `launchd/machine-transcript-export.plist.example` | each finished, delivered video becomes one export-format-1 file in a generation folder with its manifest, for the MCP and the public corpus (see "Machine transcripts: the export") |
 | Batch | `run_all.py` | runs 2-5 on every downloaded video: floor sessions first, newest first; uses the floor transcript when one exists for that date |
 | Nightly | `nightly.sh` + `launchd/audio-nightly.plist.example` | each night on the main machine: discovery, then the downloader and the batch (each skipped if already running). Log: `nightly.log`, one line per step with its result |
 | Morning status | `../status/morning.py` | at 05:00: one line per night job, the missing-run alarm, disk headroom, late session days; prints and logs, never posts (see `pipeline/status/README.md`) |
@@ -277,6 +278,104 @@ guess. `datakey.py` takes the years from the shared session clock,
 `pipeline/common/session_clock.py` (#197): copy `session_clock.py` next to `datakey.py` on each
 machine, or the batch stops at once. Older metadata files are not rewritten.
 
+## Machine transcripts: the export (#199)
+
+`export_transcripts.py --out <folder>` turns every finished, delivered video into one file of
+export format 1 ([docs/machine-transcripts.md](../../docs/machine-transcripts.md)): the words with
+their times, the machine's speaker labels and (Senate only) checked name guesses, the shared data
+key and the public video link. The Node importer (`scripts/import-machine-transcripts.js`) checks
+every file again before anything reaches the MCP. A machine transcript is never the official record,
+and every file says so.
+
+- **Only finished work.** A video is exported only when `out/done/<id>` exists, its
+  `out/<id>.manifest.json` lists files that are all there at the listed sizes, and its metadata,
+  words and (Senate) named turns are whole. Anything else is "pending" and waits for a later run.
+- **Known dates only.** The event date must come from the title or an official list
+  (`date_source` `title` or `official`; an Assembly clip's date is the Granicus listing's, and a
+  YouTube video can never be dated `granicus`). An upload-date guess (`date_source` `upload`) or
+  no stated source is pending, with the reason, and is never published. A date after today in New
+  York is pending too (never published early), and so is a title date with no upload time to check
+  it against (`info.json` or its `timestamp` missing: unknown is not OK), more than 30 days before
+  the YouTube upload, or more than 1 day after it (needs review). The session year is the session
+  clock's; metadata that disagrees is unexportable.
+- **A person's date decision.** It lives in its own file next to the metadata,
+  `out/<id>.date-review.json`, which `run_all.py` never writes, so the nightly reconcile cannot
+  undo it:
+
+      {"event_date": "2027-01-06", "decided_by_role": "maintainer", "note": "checked the Senate calendar"}
+
+  The exporter uses that date (as `official`, with the session clock's session year) in place of
+  the metadata's, which clears an upload guess, a needs-review hold or a missing date. A date after
+  today still waits. A file that is unreadable or misses a field holds the video, with the reason.
+- **Listed, never guessed.** A finished video with no event date, an id that is not a YouTube id
+  or a clip, no words, no Granicus view, or a private string in its metadata (a path, an email, a
+  login word) is listed in `<folder>/unexportable.json` and on stdout with the reason (exit 1).
+  Pending videos are listed there too, each with its reason.
+- **Empty is not done.** An unset, missing or unreadable folder, an `out/` with no
+  `<id>.meta.json` (an unmounted disk) or a missing Assembly root is exit 2 and writes nothing.
+  The audio folder and each Assembly root count only with their `.pipeline-folder` marker (the same
+  rule as the rest of the pipeline): `audio` in the audio folder, `assembly` in each Assembly root
+  (`echo assembly > <root>/.pipeline-folder` once, at install). An empty mount point has none.
+- **Generations.** Each run that finds something new writes a whole new folder,
+  `<folder>/mt-<New York date>-<commit sha7>` (`-2`, `-3` for a second one that day), in a hidden
+  staging folder renamed into place, then `<folder>/LATEST`. Its manifest lists the full set of
+  published recordings; the importer deletes what is not in it (contract:
+  [transport, "Retraction"](../../docs/machine-transcripts-transport.md)). An unchanged file is
+  linked from the last generation, not written again. A recording drops out (`retracted`, with
+  the reason, in `unexportable.json`) only for a definite reason: its metadata is gone, its date
+  is now held, or it became unexportable. A transient state (not marked done, a file still
+  growing or copying, no upload time, a date-review file that cannot be used) keeps the last
+  published file (`kept`), and so does a record whose `published_at`, `sha256_audio` or duration
+  would change only because `info.json` or `media.json` is missing now: a published value is never
+  replaced from a missing source. The baseline is the generation `LATEST` names; if `LATEST` is
+  lost, the newest generation folder (by its manifest's `created_at`), and the run says so. If the
+  published set cannot be known (an unreadable manifest), nothing can be counted as retracted, so
+  the run is refused. Dropping at least 2 records and more than 5 or 20% of the last generation,
+  or all of them, is refused too (exit 4, `WARN`) unless `--allow-mass-retract`. A refused run
+  writes only `unexportable.json` (the reason under `refused`); no generation, `LATEST` and
+  `sittings.json` stay as they were. A run with nothing new and nothing retracted writes no generation.
+  Older generations are kept. Import:
+  `node scripts/import-machine-transcripts.js --db=<build copy> --dir=<folder>/$(cat <folder>/LATEST)`.
+  How a generation reaches the server is still open (#192); nothing here sends it anywhere.
+- **Fields.** Senate segments are the named turns in whole milliseconds, labeled
+  `SPEAKER_<voice>`; a name only when it is set, is not a role (PRESIDING, SECRETARY, CHAIR,
+  CLERK), and, for a guest, only the official spelling `verify_guests.py` verified. Assembly
+  segments are the words grouped into sentences, with no speaker and never a name (#189). A turn
+  over 20,000 characters is cut at spaces. `made_at` is when `asr.json` was written (New York
+  time); `pipeline_commit` comes from `PIPELINE_COMMIT` (else null). Duration: the Senate
+  `info.json` or the clip's `media.json`, else the metadata's hours; never shorter than the last
+  word or turn (speech past a listed length keeps its own speaker). `chunked` is true when
+  `asr.json`'s `pieces` count is more than 1 (`LONG_AUDIO=pieces`). A word or turn ending more
+  than 60 s (or 2%) past the known length makes the video unexportable (bad times, not a short
+  length).
+- **Sittings.** Recordings with the same chamber, date, kind and session type are one sitting when
+  their title topics are the same words once continuation words and part numbers are dropped
+  ("- Continued", "Pt. 2"), or when one's listed topics are among the other's ("Topic
+  Health/Medicaid" and "- Health"), so the Senate's and the Assembly's videos of one joint
+  hearing share a `sitting_id`, and "Education" and "Higher Education", "Aging" and "Health and
+  Aging", "Cities 1" and "Cities 2" stay apart. A title with no topic joins only other such
+  titles; on a day whose other sittings have a topic it is listed for a person to decide.
+  Published ordinals never change (`<folder>/sittings.json`): a title seen before keeps its
+  sitting, a bridging title ("Health/Medicaid") joins one sitting (the closest, else the earliest)
+  and never merges two, and a new sitting that day takes the next ordinal. A `sittings.json` that
+  is unreadable, the wrong shape, missing a published sitting, or missing once generations exist
+  is exit 2; `--rebuild-sittings` builds it again from the last readable generation.
+- **Exit codes** (the first that applies). 2 a folder unset, missing, unmarked or empty, or a bad
+  `sittings.json`; 4 mass retraction or unknown baseline refused (`WARN`); 5 some finished videos
+  unexportable and records retracted (both `WARN` lines); 1 some finished videos unexportable; 3
+  records retracted, or every video pending (`WARN`); 0 done.
+  `session_type` is the metadata's, else `regular`.
+- **Never exported:** the pipeline's id, `clip_dir`, `caption_status`, `date_source`,
+  `meta_version`, the metadata's year fields, any path or machine name.
+
+Schedule: `launchd/machine-transcript-export.plist.example`, 3:45 am New York time on the main
+machine, 45 minutes before the hosted refresh at 4:30 (a late run does no harm: the refresh takes
+the last whole generation). `--home`/`SENATE_DIARIZE_HOME` and `--audio`/`SENATE_AUDIO_ROOT`
+have no default. Copy
+`export_transcripts.py` and `pipeline/common/session_clock.py` next to the other scripts.
+Tests: `python3 pipeline/audio/test_export_transcripts.py` (the cross-language test runs the Node
+importer on the Python export; without `npm ci` it fails, `ALLOW_MISSING_TOOLS=1` skips it).
+
 ## Tests and the rehearsal (offline)
 
     python3 -m unittest discover -s pipeline/audio -p 'test_*.py'     # every test, about 10 s
@@ -296,7 +395,16 @@ between steps, and two starts at once.
 `rehearse.py` copies the real wrappers (`nightly.sh`, `discover.py`, `download.py`, `run_all.py`,
 `dictionary_pr.sh`, ...) into a scratch home with stubbed model steps and runs `nightly.sh` end to
 end on a pretend Jan 6, 2027: a first night, the same night again (no duplicates), a listing
-timeout, a bot check, and two starts at once. It prints PASS or FAIL for each check.
+timeout, a bot check, and two starts at once. Then the export: the night's videos go through
+`export_transcripts.py`, the Node importer takes the generation into a scratch database (twice; the
+second is a no-op), and the built MCP's machine-transcript query for `find_video_by_date`
+(`dist/machineTranscripts.js`) answers for Jan 6 with "machine transcript" items: the Senate floor
+day opening YouTube at the second, the joint hearing from either side, the Assembly clip with its
+Granicus link. That query is asked of the built module, not over the MCP protocol, because the full
+tool also asks the live API (only `scripts/rehearse-local-mcp.js` fakes it). Without node,
+better-sqlite3 or `dist/` (`npm ci && npm run build`) the rehearsal fails; `ALLOW_MISSING_TOOLS=1`
+skips those checks and says so (a laptop only, never CI). It prints
+PASS or FAIL for each check.
 
 `preflight.py` is the other half: checks that can only read one machine's own job settings. It
 takes every path as an argument and runs by hand, never in CI (see its header).

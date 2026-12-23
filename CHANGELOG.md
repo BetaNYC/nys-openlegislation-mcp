@@ -139,6 +139,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Finder coverage per kind, calendar year and day** (#202, H9). `find_bill_discussion`,
+  `find_bill_video` and `search_remarks` used the local copy for both calendar years of a
+  Legislature as soon as it held any transcript text for either, so one 2027 transcript stopped
+  the live search for 2028. Coverage is now judged per kind and per calendar year (a year is
+  covered when every transcript the copy lists for it has text; a listing without text is not
+  coverage), the live search fills each uncovered year with a key, and the answer names what is
+  still missing even when some results exist. `answered_from` gains `local copy and Open
+  Legislation API search` and a ` (partial)` suffix; a failed live search is named and the rest of
+  the answer kept. `find_video_by_date` and `find_bill_video` ask the Senate's transcript list for
+  a floor day the copy does not list, even when it lists other days of that year (one Jan 5 row no
+  longer hides Jan 6); without a key the answer says the copy may be behind.
+- **Local transcript candidates are paged through confirmation** (#202, H7). The local search read
+  at most 200 raw rows holding a print number's digits, so unrelated rows could hide a real mention
+  in row 201. It now reads candidates a page at a time in a stable order, confirms each, stops at
+  200 confirmed and says when it stopped early.
+- **Bill mentions stay in their Legislature and their chamber** (#200, H6). A mention giving
+  another Legislature's year ("S1-2025" in a 2027 transcript, "Senate Bill 1 of 2025") and a
+  number with no chamber ("Bill Number 1", which could be S1 or A1) are no longer confirmed hits:
+  `find_bill_discussion` lists such transcripts under `not_confirmed`, and `find_bill_video` makes
+  no event from them. A chamberless mention is still shown as a passage beside a confirmed one.
+  Floor moments follow the same rule: a Secretary's reading with no chamber word counts only
+  with a sponsor ("by Senator", "by Assemblymember", "by the Committee"), and a print number
+  with a year counts only when the year is in the bill's session.
+- **Bill mentions: everyday English and years said apart from the number** (#177 review). "it's 5
+  o'clock", "there's 10 percent" and "the Senator's 1 amendment" no longer read as S5, S10, S1. A
+  year after a comma or "from"/"in" ("Senate Print 1, 2025 version", "Senate Bill 1 from 2025") or
+  right before the mention ("the 2025 Senate Bill 1") counts as the mention's year, so it is not
+  confirmed for the 2027 bill; a calendar number before the mention is not a year.
+- **Joint hearing titles worded differently by each chamber** (#177 review). The Senate's
+  transcript of a joint hearing joins the joint record by date and the word "joint" (of several
+  joint hearings that day, the one sharing the most subject words), not only on an identical
+  title; a same-day title that may be the hearing is shown as a possible transcript, so the answer
+  never says "No transcript found" while one may exist.
+- **A year the local copy covers carries the copy's date** (#177 review). `answered_from` and each
+  year's coverage say `local copy (as of <date>)` (or `(date unknown)`) for a year not over when
+  the copy was made, never plain `local copy`.
+- **Joint hearings are one record for either chamber** (#200, H8). A hearing that lists both
+  chambers was filed under the Assembly, so `find_video_by_date` with `chamber: "senate"` lost its
+  notice and video. It is now one event with `chamber: "joint"` and `chambers: ["senate",
+  "assembly"]`, found from either side; the Senate's transcript of the same hearing (same title)
+  joins it.
+- **Two Senate floor sittings on one day stay two** (#202, M4). `find_video_by_date` merged a
+  regular and an extraordinary session on the same day into one event. Each sitting is now its own
+  event with `sitting` (`date_time`, `session_type`; a missing session type stays null and reads
+  "session type not given"). A floor calendar, dated by day, joins the day's one sitting and stays
+  apart when there are two. `find_bill_video` does the same for a day with two sittings that
+  name the bill; its votes and actions, dated by day, stay on the day's event.
+- **A failed live lookup no longer loses the whole answer** (#202, H9). A Senate meeting list,
+  hearing search or transcript read that fails is named in the notes; local events stay.
+- **Assembly transcript links are checked against the bill's session** (#202, M5).
+  `storeAssemblyTranscriptLinks` filed a link under the bill's session even when the file sat in
+  another session's folder, so the join lost it. A link whose folder is not the bill's session, or
+  whose date falls outside that Legislature's two years, is now kept out and written to the new
+  `assembly_transcript_link_quarantine` table with the reason; a page whose links all mismatch
+  keeps the bill's earlier links. HTML and PDF links naming different files, a link naming no
+  file, and a date that does not exist (February 30) are quarantined too. The return value gains
+  `quarantined`.
+- **Senate video candidates on the days the clocks change** (#202, M3). The YouTube search window
+  took the day's offset at noon and added 24 hours, so on 2027-03-14 and 2027-11-07 it started an
+  hour off. Both midnights are now computed on their own (`nyMidnight`).
 - **A full bill fetch in an even year also fetches the next session's prefiled bills**, as the
   member fetch already did (#177 review). In Nov-Dec 2026 bills prefiled for 2027 are filed
   under session 2027; the default session stays 2025.

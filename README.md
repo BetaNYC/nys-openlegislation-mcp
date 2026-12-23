@@ -539,14 +539,27 @@ new doc type in a browser before adding it.
 | `get_floor_transcript` | Get one floor session transcript, in parts (`text_offset`); for the Assembly, by date, with the bills taken up |
 | `list_hearing_transcripts` | List public hearing transcripts |
 | `get_hearing_transcript` | Get a specific hearing transcript, in parts (`text_offset`) |
-| `search_remarks` | What a member said, by speaker: their own turns in Senate floor and hearing transcripts (and Assembly floor transcripts in a local copy), optionally holding every word of `topic`, newest first, as passages of at most 500 characters with the speaker label as printed and the transcript to open. `kind` (`floor` or `hearing`), `until` (last day), `limit` (default 10, max 25), `offset`. From the local copy's transcript text when it has some for the session; otherwise the Senate's search finds the transcripts and the newest three are read whole, so every passage is the member's own turn. Presiding officers' turns are left out; an Assembly member whose short name has an initial is matched only with that initial. What can and cannot be searched: [docs/speaker-data-map.md](docs/speaker-data-map.md) |
+| `search_remarks` | What a member said, by speaker: their own turns in Senate floor and hearing transcripts (and Assembly floor transcripts in a local copy), optionally holding every word of `topic`, newest first, as passages of at most 500 characters with the speaker label as printed and the transcript to open. `kind` (`floor` or `hearing`), `until` (last day), `limit` (default 10, max 25), `offset`. Per kind and per calendar year of the session (#202): from the local copy's transcript text for a year whose listed transcripts all have text; for the other years, with an API key, the Senate's search finds the transcripts and the newest three are read whole, so every passage is the member's own turn. `answered_from` and the notes say which years were not searched or could not be read. Presiding officers' turns are left out; an Assembly member whose short name has an initial is matched only with that initial. What can and cannot be searched: [docs/speaker-data-map.md](docs/speaker-data-map.md) |
 | `find_bill_discussion` | What was said about a bill: passages from Senate floor and hearing transcripts that name it, and the Assembly floor days where it came up, with transcript and video links |
 
-`find_bill_discussion` returns passages and links, never whole transcripts. The Senate side comes
-from the local copy's transcript text when it has some for the bill's two years, otherwise from the
-API's year-scoped transcript and hearing searches (four requests at most). Each passage is checked
-to name this bill, not the other chamber's bill with the same number. The Assembly side comes from
-the local copy (below). Video is linked, never fetched: the Assembly's video host (Granicus)
+`find_bill_discussion` returns passages and links, never whole transcripts. The Senate side is
+answered per kind and per calendar year of the bill's Legislature: from the local copy's transcript
+text for a year whose listed transcripts all have text, and, with an API key, from the API's
+year-scoped transcript and hearing searches for each year the copy does not cover, whole or in part
+(one request per kind and year, up to three when the first pages are transcripts the copy already
+holds: twelve at most; unread matches are said). One year's local text never stops the search for the other year;
+`answered_from` says `local copy`, `Open Legislation API search`, `local copy and Open Legislation
+API search`, any of those with ` (partial)` when a year or part of one was not searched or the
+search failed, or `not available`, and the notes say which year is missing and why. A year the copy
+alone answers that was not over when the copy was made adds the copy's date (`local copy (as of
+2027-01-10)`, or `(date unknown)`): it is complete only as of then. A hit must name
+this bill with its chamber ("Senate Print 1", "S1", "s-8583"), never the other chamber's bill with
+the same number; a number with no chamber ("Bill Number 1") or with another Legislature's year
+("S1-2025", "Senate Print 1, 2025 version", "S1 from 2025", "the 2025 Senate Bill 1" in a 2027
+transcript) is listed under `not_confirmed`, never as a hit. An S right after a letter or an
+apostrophe ("it's 5", "Senator's 1") is never read as a Senate bill. The local copy's
+candidates are read and confirmed page by page, so unrelated transcripts holding the same digits
+cannot crowd out a real mention. The Assembly side comes from the local copy (below). Video is linked, never fetched: the Assembly's video host (Granicus)
 disallows robots, and Senate Rule XV limits reuse of floor and committee footage. Assembly hearing
 transcripts are not published online; the answer says so.
 
@@ -564,6 +577,7 @@ What each event can link:
 | Assembly floor | www2 transcript (anchor, PDF), from the local copy | Granicus link with a time stamp, from the bill's nyassembly.gov page (for one day: the whole session's clip) |
 | Assembly committee meeting | agenda and committee vote, from the copy of nyassembly.gov | not linked: the Assembly's video page, nyassembly.gov/av/ |
 | Assembly public hearing | notice on nyassembly.gov | Granicus link from the committee's hearings page, when it has one |
+| Joint hearing (both chambers) | one event, `chamber: "joint"`, `chambers: ["senate", "assembly"]`, found whether you ask for either chamber; notice on nyassembly.gov and the Senate's transcript when its title matches | Granicus link from the Assembly committee's hearings page, when it has one |
 | Senate floor, committee meeting, hearing | transcript, agenda (with time and room), floor calendar, vote | not linked (below) |
 
 Senate video is not linked yet. The Open Legislation API has no video, and nysenate.gov answers a
@@ -571,13 +585,22 @@ script with a bot challenge, so its pages are not read. An optional lookup of ca
 the YouTube Data API is built but **off by default**; it runs only when `NYS_SENATE_VIDEO=youtube`,
 `YOUTUBE_API_KEY` and `NYS_SENATE_YOUTUBE_CHANNEL_ID` are all set, and BetaNYC has not turned it on
 ([#123](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/123)). It gives links only, never
-captions, one request per day asked.
+captions, one request per day asked: from that New York day's midnight to the next, each computed
+on its own, so the days the clocks change are 23 and 25 hours long.
 
 Events come from the bill record (committee agendas, votes, floor calendars and actions), the
 Senate's committee meeting list, the transcripts that name the bill (as `find_bill_discussion`
 finds them), and the local copy's Assembly tables. Without an API key, Senate events come from the
 local copy: the bill's actions (dates only), its floor transcript list and floor calendars.
 Committee meetings have no transcripts in either chamber; each answer says what is missing.
+A Senate floor day the local copy does not list is asked of the Senate's transcript list (with a
+key), even when the copy lists other days of that year; without a key the answer says the copy may
+be behind. In both video tools each Senate floor sitting on a day with more than one is its own event with `sitting`
+(`date_time`, `session_type`, null when the record gives none), so a regular and an extraordinary
+session on one day stay two; a floor calendar, dated by day, joins the day's one sitting and stays
+apart when there are two (so do a bill's votes and actions, which are dated by day). A failed
+live lookup (meetings, hearings, transcript list) is named in the notes and the rest of the answer
+kept.
 
 Each Senate floor session also lists `moments`: where the bill was read in that day's transcript
 ([#155](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/155)). A moment starts at "THE

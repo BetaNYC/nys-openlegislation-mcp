@@ -319,7 +319,10 @@ test("get_law_tree with location_id opens one document; depth picks the levels",
   // A depth too large for one answer is cut by the backstop, which says so.
   r = await callTool(null, "get_law_tree", { law_id: "PBA", depth: 2 });
   assert.ok(bytes(r) <= ANSWER_BUDGET);
-  assert.match(text(r), /\[Cut: this answer was [\d,]+ bytes.*Call get_law_tree with a location_id from this answer, or a smaller depth\.\]/s);
+  // The backstop keeps the JSON whole (bench 2026-12-23): lists cut, named under betanyc.cut.
+  const cut = json(r).betanyc.cut;
+  assert.match(cut.note, /^This answer was [\d,]+ bytes, more than the 25,000 bytes .*Call get_law_tree with a location_id from this answer, or a smaller depth\.$/s);
+  assert.ok(cut.lists.length > 0);
   assert.match(text(r), /\n---\nBetaNYC modified this data/, "the source lines are kept");
 });
 
@@ -344,8 +347,13 @@ test("capAnswer cuts an answer over the budget, keeps its source lines, and says
   const body = JSON.stringify({ items: [{ a: LONG(60_000, "x") }] }, null, 2);
   const r = limits.capAnswer("get_calendar", { content: [{ type: "text", text: `${body}\n\n---\nSource line\nCaveat` }] });
   assert.ok(bytes(r) <= ANSWER_BUDGET, `${bytes(r)}`);
-  assert.match(text(r), /\[Cut: this answer was 60,\d{3} bytes, more than the 25,000 bytes this server sends at once/);
-  assert.match(text(r), /The whole calendar is at https:\/\/legislation\.nysenate\.gov\/\.\]\n\n---\nSource line\nCaveat$/);
+  // One long text: the JSON stays whole, the text is shortened, and the note says so.
+  const cut = json(r).betanyc.cut;
+  assert.match(cut.note, /^This answer was 60,\d{3} bytes, more than the 25,000 bytes this server sends at once\. To fit, each text over [\d,]+ characters is shortened/);
+  assert.match(cut.note, /The whole calendar is at https:\/\/legislation\.nysenate\.gov\/\.$/);
+  assert.equal(cut.texts_shortened, 1);
+  assert.match(json(r).items[0].a, /x…$/);
+  assert.match(text(r), /\n\n---\nSource line\nCaveat$/);
 });
 
 test("capAnswer passes on errors and answers under the budget unchanged", () => {

@@ -59,14 +59,15 @@ test("keeps only the named committee's meetings, matching the name without case"
   // The endpoint writes "Energy And Telecommunications"; list_committees may not capitalize "and".
   const r = await callTool(KEY, "get_committee_meetings", { committee_name: "energy and  telecommunications", chamber: "senate", session_year: 2025 });
   const p = payload(r);
-  assert.equal(p.total, 3);
-  assert.equal(p.items.length, 3);
+  // Three rows, two meetings: addendum C moved the Jan. 28 meeting to Jan. 27 (bench 2026-12-23).
+  assert.equal(p.total, 2);
+  assert.equal(p.items.length, 2);
   assert.ok(p.items.every((m) => m.committeeId.name === "Energy And Telecommunications" && m.committeeId.chamber === "SENATE"));
   // Earliest first, as the API orders them.
   const times = p.items.map((m) => m.meeting.meetingDateTime);
   assert.deepEqual(times, [...times].sort());
   assert.match(p.betanyc.note, /get_agenda/);
-  assert.match(r.content[0].text, /^Showing results 1–3 of 3: the last page\.$/m);
+  assert.match(r.content[0].text, /^Showing results 1–2 of 2: the last page\.$/m);
 });
 
 test("limit and offset page through the committee's meetings", async () => {

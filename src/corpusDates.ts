@@ -198,3 +198,46 @@ export async function withTypeDates<R extends AboutDataResult>(result: R): Promi
   const sources = result.structuredContent!.sources!.map((s) => (s === corpus ? { ...s, as_of: after } : s));
   return { ...result, content, structuredContent: { ...result.structuredContent, sources } };
 }
+
+/** How each part the local copy may lack gets onto a server: built ahead of time, never fetched
+ * when asked (the tools that read them say so too). */
+const BUILT_WITH: Record<string, string> = {
+  districts: "the district shapes are saved into it with scripts/fetch-districts.js",
+  lobbying: "COELIG's lobbyist registrations are saved with scripts/fetch-lobbying.js",
+  nyassembly: "Assembly votes and memos are read into it with scripts/fetch-assembly-bills.js",
+  "assembly-transcripts": "Assembly floor transcripts are read into it with scripts/fetch-assembly-transcripts.js",
+  "assembly-site": "the nyassembly.gov tables are filled with scripts/fetch-assembly-site.js",
+  "machine-transcripts": "machine transcripts are imported with scripts/import-machine-transcripts.js",
+};
+
+/**
+ * about_data's answer with "not fetched yet on this server (it downloads this data when first
+ * asked)" replaced for every part of the local copy this server lacks (bench 2026-12-23): none of
+ * them is downloaded when asked, so it says the part is not on this server and how one is built.
+ * The shared module words not-fetched one way for every server, so the server rewrites the line.
+ */
+export function withBuildOnlyWording<R extends AboutDataResult>(result: R): R {
+  const sources = result.structuredContent?.sources;
+  if (result.isError || !Array.isArray(sources)) return result;
+  const changed = new Map<string, { before: string; after: string; title: string }>();
+  const next = sources.map((s) => {
+    const how = s.topic ? BUILT_WITH[s.topic] : undefined;
+    const st = s as typeof s & { as_of_status?: string };
+    if (!how || st.as_of_status !== "not-fetched" || typeof s.as_of !== "string") return s;
+    const after = `not available on this server: its local copy does not have this data (${how}; it is never downloaded when asked)`;
+    changed.set(s.topic!, { before: s.as_of, after, title: String(s.title ?? "") });
+    return { ...s, as_of: after, as_of_status: "unavailable" };
+  });
+  if (!changed.size) return result;
+  const content = result.content.map((c) => {
+    if (c.type !== "text" || typeof c.text !== "string") return c;
+    const blocks = c.text.split("\n\n").map((b) => {
+      for (const [topic, ch] of changed) {
+        if (b.startsWith(`${ch.title} [topic: ${topic}]`)) return b.replace(`How current on this server: ${ch.before}`, `How current on this server: ${ch.after}`);
+      }
+      return b;
+    });
+    return { ...c, text: blocks.join("\n\n") };
+  });
+  return { ...result, content, structuredContent: { ...result.structuredContent, sources: next } };
+}

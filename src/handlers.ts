@@ -18,7 +18,7 @@ import {
 import { UpstreamError, timing } from "./http.js";
 import { provenance, toolError, type ChangedByBetanyc } from "./betanyc-tools.js";
 import { parseArgs, ParseArgsError, betanyc } from "./tools.js";
-import { corpusDateFor, withTypeDates, type CorpusDate, type CorpusType } from "./corpusDates.js";
+import { corpusDateFor, withBuildOnlyWording, withTypeDates, type CorpusDate, type CorpusType } from "./corpusDates.js";
 import {
   getBill,
   searchBills,
@@ -88,6 +88,9 @@ import {
   fitDepth,
   lawTreeView,
   capAnswer,
+  pickRecord,
+  fitRecord,
+  type RecordPick,
 } from "./limits.js";
 import {
   localGetBill,
@@ -573,7 +576,7 @@ async function callToolUncapped(
   // about_data's "How current" for the local copy is rewritten per data type (corpusDates.ts).
   if (betanyc.handles(name)) {
     const r = await betanyc.callAsync(name, args);
-    return name === "about_data" ? ((await withTypeDates(r as never)) as CallToolResult) : (r as CallToolResult);
+    return name === "about_data" ? (withBuildOnlyWording(await withTypeDates(r as never)) as CallToolResult) : (r as CallToolResult);
   }
 
   /**
@@ -611,6 +614,14 @@ async function callToolUncapped(
   function unlessSummary<T>(local: T | null, kind: DetailKind, session: number): T | null {
     if (!local || !isSummaryRecord(local)) return local;
     return apiKey ? null : (withSummaryNote(local as object, kind, session) as T);
+  }
+
+  /** get_agenda and get_calendar: the record narrowed as asked (pickRecord), then fitted to one
+   * answer (fitRecord): whole, else slim, else each list cut with the call for the rest. */
+  async function recordAnswer(record: unknown, pick: RecordPick, render: (p: unknown) => Promise<CallToolResult | null>): Promise<CallToolResult | null> {
+    const picked = pickRecord(record, pick);
+    if ("error" in picked) return toolError(`${name}: ${picked.error}`, { secrets: [apiKey] });
+    return fitRecord(picked.record, pick.kind, pick.offset, render);
   }
 
   try {
@@ -1025,12 +1036,18 @@ async function callToolUncapped(
       }
 
       case "get_calendar": {
-        const { year, calendar_no } = parseArgs(name, { year: YEAR, calendar_no: WHOLE }, args);
+        const { year, calendar_no, section, offset } = parseArgs(name, {
+          year: YEAR, calendar_no: WHOLE, section: ID("a section, such as THIRD_READING or active_list").optional(), offset: OFFSET,
+        }, args);
+        const pick: RecordPick = { kind: "calendar", section, offset: offset ?? 0 };
         const local = unlessSummary(await localGetCalendar(year, calendar_no), "calendar", sessionOf(year));
-        const localResp = await localResponse(local, "calendars");
+        // A record too big for one answer is shown slim, then with each list cut to fit (bench 2026-12-23).
+        const localResp = isEmptyLocalResult(local) || local == null
+          ? await localResponse(local, "calendars")
+          : await recordAnswer(local, pick, (p) => localResponse(p, "calendars"));
         if (localResp) return localResp;
         const result = await getCalendar(apiKey, year, calendar_no);
-        return answer(result, "live");
+        return (await recordAnswer(result, pick, (p) => answer(p, "live")))!;
       }
 
       // ── Agendas ─────────────────────────────────────────────────────────────
@@ -1051,12 +1068,17 @@ async function callToolUncapped(
       }
 
       case "get_agenda": {
-        const { year, agenda_no } = parseArgs(name, { year: YEAR, agenda_no: WHOLE }, args);
+        const { year, agenda_no, committee, offset } = parseArgs(name, {
+          year: YEAR, agenda_no: WHOLE, committee: ID("a committee name, such as Judiciary").optional(), offset: OFFSET,
+        }, args);
+        const pick: RecordPick = { kind: "agenda", committee, offset: offset ?? 0 };
         const local = unlessSummary(await localGetAgenda(year, agenda_no), "agenda", sessionOf(year));
-        const localResp = await localResponse(local, "agendas");
+        const localResp = isEmptyLocalResult(local) || local == null
+          ? await localResponse(local, "agendas")
+          : await recordAnswer(local, pick, (p) => localResponse(p, "agendas"));
         if (localResp) return localResp;
         const result = await getAgenda(apiKey, year, agenda_no);
-        return answer(result, "live");
+        return (await recordAnswer(result, pick, (p) => answer(p, "live")))!;
       }
 
       // ── Transcripts ─────────────────────────────────────────────────────────

@@ -38,6 +38,7 @@ import {
   localCalendarsOn,
   localAssemblyFloorOn,
   localGetFloorTranscript,
+  getSyncState,
   sessionOf,
 } from "./db.js";
 import { siteAgendas, siteHearings, siteFloorCalendars, sessionDays, sessionWindow, normCommittee, apiPrintNo, partDate, oldest } from "./assemblySite.js";
@@ -627,6 +628,24 @@ export type DayAnswer = {
   sources: { live: boolean; localCopy: boolean; localTypes: LocalType[]; assemblySite: string | null; youtube: boolean };
 };
 
+/** The notes for Assembly parts asked about that this server has no copy of: floor transcripts and
+ * floor calendars, committee agendas, the hearing calendar (copies of nyassembly.gov). */
+export async function missingAssemblyParts(want: (c: Chamber, k: EventKind) => boolean): Promise<string[]> {
+  const state = (await getSyncState()) ?? {};
+  const notes: string[] = [];
+  const built = "it comes only from a local copy built ahead of time, never fetched when asked";
+  if (want("assembly", "floor_session") && !state.fetched_at_assembly_transcripts && !(await partDate("calendars"))) {
+    notes.push(`Assembly floor: this server has no copy of the Assembly's floor transcripts or floor calendars (${built}), so whether the Assembly met on this day is not known here.`);
+  }
+  if (want("assembly", "committee_meeting") && !(await partDate("agendas"))) {
+    notes.push(`Assembly committee meetings: this server has no copy of nyassembly.gov's committee agendas (${built}), so this day's Assembly committee meetings are not known here.`);
+  }
+  if ((want("assembly", "public_hearing") || want("senate", "public_hearing")) && !(await partDate("hearings"))) {
+    notes.push(`Public hearings: this server has no copy of nyassembly.gov's hearing calendar (${built}), so Assembly and joint hearings that day are not listed${want("senate", "public_hearing") ? "; Senate hearings come from the Senate's own transcripts" : ""}.`);
+  }
+  return notes;
+}
+
 export async function findVideoByDate(apiKey: ApiKey, date: string, chamber?: Chamber, kind?: EventKind): Promise<DayAnswer> {
   const want = (c: Chamber, k: EventKind) => (!chamber || chamber === c) && (!kind || kind === k);
   const ev = new Events();
@@ -775,6 +794,11 @@ export async function findVideoByDate(apiKey: ApiKey, date: string, chamber?: Ch
     }
   }
 
+  // Assembly parts this server has no copy of (bench 2026-12-23): said, so an empty Assembly side
+  // never reads as "nothing happened". They are built ahead of time, never fetched when asked.
+  const missing = await missingAssemblyParts(want);
+  notes.push(...missing);
+
   const days = await sessionDays();
   const inSession = days?.has(year) ? days.get(year)!.includes(date) : null;
   const events = ev.all();
@@ -782,7 +806,9 @@ export async function findVideoByDate(apiKey: ApiKey, date: string, chamber?: Ch
   if (events.length === 0) {
     notes.push(inSession === false
       ? "Nothing found for this day, and the Legislature's session calendar does not list it as a session day."
-      : "Nothing found for this day in any source this server has.");
+      : missing.length
+        ? "Nothing found for this day in the sources this server has; the notes above name what it could not check."
+        : "Nothing found for this day in any source this server has.");
   }
   const siteAsOf = oldest([await partDate("agendas"), await partDate("hearings"), await partDate("calendars")]);
   return { date, inSession, events, notes, sources: { live, localCopy: localUsed.size > 0, localTypes: [...localUsed], assemblySite: siteAsOf, youtube: usedYoutube } };

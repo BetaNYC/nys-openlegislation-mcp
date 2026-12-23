@@ -610,7 +610,7 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "get_calendar",
     description:
       "Get a specific Senate floor calendar by year and calendar number. " +
-      "Returns active lists and supplemental calendars showing bills scheduled for floor votes.",
+      "Returns active lists and supplemental calendars showing bills scheduled for floor votes. Too big: see betanyc.cut.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -623,6 +623,8 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "number",
           description: "Calendar number within the year",
         },
+        section: { type: "string", description: "One section, e.g. THIRD_READING or active_list" },
+        offset: { type: "number", description: "Entries to skip per list" },
       },
       required: ["year", "calendar_no"],
     },
@@ -650,7 +652,7 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "get_agenda",
     description:
       "Get a specific Senate committee agenda by year and agenda number. " +
-      "Returns committee meetings, bills considered, and the Senate committees' vote records.",
+      "Returns committee meetings, bills considered, and the Senate committees' vote records. Too big: see betanyc.cut.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -663,6 +665,8 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "number",
           description: "Agenda number within the year",
         },
+        committee: { type: "string", description: "One committee, e.g. Judiciary" },
+        offset: { type: "number", description: "Bills and votes to skip per list" },
       },
       required: ["year", "agenda_no"],
     },

@@ -244,6 +244,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Bench loop 1: agendas and calendars cut into broken JSON, missing member names, meetings
+  counted twice, unclear missing-data wording** (#223, bench 2026-12-23). `get_agenda` and
+  `get_calendar` were cut at 25,000 bytes into incomplete JSON with no way to get the rest
+  (agenda 3 of 2025 was 624,850 bytes, calendar 10 of 2025 854,533). A record that does not fit
+  is now given slim (bill summaries, members by who they are, `betanyc.slim`), then with each list
+  of bills or votes cut to fit and `betanyc.cut.lists` naming the `committee` or `section` and
+  `offset` for the rest; the new `committee`, `section` and `offset` arguments give them, and a
+  name the record does not have is refused with the ones it has. The size backstop for every
+  other tool keeps the JSON whole: lists keep their first items, then long texts are shortened,
+  and `betanyc.cut` names what was left out. `list_members` (with or without `district`) and
+  `get_member` filled `fullName` and `chamber` with null for an older summary row in the local
+  copy; they now come from the row's own columns, as `search_members` already did, named in
+  `betanyc.filled`, and `get_member` says a summary has no contact details. `get_committee_meetings`
+  listed each addendum as its own meeting (a rescheduled meeting twice); it now lists one row per
+  meeting with the latest addendum's details and the rows it replaced under `earlierAddenda`, and
+  `total` counts meetings. `find_video_by_date` says which Assembly sources this server has no copy
+  of, and `about_data` no longer says a part of the local copy this server lacks "downloads this
+  data when first asked": none does, so it says how one is built. A hearing's page number matching
+  S161A was already fixed by #216; a test with the Senate's real highlight keeps it fixed.
+
 - **The batch rewrote every finished video's manifest on the next night** (#198). The guest-name
   check (and dictionary candidates) run after a video is finished, so the first night's manifest
   left their files out and the next run's reconcile rewrote it. The manifest is now refreshed when

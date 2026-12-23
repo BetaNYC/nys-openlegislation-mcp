@@ -34,7 +34,8 @@ sys.path.insert(0, HERE)
 from testkit import SANDBOXED, Scratch
 
 REAL = ["nightly.sh", "discover.py", "download.py", "download_retry_v2.sh", "run_all.py", "youtube_lock.py",
-        "dictionary_pr.sh", "titles.py", "datakey.py", "assembly.py", "shared_state.py", "folders.py", "folders.sh", "pieces.py"]
+        "dictionary_pr.sh", "titles.py", "datakey.py", "assembly.py", "shared_state.py", "folders.py", "folders.sh",
+        "pieces.py", "../common/session_clock.py"]   # datakey.py's shared clock, copied next to it as on a machine
 
 STEP = r'''import json, os, sys
 step = os.path.basename(sys.argv[0])
@@ -70,7 +71,7 @@ class Machine:
     def __init__(self, now="2027-01-06T21:00:00-05:00"):
         self.s = Scratch(now=now)
         for f in REAL:
-            shutil.copy(os.path.join(HERE, f), os.path.join(self.s.diar, f))
+            shutil.copy(os.path.join(HERE, f), os.path.join(self.s.diar, os.path.basename(f)))
         for f in STEPS:
             open(os.path.join(self.s.diar, f), "w").write(STEP)
         venv = os.path.join(self.s.diar, ".venv", "bin")

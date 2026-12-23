@@ -45,6 +45,7 @@ meetings have no transcript at all. Local transcription gives both.
 | 6. Dictionary candidates | `dictionary_candidates.py`, `export_dictionary.py`, `dictionary_pr.sh` | floor sessions: where Whisper's words differ from the official transcript, lists "heard X, record says Y" pairs; new repeated pairs go to a pull request on [hearings-transcripts](https://github.com/BetaNYC/hearings-transcripts) |
 | Batch | `run_all.py` | runs 2-5 on every downloaded video: floor sessions first, newest first; uses the floor transcript when one exists for that date |
 | Nightly | `nightly.sh` + `launchd/audio-nightly.plist.example` | each night on the main machine: discovery, then the downloader and the batch (each skipped if already running). Log: `nightly.log`, one line per step with its result |
+| Morning status | `../status/morning.py` | at 05:00: one line per night job, the missing-run alarm, disk headroom, late session days; prints and logs, never posts (see `pipeline/status/README.md`) |
 | Check | `preflight.py` | run by hand: does this machine's job setup cover every year, long videos, the nightly job, the Assembly mirror and hearings? Never in CI |
 | Optional | `transcribe.sh` | sends audio to Deepgram Nova-3 (paid). Kept for rush jobs only; reads the key from a mode-600 header file, never the command line |
 | Kept for comparison | `diarize.py` | pyannote-segmentation variant; not used |
@@ -272,8 +273,9 @@ and Dec 31, 2028 are 2027), `event_date` (New York date), `calendar_year` (the y
 never called bare `year`), `chamber` (`senate`, `assembly`, or `joint` for a joint legislative
 hearing), `kind` (`floor`, `committee`, `hearing`, `event`), `source_id` (`yt:<id>` or
 `granicus:<clip>`) and `term_year` (1 or 2). An unknown date gives null year fields, never a
-guess. `datakey.py` is a small local version; it passes the same four dates as the shared
-session-clock helper and can be swapped for it. Older metadata files are not rewritten.
+guess. `datakey.py` takes the years from the shared session clock,
+`pipeline/common/session_clock.py` (#197): copy `session_clock.py` next to `datakey.py` on each
+machine, or the batch stops at once. Older metadata files are not rewritten.
 
 ## Tests and the rehearsal (offline)
 

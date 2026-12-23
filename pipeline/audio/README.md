@@ -401,9 +401,22 @@ a time and joins the words (`pieces.py`):
   no confident word (probability 0.05 or more) for 2 s or more of the shared audio and the other
   piece heard it confidently, the confident words win that stretch, and the doubtful ones are
   dropped only when something replaces them. A single doubtful word between confident ones keeps
-  the midpoint rule. **Known limit:** a piece start can also come out as a repetition loop at high
-  probability ("roof roof roof ...", or one 224-character "SIIII..." token). This rule does not see
-  those; on the 8.4-hour rerun they cost words at 2 of 16 cuts. Not fixed yet.
+  the midpoint rule.
+- **Loops** (#221): a piece can also come out as a repetition loop at high probability ("roof"
+  203 times at 17.7 words a second, or one 224-character "SIIII..." token). The rule
+  (`pieces.find_loops`): one word or a phrase of up to 4 words repeated back to back at least 10
+  times at 4 or more words a second, or one token that is not a number with more than 30 letters
+  and digits or one letter 8 or more times in a row, whatever its probability. Real speech stays:
+  in 191 real transcripts, back-to-back repeats reach 8 copies at most, and roll-call ayes come
+  with names between them or about one a second.
+  - Each loop in a new piece is transcribed again from 7 s, then 15 s, earlier. A retry that
+    hears words and no loop replaces it.
+  - A loop in one piece's shared audio hands all of the shared audio to the other piece.
+  - A loop nothing replaces becomes one `[unclear]` word (`"gap": true`) over its time, so the time
+    is never dropped and the loop is never kept as text.
+  - The output's `pieces.loops` counts loops found, fixed by a retry, and left as gaps.
+  - Not covered: Whisper's slow "Thank you." every 30 s or so through long silences (about 0.1
+    words a second); that is not a loop by this rule.
 - **Speakers**: pieces never number speakers. Voiceprints come from the whole file, one per
   sentence, and `name.py` clusters them all together, so one person keeps one voice number across
   every cut.

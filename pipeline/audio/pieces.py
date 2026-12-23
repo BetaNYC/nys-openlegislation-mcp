@@ -187,7 +187,80 @@ COVER_SECONDS = 1.0   # a doubtful word loses if the other piece has a confident
 
 
 def _sure(w):
-    return w["p"] >= LOW_P
+    return w.get("p", 1.0) >= LOW_P and not w.get("_junk")
+
+
+# --- looped junk (#221, second kind) -----------------------------------------------------------------
+# The rule: looped junk is one word or a phrase of up to LOOP_PHRASE words repeated back to back (each
+# copy starting within LOOP_GAP s of the one before) at least LOOP_COPIES times at LOOP_RATE or more words
+# a second, or one token that is not a number and has more than LONG_TOKEN letters and digits, or one
+# letter LETTER_RUN or more times in a row. Whisper's probability does not count: its loops come out at
+# p ~ 0.99. Measured: in 191 real transcripts, real back-to-back repeats reach 8 copies at most, and
+# roll-call ayes come with names between them or at about one a second; the loops seen were 203 copies
+# at 17.7 words a second and one 224-character "SIIII..." token.
+LOOP_COPIES = 10
+LOOP_RATE = 4.0
+LOOP_GAP = 2.0
+LOOP_PHRASE = 4
+LONG_TOKEN = 30
+LETTER_RUN = 8
+GAP_WORD = "[unclear]"     # stands in for a loop no piece could replace: the time is kept, visibly
+RETRY_SHIFTS = (7.0, 15.0) # a loop is transcribed again from this many seconds earlier, one try each
+
+
+def _odd_token(w):
+    """One absurd token: not a number or a web address, and a part (between hyphens or slashes) with
+    more than LONG_TOKEN letters and digits, or one letter LETTER_RUN or more times in a row (any script)."""
+    raw = w["w"].strip().lower()
+    if not raw or re.search(r"https?://|www\.|\.(gov|com|org|net|edu|us|nyc)\b", raw):
+        return False
+    if re.search(r"([^\W\d_])\1{%d,}" % (LETTER_RUN - 1), raw):
+        return True
+    parts = [re.sub(r"[\W_]", "", x) for x in re.split(r"[-/]", raw)]
+    return any(len(x) > LONG_TOKEN and not x.isdigit() for x in parts)
+
+
+def find_loops(ws):
+    """Index ranges [i, j) of looped junk in ws (time order), by the rule above. Ranges touch only when
+    their words are within LOOP_GAP s of each other; then they join."""
+    keys = [_norm(w["w"]) for w in ws]
+    found, i, n = [], 0, len(ws)
+    while i < n:
+        if _odd_token(ws[i]):
+            found.append((i, i + 1))
+            i += 1
+            continue
+        best = 0
+        for L in range(1, LOOP_PHRASE + 1):
+            ph = keys[i:i + L]
+            if len(ph) < L or not all(ph):
+                break
+            k = 1
+            while (i + (k + 1) * L <= n and keys[i + k * L:i + (k + 1) * L] == ph
+                   and ws[i + k * L]["s"] - ws[i + k * L - 1]["e"] <= LOOP_GAP):
+                k += 1
+            # the longest run of copies from i that is fast enough (a slow copy at its end does not
+            # hide a fast loop before it)
+            for c in range(k, LOOP_COPIES - 1, -1):
+                if c * L >= LOOP_RATE * (ws[i + c * L - 1]["e"] - ws[i]["s"]):
+                    best = max(best, c * L)
+                    break
+        if best:
+            found.append((i, i + best))
+            i += best
+        else:
+            i += 1
+    out = []
+    for a, b in found:
+        if out and a <= out[-1][1] and ws[a]["s"] - max(w["e"] for w in ws[out[-1][0]:out[-1][1]]) <= LOOP_GAP:
+            out[-1] = (out[-1][0], max(b, out[-1][1]))
+        else:
+            out.append((a, b))
+    return out
+
+
+def _gap_word(s, e):
+    return {"s": s, "e": e, "w": GAP_WORD, "p": 0.0, "gap": True}
 
 
 def _gaps(ws, lo, hi):
@@ -259,12 +332,20 @@ def merge(pieces_plan, piece_words):
     (each timed it on the other side), the side of the cut its average midpoint falls. A word only
     one piece heard keeps the midpoint rule (heard past its own stretch by one piece only: left out),
     unless confidence decides it (_trust, #221): a doubtful word loses to the other piece's confident
-    words nearby, and a confident word fills a gap where the other piece heard nothing it was sure of."""
+    words nearby, and a confident word fills a gap where the other piece heard nothing it was sure of.
+
+    Looped junk (find_loops) counts as doubtful whatever its probability. A loop in one piece's shared
+    audio hands all of the shared audio to the other piece. A loop no piece replaces (past the shared
+    audio, mid-piece, or in both pieces) becomes one GAP_WORD marker over its time: never kept as text,
+    never dropped silently."""
     last = len(pieces_plan) - 1
     words, keep = [], []
     for p, ws in zip(pieces_plan, piece_words):
         xs = sorted((dict(w, s=round(w["s"] + p["start"], 3), e=round(w["e"] + p["start"], 3)) for w in ws),
                     key=lambda w: w["s"])
+        for a, b in find_loops(xs):
+            for x in xs[a:b]:
+                x["_junk"] = True
         words.append(xs)
         keep.append([not ((_mid(x) < p["keep_from"] and p["i"] > 0) or (_mid(x) >= p["keep_to"] and p["i"] < last))
                      for x in xs])
@@ -279,6 +360,30 @@ def merge(pieces_plan, piece_words):
         A, B = [words[i][k] for k in ai], [words[i + 1][k] for k in bi]
         pairs = _align(A, B)
         ka, kb = [keep[i][k] for k in ai], [keep[i + 1][k] for k in bi]
+        loop_a = any(x.get("_junk") and lo <= _mid(x) <= hi for x in A)
+        loop_b = any(x.get("_junk") and lo <= _mid(x) <= hi for x in B)
+        if loop_a != loop_b:
+            # a loop in one piece's shared audio: the other piece's words win the shared audio as far as
+            # they reach, and its copy of every pair (Whisper's text around a loop is not trusted either).
+            # The looping piece keeps what it heard past the winner's last word (or before its first).
+            Y = B if loop_a else A
+            ys = [y for y in Y if lo <= _mid(y) <= hi and not y.get("_junk")]
+            span = (min(y["s"] for y in ys), max(y["e"] for y in ys)) if ys else None
+            for X, kx, win in ((A, ka, loop_b), (B, kb, loop_a)):
+                for k, x in enumerate(X):
+                    if not lo <= _mid(x) <= hi:
+                        continue
+                    if win:
+                        kx[k] = True
+                    elif span and span[0] <= _mid(x) <= span[1]:
+                        kx[k] = False
+            for a, b in pairs:
+                ka[a], kb[b] = loop_b, loop_a
+            for k, v in zip(ai, ka):
+                keep[i][k] = v
+            for k, v in zip(bi, kb):
+                keep[i + 1][k] = v
+            continue
         gaps = _trust(A, B, ka, kb, lo, hi, {a for a, _ in pairs}, {b for _, b in pairs})
         for k, v in zip(ai, ka):
             keep[i][k] = v
@@ -297,8 +402,44 @@ def merge(pieces_plan, piece_words):
             else:                                   # both dropped it: the side of its average midpoint
                 first = (_mid(words[i][a]) + _mid(words[i + 1][b])) / 2 < cut
             keep[i][a], keep[i + 1][b] = first, not first
-    out = [x for xs, ks in zip(words, keep) for x, k in zip(xs, ks) if k]
+    out = sorted((x for xs, ks in zip(words, keep) for x, k in zip(xs, ks) if k and not x.get("_junk")),
+                 key=lambda w: w["s"])
+    junk = [(x["s"], x["e"]) for xs in words for x in xs if x.get("_junk")]
+    out += [_gap_word(a, b) for a, b in _uncovered(junk, [(w["s"], w["e"]) for w in out])]
+    for x in out:
+        x.pop("_junk", None)
     return sorted(out, key=lambda w: w["s"])
+
+
+GAP_MIN = 0.5   # a stretch of loop no kept word covers, shorter than this, is not worth a marker
+
+
+def _union(spans, join):
+    out = []
+    for a, b in sorted(spans):
+        if out and a - out[-1][1] <= join:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
+def _uncovered(junk, speech):
+    """The time of the loops (any piece) that no kept word covers: loop spans joined across LOOP_GAP,
+    minus kept speech joined across pauses shorter than GAP_SECONDS. Stretches under GAP_MIN are left."""
+    cover = _union(speech, GAP_SECONDS)
+    out = []
+    for a, b in _union(junk, LOOP_GAP):
+        t = a
+        for c, d in cover:
+            if d <= t or c >= b:
+                continue
+            if c - t >= GAP_MIN:
+                out.append((round(t, 3), round(c, 3)))
+            t = max(t, d)
+        if b - t >= GAP_MIN:
+            out.append((round(t, 3), round(b, 3)))
+    return out
 
 
 class Store:
@@ -358,8 +499,51 @@ def transcribe_in_pieces(wav, workdir, transcribe, log=print, piece=None, overla
             continue
         cut(wav, p["start"], p["end"], current)
         words = transcribe(current)
-        store.save(p["i"], {"piece": p, "words": words})
-        log(f"piece {p['i'] + 1}/{len(pp)} done ({p['start']:.0f}-{p['end']:.0f} s, {len(words)} words)")
-    words = merge(pp, [store.load(p["i"])["words"] for p in pp])
+        words, loops = _retry_loops(wav, total, p, words, transcribe, os.path.join(store.dir, "retry.wav"), log)
+        store.save(p["i"], {"piece": p, "words": words, "loops": loops})
+        log(f"piece {p['i'] + 1}/{len(pp)} done ({p['start']:.0f}-{p['end']:.0f} s, {len(words)} words"
+            + (f", {len(loops)} loop(s), {sum(1 for x in loops if x['fixed'])} fixed" if loops else "") + ")")
+    saved = [store.load(p["i"]) for p in pp]
+    words = merge(pp, [d["words"] for d in saved])
+    fixed = sum(1 for d in saved for x in d.get("loops", []) if x["fixed"])
+    left = sum(len(find_loops(sorted(d["words"], key=lambda w: w["s"]))) for d in saved)
     return words, {"count": len(pp), "piece_seconds": piece, "overlap_seconds": overlap,
-                   "reused": reused, "folder": os.path.relpath(store.dir, os.path.dirname(workdir))}
+                   "reused": reused, "folder": os.path.relpath(store.dir, os.path.dirname(workdir)),
+                   "loops": {"found": fixed + left, "fixed": fixed,
+                             "gaps": sum(1 for w in words if w.get("gap"))}}
+
+
+def _retry_loops(wav, total, p, words, transcribe, scratch, log):
+    """Transcribe every loop in a fresh piece again from RETRY_SHIFTS seconds earlier (Whisper's first
+    window then starts elsewhere). A retry is used only when it hears words in the loop's time and has
+    no loop touching it (checked on the whole retry, not just that stretch). Only the loop's own words
+    are replaced; retry words that pair with the words kept around it are left out, so nothing comes
+    out twice. A loop no retry fixes is left for merge(), which keeps the other piece's words over it
+    or marks a gap. Returns (words, [{s, e, fixed: the shift that worked or None}], times from the
+    start of the audio)."""
+    words = sorted(words, key=lambda w: w["s"])
+    record = []
+    for ls, le in [(words[a]["s"], max(w["e"] for w in words[a:b])) for a, b in find_loops(words)]:
+        fixed = None
+        idx = [k for k, w in enumerate(words) if w["s"] >= ls and w["e"] <= le]
+        junk = {k for a, b in find_loops(words) for k in range(a, b) if a in idx or k in idx}
+        for shift in RETRY_SHIFTS:
+            a = max(0.0, p["start"] + ls - shift)
+            b = min(total, p["start"] + le + 3.0)
+            cut(wav, a, b, scratch)
+            got = sorted((dict(w, s=round(w["s"] + a - p["start"], 3), e=round(w["e"] + a - p["start"], 3))
+                          for w in transcribe(scratch)), key=lambda w: w["s"])
+            bad = [(got[i]["s"], max(w["e"] for w in got[i:j])) for i, j in find_loops(got)]
+            new = [w for w in got if ls <= _mid(w) <= le]
+            if not new or any(x < le + LOOP_GAP and y > ls - LOOP_GAP for x, y in bad):
+                continue
+            kept = [w for k, w in enumerate(words) if k not in junk]
+            near = [w for w in kept if ls - MATCH_SECONDS <= _mid(w) <= le + MATCH_SECONDS]
+            paired = {j for _, j in _align(near, new)}
+            words = sorted(kept + [w for j, w in enumerate(new) if j not in paired], key=lambda w: w["s"])
+            fixed = shift
+            break
+        record.append({"s": round(p["start"] + ls, 3), "e": round(p["start"] + le, 3), "fixed": fixed})
+        log(f"loop at {p['start'] + ls:.0f}-{p['start'] + le:.0f} s: "
+            + (f"fixed by a retry {fixed:g} s earlier" if fixed else "still a loop after retries"))
+    return words, record

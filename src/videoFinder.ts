@@ -19,11 +19,14 @@
  *   floor calendars, session days) and the floor transcript links with time-stamped Granicus video
  *   links from bill pages (#97). Granicus disallows robots: links only, built from data we hold.
  * - Senate video: none in the API. Off-by-default YouTube candidates (senateVideo.ts).
+ * - Senate floor moments (#155): each floor day's transcript text (the local copy's, else GET
+ *   /transcripts/{dateTime} with a key, at most MOMENT_LIVE_READS a call), cut into the blocks
+ *   where the bill or its same-as bill is read (floorBlocks.ts).
  */
 import type { ApiKey } from "./api.js";
 import { getBillForVotes } from "./bills.js";
 import { fetchMeetings, type CommitteeMeeting } from "./committees.js";
-import { listFloorTranscripts } from "./transcripts.js";
+import { listFloorTranscripts, getFloorTranscript } from "./transcripts.js";
 import { search } from "./search.js";
 import { isSummaryRecord } from "./detailLevel.js";
 import {
@@ -34,11 +37,13 @@ import {
   localCalendarDates,
   localCalendarsOn,
   localAssemblyFloorOn,
+  localGetFloorTranscript,
   sessionOf,
 } from "./db.js";
 import { siteAgendas, siteHearings, siteFloorCalendars, sessionDays, sessionWindow, normCommittee, apiPrintNo, partDate, oldest } from "./assemblySite.js";
 import { billNumber, findSenate, passagesIn, confirmedHighlights } from "./billDiscussion.js";
 import { senateVideoCandidates, senateVideoEnabled } from "./senateVideo.js";
+import { blocksFor, printsToFind, type FloorBlock } from "./floorBlocks.js";
 
 export type Chamber = "senate" | "assembly";
 export type EventKind = "floor_session" | "committee_meeting" | "public_hearing";
@@ -61,7 +66,18 @@ export type VideoEvent = {
   video: VideoLink[];
   where_video_lives?: string;
   missing: string[];
+  /** Senate floor only: where the bill was read in that day's transcript (#155). */
+  moments?: FloorMoment[];
 };
+
+/** A floor block, with its transcript's date and time when the day has more than one. */
+export type FloorMoment = FloorBlock & { transcript?: string };
+
+/** Live transcript reads for moments in one call: a day's transcript is up to about 900,000 characters. */
+export const MOMENT_LIVE_READS = 4;
+export const MOMENTS_NOTE =
+  "moments: where the bill was read in the Senate floor transcript, as the transcript's page:line. A debated or voted " +
+  "moment ends where its vote is announced; a laid-aside or read one runs to the next bill read, so it can take in other business.";
 
 /** Where each chamber's video lives, said when no link to the event is known. */
 export const ASSEMBLY_VIDEO_PAGE = "https://nyassembly.gov/av/";
@@ -375,6 +391,60 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
       const e = ev.get({ date: t.dateTime.slice(0, 10), chamber: "senate", kind: "floor_session" });
       add(e.record, { what: `floor transcript (${t.sessionType ?? "session"}, ${t.dateTime})`, tool: { name: "get_floor_transcript", arguments: { date_time: t.dateTime } } });
     }
+  }
+
+  // 5b. Floor moments (#155): where the bill (or its same-as or substitute) is read in each transcript.
+  const senateFloor = ev.all().filter((e) => e.chamber === "senate" && e.kind === "floor_session");
+  const dayRows = new Map<string, string[]>();
+  for (const e of senateFloor) {
+    for (const r of e.record) {
+      const dt = r.tool?.name === "get_floor_transcript" ? String(r.tool.arguments.date_time ?? "") : "";
+      if (dt && e.date) dayRows.set(e.date, [...(dayRows.get(e.date) ?? []), dt]);
+    }
+  }
+  if (dayRows.size) {
+    const prints = [...new Set([...printsToFind(b), bill.base, printNo])].filter((p) => billNumber(p));
+    if (rec.how !== "local full" && rec.how !== "live") {
+      notes.push(`Floor moments were looked for under ${bill.base} and its amendments only: its same-as bill needs the full bill record (an API key, or a local copy with full records).`);
+    }
+    const numbers = [...new Set(prints.map((p) => billNumber(p)!.number))];
+    // Days the bill was voted on or named come first, so a capped live read still covers them.
+    const weight = (e: VideoEvent) => (e.what_happened.some((w) => /^(Floor vote|Action|Named)/.test(w)) ? 0 : 1);
+    const order = senateFloor.filter((e) => e.date && dayRows.has(e.date)).sort((x, y) => weight(x) - weight(y) || x.date!.localeCompare(y.date!));
+    let liveReads = 0;
+    let read = 0;
+    const unread: string[] = [];
+    const failed: string[] = [];
+    for (const e of order) {
+      const dts = dayRows.get(e.date!)!;
+      const moments: FloorMoment[] = [];
+      for (const dt of dts) {
+        let text: string | null = null;
+        const local = (await localGetFloorTranscript(dt)) as Obj | null;
+        if (typeof local?.text === "string") {
+          text = local.text;
+          localCopy = true;
+        } else if (apiKey && liveReads < MOMENT_LIVE_READS) {
+          liveReads++;
+          try {
+            text = String(((await getFloorTranscript(apiKey, dt)) as Obj)?.text ?? "");
+            live = true;
+          } catch {
+            failed.push(dt);
+          }
+        } else if (apiKey) unread.push(dt);
+        if (text) read++;
+        if (!text || !numbers.some((n) => text!.includes(n))) continue;
+        for (const m of blocksFor(text, prints)) moments.push(dts.length > 1 ? { ...m, transcript: dt } : m);
+      }
+      if (moments.length) e.moments = moments;
+    }
+    if (unread.length) {
+      notes.push(`Floor moments: ${unread.length} transcript(s) not read, to keep to ${MOMENT_LIVE_READS} transcript requests (${unread.join(", ")}); get_floor_transcript reads them.`);
+    }
+    if (failed.length) notes.push(`Floor moments: the Senate's API did not return ${failed.length} transcript(s) (${failed.join(", ")}).`);
+    if (!read && !apiKey) notes.push("Floor moments: the local copy holds no text for these floor transcripts, and without NYS_LEGISLATION_API_KEY they cannot be read.");
+    if (senateFloor.some((e) => e.moments)) notes.push(MOMENTS_NOTE);
   }
 
   // 6. The Assembly: votes from the copy of its bill pages, agendas, floor transcripts and video.

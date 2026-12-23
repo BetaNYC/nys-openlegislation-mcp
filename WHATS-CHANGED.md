@@ -7,6 +7,13 @@ This page lists the changes to nys-openlegislation-mcp that a reader would notic
 
 To report a bug in this server or ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/nys-openlegislation-mcp/issues).
 
+## Unreleased: Where a bill was read and debated on the Senate floor
+
+- **Tags:** MCP
+- **What changed:** When your AI assistant asks where a bill came up, each New York State Senate floor session in the answer now lists the moments the bill was taken up that day, read from the Senate's own transcript: the page and line, the bill's calendar number, whether it was laid aside, debated or voted on, the vote, and the senators who spoke. A bill often passes the Senate under the Assembly's number for the same bill, and the moments say so: S10642 was debated as A11560 on June 4, 2026, on pages 7877 to 7938 of that day's transcript, and passed 44 to 16. A debate or vote ends at the line where the result is announced. Senate video still has no link to the minute.
+- **MCP version:** [nys-openlegislation-mcp 4.0.0](CHANGELOG.md)
+- **More detail:** [The floor moments issue](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/155)
+
 ## 2026-12-13: Assembly votes were missing and past districts were wrong; nine new tools
 
 - **Tags:** MCP, Data, Correction

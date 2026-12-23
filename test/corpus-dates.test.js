@@ -222,9 +222,11 @@ test("local search_members keeps the Senate's fullName and fills only a missing 
   const alpha = items.find((m) => m.memberId === 1);
   const bravo = items.find((m) => m.memberId === 2);
   assert.equal(alpha.fullName, "Senate's Name", "never overwrite the publisher's field");
-  assert.equal(alpha.betanyc, undefined, "nothing filled, nothing to say");
+  assert.ok(!alpha.betanyc?.filled?.includes("fullName"), "fullName not filled, so not named");
   assert.equal(bravo.fullName, "Filled Name");
-  assert.deepEqual(bravo.betanyc.filled, ["fullName"]);
+  assert.ok(bravo.betanyc.filled.includes("fullName"));
+  // Bench loop 2: sessions from the local copy, and a missing incumbent flag said.
+  assert.match(bravo.betanyc.left_out, /incumbent/);
 });
 
 test("a local list says its order is the local copy's own; a single item does not", { skip }, async () => {

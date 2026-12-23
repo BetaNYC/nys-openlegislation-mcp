@@ -264,6 +264,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   data when first asked": none does, so it says how one is built. A hearing's page number matching
   S161A was already fixed by #216; a test with the Senate's real highlight keeps it fixed.
 
+- **Bench loop 2: continuations that could not be followed, an agenda cut twice, member rows
+  silent about service** (#223, bench 2026-12-23). Each `rest` in `betanyc.cut.lists` of
+  `get_calendar` and `get_agenda` left out the record's own arguments (`year` with `calendar_no` or
+  `agenda_no`), so a client following it as printed was refused; every `rest` now has them. An
+  agenda too big even with one bill per list (agenda 3 of 2025: 12 committees with votes and roll
+  calls) went to the size backstop, which replaced `betanyc.cut` with a note giving the wrong count
+  kept, cut `betanyc.cut.lists` itself and hid half the committees. Such an agenda now shows every
+  committee with its bills, votes and roll calls left out, each named with the call that gives it,
+  and `betanyc.cut.committees` names every committee; the backstop keeps a cut a tool already made
+  whole, under `betanyc.cut.earlier`. `list_members` (with or without `district`) and
+  `search_members` left `sessionYearsServed` and `incumbent` out of an older summary row without a
+  word: `sessionYearsServed` now lists the sessions the local copy holds for the member (as
+  `get_member_profile` does), named in `betanyc.filled`, and a row with no `incumbent` flag says so
+  in `betanyc.left_out`; it is never guessed.
+
 - **The batch rewrote every finished video's manifest on the next night** (#198). The guest-name
   check (and dictionary candidates) run after a video is finished, so the first night's manifest
   left their files out and the next run's reconcile rewrote it. The manifest is now refreshed when

@@ -357,7 +357,7 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "list_members",
     description:
       "List Senate or Assembly members for a session, or who held a district, as summaries: " +
-      "ID, names, district, sessions served, incumbent (if current; false: left). Contact: get_member.",
+      "ID, names, district, sessions served, incumbent (if current; false: left; betanyc.left_out says when the record lacks it). Contact: get_member.",
     inputSchema: {
       additionalProperties: false,
       type: "object",

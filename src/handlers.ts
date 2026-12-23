@@ -621,7 +621,7 @@ async function callToolUncapped(
   async function recordAnswer(record: unknown, pick: RecordPick, render: (p: unknown) => Promise<CallToolResult | null>): Promise<CallToolResult | null> {
     const picked = pickRecord(record, pick);
     if ("error" in picked) return toolError(`${name}: ${picked.error}`, { secrets: [apiKey] });
-    return fitRecord(picked.record, pick.kind, pick.offset, render);
+    return fitRecord(picked.record, pick.kind, pick.offset, render, pick.id);
   }
 
   try {
@@ -1039,7 +1039,7 @@ async function callToolUncapped(
         const { year, calendar_no, section, offset } = parseArgs(name, {
           year: YEAR, calendar_no: WHOLE, section: ID("a section, such as THIRD_READING or active_list").optional(), offset: OFFSET,
         }, args);
-        const pick: RecordPick = { kind: "calendar", section, offset: offset ?? 0 };
+        const pick: RecordPick = { kind: "calendar", section, offset: offset ?? 0, id: { year, calendar_no } };
         const local = unlessSummary(await localGetCalendar(year, calendar_no), "calendar", sessionOf(year));
         // A record too big for one answer is shown slim, then with each list cut to fit (bench 2026-12-23).
         const localResp = isEmptyLocalResult(local) || local == null
@@ -1071,7 +1071,7 @@ async function callToolUncapped(
         const { year, agenda_no, committee, offset } = parseArgs(name, {
           year: YEAR, agenda_no: WHOLE, committee: ID("a committee name, such as Judiciary").optional(), offset: OFFSET,
         }, args);
-        const pick: RecordPick = { kind: "agenda", committee, offset: offset ?? 0 };
+        const pick: RecordPick = { kind: "agenda", committee, offset: offset ?? 0, id: { year, agenda_no } };
         const local = unlessSummary(await localGetAgenda(year, agenda_no), "agenda", sessionOf(year));
         const localResp = isEmptyLocalResult(local) || local == null
           ? await localResponse(local, "agendas")

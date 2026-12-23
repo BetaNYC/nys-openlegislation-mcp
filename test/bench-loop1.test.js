@@ -121,11 +121,11 @@ test("get_agenda: a big agenda is valid JSON under the budget, slim, and says ho
   const member = a.committeeAgendas.items[0].addenda.items[0].voteInfo.attendanceList.items[0].member;
   assert.deepEqual(Object.keys(member).sort(), ["districtCode", "fullName", "memberId", "shortName"]);
   const cut = a.betanyc.cut;
-  assert.match(cut.note, /call get_agenda with the committee and offset/);
+  assert.match(cut.note, /call get_agenda with the arguments its rest gives \(the committee and offset\)/);
   assert.equal(cut.lists.length, 3, "every committee's bills were cut");
   const judiciary = cut.lists.find((l) => l.list.startsWith("Judiciary"));
   assert.equal(judiciary.total, 60);
-  assert.deepEqual(judiciary.rest, { tool: "get_agenda", arguments: { committee: "Judiciary", offset: judiciary.shown } });
+  assert.deepEqual(judiciary.rest, { tool: "get_agenda", arguments: { year: 2025, agenda_no: 3, committee: "Judiciary", offset: judiciary.shown } });
   assert.equal(a.committeeAgendas.items.length, 3, "every committee is still listed");
 });
 
@@ -213,7 +213,7 @@ test("get_calendar: a 177-entry calendar is cut to fit, and section with offset 
   let c = json(r);
   const third = c.betanyc.cut.lists.find((l) => l.list === "floor calendar, THIRD_READING");
   assert.equal(third.total, 177);
-  assert.deepEqual(third.rest.arguments, { section: "THIRD_READING", offset: third.shown });
+  assert.deepEqual(third.rest.arguments, { year: 2025, calendar_no: 10, section: "THIRD_READING", offset: third.shown });
 
   r = await callTool(KEY, "get_calendar", { year: 2025, calendar_no: 10, section: "third reading", offset: third.shown });
   assert.ok(bytes(r) <= ANSWER_BUDGET);
@@ -253,7 +253,7 @@ test("list_members fills fullName and chamber from the row when the record lacks
   const g = rows.find((m) => m.memberId === 1229);
   assert.equal(g.fullName, "Andrew Gounardes");
   assert.equal(g.chamber, "SENATE");
-  assert.deepEqual(g.betanyc.filled, ["chamber", "fullName"]);
+  assert.deepEqual(g.betanyc.filled, ["chamber", "fullName", "sessionYearsServed"], "sessions from the local copy too (bench loop 2)");
   const a = rows.find((m) => m.memberId === 384);
   assert.equal(a.fullName, "Joseph P. Addabbo Jr.", "the Senate's own field wins");
   assert.equal(a.betanyc?.filled, undefined);

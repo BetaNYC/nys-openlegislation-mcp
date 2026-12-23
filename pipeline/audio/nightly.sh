@@ -1,67 +1,92 @@
 #!/bin/zsh
-# Nightly Senate audio job, for the transcription machine. Run it once a night (launchd:
-# launchd/audio-nightly.plist.example). Each step is skipped if it is already running.
-#   1. Look at the newest videos on the Senate's YouTube channel (one page, no login) and add
-#      this year's new ones to <year>/urls.txt.
-#   2. Start the paced downloader (download_retry_v2.sh) for this year if it is not running.
-#   3. Start the batch (run_all.py: words, voices, names, guest-name check, dictionary candidates)
-#      if it is not running.
-#   4. Put new civic dictionary candidates in a pull request on hearings-transcripts
-#      (dictionary_pr.sh). Runs even on a night YouTube shows a bot check.
-# Settings (environment): YTDLP (default yt-dlp on PATH), PLAYLIST_END (default 60).
-# Folders: SENATE_AUDIO_ROOT and SENATE_DIARIZE_HOME (folders.sh; required, no default: unset,
-# missing or empty stops the job with exit 2 and the reason on stderr and in nightly.log when that
-# folder is usable).
-# Log: <SENATE_DIARIZE_HOME>/nightly.log
+# Nightly Senate audio job, for the main machine. Run it once a night (launchd:
+# launchd/audio-nightly.plist.example).
+#   1. discover.py: list the Senate's YouTube channel (no login) back past the last video we know,
+#      and put each new video on its calendar year's urls.txt (the date in its title decides).
+#   2. download.py: download what is waiting in every year folder, paced, one YouTube job at a time
+#      (shared lock and cooldown, youtube_lock.py). Skipped after a bot check while listing.
+#   3. run_all.py: the batch (words, voices, names, guest-name check, dictionary candidates).
+#   4. dictionary_pr.sh: new civic dictionary candidates to a pull request on hearings-transcripts.
+# Steps 2 and 3 run in the background and can outlast this script; each logs its own exit code to
+# nightly.log when it ends. The launchd job must set AbandonProcessGroup, or launchd stops them
+# when this script exits (preflight.py checks it). A second nightly run that finds discovery
+# running stops at once (exit 10); a second downloader or batch exits at once and says so.
+#
+# Settings (environment): SENATE_DIARIZE_HOME and SENATE_AUDIO_ROOT (folders.sh; required, no
+# default: unset, missing or without its .pipeline-folder marker stops the job with exit 2 and the reason on stderr and in
+# nightly.log when that folder is usable), PIPELINE_PYTHON (default .venv/bin/python in SENATE_DIARIZE_HOME),
+# plus each script's own (YTDLP, COOKIES, CHANNEL_URL, YOUTUBE_LOCK, ...).
+# Log: <SENATE_DIARIZE_HOME>/nightly.log. Exit code: 0, or the first failure (1 discovery failed,
+# 2 a folder is missing, 3 bot check, 5 the dictionary step failed).
 set -u
+if [[ ! -r ${0:A:h}/folders.sh ]]; then   # copied without its helper: say so, never die on set -u
+  print -r -- "$(date '+%F %T') nightly: FAIL folders.sh is missing next to nightly.sh (${0:A:h}); copy it with the other scripts; nothing run" >&2
+  exit 2
+fi
 source "${0:A:h}/folders.sh"   # SENATE_AUDIO_ROOT, SENATE_DIARIZE_HOME, folders_problem
 if ! why=$(folders_problem); then
   # Say why where someone will look: stderr (the job's launchd log) and, if the pipeline folder is
-  # usable, nightly.log. An old-style job without the folder settings lands here.
+  # usable (set, present and marked), nightly.log. An old-style job without the settings lands here.
   msg="$(date '+%F %T') nightly: FAIL $why; nothing run"
   print -r -- "$msg" >&2
-  [[ -n $SENATE_DIARIZE_HOME && -d $SENATE_DIARIZE_HOME && -w $SENATE_DIARIZE_HOME ]] && print -r -- "$msg" >> "$SENATE_DIARIZE_HOME/nightly.log"
+  folders_problem SENATE_DIARIZE_HOME >/dev/null && [[ -w $SENATE_DIARIZE_HOME ]] && print -r -- "$msg" >> "$SENATE_DIARIZE_HOME/nightly.log"
   exit 2
 fi
-AUDIO=$SENATE_AUDIO_ROOT
 DIAR=$SENATE_DIARIZE_HOME
-YTDLP=${YTDLP:-yt-dlp}
-YEAR=$(date +%Y)
-log() { echo "$(date '+%F %T') $*" >> $DIAR/nightly.log; }
+AUDIO=$SENATE_AUDIO_ROOT
+PY=${PIPELINE_PYTHON:-$DIAR/.venv/bin/python}
+export SENATE_DIARIZE_HOME=$DIAR SENATE_AUDIO_ROOT=$AUDIO PIPELINE_PYTHON=$PY
+LOG=$DIAR/nightly.log
+log() { echo "$(date '+%F %T') $*" >> $LOG; }
+rc=0
+fail() { (( rc )) || rc=$1; }
 
-# 1. new videos for this year
-mkdir -p $AUDIO/$YEAR && touch $AUDIO/$YEAR/urls.txt
-before=$(wc -l < $AUDIO/$YEAR/urls.txt)
-"$YTDLP" --flat-playlist --playlist-end ${PLAYLIST_END:-60} --print "%(id)s	%(title)s" \
-    "https://www.youtube.com/@NYSenate/videos" 2> $DIAR/nightly.list.err |
-  while IFS=$'\t' read -r id title; do
-    [[ "$title" == *"/$YEAR"* ]] || continue                    # titles end with MM/DD/YYYY
-    grep -q -- "=$id\$" $AUDIO/$YEAR/urls.txt || echo "https://www.youtube.com/watch?v=$id" >> $AUDIO/$YEAR/urls.txt
-  done
-bot=0
-if grep -q -E "not a bot|Sign in to confirm|HTTP Error 429" $DIAR/nightly.list.err; then
-  log "list: YouTube bot check; skipping downloads tonight"; bot=1
-else
-  log "list: $(( $(wc -l < $AUDIO/$YEAR/urls.txt) - before )) new $YEAR videos"
+meaning() {   # download.py and run_all.py exit codes, in words
+  case $1 in
+    0) echo "finished" ;; 1) echo "some videos still pending or unresolved" ;;
+    2) echo "FAILED: a folder is missing" ;; 3) echo "bot check; cooling down" ;;
+    4) echo "FAILED: low disk" ;; 10) echo "another job holds the lock; not started" ;;
+    11) echo "cooling down after the last YouTube job; not started" ;;
+    130) echo "interrupted" ;; *) echo "FAILED (exit $1)" ;;
+  esac
+}
+
+log "nightly start"
+if [[ ! -d $AUDIO ]]; then
+  log "FAIL audio folder $AUDIO is missing (not mounted?); nothing run"
+  exit 2
 fi
 
-# 2. downloader
-if (( bot )); then
-  :
-elif pgrep -f download_retry > /dev/null; then
-  log "downloader already running"
-else
-  ( cd $AUDIO/$YEAR && YEAR=$YEAR FIRST_WAIT=0 nohup $DIAR/download_retry_v2.sh >> $AUDIO/$YEAR/retry.log 2>&1 < /dev/null & )
-  log "downloader started for $YEAR"
+# 1. discovery
+"$PY" "$DIAR/discover.py" >> $LOG 2>&1
+d=$?
+case $d in
+  0) ;;
+  10) log "nightly: another nightly run is in discovery; this one stops (nothing started)"; exit 10 ;;
+  3) log "discovery: YouTube bot check; downloads skipped tonight"; fail 3 ;;
+  *) log "discovery: FAILED (exit $d); downloading what is already queued"; fail $d ;;
+esac
+
+# 2. downloader, every year with pending videos
+if (( d != 3 )); then
+  ( "$PY" "$DIAR/download.py" >> $AUDIO/download.log 2>&1; c=$?; log "download: $(meaning $c)" ) &
+  dlpid=$!
+  disown
+  # let it take the lock before the batch looks, so the batch waits for downloads
+  for i in {1..50}; do
+    "$PY" "$DIAR/youtube_lock.py" --held && break
+    kill -0 $dlpid 2>/dev/null || break
+    sleep 0.2
+  done
 fi
 
 # 3. batch
-if pgrep -f "python run_all.py" > /dev/null; then
-  log "batch already running"
-else
-  ( cd $DIAR && nohup ./.venv/bin/python run_all.py >> run_all.log 2>&1 < /dev/null & )
-  log "batch started"
-fi
+( cd $DIAR && "$PY" run_all.py >> $DIAR/run_all.log 2>&1; c=$?
+  case $c in 0) log "batch: finished (see the unresolved line in run_all.log)" ;;
+             10) log "batch: already running; not started" ;;
+             *) log "batch: FAILED (exit $c)" ;; esac ) &!
 
 # 4. dictionary candidates -> pull request on hearings-transcripts
-if out=$($DIAR/dictionary_pr.sh 2>&1); then log "${out##*$'\n'}"; else log "dictionary: FAILED: ${out##*$'\n'}"; fi
+if out=$($DIAR/dictionary_pr.sh 2>&1); then log "${out##*$'\n'}"; else log "dictionary: FAILED: ${out##*$'\n'}"; fail 5; fi
+log "nightly: steps started"
+exit $rc

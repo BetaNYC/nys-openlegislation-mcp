@@ -16,7 +16,6 @@ import folders
 folders.require()
 import numpy as np
 from scipy.cluster.hierarchy import linkage, fcluster
-
 H = folders.diarize_home()
 ap = argparse.ArgumentParser()
 ap.add_argument("id"); ap.add_argument("--thr", type=float, default=0.6); ap.add_argument("--emb", default="titanet")

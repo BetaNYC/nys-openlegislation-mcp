@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Nightly Senate audio job (nightly.sh) at 9:30 pm. Copy to ~/Library/LaunchAgents/<label>.plist,
-     replace org.example.audio-nightly with your own label, PIPELINE_DIR with the folder holding the
-     scripts (SENATE_DIARIZE_HOME) and AUDIO_DIR with the audio folder (SENATE_AUDIO_ROOT), then:
+<!-- Nightly Senate audio job (nightly.sh) at 9:30 pm, on the main machine only. Copy to
+     ~/Library/LaunchAgents/<label>.plist, replace org.example.audio-nightly with your own label,
+     PIPELINE_DIR with the folder holding the scripts (SENATE_DIARIZE_HOME), AUDIO_DIR with the
+     audio folder (SENATE_AUDIO_ROOT) and COOKIE_FILE with the YouTube cookie file (or delete that
+     key to download signed out), check the job with preflight.py, then:
        launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist -->
 <plist version="1.0">
 <dict>
@@ -14,7 +16,13 @@
     <key>SENATE_DIARIZE_HOME</key><string>PIPELINE_DIR</string>
     <key>SENATE_AUDIO_ROOT</key><string>AUDIO_DIR</string>
     <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>COOKIES</key><string>COOKIE_FILE</string>
+    <!-- Every YouTube job on this login must use the same two files (youtube_lock.py). -->
+    <key>YOUTUBE_LOCK</key><string>AUDIO_DIR/.youtube.lock</string>
+    <key>YOUTUBE_COOLDOWN</key><string>AUDIO_DIR/.youtube.cooldown</string>
   </dict>
+  <!-- nightly.sh starts the downloader and the batch in the background and exits: keep them. -->
+  <key>AbandonProcessGroup</key><true/>
   <key>StartCalendarInterval</key>
   <dict><key>Hour</key><integer>21</integer><key>Minute</key><integer>30</integer></dict>
   <key>StandardOutPath</key><string>PIPELINE_DIR/nightly.launchd.log</string>

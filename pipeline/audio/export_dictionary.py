@@ -18,6 +18,10 @@ Rules:
     A pair whose right spelling is a name is added only when the name is a State legislator in
     terms.csv (kinds state-senator, state-assembly-member). Other name pairs are left out and
     counted in the summary.
+  * Only sessions whose date is known are used: out/<id>.meta.json must give an event_date with a
+    stated source (date_source "title" or "granicus") equal to the date the candidates were made
+    for. A .dict.json from an older version that went by a guessed date (the upload day) is left
+    out, and the summary says how many and why.
   * Columns are the file's own: heard, correct, note, added_by, added. `note` gives the count,
     the sessions, a YouTube link a few seconds before the first example, and the page and line of
     the Senate's official transcript.
@@ -114,6 +118,42 @@ def note(p: dict) -> str:
             f"(transcript of {date}, page {page}, line {line})")
 
 
+KNOWN_DATE_SOURCES = ("title", "granicus")
+
+
+def load_sessions(out_dir: str) -> tuple[list[dict], collections.Counter]:
+    """Every <id>.dict.json whose date is known (see Rules), and a count of those left out, by why."""
+    files, left_out = [], collections.Counter()
+    for f in sorted(glob.glob(os.path.join(out_dir, "*.dict.json"))):
+        try:
+            with open(f) as fh:
+                d = json.load(fh)
+        except (OSError, ValueError):
+            left_out["unreadable"] += 1
+            continue
+        try:
+            with open(os.path.join(out_dir, f"{d.get('video_id')}.meta.json")) as fh:
+                meta = json.load(fh)
+        except (OSError, ValueError):
+            left_out["no metadata"] += 1
+            continue
+        if not meta.get("event_date") or meta.get("date_source") not in KNOWN_DATE_SOURCES:
+            left_out["date not known"] += 1
+        elif meta["event_date"] != d.get("date"):
+            left_out["date differs from the metadata"] += 1
+        else:
+            files.append(d)
+    return files, left_out
+
+
+def summary(files, rows, skipped, left_out) -> str:
+    s = f"sessions {len(files)}; new rows {len(rows)}; skipped {dict(skipped)}"
+    if left_out:
+        s += (f"; left out {sum(left_out.values())} session file(s) whose date is not known"
+              f" ({', '.join(f'{k}: {v}' for k, v in sorted(left_out.items()))})")
+    return s
+
+
 def plan(pairs: dict[str, dict], *, existing: set[str], exported: set[str], legislators: set[str],
          min_count: int) -> tuple[list[dict], collections.Counter]:
     skipped: collections.Counter = collections.Counter()
@@ -139,14 +179,14 @@ def main() -> None:
     ap.add_argument("--dry-run", action="store_true")
     A = ap.parse_args()
     dict_dir = os.path.expanduser(A.dict)
-    files = [json.load(open(f)) for f in sorted(glob.glob(f"{H}/out/*.dict.json"))]
+    files, left_out = load_sessions(f"{H}/out")
     exported = set(json.load(open(STATE))) if os.path.exists(STATE) else set()
     new, skipped = plan(aggregate(files), existing=existing_keys(dict_dir), exported=exported,
                         legislators=legislator_tokens(dict_dir), min_count=A.min_count)
     today = dt.date.today().isoformat()
     rows = [{"heard": p["heard"], "correct": p["correct"], "note": note(p), "added_by": ADDED_BY,
              "added": today} for p in new]
-    print(f"sessions {len(files)}; new rows {len(rows)}; skipped {dict(skipped)}")
+    print(summary(files, rows, skipped, left_out))
     if A.dry_run or not rows:
         for r in rows[:30]:
             print(f"  {r['heard']} -> {r['correct']}")

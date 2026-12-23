@@ -168,7 +168,16 @@ export function validateManifest(m) {
 export const GROWS_BY_DESIGN = new Set([
   "assembly_bill_reads", "assembly_votes", "assembly_vote_members", "assembly_memos",
   "assembly_transcripts", "assembly_transcript_bills", // #97: filled as the bill pages link them
+  // #199: machine transcripts arrive in batches as the backlog is transcribed.
+  "video_sittings", "video_recordings", "machine_transcripts", "machine_transcript_segments",
 ]);
+
+/**
+ * Tables whose count follows another table's rows and may drop for a good reason, so a smaller
+ * count is noted, not failed: a re-transcribed recording can have fewer segments (#199). The table
+ * they follow (machine_transcripts) is still judged.
+ */
+export const MAY_SHRINK = new Set(["machine_transcript_segments"]);
 
 /**
  * Row-count floors against the previous release (the charter repo's rule): no table may shrink
@@ -183,7 +192,8 @@ export function compareRowCounts(previous, next, { allowSizeChange = false, maxG
   for (const [table, before] of Object.entries(previous ?? {})) {
     if (!(table in (next ?? {}))) { findings.push(`table ${table} is gone (had ${before} rows)`); continue; }
     const after = next[table];
-    if (after < before) findings.push(`table ${table} shrank from ${before} to ${after} rows`);
+    if (after < before && MAY_SHRINK.has(table)) notes.push(`table ${table} has fewer rows, ${before} to ${after} (allowed: re-transcribed recordings)`);
+    else if (after < before) findings.push(`table ${table} shrank from ${before} to ${after} rows`);
     else if (before >= minRowsForGrowth && !GROWS_BY_DESIGN.has(table) && after > before * maxGrowth) findings.push(`table ${table} grew from ${before} to ${after} rows, more than ${maxGrowth} times`);
   }
   for (const table of Object.keys(next ?? {})) if (!(table in (previous ?? {}))) notes.push(`table ${table} is new (${next[table]} rows)`);

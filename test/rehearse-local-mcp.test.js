@@ -36,6 +36,12 @@ test("the local MCP rehearsal passes every check (quick form)", { skip, timeout:
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /PASS offline: no process asked the network \(fetch, http, https, net, tls, curl, wget\)/);
     assert.match(r.stdout, /PASS reject: after the damaged database: the running server answers with generation A/);
+    // #199: machine transcripts imported, asked, refused when corrupt, and rolled back.
+    assert.match(r.stdout, /PASS machine transcripts: a repeat import is a no-op/);
+    assert.match(r.stdout, /PASS machine transcripts: the Assembly floor clip gives the Granicus clip and its offset/);
+    assert.match(r.stdout, /PASS machine transcripts: the joint budget hearing, asked from the assembly side, is one sitting with both recordings/);
+    assert.match(r.stdout, /PASS reject: a corrupt machine-transcript generation is refused whole, nothing written/);
+    assert.match(r.stdout, /PASS rollback: generation A's machine transcripts answer; the B-only one is gone/);
   } finally {
     rmSync(parent, { recursive: true, force: true });
   }

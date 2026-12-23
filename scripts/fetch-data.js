@@ -54,6 +54,7 @@ import { SCHEMA_VERSION } from "./lib/corpus-schema.js";
 import { ensureAssemblyTables } from "./lib/assembly-store.js";
 import { ensureAssemblyTranscriptTables } from "./assembly/store-transcripts.js";
 import { ensureAssemblySchema } from "./lib/assembly-site-store.js";
+import { ensureMachineTranscriptTables } from "./lib/machine-transcripts.js";
 
 let Database;
 try {
@@ -273,6 +274,7 @@ ensureColumn("law_sections", "repealed_date", "TEXT"); // set by sync.js from /l
 ensureAssemblyTables(db); // schema 3: filled by scripts/fetch-assembly-bills.js
 ensureAssemblyTranscriptTables(db); // schema 3: filled by scripts/fetch-assembly-transcripts.js (#97)
 ensureAssemblySchema(db); // schema 3: the nyassembly.gov tables, filled by fetch-assembly-site.js
+ensureMachineTranscriptTables(db); // schema 4: machine transcripts, filled only by import-machine-transcripts.js (#199)
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

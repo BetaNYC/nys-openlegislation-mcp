@@ -56,6 +56,7 @@
     "test": "npm run build && node --test test/*.test.js",
     "test:live": "npm run build && node --test test/live/*.test.js",
     "eval": "npm run build && node eval/run.js",
+    "rehearse": "npm run build && node scripts/rehearse-local-mcp.js",
     "mutate": "env -u NYS_LEGISLATION_API_KEY -u NYS_CORPUS_DB stryker run"
   },
   "dependencies": {

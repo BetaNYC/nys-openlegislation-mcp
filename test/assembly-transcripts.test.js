@@ -279,3 +279,34 @@ test("find_bill_discussion: an Assembly bill's floor days, with the anchor, vide
   assert.equal(bad.isError, true);
   assert.match(text(bad), /not a Senate \(S\) or Assembly \(A\) bill print number/);
 });
+
+// ─── revalidation window reads the New York day (#177 review, round 2) ──────
+
+test("revalidation window: 10 p.m. Dec 31 in New York still counts Dec 17 inside 14 days", { skip }, async () => {
+  const { mock } = await import("node:test");
+  const db = new Database(":memory:");
+  store.ensureAssemblyTranscriptTables(db);
+  db.prepare(`INSERT INTO assembly_transcripts (session, file_name, date, html_url, fetched_at)
+              VALUES (2025, '12-17-26', '2026-12-17', 'https://example.test/12-17-26.html', '2026-12-18T00:00:00Z')`).run();
+  // 03:00 UTC on Jan 1, 2027 is 10 p.m. on Dec 31, 2026 in New York.
+  mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-01T03:00:00Z") });
+  try {
+    const todo = store.transcriptsToRead(db, { revalidateDays: 14 });
+    assert.deepEqual(todo.map((f) => f.file_name), ["12-17-26"]);
+  } finally {
+    mock.timers.reset();
+    db.close();
+  }
+});
+
+test("revalidation window: the run's own clock (now) picks the New York day, not the UTC one", { skip }, async () => {
+  const db = new Database(":memory:");
+  store.ensureAssemblyTranscriptTables(db);
+  db.prepare(`INSERT INTO assembly_transcripts (session, file_name, date, html_url, fetched_at)
+              VALUES (2025, '12-1-26', '2026-12-01', 'https://example.test/12-1-26.html', '2026-12-02T00:00:00Z')`).run();
+  const asked = [];
+  const fetcher = { async get(url) { asked.push(url); throw new AssemblyStopError("stop here in this test", { url, kind: "blocked" }); } };
+  await fetchAssemblyTranscripts({ db, fetcher, keepText: false, revalidateDays: 14, now: () => new Date("2026-12-16T03:00:00Z") }); // 10 p.m. Dec 15 in New York
+  db.close();
+  assert.deepEqual(asked, ["https://example.test/12-1-26.html"]);
+});

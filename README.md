@@ -401,13 +401,15 @@ Exit codes: `0` installed, already current, or a dry run passed; `1` a check fai
 
 ### Rollback
 
-The previous corpus stays in the data folder; older ones move to `data/.trash/`, which nothing empties for you. Each is about 1.1 GB, so empty `.trash/` when you no longer need those copies. To go back one build, point the symlink back (the same single rename the script uses):
+The previous corpus stays in the data folder; older ones move to `data/.trash/`, which nothing empties for you. Each is about 1.1 GB, so empty `.trash/` when you no longer need those copies. To go back one build, point the symlink back (the same single rename the script uses). The `build_id` already starts with `corpus-`, so the file is `<build_id>.db`; the command refuses a file that is not there:
 
 ```bash
-node scripts/lib/corpus-release.js swap data/corpus.db corpus-<previous build_id>.db   # then restart the server
+node scripts/lib/corpus-release.js swap data/corpus.db <previous build_id>.db   # e.g. corpus-2026-12-21-abc1234.db; then restart the server
 ```
 
 The next `pull-corpus.sh` moves forward again to the newest release (it reuses the file already there if it matches).
+
+After an approved deploy, read the new release back and, on a mismatch, roll the server version and the corpus back together: [docs/runbooks/corpus-read-back-and-rollback.md](docs/runbooks/corpus-read-back-and-rollback.md). `npm run rehearse` runs the whole path offline first (see [Tests](#tests)).
 
 ### Roster snapshots (reviewed by a person)
 
@@ -626,6 +628,8 @@ Once connected to Claude Desktop, you can ask:
 
 NYS legislative sessions run in two-year cycles beginning in odd-numbered years. The current session is **2025** (covering 2025–2026). When no session year is specified, tools default to the current session.
 
+"Current" is read from the New York date, never the host's time zone (#197): on a server set to UTC, 10 p.m. on December 31, 2026 in New York is still session 2025. The rule lives in one helper per language, all checked against one fixture of dates ([`test/fixtures/session-clock.json`](test/fixtures/session-clock.json)): [`src/sessionClock.ts`](src/sessionClock.ts) for the server, [`scripts/lib/session-clock.js`](scripts/lib/session-clock.js) for the corpus scripts, and [`pipeline/common/session_clock.py`](pipeline/common/session_clock.py) for the video pipeline. Each also builds one data key for a video record: `session_year` (odd), `event_date` (New York date), `calendar_year`, `chamber` (`senate`, `assembly` or `joint`), `kind` (`floor`, `committee`, `hearing` or `event`), `session_type`, `source_id` (`yt:<id>` or `granicus:<clip>`), `term_year` (1 or 2, and none outside the term) and, for budget hearings, `fiscal_year`. Agendas, calendars and floor transcripts are numbered by calendar year: a 2028 calendar lists 2027 bills.
+
 ### New session (January 2027)
 
 On January 1, 2027 the current session becomes 2027 by itself: every tool asked without a year asks for 2027, and `fetch-data.js` adds 2027 to the sessions it fetches. Nothing deletes 2025 rows; they stay as history.
@@ -680,6 +684,8 @@ npm run test:live   # real calls to the NYS Open Legislation API; needs a key
 Offline tests use real API answers recorded in `test/fixtures/live/` (by `node test/live/record-fixtures.js plan.json`, which never saves the key) and served by `test/helpers/fixtures.js`. `npm run mutate` runs mutation testing with Stryker (`stryker.config.json`; about 20 minutes; report in `reports/mutation/`). The 2026 hardening pass, with its coverage matrix and scores, is in [docs/testing/2026-12-hardening-report.md](docs/testing/2026-12-hardening-report.md).
 
 `npm run eval` runs the evaluation set in `eval/questions.json`: 12 questions a person would ask (who sponsored a bill, how a member voted, the second page of a listing, which link to cite for a law article), each with a known answer, written before scoring. It runs offline: each answer comes from a fixture copied from the example responses in the API's own documentation, so it checks that each tool sends the documented request path and parameters, passes through the fields the question asks about (a sponsor, a status, a vote) from the fixture, and ends with the right paging line and source line, and that bad requests fail with the right error. It does not check a fact against the live service, and it does not test a model's choice of tool. Results go to `eval/runs/`. `npm test` runs the same set (`test/eval.test.js`), and `test/stdout.test.js` checks that the server writes only protocol messages to stdout.
+
+`npm run rehearse` is the local release rehearsal (#191): offline, inside a new scratch folder, it imports generated data into an explicit scratch database (twice, to show a repeat import changes nothing), packages it with `build-release.js`, installs it with `pull-corpus.sh --from-dir`, starts the built server over stdio with `NYS_CORPUS_DB` pointing at it, and asks all five of `search_bills`, `get_bill`, `find_video_by_date`, `find_bill_video` (with no session, so the default is tested) and `about_data`, plus the server's reported version, on a frozen clock on December 31 and January 1 of 2027, 2028 and 2029, under `TZ=UTC` and `TZ=America/New_York`. A repeat import an hour later must leave every row and the sync watermark as they were. Three bills share the number S11 (the recorded 2025 bill and synthetic 2027 and 2029 bills, each with its own actions; the 2027 one has an action in 2028). It then offers two corrupt generations (a bad checksum; a damaged database with good checksums), which must be refused for that reason while a server started earlier keeps answering with the first, and finally installs a good second generation with a record only it has, reads it back by `build_id`, and rolls back with the runbook's command (a missing file, the link itself or a folder is refused). It runs one server version, so it rehearses a data rollback, not a code rollback. The bills are list summaries, as the bill list gives them, so the link from a bill to the calendars and agendas that list it is not rehearsed here; the shared clock fixture checks that a 2028 calendar or agenda belongs to session 2027. In every child, `fetch`, `http`/`https` requests and `net`/`tls` connections are refused and counted, and `curl` and `wget` on its PATH are stubs that do the same. `npm test` runs a quick form of it (`test/rehearse-local-mcp.test.js`; needs `zstd`).
 
 This split exists because the previous arrangement gated the live test on the API key being present, which meant a machine configured to *run* this server also made live requests on a plain `npm test`. Having a key is not the same as intending to use it.
 

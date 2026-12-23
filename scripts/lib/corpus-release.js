@@ -39,7 +39,7 @@
 
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, lstatSync, readFileSync, renameSync, symlinkSync, unlinkSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { isMain } from "./is-main.js";
 
 export const MANIFEST_FORMAT = 1;
@@ -371,6 +371,19 @@ async function main(argv) {
       return problems.length ? 1 : 0;
     }
     case "swap": {
+      // The target must be a regular database file beside the link, not the link itself, another
+      // link or a folder: anything else leaves corpus.db dangling or looping, with no copy to serve.
+      const target = resolve(dirname(pos[0] ?? "."), pos[1] ?? "");
+      let regular = false;
+      try {
+        regular = lstatSync(target).isFile();
+      } catch {
+        regular = false;
+      }
+      if (!pos[0] || !pos[1] || resolve(pos[0]) === target || dirname(target) !== resolve(dirname(pos[0])) || !regular) {
+        console.error(`corpus-release: swap: ${pos[1]} is not a corpus file beside ${pos[0]}; nothing changed`);
+        return 1;
+      }
       swapSymlink(pos[0], pos[1]);
       return 0;
     }

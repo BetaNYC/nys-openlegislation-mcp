@@ -20,6 +20,7 @@
  * Floor-vote names are short names cut at 15 characters.
  */
 
+import { sessionYearOf } from "../../lib/session-clock.js";
 import {
   ContractError, contract, attr, elements, links, mainContent, preText, tableRows, text, usDateToIso,
 } from "../html.js";
@@ -45,7 +46,7 @@ const KEY_TO_SECTION = Object.fromEntries(Object.entries(BILL_SECTIONS).map(([s,
 export function billPageUrl(printNo, session, sections = ["summary", "actions", "committeeVotes", "floorVotes", "memo"]) {
   const m = /^([AS])0*(\d{1,5})$/i.exec(String(printNo).trim());
   if (!m) throw new Error(`not an Assembly or Senate base print number: ${printNo}`);
-  const term = Number(session) % 2 === 0 ? Number(session) - 1 : Number(session);
+  const term = sessionYearOf(Number(session));
   const flags = sections.map((k) => {
     const s = KEY_TO_SECTION[k];
     if (!s) throw new Error(`unknown bill page section: ${k}`);

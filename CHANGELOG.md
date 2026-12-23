@@ -7,7 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`pipeline/audio/`: Senate video audio scripts** (#172). The batch scripts that download
+  Senate YouTube audio, transcribe it locally (mlx-whisper), group voices (TitaNet via
+  sherpa-onnx) and name speakers from cues, the official floor transcript and a voiceprint
+  library. Runs outside the server; not in the npm package. Saved as they ran on 2026-12-18;
+  machine names and the cookie file path come from environment settings.
+- **`pipeline/audio/verify_guests.py`: guest names checked against official lists** (#172).
+  Nominee and witness names heard in committee video are matched to the floor transcript's
+  nomination list and to public hearing speaker labels, by spelling and sound. A match keeps
+  the official spelling with its page and line; anything else stays unverified. Each named
+  turn now also says where its name came from (`name_source`). Tests in
+  `test_verify_guests.py`.
+- **`pipeline/audio/nightly.sh`: nightly job** (#172). Adds this year's new Senate channel
+  videos to the download list, then starts the paced downloader and the batch if they are
+  not running. A launchd example runs it at 9:30 pm. The downloader and batch now handle any
+  year, not only 2025 and 2026.
+
 ### Fixed
+
+- **Audio batch: video ids that start with "-" no longer loop forever** (#172). The id was
+  read as an option (`-h`), so the naming step printed its help, exited without output, and
+  the batch retried the same video. The id now comes after `--`, and a step that writes no
+  output counts as failed.
 
 - **Corpus build: the Assembly resolutions calendar no longer fails the nyassembly.gov step**
   (#145). `fetch-assembly-site` rejected floor calendar 903 ("ASSEMBLY RESOLUTIONS Wednesday

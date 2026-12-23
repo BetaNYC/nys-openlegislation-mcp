@@ -1,0 +1,45 @@
+#!/bin/zsh
+# Nightly Senate audio job, for the transcription machine. Run it once a night (launchd:
+# launchd/senate-audio-nightly.plist.example). Each step is skipped if it is already running.
+#   1. Look at the newest videos on the Senate's YouTube channel (one page, no login) and add
+#      this year's new ones to <year>/urls.txt.
+#   2. Start the paced downloader (download_retry_v2.sh) for this year if it is not running.
+#   3. Start the batch (run_all.py: words, voices, names, guest-name check) if it is not running.
+# Settings (environment): YTDLP (default yt-dlp on PATH), PLAYLIST_END (default 60).
+# Log: ~/senate-diarize/nightly.log
+set -u
+AUDIO=~/senate-audio
+DIAR=~/senate-diarize
+YTDLP=${YTDLP:-yt-dlp}
+YEAR=$(date +%Y)
+log() { echo "$(date '+%F %T') $*" >> $DIAR/nightly.log; }
+
+# 1. new videos for this year
+mkdir -p $AUDIO/$YEAR && touch $AUDIO/$YEAR/urls.txt
+before=$(wc -l < $AUDIO/$YEAR/urls.txt)
+"$YTDLP" --flat-playlist --playlist-end ${PLAYLIST_END:-60} --print "%(id)s	%(title)s" \
+    "https://www.youtube.com/@NYSenate/videos" 2> $DIAR/nightly.list.err |
+  while IFS=$'\t' read -r id title; do
+    [[ "$title" == *"/$YEAR"* ]] || continue                    # titles end with MM/DD/YYYY
+    grep -q -- "=$id\$" $AUDIO/$YEAR/urls.txt || echo "https://www.youtube.com/watch?v=$id" >> $AUDIO/$YEAR/urls.txt
+  done
+if grep -q -E "not a bot|Sign in to confirm|HTTP Error 429" $DIAR/nightly.list.err; then
+  log "list: YouTube bot check; skipping downloads tonight"; exit 0
+fi
+log "list: $(( $(wc -l < $AUDIO/$YEAR/urls.txt) - before )) new $YEAR videos"
+
+# 2. downloader
+if pgrep -f download_retry > /dev/null; then
+  log "downloader already running"
+else
+  ( cd $AUDIO/$YEAR && YEAR=$YEAR FIRST_WAIT=0 nohup $DIAR/download_retry_v2.sh >> $AUDIO/$YEAR/retry.log 2>&1 < /dev/null & )
+  log "downloader started for $YEAR"
+fi
+
+# 3. batch
+if pgrep -f "python run_all.py" > /dev/null; then
+  log "batch already running"
+else
+  ( cd $DIAR && nohup ./.venv/bin/python run_all.py >> run_all.log 2>&1 < /dev/null & )
+  log "batch started"
+fi

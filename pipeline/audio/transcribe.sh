@@ -1,0 +1,32 @@
+#!/bin/zsh
+# Send downloaded Senate audio to Deepgram Nova-3. One JSON per video in transcripts/.
+# Skips files already done. Loops until both downloaders finish and nothing is left.
+set -u
+cd ~/senate-audio
+HDR=~/.config/senate-audio/dg-header   # key in a 600 file, not on the command line
+Q="model=nova-3&language=en&diarize=true&smart_format=true&punctuate=true&paragraphs=true&utterances=true"
+one() {
+  local f=$1 id=${${1:t}%.*}
+  local out=transcripts/$id.json
+  [[ -s $out ]] && return 0
+  [[ -e failed/$id ]] && return 0
+  grep -q " $id\$" ${f:h}/done.txt 2>/dev/null || return 0
+  for try in 1 2; do
+    curl -s --max-time 3600 -X POST -H @$HDR -H "Content-Type: audio/mp4" \
+      --data-binary @$f "https://api.deepgram.com/v1/listen?$Q" -o $out.tmp
+    if python3 -c "import json,sys;d=json.load(open(sys.argv[1]));assert d[\"results\"][\"channels\"]" $out.tmp 2>/dev/null; then
+      mv $out.tmp $out
+      echo "$(date +%F\ %T) ok $id $(python3 -c "import json,sys;print(round(json.load(open(sys.argv[1]))[\"metadata\"][\"duration\"]/60,1))" $out) min"
+      return 0
+    fi
+    echo "$(date +%F\ %T) fail $id try $try: $(head -c 300 $out.tmp)"; sleep 30
+  done
+  mv $out.tmp failed/$id; return 1
+}
+while true; do
+  for f in 2026/*.m4a(N) 2025/*.m4a(N); do one $f; done
+  pgrep -f "yt-dlp -a urls.txt|download_retry" >/dev/null || break
+  sleep 120
+done
+for f in 2026/*.m4a(N) 2025/*.m4a(N); do one $f; done
+echo "$(date +%F\ %T) all done"

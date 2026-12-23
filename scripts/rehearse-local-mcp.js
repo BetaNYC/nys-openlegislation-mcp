@@ -8,6 +8,10 @@
  *      (generated replies; no network). Two bills share the number S11: session 2025 and a
  *      synthetic session 2027 copy. One 2027 floor transcript, one 2028 floor calendar. A second
  *      identical import must leave every table's rows the same (a repeat import is a no-op).
+ *  1b. Machine transcripts (#199). import-machine-transcripts.js imports the fixture exports
+ *      (test/fixtures/machine-transcripts: a Senate floor day, an Assembly floor clip, a joint
+ *      budget hearing with two recordings) into the same explicit scratch database, twice: the
+ *      second import must change nothing.
  *   2. Package. build-release.js turns it into a corpus release (generation = build_id), and
  *      pull-corpus.sh --from-dir installs it as <scratch>/data/corpus.db, the way a host does.
  *      Installing the same release again must change nothing. The freshness check is skipped
@@ -16,19 +20,20 @@
  *      at that corpus, no API key, and a preload that refuses every network request. It is
  *      asked search_bills, get_bill, find_video_by_date, find_bill_video and about_data, on a
  *      frozen clock on Dec 31 and Jan 1 for 2027, 2028 and 2029, under TZ=UTC and
- *      TZ=America/New_York.
+ *      TZ=America/New_York. The machine transcripts are asked for the Senate day, the Assembly
+ *      clip and the joint hearing from both chambers: labeled "machine transcript", apart from
+ *      the official events, with links that open YouTube at the second and give the Granicus
+ *      clip with its offset.
  *   4. Reject. A second generation with a bad checksum, then one whose database fails
  *      PRAGMA quick_check, must be refused by pull-corpus.sh, while corpus.db still points at
  *      the first and a server started before the attempt still answers with the first
- *      generation's build_id.
- *   5. Promote and roll back. A good second generation installs and is read back by build_id;
- *      pointing corpus.db back at the first (docs/runbooks/corpus-read-back-and-rollback.md) is
- *      read back too.
- *
- * Adding a machine-transcript import later (#199): add a step between 1 and 2 that writes into
- * the same explicit scratch database (never a default path; `scratchPath` refuses anything
- * outside the scratch folder), run it twice and compare `tableDigest` (a repeat import must be
- * a no-op), and let step 4's corrupt-generation checks cover its tables.
+ *      generation's build_id. A corrupt machine-transcript export generation (a file that no
+ *      longer matches its manifest) is refused by the importer with nothing written, while the
+ *      running server keeps answering the first generation's machine transcripts.
+ *   5. Promote and roll back. A good second generation installs and is read back by build_id,
+ *      with its one B-only machine transcript; pointing corpus.db back at the first
+ *      (docs/runbooks/corpus-read-back-and-rollback.md) is read back too, and the B-only machine
+ *      transcript is gone again.
  *
  * Usage:
  *   node scripts/rehearse-local-mcp.js [--scratch=<new empty folder>] [--quick]
@@ -49,6 +54,8 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { frozenClockPreload, importFlag } from "./lib/frozen-clock.js";
+import { dataKey } from "./lib/session-clock.js";
+import { contentSha256, exportFileName, writeGenerationManifest } from "./lib/machine-transcripts.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -255,6 +262,36 @@ function pullCorpus(fromDir, frozen) {
     childEnv({ frozen }), "pull-corpus");
 }
 
+/** Machine-transcript import (#199) into an explicit scratch database, from a scratch folder. */
+function importMachine(dbPath, fromDir, frozen) {
+  return run(process.execPath, [join(ROOT, "scripts", "import-machine-transcripts.js"), `--db=${scratchPath(dbPath)}`, `--dir=${scratchPath(fromDir)}`, `--now=${frozen}`],
+    childEnv({ frozen }), "import-machine-transcripts");
+}
+/** A scratch copy of the fixture exports, plus any extra exports, with a fresh manifest. */
+const FIXTURE_EXPORTS = join(ROOT, "test", "fixtures", "machine-transcripts");
+function exportFolder(name, generation, extra = []) {
+  const dir = scratchPath(name);
+  mkdirSync(dir, { recursive: true });
+  for (const f of readdirSync(FIXTURE_EXPORTS).filter((x) => x.endsWith(".machine-transcript.json"))) writeFileSync(join(dir, f), readFileSync(join(FIXTURE_EXPORTS, f)));
+  for (const rec of extra) writeFileSync(join(dir, exportFileName(rec.source_id)), JSON.stringify(rec));
+  writeGenerationManifest(dir, { generation, now: new Date("2029-01-02T12:00:00-05:00") });
+  return name;
+}
+/** Generation B's one extra recording: a Senate committee meeting on Jan 7, 2027 (synthetic). */
+function bOnlyExport() {
+  const segments = [{ i: 0, start_s: 3, end_s: 9.5, text: "Generation B only: the committee will come to order.", speaker: { label: "SPEAKER_00", name_guess: null, name_source: null, confidence: null } }];
+  const title = "Senate Standing Committee on Health - January 7, 2027 (rehearsal, generation B only)";
+  return {
+    format: 1, kind_of_text: "machine transcript", label: "machine", source_id: "yt:rehearsalB1",
+    sitting_id: "senate:2027-01-07:committee:regular:1",
+    data_key: dataKey({ event_date: "2027-01-07", chamber: "senate", kind: "committee", source_id: "yt:rehearsalB1", title }),
+    media: { url: "https://www.youtube.com/watch?v=rehearsalB1", duration_s: 60, title, published_at: null, sha256_audio: null },
+    asr: { engine: "rehearsal", engine_version: null, pipeline_commit: null, made_at: "2029-01-03T01:00:00-05:00", language: "en", chunked: false },
+    segments,
+    checks: { segments: 1, chars: [...segments[0].text].length, content_sha256: contentSha256(segments) },
+  };
+}
+
 const manifestOf = (dir) => JSON.parse(readFileSync(scratchPath(dir, "manifest.json"), "utf8"));
 const linkTarget = () => readlinkSync(scratchPath("data", "corpus.db"));
 const dataFiles = () => readdirSync(scratchPath("data")).sort().join(",");
@@ -299,6 +336,10 @@ function body(answer) {
 const isBill = (a, session, title) => !a.isError && body(a)?.session === session && body(a)?.title === title;
 /** A local answer that succeeded and says the record is not in the copy. */
 const isNotFound = (a) => !a.isError && body(a)?.result === "not_found_in_local_corpus";
+/** The source ids of an answer's machine transcripts, sorted. */
+const machineIds = (a) => (body(a)?.machine_transcripts ?? []).map((m) => m.recording?.source_id).sort().join(",");
+/** Every machine transcript in an answer is labeled, and no official event mentions one. */
+const labeled = (a) => (body(a)?.machine_transcripts ?? []).every((m) => m.label === "machine transcript") && !JSON.stringify(body(a)?.events ?? []).includes("machine");
 /** The print numbers and sessions a local search returned. */
 const hits = (a) => (body(a)?.items ?? []).map((i) => `${i.result?.printNo}-${i.result?.session}`).sort().join(",");
 
@@ -331,6 +372,16 @@ check("import: a repeat import an hour later is a no-op (same rows, same sync wa
   check("import: S11 is three bills (2025, 2027, 2029) under one number; S12 is not in generation A",
     JSON.stringify(s11) === JSON.stringify([{ session_year: 2025, title: OLD_BILL.title }, { session_year: 2027, title: NEW_TITLE }, { session_year: 2029, title: BILL_2029_TITLE }]) && s12 === 0);
 }
+
+// ─── 1b. Machine transcripts (#199) ──────────────────────────────────────────
+
+exportFolder("exports-a", "mt-rehearsal-a");
+r = importMachine("build-a/corpus.db", "exports-a", BUILD_DAY_A);
+check("machine transcripts: the fixture exports go into the explicit scratch database", r.status === 0 && /imported 4, unchanged 0, rejected 0/.test(r.out), r.out.slice(-600));
+const digestMachine = tableDigest(scratchPath("build-a", "corpus.db"));
+r = importMachine("build-a/corpus.db", "exports-a", "2029-01-02T13:00:00-05:00");
+check("machine transcripts: a repeat import is a no-op (same rows, same sync_state)",
+  r.status === 0 && /imported 0, unchanged 4, rejected 0/.test(r.out) && tableDigest(scratchPath("build-a", "corpus.db")) === digestMachine, r.out.slice(-400));
 
 // ─── 2. Package and install generation A ─────────────────────────────────────
 
@@ -409,8 +460,33 @@ const datesOf = (a) => (body(a)?.events ?? []).map((e) => e.date).sort();
       !empty.isError && body(empty)?.events?.length === 0 && /Nothing found/.test(empty.text), empty.text.slice(0, 300));
     const bad = await s.call("find_video_by_date", { date: "2027-02-30" });
     check("missing date: 2027-02-30 is refused as no such date", bad.isError === true, bad.text.slice(0, 200));
+    // Machine transcripts (#199): the Senate day, the Assembly clip, the joint hearing from both chambers.
+    const sen = await s.call("find_video_by_date", { date: "2027-01-06", chamber: "senate", kind: "floor_session" });
+    const senM = body(sen)?.machine_transcripts?.[0];
+    check("machine transcripts: the Senate floor day has its machine transcript, labeled, apart from the official event, opening YouTube at the second",
+      !sen.isError && machineIds(sen) === "yt:fixtureSen1" && labeled(sen) && body(sen)?.events?.length === 1 &&
+      senM?.opens_at?.url === "https://www.youtube.com/watch?v=fixtureSen1&t=0" && senM?.opens_at?.opens_at_second === true && /Machine transcripts: made by BetaNYC/.test(sen.text), sen.text.slice(0, 400));
+    const asm = await s.call("find_video_by_date", { date: "2027-01-06", chamber: "assembly" });
+    const asmM = body(asm)?.machine_transcripts?.[0];
+    check("machine transcripts: the Assembly floor clip gives the Granicus clip and its offset, and says it cannot open at a second",
+      !asm.isError && machineIds(asm) === "granicus:970001" && labeled(asm) && asmM?.opens_at?.url === "https://nystateassembly.granicus.com/MediaPlayer.php?view_id=7&clip_id=970001" &&
+      asmM?.opens_at?.offset === "00:00:02" && asmM?.opens_at?.opens_at_second === false && /no link to a second/.test(asmM?.opens_at?.how ?? ""), asm.text.slice(0, 400));
+    for (const chamber of ["senate", "assembly"]) {
+      const j = await s.call("find_video_by_date", { date: "2027-01-27", chamber, kind: "public_hearing" });
+      const sittings = new Set((body(j)?.machine_transcripts ?? []).map((m) => m.sitting?.sitting_id));
+      check(`machine transcripts: the joint budget hearing, asked from the ${chamber} side, is one sitting with both recordings`,
+        !j.isError && machineIds(j) === "granicus:970002,yt:fixtureJnt1" && labeled(j) && sittings.size === 1 && sittings.has("joint:2027-01-27:hearing:regular:1"), j.text.slice(0, 400));
+    }
+    const mb = await s.call("find_bill_video", { print_no: "S11", session_year: 2027 });
+    const links = (body(mb)?.machine_transcripts?.[0]?.passages ?? []).map((x) => x.url).join(",");
+    check("machine transcripts: find_bill_video S11 2027 gives the passages naming it, each opening at its second",
+      !mb.isError && machineIds(mb) === "yt:fixtureSen1" && labeled(mb) && links === "https://www.youtube.com/watch?v=fixtureSen1&t=14,https://www.youtube.com/watch?v=fixtureSen1&t=30", mb.text.slice(0, 400));
+    const mOld = await s.call("find_bill_video", { print_no: "S11", session_year: 2025 });
+    check("machine transcripts: none for the 2025 S11 (another Legislature)", !mOld.isError && machineIds(mOld) === "", mOld.text.slice(0, 200));
     const about = await s.call("about_data");
     check("about_data names generation A", buildIdIn(about.text) === GEN_A, about.text.slice(0, 300));
+    const aboutMt = await s.call("about_data", { topic: "machine-transcripts" });
+    check("about_data: the machine transcripts are BetaNYC's, not an official record", !aboutMt.isError && /BetaNYC produced this\. It is not an official record\./.test(aboutMt.text), aboutMt.text.slice(0, 300));
   } finally {
     await s.close();
   }
@@ -425,13 +501,28 @@ async function stillA(label) {
   const about = await before.call("about_data");
   const bill = await before.call("get_bill", { print_no: "S11", session_year: 2027 });
   const s12 = await before.call("get_bill", { print_no: "S12", session_year: 2027 });
-  check(`reject: ${label}: the running server answers with generation A`, buildIdIn(about.text) === GEN_A && isBill(bill, 2027, NEW_TITLE) && isNotFound(s12), about.text.slice(0, 200));
+  const day = await before.call("find_video_by_date", { date: "2027-01-06", chamber: "senate", kind: "floor_session" });
+  check(`reject: ${label}: the running server answers with generation A, its machine transcript too`,
+    buildIdIn(about.text) === GEN_A && isBill(bill, 2027, NEW_TITLE) && isNotFound(s12) && machineIds(day) === "yt:fixtureSen1", about.text.slice(0, 200));
 }
 try {
   await stillA("before any attempt (opens the database)");
   mkdirSync(scratchPath("build-b"), { recursive: true });
   r = importInto("build-b/corpus.db", BUILD_DAY_B, "B");
   check("import: generation B (with the B-only S12) into its own scratch database", r.status === 0, r.out.slice(-400));
+  exportFolder("exports-b", "mt-rehearsal-b", [bOnlyExport()]);
+  r = importMachine("build-b/corpus.db", "exports-b", BUILD_DAY_B);
+  check("machine transcripts: generation B's exports (with the B-only committee meeting) import", r.status === 0 && /imported 5, unchanged 0, rejected 0/.test(r.out), r.out.slice(-400));
+
+  // A corrupt export generation: one file changed after its manifest was written.
+  const beforeCorrupt = tableDigest(scratchPath("build-b", "corpus.db"));
+  exportFolder("exports-bad", "mt-rehearsal-bad");
+  const victim = scratchPath("exports-bad", "yt_fixtureSen1.machine-transcript.json");
+  writeFileSync(victim, readFileSync(victim, "utf8").replace("Good morning", "Good evening"));
+  r = importMachine("build-b/corpus.db", "exports-bad", BUILD_DAY_B);
+  check("reject: a corrupt machine-transcript generation is refused whole, nothing written",
+    r.status === 3 && /refused, nothing written/.test(r.out) && /SHA-256/.test(r.out) && tableDigest(scratchPath("build-b", "corpus.db")) === beforeCorrupt, r.out.slice(-400));
+  await stillA("after the corrupt machine-transcript generation");
 
   // B1: the compressed file does not match its manifest.
   r = buildRelease("build-b/corpus.db", "release-b1", BUILD_DAY_B);
@@ -481,8 +572,10 @@ check("promote: a good generation B installs", r.status === 0 && GEN_B !== GEN_A
     const about = await s.call("about_data");
     const neu = await s.call("get_bill", { print_no: "S12", session_year: 2027 });
     const old = await s.call("get_bill", { print_no: "S11", session_year: 2025 });
+    const mtB = await s.call("find_video_by_date", { date: "2027-01-07", chamber: "senate" });
     check("read back: generation B, its B-only record and one historical record",
       buildIdIn(about.text) === GEN_B && isBill(neu, 2027, B_ONLY_TITLE) && isBill(old, 2025, OLD_BILL.title));
+    check("read back: generation B's B-only machine transcript answers", machineIds(mtB) === "yt:rehearsalB1" && labeled(mtB), mtB.text.slice(0, 300));
   } finally {
     await s.close();
   }
@@ -502,8 +595,11 @@ check("rollback: the runbook's swap command points corpus.db back at generation 
     const about = await s.call("about_data");
     const old = await s.call("get_bill", { print_no: "S11", session_year: 2025 });
     const gone = await s.call("get_bill", { print_no: "S12", session_year: 2027 });
+    const mtGone = await s.call("find_video_by_date", { date: "2027-01-07", chamber: "senate" });
+    const mtKept = await s.call("find_video_by_date", { date: "2027-01-06", chamber: "senate", kind: "floor_session" });
     check("rollback: read back generation A; the B-only record is gone again",
       buildIdIn(about.text) === GEN_A && isBill(old, 2025, OLD_BILL.title) && isNotFound(gone));
+    check("rollback: generation A's machine transcripts answer; the B-only one is gone", machineIds(mtGone) === "" && machineIds(mtKept) === "yt:fixtureSen1", `${mtGone.text.slice(0, 200)} | ${mtKept.text.slice(0, 200)}`);
   } finally {
     await s.close();
   }

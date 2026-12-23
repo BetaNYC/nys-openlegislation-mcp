@@ -7,7 +7,8 @@ operator's approval first.
 
 `scripts/rehearse-local-mcp.js` (`npm run rehearse`) runs the data half of every step below
 offline, in a scratch folder, against generated data: install, read back, refuse a bad
-generation, roll back. It runs one server version throughout, so it does not rehearse a code
+generation, roll back, and the same for machine transcripts (import twice, ask the Senate day, the
+Assembly clip and the joint hearing, refuse a corrupt export generation). It runs one server version throughout, so it does not rehearse a code
 rollback; it does check that the server reports the version in `package.json`. Run it before the
 real thing; it must print "all checks passed".
 
@@ -67,6 +68,21 @@ All four match: done. Keep the previous corpus file in the data folder until the
 4. **Keep the pending ids** for replay. They are loaded again after the fault is fixed and a new
    generation passes the rehearsal and this read-back.
 5. Write down what did not match, with both answers, in the issue for the deploy.
+
+## Machine transcripts (#199)
+
+A machine-transcript generation is imported into the **build copy** before `build-release.js`,
+never into the corpus a server is reading (`scripts/import-machine-transcripts.js --db=<build copy>
+--dir=<generation folder>`; there is no default database). Exit 3 means the generation was refused
+whole and nothing was written: the release built afterwards is the old machine transcripts plus
+nothing new, and the hosted copy keeps answering. Exit 1 means some files were rejected (listed);
+the rest were imported. Neither is a reason to deploy in a hurry.
+
+For the read-back, add to "write down what you expect": one known new machine transcript
+(`find_video_by_date` with its date: the `machine_transcripts` item's `source_id`, labeled
+"machine transcript", and its `opens_at` link: YouTube at the second, Granicus as the clip and its
+offset) and one historical one. After a rollback the new one is expected to be missing. How a
+generation reaches the host: [../machine-transcripts-transport.md](../machine-transcripts-transport.md).
 
 ## What the offline rehearsal cannot show
 

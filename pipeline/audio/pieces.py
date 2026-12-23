@@ -180,6 +180,72 @@ def _align(A, B, tol=MATCH_SECONDS):
     return pairs
 
 
+LOW_P = 0.05          # a word Whisper gave less than this probability is doubtful (#221: a garbled piece
+                      # start came out at 0.000-0.002; real words, even hard names, rarely fall this low)
+GAP_SECONDS = 2.0     # a stretch of shared audio this long with no confident word from one piece is a gap
+COVER_SECONDS = 1.0   # a doubtful word loses if the other piece has a confident word this close
+
+
+def _sure(w):
+    return w["p"] >= LOW_P
+
+
+def _gaps(ws, lo, hi):
+    """Stretches of [lo, hi] at least GAP_SECONDS long holding no confident word of ws (time order).
+    Words past either edge only bound a stretch; no stretch reaches past lo or hi."""
+    out, t = [], lo
+    eps = 1e-6                                   # 126.04 - 124.04 is 1.99999... in floats
+    for w in ws:
+        if not _sure(w):
+            continue
+        start = min(w["s"], hi)
+        if start - t >= GAP_SECONDS - eps:
+            out.append((t, start))
+        t = max(t, min(w["e"], hi))
+        if w["s"] >= hi:
+            break
+    if hi - t >= GAP_SECONDS - eps:
+        out.append((t, hi))
+    return out
+
+
+def _has_p(A, B):
+    return all("p" in w for w in A + B)
+
+
+def _inside(t, gaps):
+    return any(a <= t <= b for a, b in gaps)
+
+
+def _trust(A, B, ka, kb, lo, hi, paired_a, paired_b):
+    """#221: in the shared audio [lo, hi], where one piece has a gap (no confident word for GAP_SECONDS
+    or more: it missed or garbled that stretch) and the other heard it confidently, the confident words
+    win that stretch. Only words one piece heard (unpaired) are reconsidered:
+      1. a confident word the midpoint rule dropped is kept when it falls in a gap of the other piece;
+      2. then a doubtful word (p < LOW_P) inside its own piece's gap is dropped, but only when a
+         confident unpaired word of the other piece within COVER_SECONDS of it is kept: something must
+         replace it. A doubtful word between confident ones is not in a gap and keeps the midpoint rule,
+         so "I don't agree" never loses its "don't" without "do not" in its place.
+    Returns both pieces' gaps (by id) for the pair rule in merge(), or None when the rule is off: only
+    when every word here carries a probability ("p"); older saved pieces keep the midpoint rule."""
+    if not _has_p(A, B):
+        return None
+    gaps = {id(A): _gaps(A, lo, hi), id(B): _gaps(B, lo, hi)}
+    sides = ((A, B, ka, kb, paired_a, paired_b), (B, A, kb, ka, paired_b, paired_a))
+    for X, Y, kx, ky, px, py in sides:
+        for k, w in enumerate(X):
+            if k not in px and lo <= _mid(w) <= hi and _sure(w) and not kx[k] and _inside(_mid(w), gaps[id(Y)]):
+                kx[k] = True
+    for X, Y, kx, ky, px, py in sides:
+        for k, w in enumerate(X):
+            if k in px or not lo <= _mid(w) <= hi or _sure(w) or not _inside(_mid(w), gaps[id(X)]):
+                continue
+            if any(ky[j] and j not in py and _sure(y) and y["s"] - COVER_SECONDS <= _mid(w) <= y["e"] + COVER_SECONDS
+                   for j, y in enumerate(Y)):
+                kx[k] = False
+    return gaps
+
+
 def merge(pieces_plan, piece_words):
     """Join the words of every piece. piece_words[i]: piece i's words, times from the piece's start.
     Returns one list, times from the start of the audio, each word once.
@@ -188,9 +254,12 @@ def merge(pieces_plan, piece_words):
     pieces heard in their shared audio are paired as a sequence alignment by text and time (_align:
     word order decides, with a time tolerance, so dense repeats and copies timed a little apart, or
     touching across the cut, still pair one to one; near-equal spellings in one slot are one word). A pair is kept once: the
-    copy its own piece kept by the midpoint rule; if both kept it, the earlier piece's; if neither
+    confident copy if the other is doubtful and inside its own piece's gap; else the copy its own piece
+    kept by the midpoint rule; if both kept it, the earlier piece's; if neither
     (each timed it on the other side), the side of the cut its average midpoint falls. A word only
-    one piece heard keeps the midpoint rule (heard past its own stretch by one piece only: left out)."""
+    one piece heard keeps the midpoint rule (heard past its own stretch by one piece only: left out),
+    unless confidence decides it (_trust, #221): a doubtful word loses to the other piece's confident
+    words nearby, and a confident word fills a gap where the other piece heard nothing it was sure of."""
     last = len(pieces_plan) - 1
     words, keep = [], []
     for p, ws in zip(pieces_plan, piece_words):
@@ -201,11 +270,27 @@ def merge(pieces_plan, piece_words):
                      for x in xs])
     for i in range(last):
         cut, lo, hi = pieces_plan[i]["keep_to"], pieces_plan[i + 1]["start"], pieces_plan[i]["end"]
-        ai = [k for k, x in enumerate(words[i]) if x["e"] > lo]          # piece i in the shared audio
-        bi = [k for k, x in enumerate(words[i + 1]) if x["s"] < hi]      # piece i+1 in the shared audio
-        for a, b in _align([words[i][k] for k in ai], [words[i + 1][k] for k in bi]):
+        if hi <= lo:
+            continue                                # no shared audio (OVERLAP_SECONDS=0): midpoint rule
+        # each piece's words in the shared audio, plus MATCH_SECONDS past its edges, so a copy timed just
+        # outside it still pairs with the other piece's copy (and is never restored as a second one)
+        ai = [k for k, x in enumerate(words[i]) if x["e"] > lo - MATCH_SECONDS]
+        bi = [k for k, x in enumerate(words[i + 1]) if x["s"] < hi + MATCH_SECONDS]
+        A, B = [words[i][k] for k in ai], [words[i + 1][k] for k in bi]
+        pairs = _align(A, B)
+        ka, kb = [keep[i][k] for k in ai], [keep[i + 1][k] for k in bi]
+        gaps = _trust(A, B, ka, kb, lo, hi, {a for a, _ in pairs}, {b for _, b in pairs})
+        for k, v in zip(ai, ka):
+            keep[i][k] = v
+        for k, v in zip(bi, kb):
+            keep[i + 1][k] = v
+        for a, b in pairs:
+            wa, wb = A[a], B[b]
             a, b = ai[a], bi[b]
-            if keep[i][a] != keep[i + 1][b]:
+            if gaps and _sure(wa) != _sure(wb) and _inside(_mid(wb if _sure(wa) else wa),
+                                                          gaps[id(B) if _sure(wa) else id(A)]):
+                first = _sure(wa)                   # #221: a doubtful copy in its piece's gap loses
+            elif keep[i][a] != keep[i + 1][b]:
                 first = keep[i][a]                  # one piece kept it by its own stretch: that copy
             elif keep[i][a]:
                 first = True                        # both kept it: the earlier piece's copy

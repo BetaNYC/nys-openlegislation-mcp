@@ -40,6 +40,19 @@ def transcribe(path, **kw):
 '''
 
 
+FAKE_MLX = r'''
+import os
+def _log(m):
+    with open(os.environ["MLX_LOG"], "a") as f:
+        f.write(m + "\n")
+def set_cache_limit(n):
+    _log(f"set_cache_limit {n}")
+    return 0
+def clear_cache():
+    _log("clear_cache")
+'''
+
+
 def numbered_wav(path, seconds, sr=16000):
     """Mono 16-bit audio; every sample in second k is k."""
     with wave.open(path, "wb") as w:
@@ -178,6 +191,132 @@ class Merge(unittest.TestCase):
         self.assertEqual([(w["w"], w["s"]) for w in words], [("Aye.", 99.3), ("Aye.", 99.7)])
 
 
+class GarbledPieceStart(unittest.TestCase):
+    """#221: Whisper garbled the start of a piece (no words for 28 s, then words at p ~ 0). The earlier
+    piece had heard that stretch well, so its confident words must win the shared audio."""
+
+    def setUp(self):
+        self.pp = pieces.plan(200, 100, 30)          # cut at 100 s; shared audio 85-115 s
+        self.o = self.pp[1]["start"]
+
+    def a_words(self, until=115.0):
+        # piece 0: one confident word every 0.5 s, up to its end
+        out, t, k = [], 85.0, 0
+        while t + 0.4 <= until:
+            out.append({"s": round(t, 2), "e": round(t + 0.4, 2), "w": f"a{k}", "p": 0.98})
+            t, k = t + 0.5, k + 1
+        return out
+
+    def test_garbled_start_keeps_earlier_piece_words(self):
+        # the real cut 9/10 (16,200 s) scaled down: piece 1 hears nothing until 113 s, then garbage
+        # at p 0.000-0.002 up to 115 s, then real words
+        a = self.a_words()
+        garbage = ["Senator", "Lynn", "sait", "audio", "care", "equity", "coverage", "costs", "after", "Senator"]
+        b = [{"s": 113.0 + 0.2 * k - self.o, "e": 113.18 + 0.2 * k - self.o, "w": g, "p": 0.001}
+             for k, g in enumerate(garbage)]
+        b += [{"s": 115.0 - self.o, "e": 115.4 - self.o, "w": "the", "p": 0.69},
+              {"s": 115.5 - self.o, "e": 115.9 - self.o, "w": "HICAP", "p": 0.73},
+              {"s": 116.0 - self.o, "e": 116.4 - self.o, "w": "program", "p": 0.94}]
+        got = [w["w"] for w in pieces.merge(self.pp, [a, b])]
+        self.assertEqual(got, [w["w"] for w in a] + ["the", "HICAP", "program"])
+        self.assertFalse(set(garbage) & set(got))
+
+    def test_doubtful_words_lose_to_confident_ones_in_the_shared_audio(self):
+        # piece 1 starts on time, but its first words past the cut are p ~ 0 where piece 0 is sure
+        a = self.a_words()
+        b = [{"s": 85.0 + 0.5 * k - self.o, "e": 85.4 + 0.5 * k - self.o, "w": f"a{k}", "p": 0.97}
+             for k in range(30)]                                       # pairs with piece 0, up to 100 s
+        b += [{"s": 100.0 + 0.5 * k - self.o, "e": 100.4 + 0.5 * k - self.o, "w": f"junk{k}", "p": 0.003}
+              for k in range(10)]                                      # 100-105 s: garbled
+        b += [{"s": 105.0 + 0.5 * k - self.o, "e": 105.4 + 0.5 * k - self.o, "w": f"a{40 + k}", "p": 0.97}
+              for k in range(30)]                                      # back on track
+        got = [w["w"] for w in pieces.merge(self.pp, [a, b])]
+        self.assertFalse([w for w in got if w.startswith("junk")])
+        self.assertEqual(got[:60], [f"a{k}" for k in range(60)])
+
+    def test_short_pause_in_the_later_piece_keeps_the_midpoint_rule(self):
+        # a normal 1-s pause in piece 1 is not a gap: piece 0's lone word past the cut stays out
+        a = [{"s": 99.0, "e": 99.4, "w": "the", "p": 0.99}, {"s": 100.3, "e": 100.6, "w": "uh", "p": 0.9}]
+        b = [{"s": 99.0 - self.o, "e": 99.4 - self.o, "w": "the", "p": 0.99},
+             {"s": 101.2 - self.o, "e": 101.6 - self.o, "w": "so", "p": 0.95}]
+        self.assertEqual([w["w"] for w in pieces.merge(self.pp, [a, b])], ["the", "so"])
+
+    def test_one_doubtful_word_among_confident_ones_is_not_dropped(self):
+        # review round 1 HIGH: "I do not agree" (piece 0, past its stretch) vs "I don't agree" with a
+        # doubtful "don't" (piece 1) must not become "I agree"
+        a = [{"s": 100.2, "e": 100.4, "w": "I", "p": 0.99}, {"s": 100.5, "e": 100.7, "w": "do", "p": 0.99},
+             {"s": 100.8, "e": 101.0, "w": "not", "p": 0.99}, {"s": 101.1, "e": 101.5, "w": "agree", "p": 0.99}]
+        b = [{"s": 100.2 - self.o, "e": 100.4 - self.o, "w": "I", "p": 0.99},
+             {"s": 100.5 - self.o, "e": 101.0 - self.o, "w": "don't", "p": 0.02},
+             {"s": 101.1 - self.o, "e": 101.5 - self.o, "w": "agree", "p": 0.99}]
+        self.assertEqual([w["w"] for w in pieces.merge(self.pp, [a, b])], ["I", "don't", "agree"])
+
+    def test_copy_just_past_the_shared_audio_is_kept_once(self):
+        # review round 1 MED: piece 0 timed a word 114.6-115.0, piece 1 115.0-115.4; the shared audio
+        # ends at 115 and piece 1 heard nothing sure before it: the word must not appear twice
+        a = self.a_words(114.0) + [{"s": 114.6, "e": 115.0, "w": "budget", "p": 0.99}]
+        b = [{"s": 115.0 - self.o, "e": 115.4 - self.o, "w": "budget", "p": 0.99},
+             {"s": 115.5 - self.o, "e": 115.9 - self.o, "w": "is", "p": 0.99}]
+        got = [w["w"] for w in pieces.merge(self.pp, [a, b])]
+        self.assertEqual(got.count("budget"), 1)
+        self.assertEqual(got[-2:], ["budget", "is"])
+
+    def test_paired_copy_prefers_the_confident_one_and_order_holds(self):
+        # review round 1 MED: piece 1's late, doubtful copy of "can" must not be kept over piece 0's
+        # confident one while piece 0's neighbors fill piece 1's gap ("we go can now")
+        a = [{"s": 100.2, "e": 100.4, "w": "we", "p": 0.99}, {"s": 100.5, "e": 100.7, "w": "can", "p": 0.99},
+             {"s": 100.8, "e": 101.0, "w": "go", "p": 0.99}]
+        b = [{"s": 101.0 - self.o, "e": 101.3 - self.o, "w": "can", "p": 0.01},
+             {"s": 104.0 - self.o, "e": 104.3 - self.o, "w": "now", "p": 0.99}]
+        got = pieces.merge(self.pp, [a, b])
+        self.assertEqual([w["w"] for w in got], ["we", "can", "go", "now"])
+
+    def test_gap_of_exactly_two_seconds_counts(self):
+        # review round 1 LOW: 126.04 - 124.04 is 1.99999... in floating point
+        self.assertEqual(pieces._gaps([{"s": 124.04, "e": 124.04, "w": "x", "p": 0.9},
+                                       {"s": 126.04, "e": 126.5, "w": "y", "p": 0.9}], 124.0, 126.5),
+                         [(124.04, 126.04)])
+
+    def test_doubtful_word_in_a_gap_needs_a_kept_replacement(self):
+        # review round 2 HIGH: piece 1 has a gap after "I", but piece 0's "do not" falls before it, so
+        # nothing replaces "don't": it must stay ("I agree" must never come out)
+        A = lambda s, e, w: {"s": s, "e": e, "w": w, "p": 0.99}
+        a = [A(100.0, 100.2, "I"), A(100.2, 100.4, "do"), A(100.4, 100.6, "not"), A(102.8, 103.0, "agree")]
+        b = [dict(A(100.0, 100.6, "I")), {"s": 100.6, "e": 101.0, "w": "don't", "p": 0.02}, A(102.8, 103.0, "agree")]
+        for w in b:
+            w["s"], w["e"] = w["s"] - self.o, w["e"] - self.o
+        got = [w["w"] for w in pieces.merge(self.pp, [a, b])]
+        self.assertIn("don't", got)
+        self.assertEqual(got[-1], "agree")
+
+    def test_doubtful_copy_outside_a_gap_keeps_word_order(self):
+        # review round 2 MED: both heard "we can go"; only piece 1's "can" is doubtful, and piece 1 has
+        # no gap there: the midpoint rule decides, and the order stays "we can go"
+        a = [{"s": t, "e": t + 0.25, "w": w, "p": 0.99} for t, w in ((100.6, "we"), (100.9, "can"), (101.2, "go"))]
+        b = [{"s": t - self.o, "e": t + 0.25 - self.o, "w": w, "p": p}
+             for t, w, p in ((100.2, "we", 0.99), (100.5, "can", 0.02), (100.8, "go", 0.99))]
+        got = pieces.merge(self.pp, [a, b])
+        self.assertEqual([w["w"] for w in got], ["we", "can", "go"])
+
+    def test_no_overlap_keeps_distinct_repeats(self):
+        # review round 2 MED: with OVERLAP_SECONDS=0 two real "Aye" votes on each side of the cut stay two
+        pp = pieces.plan(200, 100, 0)
+        a = [{"s": 99.6, "e": 99.9, "w": "Aye.", "p": 0.99}]
+        b = [{"s": 0.1, "e": 0.4, "w": "Aye.", "p": 0.99}]
+        self.assertEqual([w["s"] for w in pieces.merge(pp, [a, b])], [99.6, 100.1])
+
+    def test_gaps_stop_at_the_edge_of_the_shared_audio(self):
+        # review round 2 LOW: 1.5 s of silence before the overlap ends is not a gap
+        ws = [{"s": 113.0, "e": 113.5, "w": "x", "p": 0.9}, {"s": 115.6, "e": 116.0, "w": "y", "p": 0.9}]
+        self.assertEqual(pieces._gaps(ws, 112.0, 115.0), [])
+
+    def test_words_without_probability_keep_the_old_rule(self):
+        # saved pieces from before word probabilities: no confidence rule at all
+        a = [{"s": 100.2, "e": 100.6, "w": "uh"}]
+        b = [{"s": 108.0 - self.o, "e": 108.4 - self.o, "w": "so"}]
+        self.assertEqual([w["w"] for w in pieces.merge(self.pp, [a, b])], ["so"])
+
+
 class AsrInPieces(unittest.TestCase):
     """asr.py end to end, with a fake Whisper."""
 
@@ -194,6 +333,9 @@ class AsrInPieces(unittest.TestCase):
         self.fake = os.path.join(r, "fake")
         os.makedirs(self.fake)
         open(os.path.join(self.fake, "mlx_whisper.py"), "w").write(FAKE_WHISPER)
+        os.makedirs(os.path.join(self.fake, "mlx"))
+        open(os.path.join(self.fake, "mlx", "__init__.py"), "w").write("")
+        open(os.path.join(self.fake, "mlx", "core.py"), "w").write(FAKE_MLX)
         self.log = os.path.join(r, "calls.txt")
         self.seconds = 450
         numbered_wav(os.path.join(self.dd, "work", "vid1.wav"), self.seconds)
@@ -203,6 +345,7 @@ class AsrInPieces(unittest.TestCase):
 
     def asr(self, **env):
         e = dict(os.environ, SENATE_DIARIZE_HOME=self.dd, SENATE_AUDIO_ROOT=self.audio, PYTHONPATH=self.fake, FAKE_LOG=self.log,
+                 MLX_LOG=self.log + ".mlx",
                  LONG_AUDIO="pieces", PIECE_MINUTES="1", OVERLAP_SECONDS="10")
         e.update(env)
         return subprocess.run([sys.executable, os.path.join(HERE, "asr.py"), "vid1", "2027"],
@@ -251,6 +394,74 @@ class AsrInPieces(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(len(self.calls()), 1)
         self.assertNotIn("pieces", self.result())
+
+
+class GpuMemory(AsrInPieces):
+    """#222: MLX keeps freed GPU buffers in a cache; an 8.4-hour hearing peaked at 12.4 GB while RSS
+    showed 0.85 GB. asr.py caps that cache, and the run_all.py memory cap reads the footprint."""
+
+    def mlx_calls(self):
+        p = self.log + ".mlx"
+        return open(p).read().splitlines() if os.path.exists(p) else []
+
+    def test_cache_limit_zero_and_cleared_after_every_piece(self):
+        r = self.asr()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        calls = self.mlx_calls()
+        self.assertEqual(calls[0], "set_cache_limit 0")
+        self.assertEqual(calls.count("clear_cache"), len(self.calls()))
+
+    def test_cache_limit_setting(self):
+        r = self.asr(MLX_CACHE_GB="1.5")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.mlx_calls()[0], f"set_cache_limit {int(1.5 * (1 << 30))}")
+
+    def test_one_pass_also_capped(self):
+        r = self.asr(LONG_AUDIO="off")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.mlx_calls()[0], "set_cache_limit 0")
+
+
+class MemoryCap(unittest.TestCase):
+    """#222: MAX_RSS_GB must see GPU memory, which RSS does not show; it reads each process's footprint."""
+
+    def setUp(self):
+        import run_all
+        self.run_all = run_all
+        self.t = tempfile.TemporaryDirectory()
+        h = os.path.join(self.t.name, "diarize")
+        os.makedirs(os.path.join(h, "out"))
+        run_all.configure({"SENATE_DIARIZE_HOME": h, "SENATE_AUDIO_ROOT": self.t.name, "MAX_RSS_GB": "7"},
+                          read_files=False)
+        self.h = h
+        self.saved = run_all.pid_footprint_bytes
+
+    def tearDown(self):
+        self.run_all.pid_footprint_bytes = self.saved
+        self.run_all.configure(read_files=False)
+        self.t.cleanup()
+
+    @unittest.skipUnless(sys.platform == "darwin", "footprint is read through macOS libproc")
+    def test_footprint_of_a_live_process(self):
+        self.assertGreater(self.run_all.pid_footprint_bytes(os.getpid()), 1 << 20)
+
+    def test_step_over_the_cap_in_footprint_only_is_stopped(self):
+        # RSS of "sleep" is tiny; its footprint (as GPU memory would show) is 8 GB
+        self.run_all.pid_footprint_bytes = lambda pid: 8 << 30
+        ok = self.run_all.run(["sleep", "30"], "vid1", "asr")
+        self.assertFalse(ok)
+        self.assertIn("asr", open(os.path.join(self.h, "out", "vid1.toobig")).read())
+
+    def test_unreadable_footprint_falls_back_to_rss(self):
+        # review round 1 LOW: exact sums. Two processes; the first's footprint reads, the second's not
+        import types
+        self.run_all.pid_footprint_bytes = lambda pid: (3 << 30) if pid == 101 else None
+        saved = self.run_all.subprocess.run
+        self.run_all.subprocess.run = lambda *a, **k: types.SimpleNamespace(stdout="  101  2048\n  102  1048576\n")
+        try:
+            self.assertAlmostEqual(self.run_all.group_memory_gb(1), 3 + 1.0)
+        finally:
+            self.run_all.subprocess.run = saved
 
 
 class MergeAtCuts(unittest.TestCase):

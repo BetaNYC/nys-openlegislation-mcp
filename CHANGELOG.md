@@ -244,6 +244,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`find_bill_video` left out a bill's last events with no way to ask for them** (#223). S6995 of
+  2025 has 23 events and the answer held 22. A bill with more events than one answer holds now says
+  which it shows ("Showing events 1–19 of 23") and the new `offset` argument gives the rest.
 - **`search_remarks` missed a senator who presides at a hearing** (#223). The 2025 budget hearings
   print Senator Krueger as `CHAIRWOMAN KRUEGER`, and only `SENATOR KRUEGER` was read, so the answer
   was empty. A hearing's `CHAIR`, `CHAIRWOMAN`, `CHAIRMAN` or `CHAIRPERSON` label now counts, matched

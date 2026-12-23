@@ -485,3 +485,38 @@ test("M4 in find_bill_video: a sitting that does not name the bill says so", { s
   assert.ok(day[0].what_happened.includes("Named in the floor transcript"));
   assert.match(day[1].what_happened.join(" "), /not known to name the bill/);
 });
+
+// 4.1.0 QA, 2026-12-23: S6995 of 2025 had 23 events and one answer held 22, with no way to the last.
+test("find_bill_video: a bill with more events than one answer holds is paged by offset, every event once", { skip }, async () => {
+  const { ANSWER_BUDGET } = await import("../dist/limits.js");
+  const db = new Database(CORPUS);
+  const ins = db.prepare("INSERT INTO floor_transcripts VALUES (?, 2027, 1, ?)");
+  const days = [];
+  for (let k = 0; k < 60; k++) {
+    const day = new Date(Date.UTC(2027, 5, 1 + k)).toISOString().slice(0, 10);
+    days.push(day);
+    ins.run(`${day}T11:00`, JSON.stringify({ dateTime: `${day}T11:00`, sessionType: "Regular Session", text: "THE SECRETARY: Calendar Number 77, Senate Print 777, by Senator Krueger." }));
+  }
+  db.close();
+  noNetwork();
+  const seen = [];
+  let offset = 0;
+  let calls = 0;
+  for (;;) {
+    assert.ok(++calls < 20, "paging ends");
+    const r = await callTool(null, "find_bill_video", { print_no: "S777", session_year: 2027, ...(offset ? { offset } : {}) });
+    assert.ok(Buffer.byteLength(r.content[0].text, "utf8") <= ANSWER_BUDGET);
+    const p = payload(r);
+    assert.equal(p.betanyc.cut, undefined, "never cut by the backstop");
+    seen.push(...p.events.map((e) => e.date));
+    const next = /again with offset (\d+)/.exec(p.notes[0] ?? "");
+    if (!next) break;
+    assert.equal(Number(next[1]), seen.length);
+    offset = Number(next[1]);
+  }
+  assert.ok(calls > 1, "more than one answer");
+  assert.deepEqual(seen, days);
+  const past = payload(await callTool(null, "find_bill_video", { print_no: "S777", session_year: 2027, offset: 500 }));
+  assert.deepEqual(past.events, []);
+  assert.match(past.notes[0], /No events at offset 500: there are 60 in all/);
+});

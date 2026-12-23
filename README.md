@@ -569,7 +569,7 @@ transcripts are not published online; the answer says so.
 
 | Tool | Description |
 |---|---|
-| `find_bill_video` | Where a bill came up, with video: every committee meeting, floor session and public hearing in the Senate and the Assembly, oldest first, each with date, place, what happened, the official record (transcript, agenda, calendar, vote) and the video link (time-stamped where the record has one), or where that chamber's video lives and what is missing |
+| `find_bill_video` | Where a bill came up, with video: every committee meeting, floor session and public hearing in the Senate and the Assembly, oldest first, each with date, place, what happened, the official record (transcript, agenda, calendar, vote) and the video link (time-stamped where the record has one), or where that chamber's video lives and what is missing. Too many events for one answer: the notes give the `offset` for the next ones |
 | `find_video_by_date` | One day's floor sessions, committee meetings and hearings in both chambers (`chamber` and `kind` narrow it), each with its record and video link, and whether the day was a session day |
 
 What each event can link:

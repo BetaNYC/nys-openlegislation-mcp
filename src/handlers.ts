@@ -1151,15 +1151,38 @@ async function callToolUncapped(
 
       // ── Video finder (#123) ─────────────────────────────────────────────────
       case "find_bill_video": {
-        const { print_no, session_year } = parseArgs(name, { print_no: PRINT_NO, session_year: YEAR.optional() }, args);
+        const { print_no, session_year, offset } = parseArgs(name, { print_no: PRINT_NO, session_year: YEAR.optional(), offset: OFFSET }, args);
         if (!billNumber(print_no)) {
           return toolError(`find_bill_video: '${print_no}' is not a Senate (S) or Assembly (A) bill print number. Give one such as S6953 or A11560.`);
         }
         const r = await findBillVideo(apiKey, print_no, session_year ?? currentSessionYear());
         const b = billNumber(print_no)!;
         const m = await machineBillMentions(b.chamber, b.number, r.session);
-        return videoAnswer({ printNo: r.printNo, session: r.session, events: r.events, notes: r.notes }, r.sources, m?.items ?? [], m?.more ?? 0,
-          { kind: "bill", possible: m?.possible ?? [], possibleMore: m?.possibleMore ?? 0 });
+        // A bill with more events than one answer holds is given in parts, each naming the offset
+        // of the next, so no event is out of reach (S6995 had 23 events and showed 22).
+        const from = offset ?? 0;
+        const total = r.events.length;
+        const part = (n: number) => {
+          const last = Math.min(from + n, total);
+          const paged = from >= total && from > 0
+            ? [`No events at offset ${from}: there ${total === 1 ? "is 1" : `are ${total}`} in all.`]
+            : from > 0 || last < total
+              ? [`Showing events ${from + 1}–${last} of ${total}, oldest first.${last < total ? ` For the next ones, call find_bill_video again with offset ${last}.` : ""}`]
+              : [];
+          return videoAnswer({ printNo: r.printNo, session: r.session, events: r.events.slice(from, last), notes: [...paged, ...r.notes] }, r.sources, m?.items ?? [], m?.more ?? 0,
+            { kind: "bill", possible: m?.possible ?? [], possibleMore: m?.possibleMore ?? 0 });
+        };
+        const fits = (a: CallToolResult) => byteLength((a.content[0] as { text: string }).text) <= ANSWER_BUDGET;
+        const whole = await part(Math.max(0, total - from));
+        if (fits(whole) || total - from <= 1) return whole;
+        let lo = 1;
+        let hi = total - from - 1;
+        while (lo < hi) {
+          const mid = Math.ceil((lo + hi) / 2);
+          if (fits(await part(mid))) lo = mid;
+          else hi = mid - 1;
+        }
+        return part(lo);
       }
 
       case "find_video_by_date": {

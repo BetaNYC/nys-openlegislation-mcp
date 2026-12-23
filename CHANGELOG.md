@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`pipeline/archive/`: Assembly video library archive** (#178). `granicus_archive.py` saves each
+  Assembly clip on Granicus (floor sessions, public hearings, events) to one folder: MP3, MP4,
+  captions, timed index points with speaker names, agenda and the player page, with sizes, hashes
+  and durations in `media.json`. It fetches through a real Chrome window, one file at a time,
+  re-checks captions that are not posted yet, and stops on a 429, a 403 on a page or three
+  media 403s in a row (a single media 403 is a file missing from the store, noted and skipped).
+  `run_archive.sh` runs the audio pass, then the video pass.
+  `start_archive.sh` is the scheduler entry point: one run at a time, and when it cannot write to
+  the main archive (a macOS launchd job refused a network share hangs instead of failing) it saves
+  to a local holding folder, fetching only what a ledger of saved clips lacks. `merge_holding.py`
+  moves held clips into the main archive later. Runs stop below `MIN_FREE_GB` free space.
+  Free space comes from `df`: Python's `statvfs` on macOS wraps on a share over 4 TB (8.6 TB
+  free read as 60 GB), which stopped a run with a false low-disk exit.
 - **The rollover rehearsal and runbook** (#198, WS6). `npm run rehearse:rollover`
   (`pipeline/audio/rehearse_rollover.py`) runs, offline and under `TZ=UTC` and
   `TZ=America/New_York`, the night job on frozen clocks half an hour either side of New York

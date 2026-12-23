@@ -242,6 +242,22 @@ class Batch(unittest.TestCase):
         self.assertNotIn("year", m)
 
     # --- retries (H10) ---------------------------------------------------------------------------
+    def test_manifest_lists_the_guest_check_and_a_second_run_rewrites_nothing(self):
+        """#198 rollover rehearsal: the guest-name check runs after a video is finished, so its file
+        must reach the manifest the same night, not on the next run's reconcile."""
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        man = os.path.join(self.out, "a.manifest.json")
+        with self.s.guard():
+            self.start()
+            self.assertEqual(run_all.main(), 0)
+            first = open(man).read()
+            names = [f["name"] for f in json.loads(first)["files"]]
+            self.assertIn("a.guests.json", names)
+            mtime = os.stat(man).st_mtime_ns
+            self.assertEqual(run_all.main(), 0)
+        self.assertEqual(open(man).read(), first)
+        self.assertEqual(os.stat(man).st_mtime_ns, mtime)
+
     def test_failed_retry(self):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027")
         open(os.path.join(self.out, "a.failed"), "w").write("2026-12-20 03:00:00")   # old marker

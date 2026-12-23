@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The rollover rehearsal and runbook** (#198, WS6). `npm run rehearse:rollover`
+  (`pipeline/audio/rehearse_rollover.py`) runs, offline and under `TZ=UTC` and
+  `TZ=America/New_York`, the night job on frozen clocks half an hour either side of New York
+  midnight on Dec 31 / Jan 1 of 2027, 2028 and 2029 and on Jan 6, 2027 21:00 and Jan 7, 2027
+  05:00, then each term's first session day (Jan 6, 2027; Jan 5, 2028; Jan 3, 2029) end to end:
+  captured, transcribed (stubbed), exported, imported and answered by the MCP as "machine
+  transcript" items of the right session year, and a second night and morning with nothing new
+  that exit 0 and change nothing. It then runs `rehearse.py` under each zone and the full MCP
+  rehearsal, whose clocks now include the same rollover times.
+  `docs/runbooks/legislature-rollover.md`: the Jan 1 check (our resolved default session year,
+  kept apart from what upstream has published), two scheduled runs before relying on capture, the
+  first-session-day morning check, the preflights, the revision check, and what to do on failure,
+  for 2027, 2028 and 2029.
+- **`pipeline/common/revision_check.py`: installed night-job files against a reviewed revision**
+  (#193). `check` compares the SHA-256 of each installed copy with that revision's blob (never the
+  working tree), prints the full revision and PASS or FAIL per file, and with `--record` writes
+  `REVISION.json` when all pass. `stamp` gives a job's first log lines: the recorded revision (or
+  `UNCHECKED`) and each file's hash, flagged when changed since the check; it never fails the job.
+  `nightly.sh` logs it at start. `pipeline/audio/installed-files.txt` lists the audio jobs' files.
 - **`pipeline/audio/export_transcripts.py`: the machine-transcript exporter** (#199). Each
   finished, delivered video (done marker, a manifest whose files are all there, whole outputs)
   becomes one export-format-1 file, checked the way the Node importer checks it; finished videos
@@ -194,6 +213,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The batch rewrote every finished video's manifest on the next night** (#198). The guest-name
+  check (and dictionary candidates) run after a video is finished, so the first night's manifest
+  left their files out and the next run's reconcile rewrote it. The manifest is now refreshed when
+  those steps add a file, so a second run with nothing new changes nothing. Found by the rollover
+  rehearsal.
 - **Finder coverage per kind, calendar year and day** (#202, H9). `find_bill_discussion`,
   `find_bill_video` and `search_remarks` used the local copy for both calendar years of a
   Legislature as soon as it held any transcript text for either, so one 2027 transcript stopped

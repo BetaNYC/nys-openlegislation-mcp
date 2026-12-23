@@ -14,7 +14,8 @@ Guards:
     network tool (ssh, rsync, git, gh, yt-dlp, curl, osascript) that is not a scratch stub raises
     PathEscape. Python's audit hooks do this, so it also covers code the test did not write.
   * env() gives a child process HOME = the scratch home, PATH = stubs first, a frozen New York
-    clock (PIPELINE_FAKE_NOW) and no inherited credentials (names with KEY, TOKEN, SECRET,
+    clock (PIPELINE_FAKE_NOW), the host zone TZ if this process has one (the rollover rehearsal
+    runs under TZ=UTC and TZ=America/New_York) and no inherited credentials (names with KEY, TOKEN, SECRET,
     PASSWORD, COOKIE or AUTH are dropped).
   * check_calls() fails if any stub was handed a path outside the scratch folder.
   * sandboxed(cmd) wraps a child process (the real wrappers: nightly.sh, download.py, ...) in the
@@ -181,7 +182,7 @@ class Scratch:
 
     def env(self, **extra) -> dict:
         keep = {k: v for k, v in os.environ.items()
-                if k in ("LANG", "LC_ALL", "TMPDIR", "USER", "LOGNAME", "SHELL")
+                if k in ("LANG", "LC_ALL", "TMPDIR", "USER", "LOGNAME", "SHELL", "TZ")
                 and not any(w in k.upper() for w in SECRET_WORDS)}
         keep.update(
             HOME=self.home,

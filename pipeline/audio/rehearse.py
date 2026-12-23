@@ -5,7 +5,7 @@
 
 What runs for real: nightly.sh, discover.py, download.py, download_retry_v2.sh, run_all.py,
 youtube_lock.py, dictionary_pr.sh, titles.py, datakey.py, assembly.py, shared_state.py,
-export_transcripts.py and pipeline/common/session_clock.py, copied
+export_transcripts.py, pipeline/common/session_clock.py and revision_check.py, copied
 into a scratch "home" the way they are copied onto a machine. What is stubbed: yt-dlp, rsync, git,
 gh, ssh and curl (testkit.py's recording stubs), and the heavy model steps (asr.py,
 embed_sentences.py, name.py, verify_guests.py, dictionary_candidates.py, export_dictionary.py),
@@ -48,7 +48,7 @@ from testkit import SANDBOXED, Scratch
 REAL = ["nightly.sh", "discover.py", "download.py", "download_retry_v2.sh", "run_all.py", "youtube_lock.py",
         "dictionary_pr.sh", "titles.py", "datakey.py", "assembly.py", "shared_state.py", "export_transcripts.py",
         "folders.py", "folders.sh", "pieces.py"]
-COMMON = ["session_clock.py"]   # pipeline/common, copied next to the scripts the same way
+COMMON = ["session_clock.py", "revision_check.py"]   # pipeline/common, copied next to the scripts the same way
 
 STEP = r'''import json, os, sys
 step = os.path.basename(sys.argv[0])
@@ -83,7 +83,7 @@ LISTING = [
 class Machine:
     """One scratch machine with the scripts installed."""
 
-    def __init__(self, now="2027-01-06T21:00:00-05:00"):
+    def __init__(self, now="2027-01-06T21:00:00-05:00", clip=("2027-01-06", 9700)):
         self.s = Scratch(now=now)
         for f in REAL:
             shutil.copy(os.path.join(HERE, f), os.path.join(self.s.diar, f))
@@ -100,7 +100,7 @@ class Machine:
         open(os.path.join(d26, "done.txt"), "w").write("youtube known01\n")
         self.s.add_video(2026, "known01", "Senate Session 12/15/2026", downloaded=False)
         self.archive = os.path.join(self.s.root, "archive")
-        self.s.add_clip(self.archive, "sessions", "2027-01-06", 9700)
+        self.s.add_clip(self.archive, "sessions", *clip)
         for d, role in ((self.s.audio, "audio"), (self.s.diar, "pipeline"), (self.archive, "assembly")):
             with open(os.path.join(d, ".pipeline-folder"), "w") as f:     # what the install step writes
                 f.write(role + "\n")
@@ -190,6 +190,8 @@ def first_night(r: Report, keep=False):
     r.check("first_night", "Jan 6 hearing is a joint hearing, session year 2027",
             (m.meta("janHear").get("chamber"), m.meta("janHear").get("kind"), m.meta("janHear").get("session_year"))
             == ("joint", "hearing", 2027), json.dumps(m.meta("janHear")))
+    r.check("first_night", "the night log names the revision it runs (UNCHECKED: no revision record in scratch)",
+            "revision: nightly runs UNCHECKED" in lg, lg)
     r.check("first_night", "unresolved line logged", "unresolved:" in open(os.path.join(m.s.diar, "run_all.log")).read())
     r.check("first_night", "dictionary step ran against stubs", any(c["tool"] == "gh" for c in m.s.calls()))
     try:

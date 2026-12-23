@@ -13,12 +13,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Senate YouTube audio, transcribe it locally (mlx-whisper), group voices (TitaNet via
   sherpa-onnx) and name speakers from cues, the official floor transcript and a voiceprint
   library. Runs outside the server; not in the npm package. Saved as they ran on 2026-12-18;
-  machine names and the cookie file path come from environment settings. `run_all.py` can split
+  machine names, the two folders (`SENATE_AUDIO_ROOT`, `SENATE_DIARIZE_HOME`, read through
+  `folders.py` / `folders.sh`) and the cookie file (`COOKIES`, no default) come from environment
+  settings. `run_all.py` can split
   the work by year with a second machine (`YEARS`, `years.txt`, `SEND_TO`), lets a smaller machine
   skip very long hearings (`MAX_HOURS`), caps the memory each step may use (`MAX_RSS_GB`, which
   stops the step and leaves the video for a bigger machine), logs each failed step's exit code, and stops cleanly on a
   `STOP` file. `helper_loop.sh` keeps a helper pulling new audio while the main machine is still
   downloading.
+- **`pipeline/audio/`: Assembly clips** (#189). `run_all.py` takes Assembly clips from the
+  Granicus archive (`ASSEMBLY`, `ASSEMBLY_CAPTIONS`), ids `asm-<clip_id>`; `asr.py` reads any audio
+  file (`--src`) with a prompt per chamber (`--chamber`). Clips whose captions are missing, pending
+  or thin are queued. `caption_offset.py` measures how far captions sit behind the audio and
+  whether the gap drifts. Every video adds a line to `out/runs.jsonl` (result, time, failure step
+  and reason).
+- **`pipeline/audio/shared_state.py`: one finished list for every machine** (#189). With
+  `SHARED` set, `run_all.py` skips videos finished on any machine and never starts one another
+  machine is working on (atomic `mkdir` claims; a claim older than 24 hours can be taken over).
+  Works over `ssh` or a local path, and falls back to the machine's own list when unreachable.
 - **`pipeline/audio/verify_guests.py`: guest names checked against official lists** (#172).
   Nominee and witness names heard in committee video are matched to the floor transcript's
   nomination list and to public hearing speaker labels, by spelling and sound. A match keeps

@@ -8,9 +8,16 @@ them. The MCP server will only read its output (a later PR). Part of #153; this 
 groundwork for #155 step 2 (video times for each floor-transcript moment).
 
 These are the working scripts as they ran on 2026-12-18, saved here so nothing is lost.
-Machine names and the cookie file path come from environment settings (see each script's header).
-They still use fixed home-folder paths (`~/senate-audio`, `~/senate-diarize`) and are not
-packaged or tested in CI yet. Nothing here is in the npm package.
+Machine names and the cookie file come from environment settings (see each script's header).
+The two folders do too, read through `folders.py` (and `folders.sh` for the shell scripts):
+`SENATE_AUDIO_ROOT` (downloaded audio, one folder per calendar year) and `SENATE_DIARIZE_HOME`
+(the scripts, `out/`, `work/` and logs). Set both in the scheduled job: the shell scripts have no
+default (since 2026-12-22) and stop with exit 2, saying why on stderr (and in `nightly.log` when
+that folder is usable), when a folder is unset, missing or empty. An older job that relied on a
+default must add both. In Python (`folders.py`) an unset folder falls back to a neutral
+placeholder (`~/legislature-audio`, `~/legislature-pipeline`) only so that modules import; each
+step then reports the folder missing. YouTube sign-in is used only when
+`COOKIES` names a cookie file; there is no default. The scripts are not packaged or tested in CI yet. Nothing here is in the npm package.
 
 ## Why
 
@@ -24,12 +31,13 @@ meetings have no transcript at all. Local transcription gives both.
 |---|---|---|
 | 1. Download | `get_2025.sh`, `download_retry_v2.sh` | yt-dlp, audio only (`m4a`), one video at a time, random 5-10 min gap, stop at the first "confirm you're not a bot" and back off |
 | 2. Words | `asr.py` | mlx-whisper `whisper-large-v3-turbo` on the Apple GPU, word timestamps |
+| 2a. Assembly clips | `assembly.py`, `caption_offset.py` | Granicus archive audio instead of YouTube; queues clips with no usable captions; measures caption-to-audio offset (see "Assembly clips") |
 | 3. Voiceprints | `embed_sentences.py` | one TitaNet voiceprint per spoken sentence (sherpa-onnx) |
 | 4. Names | `name.py` | groups voices, then names them from (a) cues like "Thank you, Senator X", (b) the official floor transcript, aligned word by word, (c) a voiceprint library |
 | 5. Guest names | `verify_guests.py` | checks each guest name (nominee, witness) against official lists; keeps the official spelling and its page and line, or marks the name unverified |
 | 6. Dictionary candidates | `dictionary_candidates.py`, `export_dictionary.py`, `dictionary_pr.sh` | floor sessions: where Whisper's words differ from the official transcript, lists "heard X, record says Y" pairs; new repeated pairs go to a pull request on [hearings-transcripts](https://github.com/BetaNYC/hearings-transcripts) |
 | Batch | `run_all.py` | runs 2-5 on every downloaded video: floor sessions first, newest first; uses the floor transcript when one exists for that date |
-| Nightly | `nightly.sh` + `launchd/senate-audio-nightly.plist.example` | 9:30 pm each night: adds this year's new channel videos to `<year>/urls.txt` (one page, no login), then starts the downloader and the batch if they are not already running. Log: `~/senate-diarize/nightly.log` |
+| Nightly | `nightly.sh` + `launchd/audio-nightly.plist.example` | 9:30 pm each night: adds this year's new channel videos to `<year>/urls.txt` (one page, no login), then starts the downloader and the batch if they are not already running. Log: `<SENATE_DIARIZE_HOME>/nightly.log` |
 | Optional | `transcribe.sh` | sends audio to Deepgram Nova-3 (paid). Kept for rush jobs only; reads the key from a mode-600 header file, never the command line |
 | Kept for comparison | `diarize.py` | pyannote-segmentation variant; not used |
 
@@ -100,18 +108,88 @@ First run, 2026-12-19, 46 floor sessions: 320 new pairs, such as "counter" / "ca
 "homeroom" / "home rule", "gennaris" / "Gianaris" and "Kansas City" / "Canzoneri".
 Tests: `python3 pipeline/audio/test_dictionary_candidates.py`.
 
+## Assembly clips (#189)
+
+The Assembly's video comes from its Granicus archive (`pipeline/archive/`), not YouTube. Set
+`ASSEMBLY` to one or more archive roots (colon-separated) and `run_all.py` adds Assembly clips to
+the queue as `asm-<clip_id>`. `assembly.py` reads each clip's `media.json` and `audio.mp3`.
+
+- By default only clips without usable captions are queued (`ASSEMBLY_CAPTIONS=missing`): no
+  captions, captions still pending, or **thin** captions. Some clips marked as captioned hold a few
+  hundred words for hours of audio; on 2026-12-21, 8 of 278 captioned 2025-2026 clips were thin.
+  Under 30 words a minute counts as thin (normal floor captions run 100-130).
+- Assembly clips get words and voiceprints (steps 2 and 3), with an Assembly prompt for Whisper.
+  Naming waits for an Assembly voiceprint library.
+- Each clip also gets `out/asm-<clip>.meta.json`: kind, date, title, caption status and the clip's
+  folder in the archive.
+
+**macOS and network shares.** A job started by launchd can hang, silently, the first time it
+reads a network share (the NAS): macOS waits for someone at the screen to allow it. `run_all.py`
+now tries each `ASSEMBLY` folder for 20 seconds at start and logs it if it cannot read it. Until
+the permission is granted on that machine, point `ASSEMBLY` at a local copy of the clips (only
+`audio.mp3`, `media.json` and `captions.vtt` are needed).
+
+### Captions versus audio: the offset
+
+Granicus captions look like live captions: upper case, typed during the session, a few seconds
+behind. `caption_offset.py <clip_dir> ...` measures that: it transcribes two 4-minute windows (15%
+and 85% into the clip), lines Whisper's words up with the captions' words, and reports the median
+gap and how much it changes across the clip (drift).
+
+First sample, six 2025-2026 floor sessions (2026-12-21):
+
+| Clip | Date | Offset (captions behind) | Drift |
+|---|---|---|---|
+| 8721 | 2025-01-08 | 7.4 s | 0.0 s |
+| 9041 | 2025-05-08 | 8.7 s, then 7.1 s | -1.7 s |
+| 9329 | 2026-01-13 | 3.5 s | -0.3 s |
+| 9500 | 2026-03-26 | 3.3 s | +0.3 s |
+| 9592 | 2026-05-14 | 3.5 s | 0.0 s |
+| 8928 | 2025-03-26 | no match: captions are thin | |
+
+So one offset per clip is close enough for comparing words (within about 2 seconds), but it
+differs between clips (3-9 s), so it has to be measured per clip, not assumed.
+
+## Run record: out/runs.jsonl
+
+Every video `run_all.py` finishes, fails or caps adds one line: id, chamber, kind, date, hours of
+audio, minutes taken, result (`ok`, `failed`, `toobig`) and, on a failure, the step and the reason.
+It is the record to learn from: which kinds of video fail, how long each kind takes per hour of
+audio, and what to fix next.
+
+## One finished list for every machine (`SHARED`)
+
+On 2026-12-21 one machine re-transcribed about 61 videos another had already finished: each knew
+only its own `out/` folder. Now `run_all.py` can share two lists through a folder every machine
+reaches, such as the NAS (`SHARED=host:/path`, or a local path):
+
+- `done/<id>`: finished on some machine. Each machine keeps a copy in `out/done/` and swaps new
+  entries both ways before each video, so it skips anything finished anywhere. At start it adds
+  everything it has already finished.
+- `claims/<id>/<machine>`: a machine is working on it. The folder is made with `mkdir`, which only
+  one machine can win. A machine that restarts picks its own claim back up; a claim older than
+  24 hours (a machine that crashed or was turned off) can be taken over.
+
+If the shared folder cannot be reached, the machine says so once in the log and keeps working
+from its own copy. It uses plain `ssh` and `sh`, not `rsync`: a NAS's rsync service may refuse
+connections. Tests: `python3 pipeline/audio/test_shared_state.py`.
+
 ## Running it every night
 
-1. Copy the scripts to `~/senate-diarize/` on the transcription machine.
-2. Copy `launchd/senate-audio-nightly.plist.example` to
-   `~/Library/LaunchAgents/nyc.betanyc.senate-audio-nightly.plist`, replace `HOME_DIR` with
-   your home folder, and load it:
-   `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/nyc.betanyc.senate-audio-nightly.plist`
-3. Test it now: `launchctl kickstart gui/$(id -u)/nyc.betanyc.senate-audio-nightly`, then
-   read `~/senate-diarize/nightly.log`.
+1. Pick the two folders and copy the scripts (with `folders.py` and `folders.sh`) into the
+   scripts folder on the transcription machine.
+2. Copy `launchd/audio-nightly.plist.example` to `~/Library/LaunchAgents/<label>.plist`, using
+   your own label in place of `org.example.audio-nightly`. In the job, set both folders:
+   `SENATE_DIARIZE_HOME` (replace `PIPELINE_DIR`, the scripts folder) and `SENATE_AUDIO_ROOT`
+   (replace `AUDIO_DIR`). To download signed in, also add `COOKIES` with the path of a cookie
+   file kept outside the repo (mode 600); without it the downloader runs with no sign-in and its
+   log says so. Load it:
+   `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist`
+3. Test it now: `launchctl kickstart gui/$(id -u)/<label>`, then read
+   `<SENATE_DIARIZE_HOME>/nightly.log`.
 
 The dictionary step needs `gh` signed in on that machine. It clones hearings-transcripts to
-`~/senate-diarize/hearings-transcripts` on its first run (`HEARINGS_REPO` changes the place).
+`<SENATE_DIARIZE_HOME>/hearings-transcripts` on its first run (`HEARINGS_REPO` changes the place).
 
 If YouTube shows a bot check while listing videos, that night's downloads are skipped. The
 guest-name check uses the floor and hearing transcripts already in `work/steno/` and
@@ -122,25 +200,27 @@ guest-name check uses the floor and hearing transcripts already in `work/steno/`
 A second Mac can take some years so the batch goes faster. Nothing stays loaded: each step is its
 own process, so the models leave memory between videos, and the batch holds nothing once it exits.
 
-1. On the helper, make `~/senate-diarize/` with `out/`, `work/` and `models/`, copy the models,
+1. On the helper, make the scripts folder (`SENATE_DIARIZE_HOME`) with `out/`, `work/` and `models/`, copy the models,
    `work/steno/`, `work/members.json` and `out/lib_floor.npz` from the main machine, and build the
    Python environment (`mlx-whisper sherpa-onnx soundfile scipy numpy scikit-learn`). The audio
-   must be at `~/senate-audio/<year>/`.
+   must be at `<SENATE_AUDIO_ROOT>/<year>/`.
 2. Copy the main machine's `out/*.named.thr0.6.json` and `out/*.failed` to the helper, so it skips
    videos already done.
-3. On the main machine, put the years it keeps in `~/senate-diarize/years.txt` (for example `2026`)
+3. On the main machine, put the years it keeps in `<SENATE_DIARIZE_HOME>/years.txt` (for example `2026`)
    and restart `run_all.py`.
-4. Install the on-demand job: copy `launchd/senate-transcribe.plist.example` to
-   `~/Library/LaunchAgents/nyc.betanyc.senate-transcribe.plist`, fill in `HOME_DIR`, `YEARS` and
-   `MAIN_HOST`, and load it once with `launchctl bootstrap gui/$(id -u) <that file>`. It never
+4. Install the on-demand job: copy `launchd/transcribe.plist.example` to
+   `~/Library/LaunchAgents/<label>.plist` (your own label in place of `org.example.transcribe`),
+   set both folders (`PIPELINE_DIR`, `AUDIO_DIR`) and fill in `YEARS`, `MAIN_HOST` and
+   `MAIN_PIPELINE_DIR`, and load it once with `launchctl bootstrap gui/$(id -u) <that file>`. It never
    starts by itself.
-5. Start it: `launchctl kickstart gui/$(id -u)/nyc.betanyc.senate-transcribe`. It copies each
+5. Start it: `launchctl kickstart gui/$(id -u)/<label>`. It copies each
    finished video's `out/<id>.*` files to the main machine, which runs the guest and dictionary
    steps, and exits when its years are done.
-6. Stop it early: `touch ~/senate-diarize/STOP` finishes the current video and exits.
+6. Stop it early: `touch <SENATE_DIARIZE_HOME>/STOP` finishes the current video and exits.
 
 If the main machine is still downloading those years, run `helper_loop.sh` instead of
-`run_all.py` (point the job's `ProgramArguments` at `/bin/zsh helper_loop.sh` and add `MAIN`).
+`run_all.py` (point the job's `ProgramArguments` at `/bin/zsh helper_loop.sh` and add `MAIN`; `MAIN_AUDIO_ROOT` and `MAIN_DIARIZE_HOME` name the main machine's folders
+when they differ from the helper's).
 Every 15 minutes it copies new audio and the main machine's finished-video markers to the helper,
 runs `run_all.py`, and stops once nothing is left and each year's `retry.log` on the main machine
 says "<year> list finished". The same `STOP` file stops it.

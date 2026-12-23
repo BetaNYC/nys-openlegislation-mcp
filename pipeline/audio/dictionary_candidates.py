@@ -38,7 +38,10 @@ import os
 import re
 import unicodedata
 
-H = os.path.expanduser("~/senate-diarize")
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import folders
+H = folders.diarize_home()
 
 # --------------------------------------------------------------------------- tokens
 FILLERS = frozenset({"uh", "um", "umm", "uhm", "er", "erm", "ah", "eh", "hmm", "mm",
@@ -376,9 +379,10 @@ def candidate_rows(subs: list[Sub], names: frozenset[str]) -> list[dict]:
 
 
 def main() -> None:
+    folders.require(["SENATE_DIARIZE_HOME"])
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("video_id")
-    ap.add_argument("--steno", required=True, help="official transcript, relative to ~/senate-diarize")
+    ap.add_argument("--steno", required=True, help="official transcript, relative to SENATE_DIARIZE_HOME")
     ap.add_argument("--date", default="", help="session date, for the output")
     A = ap.parse_args()
     asr = json.load(open(f"{H}/out/{A.video_id}.asr.json"))

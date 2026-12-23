@@ -4,10 +4,13 @@ voiceprint for each <=8 s window. Clustering is done later (name.py) so it can b
 Usage: diarize.py <video_id> [emb=titanet|wespeaker|eres2net]
 """
 import json, os, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import folders
+folders.require(["SENATE_DIARIZE_HOME"])
 import numpy as np, soundfile as sf, sherpa_onnx
 
 vid = sys.argv[1]; emb = sys.argv[2] if len(sys.argv) > 2 else "titanet"
-H = os.path.expanduser("~/senate-diarize")
+H = folders.diarize_home()
 EMB = {"titanet": "nemo_en_titanet_large.onnx", "wespeaker": "wespeaker_en_voxceleb_resnet34_LM.onnx",
        "eres2net": "3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx"}[emb]
 samples, sr = sf.read(f"{H}/work/{vid}.wav", dtype="float32"); assert sr == 16000

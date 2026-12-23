@@ -4,10 +4,14 @@
 # (2h, 4h, 8h, 12h), never push the rest of the list into an active block.
 # A second machine can do 2025 with get_2025.sh (different internet address).
 # Settings: YEAR (default this year), FIRST_WAIT seconds before the first video (default 0),
-# YTDLP path to yt-dlp (default: yt-dlp on PATH). nightly.sh starts it.
+# YTDLP path to yt-dlp (default: yt-dlp on PATH), COOKIES a YouTube cookie file to download
+# signed in (default ~/.config/senate-audio/youtube-cookies.txt, used only if it exists).
+# nightly.sh starts it.
 set -u
 YEAR=${YEAR:-$(date +%Y)}
 cd ~/senate-audio/$YEAR
+COOKIES=${COOKIES:-$HOME/.config/senate-audio/youtube-cookies.txt}
+ck=(); [[ -f $COOKIES ]] && ck=(--cookies $COOKIES)
 backoff=(7200 14400 28800 43200)
 b=1
 w0=${FIRST_WAIT:-0}; [[ $w0 -gt 0 ]] && { echo "$(date +%F\ %T) first wait ${w0}s"; sleep $w0; }
@@ -18,7 +22,7 @@ while true; do
     grep -q " $id\$" done.txt 2>/dev/null && continue
     grep -q "^$id\$" skip.txt 2>/dev/null && continue
     echo "$(date +%F\ %T) get $id"
-    "${YTDLP:-yt-dlp}" -f "bestaudio[ext=m4a]/bestaudio" --download-archive done.txt \
+    "${YTDLP:-yt-dlp}" "${ck[@]}" -f "bestaudio[ext=m4a]/bestaudio" --download-archive done.txt \
       --no-overwrites -o "%(id)s.%(ext)s" --write-info-json "$url" > last.log 2>&1
     if grep -q -E "not a bot|Sign in to confirm|HTTP Error 429" last.log; then
       blocked=1; break

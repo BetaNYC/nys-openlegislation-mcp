@@ -12,6 +12,9 @@ LONG_AUDIO=pieces: audio longer than one piece (PIECE_MINUTES, default 30) is cu
 some overlap (OVERLAP_SECONDS, default 30) and transcribed piece by piece, so memory stays the same
 for a 10-hour hearing as for a 30-minute one. Times stay absolute. A failed run resumes at the first
 unfinished piece. The output then has a `pieces` field. See pieces.py.
+
+MLX_CACHE_GB: cap on MLX's cache of freed GPU buffers (default 0, no cache). It is emptied after
+every Whisper pass, so GPU memory stays near the model plus one piece (#222).
 """
 import glob
 import json
@@ -33,6 +36,19 @@ def audio_path(vid, year, root):
     if len(found) != 1:
         raise SystemExit(f"asr.py: {vid}.m4a is in {len(found) or 'no'} year folders under {root}; give the year")
     return found[0]
+
+
+def limit_gpu_cache(env=None):
+    """#222: MLX keeps freed GPU (Metal) buffers in a cache that grows to many GB and that RSS does not
+    show: an 8.4-hour hearing in pieces peaked at 12.4 GB. Cap the cache at MLX_CACHE_GB (default 0:
+    no cache; measured on one 30-minute piece, 8.6 GB -> 2.8 GB for about 8% more time, same words).
+    Returns the function that empties the cache, called after every Whisper pass. Older MLX versions
+    keep both under mx.metal."""
+    import mlx.core as mx
+    env = os.environ if env is None else env
+    gb = float(env.get("MLX_CACHE_GB") or 0)
+    (getattr(mx, "set_cache_limit", None) or mx.metal.set_cache_limit)(int(gb * (1 << 30)))
+    return getattr(mx, "clear_cache", None) or mx.metal.clear_cache
 
 
 def main(argv):
@@ -60,6 +76,7 @@ def main(argv):
     else:
         PROMPT = SENATE_PROMPT
     import mlx_whisper
+    clear_gpu_cache = limit_gpu_cache()
     wav = f"{diar}/work/{vid}.wav"
     out = f"{diar}/out/{vid}.asr.json"
     if not os.path.exists(wav):
@@ -69,14 +86,17 @@ def main(argv):
         os.replace(wav + ".part", wav)
 
     def whisper_words(path):
-        r = mlx_whisper.transcribe(
-            path,
-            path_or_hf_repo="mlx-community/whisper-large-v3-turbo",
-            word_timestamps=True,
-            condition_on_previous_text=False,   # avoids long repetition loops in 3-9 h files
-            language="en",
-            initial_prompt=PROMPT,
-        )
+        try:
+            r = mlx_whisper.transcribe(
+                path,
+                path_or_hf_repo="mlx-community/whisper-large-v3-turbo",
+                word_timestamps=True,
+                condition_on_previous_text=False,   # avoids long repetition loops in 3-9 h files
+                language="en",
+                initial_prompt=PROMPT,
+            )
+        finally:
+            clear_gpu_cache()                   # hand freed GPU buffers back before the next piece
         return [{"s": w["start"], "e": w["end"], "w": w["word"].strip(), "p": round(w.get("probability", 0), 3)}
                 for seg in r["segments"] for w in seg.get("words", [])]
 

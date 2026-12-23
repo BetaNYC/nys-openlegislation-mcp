@@ -375,7 +375,8 @@ and audio path, for the machine that takes long videos, and counted in the `unre
 system ran out of memory.
 
 To keep a shared machine usable, set `MAX_RSS_GB` (for example `7`). Each step then runs in its
-own process group, and if the group uses more memory than that, the step is stopped and the
+own process group, and if the group uses more memory than that (each process's memory footprint,
+which includes GPU memory; RSS does not, #222), the step is stopped and the
 video gets a `.toobig` marker. It is not marked as failed and is skipped on later runs, so a
 machine with more memory can pick it up. Leave it unset to turn the cap off.
 
@@ -395,6 +396,14 @@ a time and joins the words (`pieces.py`):
 - **Overlap**: a word belongs to the piece whose own stretch holds its middle; the cut is in the
   middle of the overlap. If both sides kept the same word at the cut, the second copy is dropped.
   Expect at most a word or two different at each cut.
+- **A garbled piece start** (#221): Whisper sometimes garbles the first seconds of a piece (on one
+  real hearing: nothing for 28 s, then 10 words at probability 0.000-0.002). Where one piece has
+  no confident word (probability 0.05 or more) for 2 s or more of the shared audio and the other
+  piece heard it confidently, the confident words win that stretch, and the doubtful ones are
+  dropped only when something replaces them. A single doubtful word between confident ones keeps
+  the midpoint rule. **Known limit:** a piece start can also come out as a repetition loop at high
+  probability ("roof roof roof ...", or one 224-character "SIIII..." token). This rule does not see
+  those; on the 8.4-hour rerun they cost words at 2 of 16 cuts. Not fixed yet.
 - **Speakers**: pieces never number speakers. Voiceprints come from the whole file, one per
   sentence, and `name.py` clusters them all together, so one person keeps one voice number across
   every cut.
@@ -416,12 +425,19 @@ Measured (generated audio, 2026-12-22): peak memory footprint (macOS `/usr/bin/t
 | Clustering in `name.py`, 15,000 sentences | 1.9 GB | 1.9 GB (grows with the square of the sentence count) |
 | Whisper large-v3-turbo, real model, 65 minutes in 3 pieces | - | 5.5 GB, 3.8 min |
 
-Expected peak for a 10-hour input in pieces: about 5.5-6 GB in `asr.py` (model plus one piece: the
-per-piece work does not grow with the video; only the word list does, about 50 MB for 10 hours),
-under 1 GB for voiceprints and about 1-2 GB for naming. Each step is its own process. This is an
-estimate from generated audio: speech makes Whisper decode more words than noise does, so speed
-will differ, and a real long video must still be run end to end before `LONG_AUDIO=pieces` becomes
-the default.
+Measured on a real 8.4-hour hearing (2025 budget hearing, Human Services; 17 pieces), peak memory
+footprint:
+
+| Step | MLX cache uncapped | `MLX_CACHE_GB=0` (default now, #222) |
+|---|---|---|
+| `asr.py` | 12.4 GB, 40.5 min (RSS only 0.85 GB) | 2.8 GB, about 44 min |
+| `embed_sentences.py` | 0.48 GB, 3.1 min | 0.50 GB, 3.2 min |
+| `name.py` | 0.32 GB, 2 s | 0.32 GB, 2 s |
+
+MLX keeps freed GPU buffers in a cache that RSS does not show; uncapped, it grew to 12.4 GB.
+`asr.py` now caps it (`MLX_CACHE_GB`, default 0) and empties it after every Whisper pass: about 8%
+slower, same words on a test piece. `MAX_RSS_GB` reads each process's memory footprint, which
+includes GPU memory, so a cap of 7 GB is real.
 
 Start it through launchd, not with `nohup` from a terminal or agent shell: a batch started that
 way can end with the shell.

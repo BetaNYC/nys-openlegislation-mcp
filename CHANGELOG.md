@@ -244,6 +244,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`search_remarks` missed a senator who presides at a hearing** (#223). The 2025 budget hearings
+  print Senator Krueger as `CHAIRWOMAN KRUEGER`, and only `SENATOR KRUEGER` was read, so the answer
+  was empty. A hearing's `CHAIR`, `CHAIRWOMAN`, `CHAIRMAN` or `CHAIRPERSON` label now counts, matched
+  by surname, and a note says the label does not name the house. A label with no initial for a
+  surname two members share is counted as unclear, never guessed. With older matching transcripts
+  unread, a short list no longer says "all there are".
 - **Bench loop 1: agendas and calendars cut into broken JSON, missing member names, meetings
   counted twice, unclear missing-data wording** (#223, bench 2026-12-23). `get_agenda` and
   `get_calendar` were cut at 25,000 bytes into incomplete JSON with no way to get the rest

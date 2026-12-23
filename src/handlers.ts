@@ -1467,7 +1467,8 @@ async function searchRemarks(apiKey: ApiKey, memberId: number, chamber: "senate"
   if (found.assemblyCopy) lines.push(...assemblySourceLines((await localAssemblyTranscriptStatus())?.lastRead ?? null).slice(0, 2));
   lines.push("Transcripts can be corrected later; check a passage against the whole transcript before quoting it.");
   lines.push(CAVEAT);
-  const paging = pagingLine(payload, page, !found.live);
+  // Matching transcripts left unread: a short list is all in the ones read, never all there are (bench loop 3).
+  const paging = pagingLine(payload, page, !found.live)?.replace(/: all (there are|the local copy has)\.$/, found.more ? ": all in the transcripts read; other matching transcripts were not read (see the note)." : "$&");
   return { content: [{ type: "text", text: `${JSON.stringify(payload, null, 2)}${FOOTER_SEP}${[paging, ...lines].filter(Boolean).join("\n")}` }] };
 }
 

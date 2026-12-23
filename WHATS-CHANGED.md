@@ -7,6 +7,14 @@ This page lists the changes to nys-openlegislation-mcp that a reader would notic
 
 To report a bug in this server or ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/nys-openlegislation-mcp/issues).
 
+## 2026-12-23: Search what was said in 621 legislative videos, with the time in the video
+
+- **Tags:** MCP, Data
+- **What changed:** Your AI assistant can now find where a bill was named in 621 videos of New York State Senate and Assembly floor sessions, committee meetings and hearings from 2025 and 2026, about 657 hours in all. Nearly all are the Senate's; 18 are the Assembly's own. Each answer gives the words around the bill's number and a link. A Senate link opens the video at that second; an Assembly link opens the video and gives the time to skip to. A bill often passes one house under the other house's number for the same bill, so both numbers are searched: S10642 was debated in the Senate on June 4, 2026 as A11560, and the answer says so. BetaNYC made these transcripts with speech recognition software on its own computers. They are not official records. Some words, names and bill numbers are wrong, and speaker names are guesses. Each one is labeled "machine transcript". Check the video before you quote it. These are not all of the videos from those years, so a bill that is not found may still have been discussed.
+- **Who it affects:** Anyone looking for where a bill came up in a video of the New York State Legislature.
+- **MCP version:** [nys-openlegislation-mcp 4.1.0](CHANGELOG.md#410---2026-12-23)
+- **More detail:** [The issue](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/192) · [How the transcripts are made](docs/machine-transcripts.md)
+
 ## 2026-12-23: Big agendas and calendars come whole; member names and meeting counts fixed
 
 - **Tags:** MCP, Correction

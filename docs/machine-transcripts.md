@@ -166,4 +166,5 @@ and a smaller segment count (a re-transcribed recording) as a note.
   and "Cities 2"), and lists a title with no topic on a day whose other sittings have one for a
   person to decide. A published ordinal never changes (the exporter's `sittings.json`; a bridging
   title joins one sitting, never merges two); a new sitting that day takes the next one.
-- Transport (#192): a public versioned data release, or a copy to the server.
+- Transport (#192): publishing a new generation by itself each night (loading the newest one into
+  the corpus is built).

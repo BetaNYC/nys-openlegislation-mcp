@@ -394,6 +394,25 @@ jobs:
           NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
         run: node scripts/load-snapshots.js --db "$NYS_CORPUS_DB"
 
+      # BetaNYC's machine transcripts of Senate and Assembly video (#192), from the newest mt-* data
+      # release on this repository. Any trouble with them is a warning, never a failed build: the
+      # corpus started from the last release, so it keeps the machine transcripts it already had,
+      # and the official records must not wait for them. A refused or damaged generation writes
+      # nothing (exit 3); a rejected file is left out and the rest go in (exit 1).
+      - name: Machine transcripts (the newest mt-* release)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+        run: |
+          set -euo pipefail
+          rc=0
+          scripts/pull-machine-transcripts.sh --db "$NYS_CORPUS_DB" --repo "$GITHUB_REPOSITORY" || rc=$?
+          case "$rc" in
+            0) echo "Machine transcripts: current" >> "$GITHUB_STEP_SUMMARY" ;;
+            1) echo "::warning::Some machine transcripts were rejected; the rest are in this build. See the log above." ;;
+            *) echo "::warning::Machine transcripts were not refreshed (exit $rc); this build keeps the ones it already had." ;;
+          esac
+
       # COELIG's lobbyist registrations that name a bill, from data.ny.gov, for get_bill_lobbying
       # (#101). No key. It reads the dataset's metadata (one request) and downloads only when
       # COELIG's dataset has changed or a period is missing: one grouped query per two-year period,

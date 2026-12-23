@@ -352,6 +352,25 @@ def clean_text(t) -> str:
     return re.sub(r"\s+", " ", CONTROL.sub(" ", t if isinstance(t, str) else "")).strip()
 
 
+# The speech engine cuts words into pieces and they are joined with spaces, so its text reads
+# "long -term", "S -1242A", "11 ,560", "7 .8 %" and "O 'Mara". Each space is put back only where the
+# piece after it cannot start a word; a dash with a space on both sides stays a dash.
+STRAY = [
+    (re.compile(r"(?<=\d) ,(?=\d{3}(?!\d))"), ","),
+    (re.compile(r"(?<=\d) \.(?=\d)"), "."),
+    (re.compile(r"(?<=\d) %"), "%"),
+    (re.compile(r"(?<=\w) -(?=\w)"), "-"),
+    (re.compile(r"(?<=\b[A-Z]) \.(?=[A-Z]\b)"), "."),
+    (re.compile(r"\b([ODod]|[Mm]a|[Yy]) '(?=[A-Za-z])"), r"\1'"),
+]
+
+
+def join_pieces(text: str) -> str:
+    for pattern, to in STRAY:
+        text = pattern.sub(to, text)
+    return text
+
+
 def split_text(text: str, start: float, end: float):
     """A turn longer than the format allows, cut at spaces into pieces under MAX_TEXT characters,
     each with a share of the time proportional to its characters."""
@@ -381,7 +400,7 @@ def tidy(raw, duration):
     segs = []
     end_ms = round(duration * 1000)
     for start, end, text, speaker in raw:
-        text = clean_text(text)
+        text = join_pieces(clean_text(text))
         if not text:
             continue
         a, b = round(max(0.0, float(start)) * 1000), min(round(float(end) * 1000), end_ms)

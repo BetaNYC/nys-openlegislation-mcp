@@ -566,6 +566,24 @@ class SmallFixes(unittest.TestCase):
                          [True, True, False])
 
 
+class StraySpaces(unittest.TestCase):
+    """The speech engine's word pieces, joined with spaces, read as words again."""
+
+    def test_pieces_are_joined(self):
+        for heard, want in (
+                ("Assembly number 11 ,560 by", "Assembly number 11,560 by"),
+                ("S -1242A and A -S -1", "S-1242A and A-S-1"),
+                ("a long -term, three -quarters share", "a long-term, three-quarters share"),
+                ("a 7 .8 % increase", "a 7.8% increase"),
+                ("$1 ,234 ,567", "$1,234,567"), ("I .S. 57", "I.S. 57"),
+                ("Senator O 'Mara, ma 'am, five o 'clock", "Senator O'Mara, ma'am, five o'clock")):
+            self.assertEqual(ex.join_pieces(heard), want)
+
+    def test_real_spaces_stay(self):
+        for same in ("So I think - Like that", "April 8, 2025", "PS 37, 251, 156", "he said 'yes' twice", "Good morning, everyone."):
+            self.assertEqual(ex.join_pieces(same), same)
+
+
 class Round2(unittest.TestCase):
     """Fable review, round 2 (#177 review): empty is not done, transient states keep the last
     published version, the manifest is the published set, sittings and ordinals hold still."""

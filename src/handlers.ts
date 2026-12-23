@@ -1157,7 +1157,7 @@ async function callToolUncapped(
         }
         const r = await findBillVideo(apiKey, print_no, session_year ?? currentSessionYear());
         const b = billNumber(print_no)!;
-        const m = await machineBillMentions(b.chamber, b.number, r.session);
+        const m = await machineBillMentions(b.chamber, b.number, r.session, r.twins.map((t) => billNumber(t)!));
         // A bill with more events than one answer holds is given in parts, each naming the offset
         // of the next, so no event is out of reach (S6995 had 23 events and showed 22).
         const from = offset ?? 0;

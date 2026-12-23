@@ -1,0 +1,34 @@
+# The files the main machine's and the helper machine's audio jobs run, as repository paths. They
+# are installed flat, under their base names, in the jobs' script folder. The revision check reads
+# this list:
+#   python3 pipeline/common/revision_check.py check --repo . --rev <reviewed revision> \
+#       --install <script folder> --files pipeline/audio/installed-files.txt [--record]
+# Keep it in step with what is copied (pipeline/audio/README.md, "Running it every night").
+pipeline/audio/asr.py
+pipeline/audio/assembly.py
+pipeline/audio/caption_offset.py
+pipeline/audio/datakey.py
+pipeline/audio/diarize.py
+pipeline/audio/dictionary_candidates.py
+pipeline/audio/dictionary_pr.sh
+pipeline/audio/discover.py
+pipeline/audio/download.py
+pipeline/audio/download_retry_v2.sh
+pipeline/audio/embed_sentences.py
+pipeline/audio/export_dictionary.py
+pipeline/audio/export_transcripts.py
+pipeline/audio/folders.py
+pipeline/audio/folders.sh
+pipeline/audio/helper_loop.sh
+pipeline/audio/name.py
+pipeline/audio/nightly.sh
+pipeline/audio/pieces.py
+pipeline/audio/preflight.py
+pipeline/audio/run_all.py
+pipeline/audio/shared_state.py
+pipeline/audio/titles.py
+pipeline/audio/transcribe.sh
+pipeline/audio/verify_guests.py
+pipeline/audio/youtube_lock.py
+pipeline/common/revision_check.py
+pipeline/common/session_clock.py

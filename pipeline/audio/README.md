@@ -406,8 +406,20 @@ better-sqlite3 or `dist/` (`npm ci && npm run build`) the rehearsal fails; `ALLO
 skips those checks and says so (a laptop only, never CI). It prints
 PASS or FAIL for each check.
 
+`rehearse_rollover.py` (`npm run rehearse:rollover`, #198) runs the same night job on frozen clocks
+around each Jan 1 (2027, 2028, 2029) and each term's first session day, under `TZ=UTC` and
+`TZ=America/New_York`, end to end through the export, the import and the MCP's answer, twice (the
+second run, with nothing new, must change nothing); then `rehearse.py` under each zone and the MCP
+rehearsal. The yearly procedure is `docs/runbooks/legislature-rollover.md`.
+
 `preflight.py` is the other half: checks that can only read one machine's own job settings. It
 takes every path as an argument and runs by hand, never in CI (see its header).
+
+`pipeline/common/revision_check.py` (#193) checks that the installed scripts are a reviewed
+revision: `check --repo <checkout> --rev <revision> --install <script folder> --files
+pipeline/audio/installed-files.txt [--record]` prints PASS or FAIL per file, and `--record` writes
+`REVISION.json` when all pass. `nightly.sh` starts its log with `revision: nightly runs <revision>`
+(or `UNCHECKED`) and each file's hash. Copy `revision_check.py` next to the other scripts.
 
 ## Running it every night
 

@@ -52,6 +52,11 @@ meaning() {   # download.py and run_all.py exit codes, in words
 }
 
 log "nightly start"
+# The reviewed revision this run's scripts came from, and each installed file's hash
+# (revision_check.py, #193). "UNCHECKED" until the install is checked with --record. Never stops the job.
+if [[ -f $DIAR/revision_check.py ]]; then
+  "$PY" "$DIAR/revision_check.py" stamp --install "$DIAR" --job nightly >> $LOG 2>&1 || log "revision: stamp failed"
+fi
 if [[ ! -d $AUDIO ]]; then
   log "FAIL audio folder $AUDIO is missing (not mounted?); nothing run"
   exit 2

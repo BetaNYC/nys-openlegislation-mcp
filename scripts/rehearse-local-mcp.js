@@ -12,6 +12,12 @@
  *      (test/fixtures/machine-transcripts: a Senate floor day, an Assembly floor clip, a joint
  *      budget hearing with two recordings) into the same explicit scratch database, twice: the
  *      second import must change nothing.
+ *  1c. Nightly sync (#177 review). The real scripts/sync.js, on a copy imported on Dec 29, 2026
+ *      (session 2025 only), against a fake update feed on frozen clocks: Dec 30, 2026 02:00
+ *      (prefiled 2027 bills land under session 2027, never 2025; get_bill answers from the copy),
+ *      Jan 1, 2027 00:45 (the window across midnight brings the Dec 31 and Jan 1 bills) and
+ *      Jan 6, 2027 23:00 (the first session day's bill action, floor calendar and transcript).
+ *      Every window ends 2 minutes before the frozen New York time; the watermark follows.
  *   2. Package. build-release.js turns it into a corpus release (generation = build_id), and
  *      pull-corpus.sh --from-dir installs it as <scratch>/data/corpus.db, the way a host does.
  *      Installing the same release again must change nothing. The freshness check is skipped
@@ -19,8 +25,9 @@
  *   3. Ask. The built server (dist/index.js) is started over stdio with NYS_CORPUS_DB pointing
  *      at that corpus, no API key, and a preload that refuses every network request. It is
  *      asked search_bills, get_bill, find_video_by_date, find_bill_video and about_data, on a
- *      frozen clock on Dec 31 and Jan 1 for 2027, 2028 and 2029, under TZ=UTC and
- *      TZ=America/New_York. The machine transcripts are asked for the Senate day, the Assembly
+ *      frozen clock on Dec 31 and Jan 1 for 2027, 2028 and 2029 (a minute and half an hour either
+ *      side of New York midnight) and on Jan 6, 2027 21:00 and Jan 7, 2027 05:00, under TZ=UTC
+ *      and TZ=America/New_York. The machine transcripts are asked for the Senate day, the Assembly
  *      clip and the joint hearing from both chambers: labeled "machine transcript", apart from
  *      the official events, with links that open YouTube at the second and give the Granicus
  *      clip with its offset.
@@ -189,7 +196,12 @@ const ok = (items) => ({ ok: true, status: 200, statusText: "OK",
 globalThis.fetch = async (url) => {
   const p = new URL(String(url)).pathname.replace(/^\\/api\\/3/, "");
   let m;
-  if ((m = /^\\/bills\\/(\\d{4})$/.exec(p))) return ok(BILLS[m[1]] ?? []);
+  // Like the real API, a bill is listed only once it exists: published on or before "now" (New York
+  // wall time, the frozen clock). A Dec 29 fetch of session 2027 sees no bill first filed Jan 6.
+  if ((m = /^\\/bills\\/(\\d{4})$/.exec(p))) {
+    const wall = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/New_York", dateStyle: "short", timeStyle: "medium" }).format(new Date()).replace(" ", "T");
+    return ok((BILLS[m[1]] ?? []).filter((b) => !b.publishedDateTime || b.publishedDateTime.slice(0, 19) <= wall));
+  }
   if ((m = /^\\/transcripts\\/(\\d{4})$/.exec(p))) return ok(TRANSCRIPTS[m[1]] ?? []);
   if ((m = /^\\/calendars\\/(\\d{4})$/.exec(p))) return ok(CALENDARS[m[1]] ?? []);
   if (/^\\/(agendas|hearings)\\/\\d{4}$/.test(p)) return ok([]);
@@ -296,12 +308,12 @@ const manifestOf = (dir) => JSON.parse(readFileSync(scratchPath(dir, "manifest.j
 const linkTarget = () => readlinkSync(scratchPath("data", "corpus.db"));
 const dataFiles = () => readdirSync(scratchPath("data")).sort().join(",");
 
-async function startServer({ frozen, tz }) {
+async function startServer({ frozen, tz, db = null }) {
   const stderr = [];
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [join(ROOT, "dist", "index.js")],
-    env: childEnv({ frozen, tz, extra: { NYS_CORPUS_DB: scratchPath("data", "corpus.db") } }),
+    env: childEnv({ frozen, tz, extra: { NYS_CORPUS_DB: db ? scratchPath(db) : scratchPath("data", "corpus.db") } }),
     stderr: "pipe",
     cwd: scratchPath("home"),
   });
@@ -383,6 +395,153 @@ r = importMachine("build-a/corpus.db", "exports-a", "2029-01-02T13:00:00-05:00")
 check("machine transcripts: a repeat import is a no-op (same rows, same sync_state)",
   r.status === 0 && /imported 0, unchanged 4, rejected 0/.test(r.out) && tableDigest(scratchPath("build-a", "corpus.db")) === digestMachine, r.out.slice(-400));
 
+// ─── 1c. The nightly sync on frozen clocks around the rollover (#177 review) ─────
+//
+// The real scripts/sync.js (the nightly job), on a copy imported on Dec 29, 2026 (session 2025
+// only), run three times against a fake update feed: Dec 30, 2026 02:00 (prefiled 2027 bills seen
+// before Jan 1 must land under session 2027, never 2025), Jan 1, 2027 00:45 (the window across
+// midnight brings a bill prefiled late on Dec 31 and one from just after midnight), and Jan 6,
+// 2027 23:00 (the first session day: a bill action, floor calendar 1 and the floor transcript).
+// Each run's window must end 2 minutes before the frozen New York time and the watermark follow.
+
+const SYNC_LOG = scratchPath("preload", "sync-requests.log");
+const prefiled = (printNo, title, day) => synthBill(2027, printNo, `Rehearsal bill (synthetic): ${title}`, [[day, "PREFILED AND REFERRED TO RULES"]]);
+// [when it changed upstream (New York wall time), the update, the record the item call returns]
+const SYNC_UPDATES = [
+  ["2026-12-29T10:00:00", { contentType: "BILL", id: { basePrintNo: "S100", session: 2027 } }, prefiled("S100", "prefiled S100 for 2027", "2026-12-29")],
+  ["2026-12-29T11:00:00", { contentType: "BILL", id: { basePrintNo: "S101", session: 2027 } }, prefiled("S101", "prefiled S101 for 2027", "2026-12-29")],
+  ["2026-12-31T23:30:00", { contentType: "BILL", id: { basePrintNo: "S102", session: 2027 } }, prefiled("S102", "prefiled late on Dec 31", "2026-12-31")],
+  ["2027-01-01T00:30:00", { contentType: "BILL", id: { basePrintNo: "S103", session: 2027 } }, prefiled("S103", "filed just after midnight", "2027-01-01")],
+  ["2027-01-06T15:00:00", { contentType: "BILL", id: { basePrintNo: "S100", session: 2027 } },
+    synthBill(2027, "S100", "Rehearsal bill (synthetic): prefiled S100 for 2027", [["2026-12-29", "PREFILED AND REFERRED TO RULES"], ["2027-01-06", "REFERRED TO HEALTH"]])],
+  ["2027-01-06T16:00:00", { contentType: "CALENDAR", id: { year: 2027, calendarNumber: 1 } }, { year: 2027, calendarNumber: 1, calDate: "2027-01-06" }],
+];
+const SYNC_FLOOR = [["2027-01-06T17:00:00", { transcriptId: { dateTime: "2027-01-06T11:00", sessionType: "REGULAR SESSION" } },
+  { dateTime: "2027-01-06T11:00", sessionType: "REGULAR SESSION", location: "ALBANY, NEW YORK" }]];
+const FAKE_SYNC_API = scratchPath("preload", "fake-sync-api.mjs");
+writeFileSync(FAKE_SYNC_API, `
+import { appendFileSync } from "node:fs";
+const UPDATES = ${JSON.stringify(SYNC_UPDATES)};
+const FLOOR = ${JSON.stringify(SYNC_FLOOR)};
+const reply = (body) => ({ ok: true, status: 200, statusText: "OK", headers: new Headers(),
+  json: async () => ({ success: true, message: "", ...body }), text: async () => JSON.stringify({ success: true, message: "", ...body }) });
+const page = (items, q) => {
+  const offset = Number(q.get("offset") ?? 1), limit = Number(q.get("limit") ?? 1000);
+  const part = items.slice(offset - 1, offset - 1 + limit);
+  return reply({ total: items.length, offsetStart: part.length ? offset : 0, offsetEnd: offset - 1 + part.length, limit, result: { items: part, size: part.length } });
+};
+// An update is in the window when from < changed <= to (New York wall times compare as text).
+const inWindow = (rows, from, to) => rows.filter(([at]) => at > from.slice(0, 19) && at <= to.slice(0, 19));
+globalThis.fetch = async (url) => {
+  const u = new URL(String(url));
+  const p = decodeURIComponent(u.pathname.replace(/^\\/api\\/3/, ""));
+  appendFileSync(${JSON.stringify(SYNC_LOG)}, p + "\\n");
+  let m;
+  if ((m = /^\\/updates\\/([^/]+)\\/([^/]+)$/.exec(p))) return page(inWindow(UPDATES, m[1], m[2]).map((r) => r[1]), u.searchParams);
+  if ((m = /^\\/transcripts\\/updates\\/([^/]+)\\/([^/]+)$/.exec(p))) return page(inWindow(FLOOR, m[1], m[2]).map((r) => r[1]), u.searchParams);
+  if (/^\\/(laws\\/updates|laws\\/tree\\/updates|hearings\\/updates)\\//.test(p)) return page([], u.searchParams);
+  if (p === "/laws/repealed") return page([], u.searchParams);
+  if ((m = /^\\/bills\\/(\\d{4})\\/([A-Z]\\d+)$/.exec(p))) {
+    // the newest record of that bill among the updates already published (it may change later)
+    const rows = UPDATES.filter(([, x]) => x.contentType === "BILL" && String(x.id.session) === m[1] && x.id.basePrintNo === m[2]);
+    const now = new Date();
+    const wall = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/New_York", dateStyle: "short", timeStyle: "medium" }).format(now).replace(" ", "T");
+    const seen = rows.filter(([at]) => at <= wall);
+    if (seen.length) return reply({ result: seen[seen.length - 1][2] });
+  }
+  if ((m = /^\\/calendars\\/(\\d{4})\\/(\\d+)$/.exec(p))) {
+    const row = UPDATES.find(([, x]) => x.contentType === "CALENDAR" && String(x.id.year) === m[1] && String(x.id.calendarNumber) === m[2]);
+    if (row) return reply({ result: row[2] });
+  }
+  if ((m = /^\\/transcripts\\/([^/]+)\\/([^/]+)$/.exec(p))) {
+    const row = FLOOR.find(([, x]) => x.transcriptId.dateTime === m[1] && x.transcriptId.sessionType === m[2]);
+    if (row) return reply({ result: row[2] });
+  }
+  throw new Error("rehearsal fake sync API: unexpected request " + p);
+};
+`);
+
+function nightlySync(dbPath, frozen, tz) {
+  return run(process.execPath, [join(ROOT, "scripts", "sync.js"), "--delay-ms=0"],
+    childEnv({ frozen, tz, preloads: [NO_NETWORK, FAKE_SYNC_API],
+      extra: { NYS_CORPUS_DB: scratchPath(dbPath), NYS_LEGISLATION_API_KEY: "rehearsal-offline-no-network", NYS_API_MIN_INTERVAL_MS: "0" } }), "sync");
+}
+function readDb(dbPath, fn) {
+  const db = new Database(scratchPath(dbPath), { readonly: true });
+  try {
+    return fn(db);
+  } finally {
+    db.close();
+  }
+}
+const billsIn = (dbPath) => readDb(dbPath, (db) => db.prepare("SELECT print_no || '-' || session_year AS b FROM bills ORDER BY session_year, print_no").all().map((x) => x.b).join(","));
+const stateOf = (dbPath, key) => readDb(dbPath, (db) => db.prepare("SELECT value FROM sync_state WHERE key = ?").get(key)?.value ?? null);
+const updateWindows = () => readFileSync(SYNC_LOG, "utf8").split("\n").filter((l) => l.startsWith("/updates/")).map((l) => l.split("/").slice(2).join("/"));
+
+const SYNC_NIGHTS = [
+  // [frozen New York time, the window's end (2 minutes before), what must hold after]
+  ["2026-12-30T02:00:00-05:00", "2026-12-30T01:58:00"],
+  ["2027-01-01T00:45:00-05:00", "2027-01-01T00:43:00"],
+  ["2027-01-06T23:00:00-05:00", "2027-01-06T22:58:00"],
+];
+const ZONES_SYNC = QUICK ? ["UTC"] : ["UTC", "America/New_York"];
+for (const tz of ZONES_SYNC) {
+  const dbPath = `sync-${tz.replace("/", "-")}/corpus.db`;
+  mkdirSync(scratchPath(dirname(dbPath)), { recursive: true });
+  writeFileSync(SYNC_LOG, "");
+  // The copy as it stands before the rollover: imported on Dec 29, 2026, session 2025 only.
+  r = importInto(dbPath, "2026-12-29T03:00:00-05:00");
+  const before = billsIn(dbPath);
+  check(`nightly sync TZ=${tz}: the copy imported on Dec 29, 2026 holds session 2025 only`, r.status === 0 && before === "S11-2025", `${before} ${r.out.slice(-400)}`);
+  const watermarks = [];
+  const ends = [];
+  let at = `2026-12-30 TZ=${tz}`;
+  r = nightlySync(dbPath, SYNC_NIGHTS[0][0], tz);
+  watermarks.push(stateOf(dbPath, "last_synced_at"));
+  ends.push(updateWindows().at(-1));
+  check(`nightly sync ${at}: prefiled 2027 bills land under session 2027, none under 2025`,
+    r.status === 0 && billsIn(dbPath) === "S11-2025,S100-2027,S101-2027", `${billsIn(dbPath)} ${r.out.slice(-600)}`);
+  {
+    const s = await startServer({ frozen: SYNC_NIGHTS[0][0], tz, db: dbPath });
+    try {
+      const b27 = await s.call("get_bill", { print_no: "S100", session_year: 2027 });
+      const b25 = await s.call("get_bill", { print_no: "S100", session_year: 2025 });
+      check(`nightly sync ${at}: get_bill S100 2027 answers from the synced copy; 2025 has no S100`,
+        isBill(b27, 2027, "Rehearsal bill (synthetic): prefiled S100 for 2027") && isNotFound(b25), `${b27.text.slice(0, 200)} | ${b25.text.slice(0, 200)}`);
+    } finally {
+      await s.close();
+    }
+  }
+  at = `2027-01-01 TZ=${tz}`;
+  r = nightlySync(dbPath, SYNC_NIGHTS[1][0], tz);
+  watermarks.push(stateOf(dbPath, "last_synced_at"));
+  ends.push(updateWindows().at(-1));
+  check(`nightly sync ${at}: the window from Dec 30 to just after midnight brings the Dec 31 and Jan 1 bills, under 2027`,
+    r.status === 0 && billsIn(dbPath) === "S11-2025,S100-2027,S101-2027,S102-2027,S103-2027" && stateOf(dbPath, "fresh_at_bills") === watermarks[1],
+    `${billsIn(dbPath)} fresh_at_bills=${stateOf(dbPath, "fresh_at_bills")} ${r.out.slice(-600)}`);
+  at = `2027-01-06 TZ=${tz}`;
+  r = nightlySync(dbPath, SYNC_NIGHTS[2][0], tz);
+  watermarks.push(stateOf(dbPath, "last_synced_at"));
+  ends.push(updateWindows().at(-1));
+  const day = readDb(dbPath, (db) => ({
+    s100: JSON.parse(db.prepare("SELECT raw_json FROM bills WHERE session_year = 2027 AND print_no = 'S100'").get()?.raw_json ?? "{}").actions?.items?.map((a) => a.date).join(","),
+    cal: db.prepare("SELECT year, calendar_no, cal_date FROM calendars ORDER BY year, calendar_no").all().map((c) => `${c.year}/${c.calendar_no}/${c.cal_date}`).join(","),
+    floor: db.prepare("SELECT date_time, year FROM floor_transcripts ORDER BY date_time").all().map((f) => `${f.date_time}/${f.year}`).join(","),
+  }));
+  check(`nightly sync ${at}: the first session day's bill action, floor calendar and floor transcript, all 2027`,
+    r.status === 0 && billsIn(dbPath) === "S11-2025,S100-2027,S101-2027,S102-2027,S103-2027" && day.s100 === "2026-12-29,2027-01-06"
+      && day.cal === "2027/1/2027-01-06" && day.floor === "2027-01-06T11:00/2027",
+    `${JSON.stringify(day)} ${r.out.slice(-600)}`);
+  const wantEnds = SYNC_NIGHTS.map((n) => n[1]);
+  const wantMarks = SYNC_NIGHTS.map((n) => `${n[1]}-05:00`);
+  const starts = updateWindows().map((w) => decodeURIComponent(w.split("/")[0]).slice(0, 19));
+  check(`nightly sync TZ=${tz}: every window ends 2 minutes before the frozen New York time, and the watermark follows`,
+    JSON.stringify(ends.map((e) => decodeURIComponent(e.split("/")[1]).slice(0, 19))) === JSON.stringify(wantEnds)
+      && JSON.stringify(watermarks) === JSON.stringify(wantMarks)
+      && starts[1] === wantEnds[0] && starts[2] === wantEnds[1],
+    `ends ${ends.join(" ")} | watermarks ${watermarks.join(" ")}`);
+}
+
 // ─── 2. Package and install generation A ─────────────────────────────────────
 
 r = buildRelease("build-a/corpus.db", "release-a", BUILD_DAY_A);
@@ -405,6 +564,13 @@ const CLOCKS = QUICK
       ["2026-12-31T23:59:00-05:00", 2025], ["2027-01-01T00:01:00-05:00", 2027],
       ["2027-12-31T23:59:00-05:00", 2027], ["2028-01-01T00:01:00-05:00", 2027],
       ["2028-12-31T23:59:00-05:00", 2027], ["2029-01-01T00:01:00-05:00", 2029],
+      // The rollover rehearsal's clocks (#198, pipeline/audio/rehearse_rollover.py): the night run
+      // half an hour either side of New York midnight (UTC already reads Jan 1 at 23:30 Dec 31), the
+      // first session day's night run and the next morning.
+      ["2026-12-31T23:30:00-05:00", 2025], ["2027-01-01T00:30:00-05:00", 2027],
+      ["2027-01-06T21:00:00-05:00", 2027], ["2027-01-07T05:00:00-05:00", 2027],
+      ["2027-12-31T23:30:00-05:00", 2027], ["2028-01-01T00:30:00-05:00", 2027],
+      ["2028-12-31T23:30:00-05:00", 2027], ["2029-01-01T00:30:00-05:00", 2029],
     ];
 const TITLE_OF = { 2025: OLD_BILL.title, 2027: NEW_TITLE, 2029: BILL_2029_TITLE };
 

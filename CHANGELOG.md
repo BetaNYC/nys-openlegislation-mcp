@@ -9,6 +9,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`pipeline/audio/export_transcripts.py`: the machine-transcript exporter** (#199). Each
+  finished, delivered video (done marker, a manifest whose files are all there, whole outputs)
+  becomes one export-format-1 file, checked the way the Node importer checks it; finished videos
+  that cannot be exported (no event date, an id that is not a YouTube id or a clip, a private
+  string) are listed with the reason, never guessed. Each run with something new writes a whole,
+  cumulative generation folder (`mt-<date>-<sha7>`) with its `manifest.json`, built in a staging
+  folder and renamed into place; unchanged files are linked, not written again. Senate name
+  guesses only for set, non-role names and verified guests; Assembly never. The recordings of one
+  joint hearing share a `sitting_id`. A cross-language test imports the Python export with
+  `scripts/import-machine-transcripts.js` (no rejects, the same hashes). The scheduler rehearsal
+  adds an export step: batch, export, import into a scratch database, and the built MCP's
+  machine-transcript query for `find_video_by_date` answering for the day.
+  `launchd/machine-transcript-export.plist.example` runs it at 3:45 am New York time (example
+  only). Only a known event date (title or official) is exported; an upload-date guess, or a date
+  after today in New York, waits as pending with its reason; so does a YouTube video dated by a
+  source that cannot date it, or a title date more than 30 days before the upload (needs review).
+  The newest manifest is the full published set (the importer deletes what is not in it): a
+  recording drops out only for a definite reason (metadata gone, date held, now unexportable) and
+  is listed as retracted; a transient state (still growing, not re-marked done) keeps the last
+  published file. An empty or unreadable `out/`, or a missing folder, is exit 2 with nothing
+  written; a mass drop (at least 2 and more than 5 or 20%, or every record) is refused (exit 4)
+  unless `--allow-mass-retract`, which the manifest then records. Retractions and an all-pending
+  run exit 3 with a `WARN` line. Sittings join across "- Continued" / "Pt. 2" and a joint
+  hearing's topic list; ordinals are kept once given (`sittings.json`). One bad turn end no longer
+  stretches the duration (unexportable past 60 s or 2%); one ASR piece is not `chunked`. The
+  transport (#192) is not built. `datakey.py` stays, pinned to the session clock. Since round 3:
+  a lost `LATEST` falls back to the newest readable generation and an unknown published set is
+  refused (exit 4); a person's date decision lives in `out/<id>.date-review.json`, which
+  `run_all.py` never writes; no upload time, or a title date after the upload, holds a video; the
+  audio folder and Assembly roots need their `.pipeline-folder` marker; a missing `info.json` or
+  `media.json` never nulls a published field; a bad `sittings.json` is exit 2
+  (`--rebuild-sittings`); numbers and "and" keep sittings apart and published ordinals never move;
+  unexportable plus retracted is exit 5.
 - **Machine transcripts in the local copy, the public corpus and the video tools** (#199). Export
   format 1 (`schema/machine-transcript-export.v1.schema.json`, rules in
   `docs/machine-transcripts.md`): one file per recording with the shared session clock's data key,

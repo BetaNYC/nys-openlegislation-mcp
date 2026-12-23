@@ -91,7 +91,9 @@ got="$(node -e 'process.stdout.write(require("crypto").createHash("sha256").upda
 [ "$got" = "$want" ] || die 3 "$NAME has SHA-256 $got, not $want; nothing was written"
 
 mkdir "$STAGE/out"
-tar -xzf "$STAGE/$NAME" -C "$STAGE/out" || die 3 "$NAME could not be unpacked; nothing was written"
+# A tarball made on a Mac can carry a hidden ._ twin of every file. Mac tar hides them; GNU tar,
+# which the nightly build uses, writes them out, and the importer would refuse them.
+tar --exclude='._*' -xzf "$STAGE/$NAME" -C "$STAGE/out" || die 3 "$NAME could not be unpacked; nothing was written"
 shopt -s nullglob dotglob
 found=("$STAGE/out"/*)
 if [ "${#found[@]}" -ne 1 ] || [ ! -f "${found[0]}/manifest.json" ]; then die 3 "$NAME must hold one generation folder with a manifest.json"; fi

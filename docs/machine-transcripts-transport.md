@@ -6,10 +6,16 @@ build. Still open: the main machine publishing a new generation by itself each n
 
 To publish a generation by hand, from the exporter's output folder (`<gen>` is the generation id):
 
-    tar -czf machine-transcripts.tar.gz <gen>
+    COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname '' --gname '' \
+      -czf machine-transcripts.tar.gz <gen>
     shasum -a 256 machine-transcripts.tar.gz > machine-transcripts.tar.gz.sha256
     scripts/pull-machine-transcripts.sh --db <a scratch corpus.db> --from-dir .   # try it first
     gh release create <gen> machine-transcripts.tar.gz machine-transcripts.tar.gz.sha256 --latest=false
+
+The `tar` options are for macOS. Without them the file holds a hidden `._` twin of every transcript
+and the login name of whoever made it. Mac `tar -t` shows neither. After publishing, run
+`corpus-build.yml` by hand with `dry_run` and read the "Machine transcripts" step: trouble there is
+only a warning, so a green run is not proof that the transcripts loaded.
 
 The files are public from that moment. To take a generation back, delete its release and publish a
 newer generation without the recordings: a corpus already built keeps them until the next import.

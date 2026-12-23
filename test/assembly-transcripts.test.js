@@ -83,9 +83,9 @@ test("bill-page links: each linked file is recorded once, every link row is kept
   const bill = parseBillPage(page("bill_A11560_vt.html"));
   assert.equal(bill.transcripts.length, 3);
   const r = store.storeAssemblyTranscriptLinks(d, bill.billNo, 2025, bill.transcripts, "2026-12-12T23:50:00.000Z");
-  assert.deepEqual(r, { files: 2, links: 3 });
+  assert.deepEqual(r, { files: 2, links: 3, quarantined: 0 });
   const again = store.storeAssemblyTranscriptLinks(d, "A11560", 2026, bill.transcripts, "2026-12-13T00:00:00.000Z");
-  assert.deepEqual(again, { files: 2, links: 3 }, "an even year means its session; same rows replaced");
+  assert.deepEqual(again, { files: 2, links: 3, quarantined: 0 }, "an even year means its session; same rows replaced");
   const files = d.prepare("SELECT session, file_name, date, html_url, pdf_url, fetched_at FROM assembly_transcripts ORDER BY date").all();
   assert.deepEqual(files.map((f) => [f.session, f.file_name, f.date, f.fetched_at]), [[2025, "6-3-26", "2026-06-03", null], [2025, "6-4-26", "2026-06-04", null]]);
   assert.equal(files[1].html_url, TR_0604, "https, no #anchor");
@@ -247,7 +247,9 @@ test("find_bill_discussion: Senate passages from the copy's text, the other cham
   const r = await callTool(null, "find_bill_discussion", { print_no: "S06953", session_year: 2025 });
   assert.equal(r.isError, undefined, text(r));
   const p = payload(r);
-  assert.deepEqual(p.senate.answered_from, { floor: "local copy", hearings: "local copy" });
+  // The copy holds 2025 text only: 2026 is a gap, named, not hidden (#202).
+  assert.deepEqual(p.senate.answered_from, { floor: "local copy (partial)", hearings: "local copy (partial)" });
+  assert.match(p.senate.notes.join(" "), /2026: no floor transcript text in the local copy, so not searched/);
   assert.equal(p.senate.floor.length, 1, "the day naming only Assembly Bill 6953A is not this bill");
   assert.equal(p.senate.floor[0].dateTime, "2025-06-04T15:26");
   assert.equal(p.senate.floor[0].passages.length, 1);

@@ -48,7 +48,7 @@ import {
   type ScheduleItem,
 } from "./assemblySite.js";
 import { quoteHyphenated } from "./searchTerms.js";
-import { nyCalendarYear, sessionPhase } from "./sessionClock.js";
+import { nyCalendarYear, sessionPhase, nyDate } from "./sessionClock.js";
 import { findDistrict, withLayerParty } from "./districts.js";
 import { listLaws, getLawTree, getLawSection, withNysenateUrl } from "./laws.js";
 import { listMembers, getMember, searchMembers, forSession, memberSummary, sessionEntry, midSessionNote, FORMER_MEMBERS_NOTE } from "./members.js";
@@ -125,13 +125,15 @@ import {
   billNumber,
   findSenate,
   senateSide,
+  usedLive,
+  usedLocal,
   assemblySide,
   DEFAULT_LIMITS,
   VIDEO_LINKS_NOTE,
   OTHER_BILL_NOTE,
   type Limits,
 } from "./billDiscussion.js";
-import { findBillVideo, findVideoByDate, VIDEO_RULES_NOTE, type VideoEvent } from "./videoFinder.js";
+import { findBillVideo, findVideoByDate, VIDEO_RULES_NOTE, type VideoEvent, type LocalType } from "./videoFinder.js";
 import { YOUTUBE_SOURCE_LINE } from "./senateVideo.js";
 import { findRemarks } from "./remarks.js";
 import { seatsIn, senateCommittees, billCounts, assemblyParts } from "./memberProfile.js";
@@ -273,7 +275,7 @@ async function siteCommitteeMeetings(name: string, sessionYear: number, page: Pa
 
 /** Today in New York, YYYY-MM-DD. */
 function nyToday(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  return nyDate();
 }
 
 /** `iso` plus `n` days. */
@@ -1265,8 +1267,8 @@ export async function getAssemblyTranscript(dateTime: string, textOffset: number
  * transcripts that take it up, as passages and links, cut until the answer fits (#76). */
 export async function findBillDiscussion(apiKey: ApiKey, printNo: string, session: number): Promise<CallToolResult> {
   const found = await findSenate(apiKey, printNo, session);
-  const senateLive = found.floor.from === "Open Legislation API search" || found.hearings.from === "Open Legislation API search";
-  const senateLocal = found.floor.from === "local copy" || found.hearings.from === "local copy";
+  const senateLive = usedLive(found.floor.from) || usedLive(found.hearings.from);
+  const senateLocal = usedLocal(found.floor.from) || usedLocal(found.hearings.from);
   const render = async (lim: Limits) => {
     const senate = senateSide(found, printNo, lim);
     const assembly = await assemblySide(printNo, session, lim);
@@ -1282,7 +1284,7 @@ export async function findBillDiscussion(apiKey: ApiKey, printNo: string, sessio
       lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: LIVE_CHANGES }).text);
     }
     if (senateLocal) {
-      const d = await corpusDateFor(found.floor.from === "local copy" ? "floor_transcripts" : "hearing_transcripts");
+      const d = await corpusDateFor(usedLocal(found.floor.from) ? "floor_transcripts" : "hearing_transcripts");
       lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: LOCAL_CHANGES }).text);
       if (d.note) lines.push(d.note);
     }
@@ -1442,19 +1444,27 @@ async function searchRemarks(apiKey: ApiKey, memberId: number, chamber: "senate"
   return { content: [{ type: "text", text: `${JSON.stringify(payload, null, 2)}${FOOTER_SEP}${[paging, ...lines].filter(Boolean).join("\n")}` }] };
 }
 
+const LOCAL_TYPE_LABEL: Record<LocalType, string> = {
+  bills: "bills", calendars: "floor calendars", floor_transcripts: "floor transcripts", hearing_transcripts: "hearing transcripts",
+};
+
 /** A video finder answer (#123): the events, then one source line per source used, so every
  * link in the answer has its source named. */
 async function videoAnswer(
   payload: { events: VideoEvent[]; notes: string[] } & Record<string, unknown>,
-  src: { live: boolean; localCopy: boolean; assemblySite: string | null; assemblyTranscripts?: string | null; youtube: boolean }
+  src: { live: boolean; localCopy: boolean; localTypes?: LocalType[]; assemblySite: string | null; assemblyTranscripts?: string | null; youtube: boolean }
 ): Promise<CallToolResult> {
   const lines: string[] = [];
   if (src.live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: LIVE_CHANGES }).text);
-  if (src.localCopy) {
-    const d = await corpusDateFor("floor_transcripts");
-    lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: LOCAL_CHANGES }).text);
+  // Each kind of local evidence with its own copy's date: a hearing copy from February is never
+  // shown as current through the floor copy's later date (#177 review, round 2).
+  const localTypes = src.localTypes ?? (src.localCopy ? ["floor_transcripts" as const] : []);
+  for (const t of localTypes) {
+    const d = await corpusDateFor(t);
+    lines.push(`Local copy of ${LOCAL_TYPE_LABEL[t]}: ${provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: LOCAL_CHANGES }).text}`);
   }
-  const usesSite = payload.events.some((e) => e.chamber === "assembly" && e.record.some((r) => r.url?.includes("nyassembly.gov"))) ||
+  // A joint hearing comes only from the copy of nyassembly.gov, with or without a link.
+  const usesSite = payload.events.some((e) => e.chamber === "joint" || (e.chamber === "assembly" && e.record.some((r) => r.url?.includes("nyassembly.gov")))) ||
     payload.events.some((e) => e.video.some((v) => /granicus/.test(v.url)) && e.kind === "public_hearing");
   if (usesSite) {
     lines.push(provenance({ ...ASSEMBLY_SITE_SOURCE, kind: "snapshot", asOf: src.assemblySite ?? undefined, changedByBetanyc: ASSEMBLY_SITE_CHANGES }).text);

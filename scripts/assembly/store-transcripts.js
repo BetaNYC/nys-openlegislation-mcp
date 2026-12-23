@@ -72,6 +72,15 @@ export function ensureAssemblyTranscriptTables(db) {
       PRIMARY KEY (print_no, session, file_name, source, seq)
     );
     CREATE INDEX IF NOT EXISTS assembly_transcript_bills_file ON assembly_transcript_bills (session, file_name);
+    CREATE TABLE IF NOT EXISTS assembly_transcript_link_quarantine (
+      print_no  TEXT NOT NULL,
+      session   INTEGER NOT NULL,
+      html_url  TEXT NOT NULL,
+      reason    TEXT NOT NULL,
+      first_seen_at TEXT,
+      last_seen_at  TEXT,
+      PRIMARY KEY (print_no, session, html_url)
+    );
   `);
   ensured.add(db);
 }
@@ -122,8 +131,15 @@ const insertFile = (db) => db.prepare(`
  * read). `transcripts` is parseBillPage(html).transcripts: [{ day, date, session, anchor, htmlUrl,
  * pdfUrl, videoUrl, videoOffset }] (null or [] when the page had no such links). It records each
  * linked file (so scripts/fetch-assembly-transcripts.js reads it) and replaces this bill's
- * bill-page rows, so reading a page again changes nothing. A row whose links name no transcript
- * file is skipped. Video links are stored as links only, never fetched. Idempotent.
+ * bill-page rows, so reading a page again changes nothing. A row with no transcript links at all
+ * is skipped. Video links are stored as links only, never fetched. Idempotent.
+ *
+ * Each link is checked before it replaces anything (#202, M5): the file's session folder must be
+ * the bill's session, the file's date must be a real date in that Legislature's two calendar
+ * years, the HTML and PDF links must name the same file, and a link naming no file is unreadable. A
+ * link that fails is not stored; it goes to assembly_transcript_link_quarantine with the reason,
+ * for a person to look at. When the page has links and none passes, the bill's earlier links are
+ * kept, never wiped by a bad page. A page with no links still clears them.
  *
  * @param {import("better-sqlite3").Database} db
  * @param {string} printNo   the bill's print number as the page gives it (A11560, A06453, S06953)
@@ -131,7 +147,7 @@ const insertFile = (db) => db.prepare(`
  * @param {Array<{ anchor?: string|null, htmlUrl?: string|null, pdfUrl?: string|null,
  *                 videoUrl?: string|null, videoOffset?: string|null }>|null} transcripts
  * @param {string} readAt    when the bill page was read (ISO 8601)
- * @returns {{ files: number, links: number }}
+ * @returns {{ files: number, links: number, quarantined: number }}
  */
 export function storeAssemblyTranscriptLinks(db, printNo, session, transcripts, readAt) {
   ensureAssemblyTranscriptTables(db);
@@ -145,14 +161,37 @@ export function storeAssemblyTranscriptLinks(db, printNo, session, transcripts, 
     INSERT INTO assembly_transcript_bills (print_no, session, file_name, source, seq, anchor, video_url, video_offset, read_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
+  const quarantine = db.prepare(`
+    INSERT INTO assembly_transcript_link_quarantine (print_no, session, html_url, reason, first_seen_at, last_seen_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(print_no, session, html_url) DO UPDATE SET reason = excluded.reason, last_seen_at = excluded.last_seen_at
+  `);
   const run = db.transaction(() => {
+    const good = [];
+    let quarantined = 0;
+    for (const t of transcripts ?? []) {
+      const given = [t?.htmlUrl, t?.pdfUrl].filter((u) => typeof u === "string" && u.trim());
+      if (given.length === 0) continue; // a row with no transcript links at all
+      // The whole path must be a transcript file ("/transcripts/2027/1-6-27.html"), nothing after it.
+      const infos = given.map((u) => (/\/transcripts\/\d{4}\/\d{1,2}-\d{1,2}-\d{2}\.(?:html?|pdf)$/i.test(bare(u) ?? "") ? transcriptFileInfo(u) : null));
+      const info = infos.find(Boolean) ?? null;
+      let reason = null;
+      if (infos.some((i) => !i)) reason = "unreadable link: names no transcript file (M-D-YY in a session folder)";
+      else if (infos.length === 2 && (infos[0].session !== infos[1].session || infos[0].fileName !== infos[1].fileName)) {
+        reason = `session mismatch: the HTML and PDF links name different files (${infos[0].session}/${infos[0].fileName}, ${infos[1].session}/${infos[1].fileName})`;
+      } else reason = linkMismatch(info, sess);
+      if (reason) {
+        quarantine.run(pn, sess, bare(given[0]), reason, readAt, readAt);
+        quarantined++;
+      } else good.push({ t, info });
+    }
+    // A page whose links all mismatch keeps the earlier links (never wiped by a bad page).
+    if (good.length === 0 && quarantined > 0) return { files: 0, links: 0, quarantined };
     del.run(pn, sess, SOURCE_BILL_PAGE);
     const files = new Set();
     const seqs = new Map();
     let links = 0;
-    for (const t of transcripts ?? []) {
-      const info = transcriptFileInfo(t?.htmlUrl ?? "") ?? transcriptFileInfo(t?.pdfUrl ?? "");
-      if (!info) continue;
+    for (const { t, info } of good) {
       upsert.run({
         session: info.session,
         file_name: info.fileName,
@@ -167,9 +206,27 @@ export function storeAssemblyTranscriptLinks(db, printNo, session, transcripts, 
       ins.run(pn, sess, info.fileName, SOURCE_BILL_PAGE, seq, t.anchor ?? null, t.videoUrl ?? null, t.videoOffset ?? null, readAt);
       links++;
     }
-    return { files: files.size, links };
+    return { files: files.size, links, quarantined };
   });
   return run();
+}
+
+/**
+ * Why a linked file cannot belong to a bill of session `sess` (odd year), or null when it can:
+ * its session folder must be `sess`, and its date (from the file name) must fall in that
+ * Legislature's two calendar years.
+ *
+ * @param {{ session: number, date: string, fileName: string }} info  transcriptFileInfo's answer
+ * @param {number} sess
+ * @returns {string|null}
+ */
+export function linkMismatch(info, sess) {
+  const d = new Date(`${info.date}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== info.date) return `the file name's date ${info.date} is not a real date`;
+  if (info.session !== sess) return `session mismatch: the file is in the ${info.session} folder, the bill is of session ${sess}`;
+  const year = Number(info.date.slice(0, 4));
+  if (year !== sess && year !== sess + 1) return `session mismatch: the file's date ${info.date} is outside the ${sess}-${sess + 1} Legislature`;
+  return null;
 }
 
 /**

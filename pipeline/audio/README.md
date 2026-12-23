@@ -1,23 +1,29 @@
 # Senate video audio: download, transcribe, name the speakers
 
-Report generated 2026-12-18. Last revised 2026-12-19 (nightly job added).
+Report generated 2026-12-18. Last revised 2026-12-22 (nightly discovery in Python, delivery that
+cannot lie, offline tests; #176, #191, #194).
 
 A batch job that runs **outside** the MCP server. It downloads NY State Senate YouTube
 audio, writes a local transcript with word times, groups the voices, and puts names on
 them. The MCP server will only read its output (a later PR). Part of #153; this is the
 groundwork for #155 step 2 (video times for each floor-transcript moment).
 
-These are the working scripts as they ran on 2026-12-18, saved here so nothing is lost.
 Machine names and the cookie file come from environment settings (see each script's header).
 The two folders do too, read through `folders.py` (and `folders.sh` for the shell scripts):
 `SENATE_AUDIO_ROOT` (downloaded audio, one folder per calendar year) and `SENATE_DIARIZE_HOME`
-(the scripts, `out/`, `work/` and logs). Set both in the scheduled job: the shell scripts have no
-default (since 2026-12-22) and stop with exit 2, saying why on stderr (and in `nightly.log` when
-that folder is usable), when a folder is unset, missing or empty. An older job that relied on a
-default must add both. In Python (`folders.py`) an unset folder falls back to a neutral
-placeholder (`~/legislature-audio`, `~/legislature-pipeline`) only so that modules import; each
-step then reports the folder missing. YouTube sign-in is used only when
-`COOKIES` names a cookie file; there is no default. The scripts are not packaged or tested in CI yet. Nothing here is in the npm package.
+(the scripts, `out/`, `work/` and logs). Set both in the scheduled job: there is no default
+(since 2026-12-22). Each folder holds a marker file, `.pipeline-folder`, that the install step
+writes (`audio` in the audio folder, `pipeline` in the scripts folder). Every script, shell or
+Python, stops with exit 2 and says why (on stderr, and in `nightly.log` when the scripts folder is
+usable) when a folder is unset, missing or has no marker: a missing marker means a disk that is not
+mounted or the wrong folder. A new, empty folder with its marker is fine. `preflight.py` checks
+the job's settings the same way (`folders`). An older job that relied on a default must add both
+settings and the markers. In Python (`folders.py`) an unset folder falls back to a neutral
+placeholder only so that modules import; nothing runs or is created there. YouTube sign-in is used only when
+`COOKIES` names a cookie file; there is no default, and without it the log says "COOKIES not set:
+downloading without sign-in". The scripts
+are tested offline (see "Tests and the rehearsal"), not yet in CI. Nothing here is in the npm
+package.
 
 ## Why
 
@@ -29,7 +35,8 @@ meetings have no transcript at all. Local transcription gives both.
 
 | Step | Script | What it does |
 |---|---|---|
-| 1. Download | `get_2025.sh`, `download_retry_v2.sh` | yt-dlp, audio only (`m4a`), one video at a time, random 5-10 min gap, stop at the first "confirm you're not a bot" and back off |
+| 0. Find | `discover.py`, `titles.py` | lists the channel back past the last known video and files each new one under its title's calendar year (see "Finding new videos") |
+| 1. Download | `download.py` (old name `download_retry_v2.sh`), `youtube_lock.py` | yt-dlp, audio only (`m4a`), one video at a time, random 5-10 min gap, every year folder with pending videos; stops at the first "confirm you're not a bot" and sets a shared cooldown; one YouTube job per login at a time. `get_2025.sh` is the historical 2025 backfill, not scheduled |
 | 2. Words | `asr.py` | mlx-whisper `whisper-large-v3-turbo` on the Apple GPU, word timestamps |
 | 2a. Assembly clips | `assembly.py`, `caption_offset.py` | Granicus archive audio instead of YouTube; queues clips with no usable captions; measures caption-to-audio offset (see "Assembly clips") |
 | 3. Voiceprints | `embed_sentences.py` | one TitaNet voiceprint per spoken sentence (sherpa-onnx) |
@@ -37,7 +44,8 @@ meetings have no transcript at all. Local transcription gives both.
 | 5. Guest names | `verify_guests.py` | checks each guest name (nominee, witness) against official lists; keeps the official spelling and its page and line, or marks the name unverified |
 | 6. Dictionary candidates | `dictionary_candidates.py`, `export_dictionary.py`, `dictionary_pr.sh` | floor sessions: where Whisper's words differ from the official transcript, lists "heard X, record says Y" pairs; new repeated pairs go to a pull request on [hearings-transcripts](https://github.com/BetaNYC/hearings-transcripts) |
 | Batch | `run_all.py` | runs 2-5 on every downloaded video: floor sessions first, newest first; uses the floor transcript when one exists for that date |
-| Nightly | `nightly.sh` + `launchd/audio-nightly.plist.example` | 9:30 pm each night: adds this year's new channel videos to `<year>/urls.txt` (one page, no login), then starts the downloader and the batch if they are not already running. Log: `<SENATE_DIARIZE_HOME>/nightly.log` |
+| Nightly | `nightly.sh` + `launchd/audio-nightly.plist.example` | each night on the main machine: discovery, then the downloader and the batch (each skipped if already running). Log: `nightly.log`, one line per step with its result |
+| Check | `preflight.py` | run by hand: does this machine's job setup cover every year, long videos, the nightly job, the Assembly mirror and hearings? Never in CI |
 | Optional | `transcribe.sh` | sends audio to Deepgram Nova-3 (paid). Kept for rush jobs only; reads the key from a mode-600 header file, never the command line |
 | Kept for comparison | `diarize.py` | pyannote-segmentation variant; not used |
 
@@ -153,7 +161,7 @@ differs between clips (3-9 s), so it has to be measured per clip, not assumed.
 ## Run record: out/runs.jsonl
 
 Every video `run_all.py` finishes, fails or caps adds one line: id, chamber, kind, date, hours of
-audio, minutes taken, result (`ok`, `failed`, `toobig`) and, on a failure, the step and the reason.
+audio, minutes taken, result (`ok`, `failed`, `toobig`, `unsent`) and, on a failure, the step and the reason.
 It is the record to learn from: which kinds of video fail, how long each kind takes per hour of
 audio, and what to fix next.
 
@@ -165,7 +173,7 @@ reaches, such as the NAS (`SHARED=host:/path`, or a local path):
 
 - `done/<id>`: finished on some machine. Each machine keeps a copy in `out/done/` and swaps new
   entries both ways before each video, so it skips anything finished anywhere. At start it adds
-  everything it has already finished.
+  everything it has already finished and delivered.
 - `claims/<id>/<machine>`: a machine is working on it. The folder is made with `mkdir`, which only
   one machine can win. A machine that restarts picks its own claim back up; a claim older than
   24 hours (a machine that crashed or was turned off) can be taken over.
@@ -174,24 +182,152 @@ If the shared folder cannot be reached, the machine says so once in the log and 
 from its own copy. It uses plain `ssh` and `sh`, not `rsync`: a NAS's rsync service may refuse
 connections. Tests: `python3 pipeline/audio/test_shared_state.py`.
 
+## Finding new videos (`discover.py`)
+
+The Senate's channel is listed newest first, a page at a time (`PAGE_SIZE`, default 60), back past
+the newest video already known plus `OVERLAP` more (default 20), so a late upload of an older
+video is still found. Known means: in any year's `urls.txt`, `done.txt` or `skip.txt`, or in
+`discovery.json` from an earlier run.
+
+- Each new video goes on `<calendar year>/urls.txt`, the year from the date in its title
+  (`titles.py`: `MM/DD/YYYY` or `MM/DD/YY`, or a month name). A video from Dec 31 first seen on
+  Jan 1 is filed under the old year, not dropped.
+- A title with no date is kept: it goes on the current New York calendar year's list and is also
+  written to `undated.txt`. Its metadata has no date (`event_date` and the year fields are null);
+  YouTube's upload date is written as `upload_date_guess` only, and never picks an official
+  transcript. Metadata from an older version that lacks fields is upgraded in place at start,
+  keeping its known values.
+- Kind, from the title: "hearing" wins over "session" ("Joint Legislative Budget Hearing – 2027
+  Session 01/06/27" is a hearing), then committee or meeting, then session (floor), else event.
+  The batch's `video_meta` uses the same parser.
+- Exit codes: 0 listed back to a known video; 1 the listing failed or stopped short (what was
+  listed is still filed; those videos do not count as the place to stop until a later listing
+  gets past them, so a failed page 2 is listed again next time); 2 the audio folder is missing (it is never created, it may be an
+  unmounted disk); 3 bot check; 10 another discovery is running.
+- First listing on a folder (nothing known yet): the whole channel in one yt-dlp call (no paging,
+  so a 6,000-video channel takes one night, not eleven). It counts as complete (exit 0) only on
+  positive evidence of the end: yt-dlp reports the entry count, which it fills in for a channel only
+  once its walk ran out of entries, and the walk listed that many videos. A short or empty listing
+  proves nothing, even twice at the same spot: the run files what it saw, exits 1 and records
+  `first_listing` (`incomplete`, how many it saw) in `discovery.json`; the next run lists the whole
+  channel again. A video deleted in between does not matter. Limit: if YouTube itself stopped
+  serving the channel's pages early, yt-dlp would count what it got.
+
+## Downloads: retries, the shared lock and the cooldown
+
+`download.py` drains every year folder with pending videos, newest year first, so December's
+queue still finishes on a January night. A failed video is not skipped for good:
+
+- A transient error (timeout, network, anything unknown) is counted in `<year>/attempts.json` and
+  tried again on later runs, `MAX_ATTEMPTS` times in all (default 5). Then it is written to
+  `<year>/unresolved.txt` and the downloader keeps exiting 1 until a person looks.
+- A permanent error (private, removed or unavailable video) goes to `<year>/skip.txt` as
+  `<id><TAB><reason>`. A bare id there was written by the old downloader, which skipped timeouts
+  too, so it goes back to bounded retries.
+- A video on `done.txt` with no audio file (`m4a`, `webm`, `opus`, ...) is listed in
+  `<year>/unresolved.txt`; the batch counts it as `no_audio`.
+- Low disk (`MIN_FREE_GB`, default 5) stops it before the next download (exit 4).
+
+Two downloaders on one YouTube login invite a bot check. Every job that downloads with the same
+login holds `YOUTUBE_LOCK` (an exclusive file lock; keep the file on a local disk) and respects
+`YOUTUBE_COOLDOWN` (checked again once the lock is held): after a clean run a short gap (`YOUTUBE_GAP_SECONDS`, default 600), after a bot
+check a back-off of 2, 4, 8, then 12 hours. A job that finds the lock held exits 10; during a
+cooldown, 11. Another program can join in without code changes:
+`python3 youtube_lock.py --job channel-archive -- <its command>`. `get_2025.sh` re-runs itself
+that way.
+
+The cookie file is optional and only used when `COOKIES` names it. There is no default path.
+
+## Done means delivered (`run_all.py`)
+
+- After the steps, the batch writes `out/<id>.meta.json`, then `out/<id>.manifest.json` (every
+  output file and its size). Both go to a temporary name first and are renamed, so nobody reads
+  half a file. Only then is the video marked done, on this machine and on the shared list.
+- On a helper (`SEND_TO` set) the files are copied first and the manifest last;
+  `out/<id>.delivery.json` records whether it worked. A failed copy is not done: it is tried
+  again at the next start, without transcribing again, and counted as unsent until then.
+- At start the batch reconciles what older versions left: a finished video with no metadata or
+  manifest gets them, once. An Assembly clip with voiceprints but no metadata (an interrupted
+  run) is queued again. Words (`asr.json`) are kept only if the file is whole.
+- A failed video is tried again at later runs, `MAX_ATTEMPTS` times in all (default 3);
+  `out/<id>.failed` holds the count, the step and the reason. An old marker counts as one try.
+- Every run ends with one `unresolved:` line in `run_all.log` and `out/unresolved.json`: videos
+  that failed every try, videos over `MAX_HOURS`, videos too big for this machine, unsent results,
+  years a helper left out and folders it could not read. It is written even with nothing to do.
+- Every step output must be whole before anything is certified: words with a word list, a NumPy
+  voiceprint file with its segment list, named turns. A half-written file is redone, never
+  published. An Assembly clip an older version marked done before its metadata is repaired from
+  the archive, or queued again if its outputs are incomplete.
+- A helper's copies are tried `MAX_DELIVERY_ATTEMPTS` times (default 5), then listed as unsent.
+- A missing Senate audio folder stops the batch with exit 2 and is listed as unreadable; it is
+  never created. Before saying "all done" the batch looks once more, in case the last download
+  landed just after its last look.
+- Only one batch runs per machine (`run_all.lock`); a second start exits 10.
+
+### The data key in each new metadata file
+
+Each new `out/<id>.meta.json` (`meta_version` 2) carries the key from the 2027-2028 plan:
+`session_year` (the odd year the two-year Legislature started: Dec 31, 2026 is 2025; Jan 6, 2027
+and Dec 31, 2028 are 2027), `event_date` (New York date), `calendar_year` (the year of that date;
+never called bare `year`), `chamber` (`senate`, `assembly`, or `joint` for a joint legislative
+hearing), `kind` (`floor`, `committee`, `hearing`, `event`), `source_id` (`yt:<id>` or
+`granicus:<clip>`) and `term_year` (1 or 2). An unknown date gives null year fields, never a
+guess. `datakey.py` is a small local version; it passes the same four dates as the shared
+session-clock helper and can be swapped for it. Older metadata files are not rewritten.
+
+## Tests and the rehearsal (offline)
+
+    python3 -m unittest discover -s pipeline/audio -p 'test_*.py'     # every test, about 10 s
+    python3 pipeline/audio/rehearse.py                                # the scheduler rehearsal alone
+
+`testkit.py` gives each test a scratch "home" with both folders, recording stubs first on `PATH`
+for yt-dlp, rsync, git, gh, ssh, curl and notifications (`testkit_stub.py`), tiny generated
+audio, a frozen New York clock (`PIPELINE_FAKE_NOW`, test-only) and no inherited credentials.
+Inside `scratch.guard()` any write outside the scratch folder, any network connection, and any
+real network tool raises an error. That guard covers only the test's own Python process, so every
+real wrapper a test runs (`nightly.sh`, `download.py`, ...) runs inside the macOS sandbox
+(`sandbox-exec`): it cannot write outside the scratch folder or open a network connection,
+whatever it is configured to do. The tests inject the failures the nightly job has to survive:
+a partial listing, a bot check, low disk, an unreadable folder, a failed transfer, an interruption
+between steps, and two starts at once.
+
+`rehearse.py` copies the real wrappers (`nightly.sh`, `discover.py`, `download.py`, `run_all.py`,
+`dictionary_pr.sh`, ...) into a scratch home with stubbed model steps and runs `nightly.sh` end to
+end on a pretend Jan 6, 2027: a first night, the same night again (no duplicates), a listing
+timeout, a bot check, and two starts at once. It prints PASS or FAIL for each check.
+
+`preflight.py` is the other half: checks that can only read one machine's own job settings. It
+takes every path as an argument and runs by hand, never in CI (see its header).
+
 ## Running it every night
 
-1. Pick the two folders and copy the scripts (with `folders.py` and `folders.sh`) into the
-   scripts folder on the transcription machine.
+The main machine runs it: discovery, the Senate download (the YouTube login stays there) and
+transcription. A helper machine never downloads from YouTube.
+
+1. Pick the two folders and copy the scripts (with `folders.py` and `folders.sh`) into the scripts
+   folder on the main machine. Mark each folder once, so a script can tell it is the right one and
+   mounted: `echo pipeline > <scripts folder>/.pipeline-folder` and
+   `echo audio > <audio folder>/.pipeline-folder`.
+   nightly.sh starts the batch with the nightly job's own environment, so the batch settings
+   (`ASSEMBLY`, and never `YEARS` or `SEND_TO` here) go in that job.
 2. Copy `launchd/audio-nightly.plist.example` to `~/Library/LaunchAgents/<label>.plist`, using
    your own label in place of `org.example.audio-nightly`. In the job, set both folders:
    `SENATE_DIARIZE_HOME` (replace `PIPELINE_DIR`, the scripts folder) and `SENATE_AUDIO_ROOT`
-   (replace `AUDIO_DIR`). To download signed in, also add `COOKIES` with the path of a cookie
-   file kept outside the repo (mode 600); without it the downloader runs with no sign-in and its
-   log says so. Load it:
+   (replace `AUDIO_DIR`). To download signed in, set `COOKIES` to a cookie file kept outside the
+   repo (mode 600); otherwise delete that key. Load it. Keep `AbandonProcessGroup` set: without it launchd stops the
+   downloader and the batch when `nightly.sh` exits.
    `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist`
-3. Test it now: `launchctl kickstart gui/$(id -u)/<label>`, then read
-   `<SENATE_DIARIZE_HOME>/nightly.log`.
+3. Check the setup: `python3 preflight.py --transcribe-job <batch job> --jobs-dir <launchd
+   folder> --archive-job <archive job>`. Every line should say PASS.
+4. Test it now: `launchctl kickstart gui/$(id -u)/<label>`, then
+   read `<SENATE_DIARIZE_HOME>/nightly.log`: one line per step, each with its result.
 
 The dictionary step needs `gh` signed in on that machine. It clones hearings-transcripts to
 `<SENATE_DIARIZE_HOME>/hearings-transcripts` on its first run (`HEARINGS_REPO` changes the place).
 
-If YouTube shows a bot check while listing videos, that night's downloads are skipped. The
+If YouTube shows a bot check while listing videos, that night's downloads are skipped and the
+job exits 3. A listing failure exits 1 and logs `discovery: FAIL`; videos already queued still
+download. The
 guest-name check uses the floor and hearing transcripts already in `work/steno/` and
 `work/hearings/`; refreshing those each night is not automated yet.
 
@@ -203,15 +339,20 @@ own process, so the models leave memory between videos, and the batch holds noth
 1. On the helper, make the scripts folder (`SENATE_DIARIZE_HOME`) with `out/`, `work/` and `models/`, copy the models,
    `work/steno/`, `work/members.json` and `out/lib_floor.npz` from the main machine, and build the
    Python environment (`mlx-whisper sherpa-onnx soundfile scipy numpy scikit-learn`). The audio
-   must be at `<SENATE_AUDIO_ROOT>/<year>/`.
+   must be at `<SENATE_AUDIO_ROOT>/<year>/`. Mark both folders as on the main machine
+   (`echo pipeline > .pipeline-folder` in the scripts folder, `echo audio > .pipeline-folder` in
+   the audio folder).
 2. Copy the main machine's `out/*.named.thr0.6.json` and `out/*.failed` to the helper, so it skips
    videos already done.
-3. On the main machine, put the years it keeps in `<SENATE_DIARIZE_HOME>/years.txt` (for example `2026`)
-   and restart `run_all.py`.
+3. Set `SHARED` on both machines (the same folder): the main machine takes every year, and only
+   the shared claims keep the two from working on the same video. A helper will not start
+   without it. The main machine takes every year folder. It ignores `YEARS` and `years.txt` and says so in
+   its log, so a stale setting can never hide a new year. Only a helper (with `SEND_TO`) uses
+   `YEARS`; the years it leaves out are counted in its `unresolved:` line.
 4. Install the on-demand job: copy `launchd/transcribe.plist.example` to
    `~/Library/LaunchAgents/<label>.plist` (your own label in place of `org.example.transcribe`),
-   set both folders (`PIPELINE_DIR`, `AUDIO_DIR`) and fill in `YEARS`, `MAIN_HOST` and
-   `MAIN_PIPELINE_DIR`, and load it once with `launchctl bootstrap gui/$(id -u) <that file>`. It never
+   set both folders (`PIPELINE_DIR`, `AUDIO_DIR`), fill in `YEARS`, `MAIN_HOST`,
+   `MAIN_PIPELINE_DIR` and `SHARED_FOLDER`, and load it once with `launchctl bootstrap gui/$(id -u) <that file>`. It never
    starts by itself.
 5. Start it: `launchctl kickstart gui/$(id -u)/<label>`. It copies each
    finished video's `out/<id>.*` files to the main machine, which runs the guest and dictionary
@@ -219,15 +360,18 @@ own process, so the models leave memory between videos, and the batch holds noth
 6. Stop it early: `touch <SENATE_DIARIZE_HOME>/STOP` finishes the current video and exits.
 
 If the main machine is still downloading those years, run `helper_loop.sh` instead of
-`run_all.py` (point the job's `ProgramArguments` at `/bin/zsh helper_loop.sh` and add `MAIN`; `MAIN_AUDIO_ROOT` and `MAIN_DIARIZE_HOME` name the main machine's folders
-when they differ from the helper's).
+`run_all.py` (point the job's `ProgramArguments` at `/bin/zsh helper_loop.sh` and add `MAIN`,
+`MAIN_AUDIO_ROOT` and `MAIN_DIARIZE_HOME`, the main machine's folders; all three are required and
+have no default, and a missing one stops it with exit 2 and the reason).
 Every 15 minutes it copies new audio and the main machine's finished-video markers to the helper,
 runs `run_all.py`, and stops once nothing is left and each year's `retry.log` on the main machine
 says "<year> list finished". The same `STOP` file stops it.
 
 Long hearings need a lot of memory: on a 16 GB helper, a 10.9-hour budget hearing stopped 40
-seconds into transcription, and the next long one pushed free memory down to 7%. The example job sets `MAX_HOURS=8`, so the helper skips anything longer and the main
-machine picks it up. A failed step now logs its exit code; "killed by signal 9" usually means the
+seconds into transcription, and the next long one pushed free memory down to 7%. The example job sets `MAX_HOURS=8`, so the helper skips anything longer. Skipped videos are
+never silent: each is written to `LONG_BACKLOG` (default `out/long-backlog.txt`) with its length
+and audio path, for the machine that takes long videos, and counted in the `unresolved:` line.
+`preflight.py` fails a job that sets `MAX_HOURS` without naming `LONG_BACKLOG`. A failed step now logs its exit code; "killed by signal 9" usually means the
 system ran out of memory.
 
 To keep a shared machine usable, set `MAX_RSS_GB` (for example `7`). Each step then runs in its
@@ -249,4 +393,5 @@ verified) and, for floor sessions, `out/<id>.dict.json` (dictionary candidates).
 ## Open decisions
 
 - Plan (2026-12-18, to confirm when the MCP read side is built): show guest names only when verified (step 5).
-- Paths, packaging and tests before this becomes a scheduled job.
+- Packaging, and running these tests in CI.
+- Long videos on a 16 GB machine (cut into pieces, #195) are not built yet.

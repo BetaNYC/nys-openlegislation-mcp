@@ -24,6 +24,7 @@ import re
 
 PREFIX = "asm-"
 KINDS = {"sessions": 0, "hearings": 1, "events": 2}
+KIND_NAMES = {"sessions": "floor", "hearings": "hearing", "events": "event"}   # the data key's kind
 
 # Whisper's prompt for Assembly audio: words it hears in nearly every floor session.
 PROMPT = ("New York State Assembly. Mr. Speaker. Madam Speaker. Assemblymember. "
@@ -59,14 +60,16 @@ def clips(roots, years=None, captions="missing"):
 
     captions: "missing" = only clips without usable Granicus captions (none, pending or thin);
             "all" = every clip.
-    Returns dicts: id, kind, year, date, title, audio, captions, hours, dir, caption_status.
+    Returns dicts: id, kind (queue order), kind_name (floor, hearing, event), year, date, title, audio,
+    captions, hours, dir, caption_status.
     A clip id seen under two roots is returned once (the first root wins).
     """
     seen, items = set(), []
     for root in roots:
         for f in sorted(glob.glob(os.path.join(root, "*", "[12][0-9][0-9][0-9]", "*", "media.json"))):
             try:
-                m = json.load(open(f))
+                with open(f) as fh:
+                    m = json.load(fh)
             except (OSError, ValueError):
                 continue
             d = os.path.dirname(f)
@@ -90,6 +93,7 @@ def clips(roots, years=None, captions="missing"):
             items.append({
                 "id": vid,
                 "kind": KINDS.get(m.get("kind", ""), 2),
+                "kind_name": KIND_NAMES.get(m.get("kind", ""), "event"),
                 "year": year,
                 "date": m.get("date") or "0000-00-00",
                 "title": m.get("name", ""),

@@ -569,7 +569,7 @@ transcripts are not published online; the answer says so.
 
 | Tool | Description |
 |---|---|
-| `find_bill_video` | Where a bill came up, with video: every committee meeting, floor session and public hearing in the Senate and the Assembly, oldest first, each with date, place, what happened, the official record (transcript, agenda, calendar, vote) and the video link (time-stamped where the record has one), or where that chamber's video lives and what is missing |
+| `find_bill_video` | Where a bill came up, with video: every committee meeting, floor session and public hearing in the Senate and the Assembly, oldest first, each with date, place, what happened, the official record (transcript, agenda, calendar, vote) and the video link (time-stamped where the record has one), or where that chamber's video lives and what is missing. Too many events for one answer: the notes give the `offset` for the next ones |
 | `find_video_by_date` | One day's floor sessions, committee meetings and hearings in both chambers (`chamber` and `kind` narrow it), each with its record and video link, and whether the day was a session day |
 
 What each event can link:
@@ -627,11 +627,13 @@ beside `events`, never inside them: each item is labeled `"machine transcript"`,
 (a joint hearing filmed by both chambers is one sitting with two recordings, found from either
 chamber) and its recording, and links to the moment. YouTube links open at the second
 (`&t=<s>`); the Assembly's Granicus player cannot, so a Granicus moment gives the clip link and the
-offset (HH:MM:SS) and says so. `find_bill_video` gives passages that name the bill in its own
-session. Speaker names appear only where the pipeline made a guess, shown as a guess; Assembly
+offset (HH:MM:SS) and says so. `find_bill_video` gives up to three
+passages a recording that name the bill in its own session, by its own number or its twin's in the
+other house (then marked `named_as`: S10642 was debated as A11560), and `named_at` lists the times
+(40 at most) when there are more. Speaker names appear only where the pipeline made a guess, shown as a guess; Assembly
 recordings have none. Machine transcripts are not official records; `about_data` lists them as
 their own source (`machine-transcripts`), published by BetaNYC. Format, import and rules:
-[docs/machine-transcripts.md](docs/machine-transcripts.md); how they reach a host (pending):
+[docs/machine-transcripts.md](docs/machine-transcripts.md); how they reach a host:
 [docs/machine-transcripts-transport.md](docs/machine-transcripts-transport.md).
 
 ### Updates & Search

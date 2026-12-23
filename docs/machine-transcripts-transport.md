@@ -1,8 +1,18 @@
 # How a machine-transcript generation reaches the hosted server (design note, #192)
 
-Issue #192, for #199. Last revised 2026-12-22. **Pending a BetaNYC decision.** Nothing here is
-built yet: the importer takes a folder (`scripts/import-machine-transcripts.js --dir`), and
-either transport below only has to put a checked generation folder in front of it.
+Issue #192, for #199. Last revised 2026-12-23. **Option A is built, publishing by hand:**
+`scripts/pull-machine-transcripts.sh` loads the newest `mt-*` release into each nightly corpus
+build. Still open: the main machine publishing a new generation by itself each night.
+
+To publish a generation by hand, from the exporter's output folder (`<gen>` is the generation id):
+
+    tar -czf machine-transcripts.tar.gz <gen>
+    shasum -a 256 machine-transcripts.tar.gz > machine-transcripts.tar.gz.sha256
+    scripts/pull-machine-transcripts.sh --db <a scratch corpus.db> --from-dir .   # try it first
+    gh release create <gen> machine-transcripts.tar.gz machine-transcripts.tar.gz.sha256 --latest=false
+
+The files are public from that moment. To take a generation back, delete its release and publish a
+newer generation without the recordings: a corpus already built keeps them until the next import.
 
 ## What every option carries: the generation manifest
 
@@ -43,16 +53,16 @@ that night), so a lost night is repaired by the next one, and an unchanged file 
   folder (`out/` with no `<id>.meta.json`, a missing `--audio` or Assembly root) is exit 2 before
   anything is compared or written.
 
-## Option A: a public, versioned machine-transcript data release (recommended)
+## Option A: a public, versioned machine-transcript data release (chosen)
 
 1. The main machine's nightly job, after transcription, writes the generation to a new folder
    and tars it with its manifest, then publishes it as a GitHub release
    `mt-YYYY-MM-DD-<sha7>` on the public repository (a release-only token on the main machine;
    never the YouTube login, which stays where it is).
-2. `corpus-build.yml` (the public corpus) and the hosted refresh both download the newest
-   `mt-*` release, check its SHA-256 against the release's own manifest, untar into a scratch
-   folder and run the importer against their build copy, before `build-release.js`.
-3. Both paths then end in the same corpus release and the same `pull-corpus.sh` install.
+2. `corpus-build.yml` downloads the newest `mt-*` release, checks its SHA-256, untars it into a
+   scratch folder and runs the importer (which checks every file against the generation's own
+   manifest) against the build copy, before `build-release.js`.
+3. The hosted refresh installs that corpus release with `pull-corpus.sh`, as it always has.
 
 For: one source of truth for the MCP and the public corpus (BetaNYC's decision: machine transcripts go to the MCP and the public corpus); the hosted
 server needs no inbound access; every generation stays downloadable for audit and rollback.

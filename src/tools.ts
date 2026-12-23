@@ -802,6 +802,7 @@ const DOMAIN_TOOLS: Tool[] = [
       properties: {
         print_no: { type: "string", description: "Senate or Assembly print number, e.g. S6953 or A11560" },
         session_year: { type: "number", description: "Session year (odd year, e.g. 2025). Defaults to current session." },
+        offset: { type: "number", description: "Events to skip" },
       },
       required: ["print_no"],
     },

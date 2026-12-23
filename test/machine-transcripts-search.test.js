@@ -43,6 +43,11 @@ recordings.push(
   // Possible, not confirmed: another session's year said with it, and a chamberless number.
   ["mtPoss00001", "2027-02-11", "Senate Bill 4321 of 2025 was discussed again."],
   ["mtPoss00002", "2027-02-12", "Bill Number 5432 was read."],
+  ["mtTwin00001", "2027-02-13", "Calendar number 1787, Assembly number 7,777 by Assemblymember Barrett, an act to amend the law."],
+  ["mtBroke0001", "2027-02-17", "Senate print 41 36 20 by Senator Ortt. Assembly number 13 325 is substituted. Senate bill 43 3rd reading. Senate Print 70-53 by Senator Webb. Assembly number 17 ,0006C, Budget Bill. Senate Bill 44-2027."],
+  ["mtAyes00001", "2027-02-15", "Voting in the negative, Senator Weik. I-S-57, A-S-1. I.S. 58."],
+  ["mtMany00001", "2027-02-16", "Senate Print 9999 is taken up.", undefined, ["Senate Print 9999 is debated.", "Senate Print 9999 again.", "Read Senate Print 9999.", "Senate Print 9999 is passed."]],
+  ["mtTwin00002", "2027-02-14", "Bill Number 7777 was read."],
 );
 // Many recordings on one day: a by-date answer over the size budget (#177 review, round 3).
 for (let k = 1; k <= 60; k++) recordings.push([`mtDay${String(k).padStart(6, "0")}`, "2027-05-03", "The Senate is in session.", undefined, [], `Senate Session - 2027-05-03 part ${k} of a very long day, with a long descriptive title for the test`]);
@@ -226,4 +231,58 @@ test("every answer with machine transcripts carries their count in the footer", 
   assert.match(day.split("\n\n---\n")[1], /Machine transcripts: 1 recording of this day; 1 listed in machine_transcripts\./);
   const bill = (await callTool(null, "find_bill_video", { print_no: "S6953", session_year: 2027 })).content[0].text;
   assert.match(bill.split("\n\n---\n")[1], /Machine transcripts: 2 recordings name this bill; 2 listed in machine_transcripts\./);
+});
+
+// 4.1.0: the Senate debated S10642 as A11560, and speech recognition wrote it "Assembly number 11 ,560".
+test("a passage that names the bill's twin in the other house is found, and says which number it used", { skip }, async () => {
+  const twins = [{ chamber: "A", number: "7777" }];
+  assert.deepEqual(idsOf(await machineBillMentions("S", "8888", 2027)), [], "not without the twin");
+  const m = await machineBillMentions("S", "8888", 2027, twins);
+  assert.deepEqual(idsOf(m), ["yt:mtTwin00001"], "the chamberless 'Bill Number 7777' of mtTwin00002 is not enough");
+  assert.deepEqual(m.possible, []);
+  assert.equal(m.items[0].passages[0].named_as, "A7777");
+  assert.match(machineNote(m.items), /named_as says the number of the same bill in the other house \(A7777\)/);
+  const own = await machineBillMentions("A", "7777", 2027);
+  assert.equal(own.items[0].passages[0].named_as, undefined, "asked for by its own number, nothing to explain");
+});
+
+test("numbers speech recognition breaks in two after the bill words are joined, and only there", async () => {
+  const { normalizeBillNumbers: ts } = await import("../dist/machineTranscripts.js");
+  const { normalizeBillNumbers: js } = await import("../scripts/lib/machine-transcripts.js");
+  for (const f of [ts, js]) {
+    assert.equal(f("Senate Print 10,000 167 by Senator Serrano"), "Senate Print 10167 by Senator Serrano");
+    assert.equal(f("Assembly number 11,000 225 a by"), "Assembly number 11225 a by");
+    assert.equal(f("Assembly Bill Number 94 36 and"), "Assembly Bill Number 9436 and");
+    assert.equal(f("Assembly number 10 325. Next"), "Assembly number 10325. Next");
+    assert.equal(f("Senate bill 10 012 third"), "Senate bill 10012 third");
+    assert.equal(f("Senate Print 77, 66 by"), "Senate Print 7766 by");
+    assert.equal(f("Senate bill 77 71 30 encounter"), "Senate bill 7771 30 encounter");
+    assert.equal(f("Senate bill 10,000 75 a third"), "Senate bill 10075 a third");
+    assert.equal(f("Senate Print 70-53 by Senator Webb"), "Senate Print 7053 by Senator Webb");
+    assert.equal(f("Senate Bill 1-2025"), "Senate Bill 1-2025", "a year");
+    assert.equal(f("Bill S-91-10, S10-210 and S44-1A"), "Bill S9110, S10210 and S441A");
+    for (const same of ["the Senate 40 22 on that vote", "Calendar number 11 56", "Senate Bill 12 34 56", "Senate bill 88 30 encounter 9", "ayes 38 22", "Senate Print 94 365", "S1-2025", "I-S-57, A-S-1.", "S-7-8-4-3"]) assert.equal(f(same), same);
+    assert.equal(f("we spent 10,000 167 times"), "we spent 10000 167 times");
+  }
+});
+
+test("ayes heard as I-S-57 are a vote count, never bill S57", { skip }, async () => {
+  for (const n of ["57", "58", "1"]) assert.deepEqual(idsOf(await machineBillMentions("S", n, 2027)), [], n);
+});
+
+test("a recording that names a bill more often than its passages show gives every time", { skip }, async () => {
+  const m = await machineBillMentions("S", "9999", 2027);
+  assert.equal(m.items[0].passages.length, 3);
+  assert.deepEqual(m.items[0].named_at, ["00:00:05", "00:00:12", "00:00:19", "00:00:26", "00:00:33"]);
+  assert.match(machineNote(m.items), /named_at gives the times/);
+});
+
+test("the first piece of a broken-up number never confirms a short bill number", { skip }, async () => {
+  const s41 = await machineBillMentions("S", "41", 2027);
+  assert.deepEqual([idsOf(s41), s41.possible.length], [[], 1], "possible, not confirmed");
+  for (const [c, n] of [["A", "13"], ["A", "17"], ["S", "70"]]) assert.deepEqual(idsOf(await machineBillMentions(c, n, 2027)), [], c + n);
+  assert.deepEqual(idsOf(await machineBillMentions("S", "7053", 2027)), ["yt:mtBroke0001"]);
+  assert.deepEqual(idsOf(await machineBillMentions("S", "44", 2027)), ["yt:mtBroke0001"], "a year behind it is not a loose piece");
+  assert.deepEqual(idsOf(await machineBillMentions("A", "13325", 2027)), ["yt:mtBroke0001"]);
+  assert.deepEqual(idsOf(await machineBillMentions("S", "43", 2027)), ["yt:mtBroke0001"], "third reading follows the whole number");
 });

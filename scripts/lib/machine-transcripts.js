@@ -349,9 +349,17 @@ export function writeGenerationManifest(dir, { generation, now = new Date(), ove
  * A thousands group is exactly 3 digits after the comma; a comma after it that does not start
  * another such group ends the number ("Senate Print 10,571, by Senator Smith" is S10571;
  * #177 review, round 3).
+ * Speech recognition also breaks a number in two right after its bill words: "Senate Print 10,000
+ * 167" is 10167, "Assembly number 10 325" is 10325 and "Assembly Bill Number 94 36" or "94-36" is 9436, also
+ * before "3" or "30" ("third reading", as it is heard); "S-91-10" and "S10-210" are S9110 and
+ * S10210 (never "S1-2025", a year). Joined only there, never in other text.
  */
 export function normalizeBillNumbers(text) {
-  return String(text).replace(/(?<![\d,])(\d{1,2}),(\d{3})(?!\d|,\d{3}(?!\d))/g, "$1$2");
+  return String(text)
+    .replace(/(?<![\d,])(\d{1,2}),(\d{3})(?!\d|,\d{3}(?!\d))/g, "$1$2")
+    .replace(/\b((?:Senate|Assembly)\s+(?:(?:Bill|Print)(?:\s+(?:Number|No\.?))?|Number|No\.?)\s+)(?:(\d{1,2})000 (\d{2,3})|(1\d|\d)(?:,? |-)(\d{3})|(\d{2})(?:,? |-)(?!30,?\s+(?:and|en|in|th))(\d{2}))(?!\d|[.,]\d|%|,?\s+(?!3(?:0|rd)?\b)\d)/gi,
+      (_m, words, thousands, rest, a, b, c, d) => words + (thousands ? thousands + rest.padStart(3, "0") : a ? a + b : c + d))
+    .replace(/(?<![\w-])([SA])-?(\d{1,2})-(\d{1,3})(?=[A-Z]?\b)(?!-)/g, "$1$2$3");
 }
 
 // ─── Tables ───────────────────────────────────────────────────────────────────

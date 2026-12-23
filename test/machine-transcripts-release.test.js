@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database, ROOT, buildRelease, makeCorpus, skipReason, verifyRelease } from "./helpers/corpus-release.js";
 import { compareRowCounts } from "../scripts/lib/corpus-release.js";
+import { isMassRetract } from "../scripts/lib/machine-transcripts.js";
 import { ensureMachineTranscriptTables, MACHINE_TABLES } from "../scripts/lib/machine-transcripts.js";
 
 const tmp = mkdtempSync(join(tmpdir(), "nys-mt-release-"));
@@ -72,6 +73,12 @@ test("row floors: machine-transcript tables may grow fast; a re-transcribed reco
   const fewer = compareRowCounts(prev, { ...prev, machine_transcript_segments: 59_000 });
   assert.deepEqual(fewer.errors, [], "segment counts follow re-transcription");
   assert.ok(fewer.notes.some((n) => /machine_transcript_segments/.test(n)), "and the drop is noted");
-  assert.equal(compareRowCounts(prev, { ...prev, machine_transcripts: 119 }).errors.length, 1, "a recording's transcript disappearing still fails");
+  // #192: a retraction the import allows must not fail the build; one it refuses must.
+  for (const table of ["machine_transcripts", "video_recordings", "video_sittings"]) {
+    for (const [before, after] of [[120, 119], [120, 115], [120, 114], [10, 8], [10, 7], [2, 1], [1, 0], [120, 0]]) {
+      const { errors } = compareRowCounts({ [table]: before }, { [table]: after });
+      assert.equal(errors.length > 0, isMassRetract(before - after, before, after), `${table} ${before} to ${after}`);
+    }
+  }
   assert.equal(compareRowCounts({ bills: 0 }, { bills: 0, machine_transcripts: 0 }).errors.length, 0, "a new empty table is fine");
 });

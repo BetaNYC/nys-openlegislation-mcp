@@ -5,7 +5,7 @@ All notable changes to `@betanyc/nys-openlegislation-mcp` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [4.1.0] - 2026-12-23
 
 ### Added
 
@@ -109,11 +109,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "machine transcript", with links that open YouTube at the second and give the Granicus clip with
   its offset; speaker names only as labeled machine guesses, none for the Assembly. `about_data`
   has a new source, `machine-transcripts` (BetaNYC, not official). `npm run rehearse` imports,
-  asks, refuses a corrupt export generation and rolls back. How generations reach a host is a
-  design note pending a decision (`docs/machine-transcripts-transport.md`, #192). A recording
+  asks, refuses a corrupt export generation and rolls back. How generations reach a host:
+  `docs/machine-transcripts-transport.md` (#192). A recording
   must carry its own date's session year (never a prefile's next session or a previous one).
   `find_bill_video` finds a bill number written "S6953", "6953A" or "10,571", lists the newest
   ten recordings first and says how many more name the bill.
+- **Machine transcripts reach the hosted corpus** (#192, option A). A generation is published as an
+  `mt-YYYY-MM-DD-<sha7>` data release on this repository (`machine-transcripts.tar.gz` and its
+  `.sha256`); `corpus-build.yml` runs the new `scripts/pull-machine-transcripts.sh` before it builds
+  each `corpus-*` release. Trouble there is a warning, never a failed build: the corpus keeps the
+  machine transcripts it had. `find_bill_video` also reads the bill's twin in the other house (its
+  same-as bill or substitute), marking such a passage `named_as`: the Senate debated S10642 as
+  A11560. When a recording names the bill more than three times, `named_at` gives the times (40 at most).
 - **`find_bill_video`: floor moments for Senate floor sessions** (#155, step 1; epic #153). Each
   Senate floor event now carries `moments`: every block of that day's floor transcript where the
   bill, an amendment, its same-as bill or its substitute is read, from "THE SECRETARY: Calendar
@@ -244,6 +251,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Bill numbers as speech recognition writes them** (#192). The exporter puts word pieces back
+  together ("11 ,560", "long -term", "S -1242A"). The index and the search join a number broken in
+  two after its bill words ("Senate Print 10,000 167", "Assembly number 10 325", "Bill S-91-10"); a short number
+  with loose digits behind it is only a possible match. A small retraction of machine transcripts no
+  longer fails the release check (`verify-release.js`). "Assembly number 11560" names
+  the Assembly's bill, and ayes heard as "I-S-57" are never bill S57.
+- **`find_bill_video` left out a bill's last events with no way to ask for them** (#223). S6995 of
+  2025 has 23 events and the answer held 22. A bill with more events than one answer holds now says
+  which it shows ("Showing events 1–19 of 23") and the new `offset` argument gives the rest.
 - **`search_remarks` missed a senator who presides at a hearing** (#223). The 2025 budget hearings
   print Senator Krueger as `CHAIRWOMAN KRUEGER`, and only `SENATOR KRUEGER` was read, so the answer
   was empty. A hearing's `CHAIR`, `CHAIRWOMAN`, `CHAIRMAN` or `CHAIRPERSON` label now counts, matched

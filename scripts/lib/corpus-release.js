@@ -180,6 +180,15 @@ export const GROWS_BY_DESIGN = new Set([
 export const MAY_SHRINK = new Set(["machine_transcript_segments"]);
 
 /**
+ * Recordings can be retracted, and the import has already refused a mass drop, so a small drop is
+ * noted, not failed (#192): one recording, or up to 5 and no more than 20% of them. This is
+ * isMassRetract in machine-transcripts.js (a test keeps the two in step). A bigger drop still fails;
+ * after an approved mass retraction, run the build by hand with allow_size_change.
+ */
+export const RETRACTABLE = new Set(["machine_transcripts", "video_recordings", "video_sittings"]);
+const smallDrop = (before, after) => after > 0 && (before - after < 2 || (before - after <= 5 && (before - after) * 100 <= before * 20));
+
+/**
  * Row-count floors against the previous release (the charter repo's rule): no table may shrink
  * or disappear, and none may grow past `maxGrowth` times its old size. Growth is only judged for
  * tables that had at least `minRowsForGrowth` rows, so a small table (sync_state) can gain keys,
@@ -193,6 +202,7 @@ export function compareRowCounts(previous, next, { allowSizeChange = false, maxG
     if (!(table in (next ?? {}))) { findings.push(`table ${table} is gone (had ${before} rows)`); continue; }
     const after = next[table];
     if (after < before && MAY_SHRINK.has(table)) notes.push(`table ${table} has fewer rows, ${before} to ${after} (allowed: re-transcribed recordings)`);
+    else if (after < before && RETRACTABLE.has(table) && smallDrop(before, after)) notes.push(`table ${table} has fewer rows, ${before} to ${after} (allowed: retracted recordings)`);
     else if (after < before) findings.push(`table ${table} shrank from ${before} to ${after} rows`);
     else if (before >= minRowsForGrowth && !GROWS_BY_DESIGN.has(table) && after > before * maxGrowth) findings.push(`table ${table} grew from ${before} to ${after} rows, more than ${maxGrowth} times`);
   }

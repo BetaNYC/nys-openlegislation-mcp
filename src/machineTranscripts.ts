@@ -50,7 +50,8 @@ export type MachineSitting = {
   session_type: string; fiscal_year: string | null;
 };
 export type MachineSpeaker = { label: string | null; name_guess: string; name_source: string; is_guess: true };
-export type MachinePassage = TimedLink & { end_s: number; text: string; speaker?: MachineSpeaker };
+/** `named_as`: the print the passage names, when it is the bill's twin in the other house. */
+export type MachinePassage = TimedLink & { end_s: number; text: string; named_as?: string; speaker?: MachineSpeaker };
 export type MachineItem = {
   label: typeof MACHINE_LABEL;
   sitting: MachineSitting;
@@ -59,6 +60,8 @@ export type MachineItem = {
   segments: number;
   opens_at?: TimedLink;
   passages?: MachinePassage[];
+  /** When the recording names the bill more often than `passages` shows: the times it does. */
+  named_at?: string[];
 };
 
 /** The data key's kinds, as the video finder names them. */
@@ -117,6 +120,8 @@ export function machineTranscriptsOn(date: string, chamber?: string, kind?: stri
 /** At most this many recordings, and passages per recording, in one answer. */
 export const MACHINE_MAX_RECORDINGS = 10;
 export const MACHINE_MAX_PASSAGES = 3;
+/** Every place a recording names the bill, as times only, up to this many. */
+export const MACHINE_MAX_TIMES = 40;
 
 /**
  * Bill numbers joined at the thousands (#177 review): "S10,571" -> "S10571", "10,571A" ->
@@ -126,9 +131,17 @@ export const MACHINE_MAX_PASSAGES = 3;
  * A thousands group is exactly 3 digits after the comma; a comma after it that does not start
  * another such group ends the number ("Senate Print 10,571, by Senator Smith" is S10571;
  * #177 review, round 3).
+ * Speech recognition also breaks a number in two right after its bill words: "Senate Print 10,000
+ * 167" is 10167, "Assembly number 10 325" is 10325 and "Assembly Bill Number 94 36" or "94-36" is 9436, also
+ * before "3" or "30" ("third reading", as it is heard); "S-91-10" and "S10-210" are S9110 and
+ * S10210 (never "S1-2025", a year). Joined only there, never in other text.
  */
 export function normalizeBillNumbers(text: string): string {
-  return String(text).replace(/(?<![\d,])(\d{1,2}),(\d{3})(?!\d|,\d{3}(?!\d))/g, "$1$2");
+  return String(text)
+    .replace(/(?<![\d,])(\d{1,2}),(\d{3})(?!\d|,\d{3}(?!\d))/g, "$1$2")
+    .replace(/\b((?:Senate|Assembly)\s+(?:(?:Bill|Print)(?:\s+(?:Number|No\.?))?|Number|No\.?)\s+)(?:(\d{1,2})000 (\d{2,3})|(1\d|\d)(?:,? |-)(\d{3})|(\d{2})(?:,? |-)(?!30,?\s+(?:and|en|in|th))(\d{2}))(?!\d|[.,]\d|%|,?\s+(?!3(?:0|rd)?\b)\d)/gi,
+      (_m, words, thousands, rest, a, b, c, d) => words + (thousands ? thousands + rest.padStart(3, "0") : a ? a + b : c + d))
+    .replace(/(?<![\w-])([SA])-?(\d{1,2})-(\d{1,3})(?=[A-Z]?\b)(?!-)/g, "$1$2$3");
 }
 
 /**
@@ -142,6 +155,17 @@ export function billNumberQuery(chamberLetter: "S" | "A", number: string): strin
   const forms = new Set([number, `${c}${number}`, `${c}${number.padStart(5, "0")}`]);
   return [...forms].map((f) => `"${f}"*`).join(" OR ");
 }
+
+/**
+ * A one- or two-digit number after its bill words with more digits right behind it is most likely the
+ * start of a longer number broken up ("Senate print 30 36 20", "Senate bill 70 121"), so it cannot
+ * confirm a bill. This hides it from the confirmed match; the plain text still makes it possible.
+ * "3", "30" and "3rd" behind it are "third reading".
+ */
+const hideBroken = (text: string): string =>
+  text.replace(/\b((?:Senate|Assembly)\s+(?:(?:Bill|Print)(?:\s+(?:Number|No\.?))?|Number|No\.?)\s+)(?=\d{1,2}(?:,?\s+(?!3(?:0|rd)?\b)|\s*,|-(?!(?:19|20)\d\d))\d)/gi, "$1#");
+
+export type BillName = { chamber: "S" | "A"; number: string };
 
 export type MachineMentions = {
   items: MachineItem[];
@@ -160,37 +184,47 @@ export type MachineMentions = {
  * first, at most MACHINE_MAX_RECORDINGS, with how many more name it. Recordings whose mentions are
  * not confirmed are listed apart as possible (same limit). A mention split across two segments is
  * missed; a year in the segment before or after counts only when it attaches right at the
- * mention. Null when the copy has no such tables.
+ * mention. `twins`: the same bill's prints in the other house (its same-as bill or substitute): the
+ * Senate debated S10642 as A11560, so a passage that names a twin counts, marked `named_as`. Only a
+ * confirmed mention of a twin does; a possible one is dropped. Null when the copy has no such tables.
  */
-export function machineBillMentions(chamberLetter: "S" | "A", number: string, session: number): Promise<MachineMentions | null> {
+export function machineBillMentions(chamberLetter: "S" | "A", number: string, session: number, twins: BillName[] = []): Promise<MachineMentions | null> {
   return queryCorpus((db) => {
     if (!hasTables(db)) return null;
+    const names: BillName[] = [{ chamber: chamberLetter, number }, ...twins];
     const hits = db.prepare(`SELECT seg.source_id, seg.i FROM machine_transcript_fts f
         JOIN machine_transcript_segments seg ON seg.seg_id = f.rowid
         JOIN video_recordings r ON r.source_id = seg.source_id JOIN video_sittings s ON s.sitting_id = r.sitting_id
         WHERE machine_transcript_fts MATCH ? AND s.session_year = ? ORDER BY s.event_date DESC, seg.source_id, seg.i`)
-      .all(billNumberQuery(chamberLetter, number), session) as Array<{ source_id: string; i: number }>;
+      .all(names.map((n) => billNumberQuery(n.chamber, n.number)).join(" OR "), session) as Array<{ source_id: string; i: number }>;
     const seg = db.prepare("SELECT * FROM machine_transcript_segments WHERE source_id = ? AND i = ?");
     const rec = db.prepare(`${BASE} AND r.source_id = ?`);
     const text = (x: Row | undefined) => (x ? plainPassage(normalizeBillNumbers(x.text)) : "");
     const lists = { confirmed: { out: new Map<string, MachineItem>(), beyond: new Set<string>() }, possible: { out: new Map<string, MachineItem>(), beyond: new Set<string>() } };
-    const found = new Map<string, Array<{ s: Row; status: "confirmed" | "possible"; passage: string }>>();
+    const found = new Map<string, Array<{ s: Row; status: "confirmed" | "possible"; passage: string; as?: string }>>();
     for (const h of hits) {
       const s = seg.get(h.source_id, h.i) as Row;
       const prev = seg.get(h.source_id, h.i - 1) as Row | undefined;
       const next = seg.get(h.source_id, h.i + 1) as Row | undefined;
       // Each segment is read by itself; a year in the segment before or after counts only when it
       // attaches right at the mention (#177 review, round 3).
-      const status = segmentMention(text(prev), text(s), text(next), chamberLetter, number, session);
+      const read = (n: BillName) => {
+        const status = segmentMention(text(prev), hideBroken(text(s)), text(next), n.chamber, n.number, session);
+        return status ?? (segmentMention(text(prev), text(s), text(next), n.chamber, n.number, session) && "possible");
+      };
+      let status = read(names[0]);
+      const twin = status === "confirmed" ? undefined : twins.find((n) => read(n) === "confirmed");
+      if (twin) status = "confirmed";
+      const name = twin ?? names[0];
       if (!status) continue; // the index over-matched (69530 for 6953)
       // A confirmed passage is the finder's window around the mention; a possible one (which the
       // finder will not window) is the segment with the end of the one before and the start of
       // the one after.
       const joined = [text(prev), text(s), text(next)].filter(Boolean).join(" ");
       const window = [text(prev) ? `…${text(prev).slice(-200)}` : "", text(s).length > 600 ? `${text(s).slice(0, 600)}…` : text(s), text(next) ? `${text(next).slice(0, 200)}…` : ""].filter(Boolean).join(" ");
-      const passage = status === "confirmed" ? passagesIn(joined, chamberLetter, number, { session, max: 1 })[0] ?? window : window;
+      const passage = status === "confirmed" ? passagesIn(joined, name.chamber, name.number, { session, max: 1 })[0] ?? window : window;
       const list = found.get(h.source_id) ?? [];
-      list.push({ s, status, passage });
+      list.push({ s, status, passage, ...(twin ? { as: `${twin.chamber}${twin.number}` } : {}) });
       found.set(h.source_id, list);
     }
     // A recording with any confirmed passage is confirmed (only those passages shown); the rest
@@ -201,9 +235,11 @@ export function machineBillMentions(chamberLetter: "S" | "A", number: string, se
       const { out, beyond } = lists[kind];
       if (out.size >= MACHINE_MAX_RECORDINGS) { beyond.add(sourceId); continue; }
       const it = item(rec.get(sourceId) as Row);
-      it.passages = (confirmed.length ? confirmed : list).slice(0, MACHINE_MAX_PASSAGES).map(({ s, passage }) => {
+      const shown = confirmed.length ? confirmed : list;
+      if (shown.length > MACHINE_MAX_PASSAGES) it.named_at = shown.slice(0, MACHINE_MAX_TIMES).map(({ s }) => offsetOf(s.start_s));
+      it.passages = shown.slice(0, MACHINE_MAX_PASSAGES).map(({ s, passage, as }) => {
         const sp = speakerOf(s);
-        return { ...timedLink(sourceId, it.recording.url, s.start_s), end_s: s.end_s, text: passage, ...(sp ? { speaker: sp } : {}) };
+        return { ...timedLink(sourceId, it.recording.url, s.start_s), end_s: s.end_s, text: passage, ...(as ? { named_as: as } : {}), ...(sp ? { speaker: sp } : {}) };
       });
       out.set(sourceId, it);
     }
@@ -228,11 +264,14 @@ export function machineImportedAt(): Promise<string | null> {
 export function machineNote(items: MachineItem[], more = 0, kind: "bill" | "date" = "bill"): string {
   const named = items.some((i) => i.passages?.some((p) => p.speaker));
   const s = more === 1 ? "" : "s";
+  const twins = [...new Set(items.flatMap((i) => i.passages ?? []).map((p) => p.named_as).filter(Boolean))];
+  const twin = twins.length ? ` A passage marked named_as says the number of the same bill in the other house (${twins.join(", ")}).` : "";
   const rest = more <= 0 ? ""
     : kind === "bill"
       ? ` These are the newest ${items.length}; ${more} more recording${s} name this bill and are not listed.`
       : ` ${items.length} are listed; ${more} more recording${s} of this day are not listed.`;
-  return MACHINE_NOTE + (named ? MACHINE_SPEAKER_NOTE : "") + rest;
+  const times = items.some((i) => i.named_at) ? ` named_at gives the times in the recording the bill is named (the first ${MACHINE_MAX_TIMES} at most); passages shows only the first few.` : "";
+  return MACHINE_NOTE + (named ? MACHINE_SPEAKER_NOTE : "") + twin + times + rest;
 }
 
 /** The footer's count line for machine transcripts, always present when there are any (#177

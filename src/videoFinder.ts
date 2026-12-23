@@ -299,6 +299,8 @@ export type LocalType = "bills" | "calendars" | "floor_transcripts" | "hearing_t
 export type BillVideoAnswer = {
   printNo: string;
   session: number;
+  /** The same bill in the other house (same-as bill or substitute), such as A11560 for S10642. */
+  twins: string[];
   events: VideoEvent[];
   notes: string[];
   sources: { live: boolean; localCopy: boolean; localTypes: LocalType[]; assemblySite: string | null; assemblyTranscripts: string | null; youtube: boolean };
@@ -581,7 +583,8 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
   if (events.length === 0) notes.push("No committee meeting, floor session or hearing for this bill was found in any source this server has.");
   const siteAsOf = oldest([await partDate("agendas"), asm?.read?.read_at ?? null]);
   const asmTranscripts = mentions.length ? mentions.map((m) => m.date).sort().slice(-1)[0] : null;
-  return { printNo, session, events, notes, sources: { live, localCopy: localUsed.size > 0, localTypes: [...localUsed], assemblySite: siteAsOf, assemblyTranscripts: asmTranscripts, youtube: usedYoutube } };
+  const twins = [...new Set(printsToFind(b).map((p) => billNumber(p)).filter((p) => p && p.chamber !== bill.chamber).map((p) => p!.base))];
+  return { printNo, session, twins, events, notes, sources: { live, localCopy: localUsed.size > 0, localTypes: [...localUsed], assemblySite: siteAsOf, assemblyTranscripts: asmTranscripts, youtube: usedYoutube } };
 }
 
 /** Senate floor transcripts for some days (#202): the local list's rows for the days it has,

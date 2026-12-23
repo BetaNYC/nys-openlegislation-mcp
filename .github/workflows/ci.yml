@@ -36,6 +36,7 @@ on:
       - "eval/**"
       - "DATA-SOURCES.json"
       - "data.json"
+      - "pipeline/**"
   push:
     branches: [main]
     paths:
@@ -53,6 +54,7 @@ on:
       - "eval/**"
       - "DATA-SOURCES.json"
       - "data.json"
+      - "pipeline/**"
   # The roster snapshot workflow (roster-snapshot.yml) starts CI on its data/rosters-* branch by
   # hand: a pull request opened with GITHUB_TOKEN starts no workflows on its own.
   workflow_dispatch:
@@ -86,6 +88,24 @@ jobs:
         run: command -v zstd > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q zstd; }; zstd --version
       - name: Build and test
         run: npm test
+
+  # The Assembly archive pipeline (pipeline/archive/): offline Python tests with a stub browser,
+  # scratch folders and a frozen clock. Stdlib only. zsh is installed so the run_archive.sh
+  # retry tests run instead of skipping. Checks of a machine's own job settings live in
+  # pipeline/archive/preflight.py and never run here.
+  archive-pipeline:
+    name: Archive pipeline (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: zsh is installed
+        run: command -v zsh > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q zsh; }
+      - name: Test
+        run: python3 -m unittest discover -s pipeline/archive -v
 
   # BetaNYC's What's changed standard (betanyc-ai-workspace
   # platform/system/whats-changed-standard.md § 10). scripts/whats_changed.py is a copy of the

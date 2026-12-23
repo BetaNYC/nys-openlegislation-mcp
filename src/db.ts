@@ -324,21 +324,69 @@ export function localGetLawSection(lawId: string, locationId: string) {
 // (memberSummary). member_sessions (#81, written by scripts/lib/members.js) adds when BetaNYC saw a
 // member stop serving; an older corpus without it still answers.
 
-type MemberRow = { raw_json: string; session_year: number; left_observed_at?: string | null };
+type MemberRow = { raw_json: string; session_year: number; left_observed_at?: string | null; chamber?: string | null; full_name?: string | null };
+
+/** The members table's full_name column, or NULL in an older corpus without it (#17). */
+function fullNameCol(db: any, alias = ""): string {
+  const cols = (db.prepare("PRAGMA table_info(members)").all() as Array<{ name: string }>).map((c) => c.name);
+  return cols.includes("full_name") ? `${alias}full_name` : "NULL AS full_name";
+}
+
+/**
+ * A member summary with `chamber` and `fullName` filled from the row's own columns when the member
+ * record lacks them (an older summary row holds neither; bench 2026-12-23, #125 QA), naming the
+ * fields it filled in `betanyc.filled`. The Senate's own fields win.
+ */
+function filledFromRow(out: Record<string, any>, r: { chamber?: string | null; full_name?: string | null }): Record<string, any> {
+  const filled: string[] = [];
+  if (out.chamber == null && r.chamber != null) { out.chamber = r.chamber; filled.push("chamber"); }
+  if (out.fullName == null && r.full_name != null) { out.fullName = r.full_name; filled.push("fullName"); }
+  return filled.length ? { ...out, betanyc: { ...(out.betanyc ?? {}), filled } } : out;
+}
 
 function hasTable(db: any, name: string): boolean {
   return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
 }
 
-function summaryRows(rows: MemberRow[]): Rows & { betanyc?: { note: string } } {
+/** What a member list says when it filled sessions served or lacks an incumbent flag (bench loop 2). */
+const SUMMARY_SERVICE_NOTE =
+  "A row whose betanyc.filled names sessionYearsServed lists the sessions this server's local copy holds " +
+  "for the member (as get_member_profile does); the member may have served earlier ones. A row whose " +
+  "betanyc.left_out names incumbent has no such flag in the local record: whether the member still serves " +
+  "is not known from it (get_member_profile, or the member's page on nysenate.gov or nyassembly.gov).";
+
+/**
+ * A summary row with what an older summary record lacks (bench loop 2): sessionYearsServed filled
+ * from the sessions the local copy holds for the member, named in betanyc.filled; a missing
+ * incumbent flag said in betanyc.left_out, never guessed. The Senate's own fields win.
+ */
+function withService(db: any, row: Record<string, any>): Record<string, any> {
+  const b: Record<string, any> = { ...(row.betanyc ?? {}) };
+  if (!Array.isArray(row.sessionYearsServed) && row.memberId != null && row.chamber != null) {
+    const years = (db.prepare("SELECT DISTINCT session_year FROM members WHERE member_id=? AND chamber=? ORDER BY session_year")
+      .all(row.memberId, String(row.chamber).toUpperCase()) as Array<{ session_year: number }>).map((r) => r.session_year);
+    if (years.length) { row.sessionYearsServed = years; b.filled = [...(b.filled ?? []), "sessionYearsServed"]; }
+  }
+  if (typeof row.incumbent !== "boolean") b.left_out = "incumbent: this member's record in the local copy has no such flag";
+  return Object.keys(b).length ? { ...row, betanyc: b } : row;
+}
+
+/** The list note for rows withService changed, joined to `note`. */
+function serviceNote(items: Array<Record<string, any>>, note?: string): string | undefined {
+  const touched = items.some((i) => i.betanyc?.left_out || i.betanyc?.filled?.includes("sessionYearsServed"));
+  return [note, touched ? SUMMARY_SERVICE_NOTE : undefined].filter(Boolean).join(" ") || undefined;
+}
+
+function summaryRows(db: any, rows: MemberRow[]): Rows & { betanyc?: { note: string } } {
   const current = currentSession();
   const items = rows.map((r) => {
-    const row = memberSummary(JSON.parse(r.raw_json), r.session_year, current);
+    const row = withService(db, filledFromRow(memberSummary(JSON.parse(r.raw_json), r.session_year, current), r));
     if (row.incumbent === false && r.left_observed_at) row.betanyc = { ...(row.betanyc ?? {}), left_observed_at: r.left_observed_at };
     return row;
   });
   const former = items.some((i) => i.incumbent === false);
-  return former ? { items, size: items.length, betanyc: { note: FORMER_MEMBERS_NOTE } } : { items, size: items.length };
+  const note = serviceNote(items, former ? FORMER_MEMBERS_NOTE : undefined);
+  return note ? { items, size: items.length, betanyc: { note } } : { items, size: items.length };
 }
 
 /** The current session, read at call time by the New York date (a test can fix the clock). */
@@ -350,12 +398,12 @@ export function localListMembers(sessionYear: number, chamber: string, limit = 1
   return query((db) => {
     const seen = hasTable(db, "member_sessions");
     const rows = db.prepare(
-      `SELECT m.raw_json, m.session_year, ${seen ? "ms.left_observed_at" : "NULL AS left_observed_at"}
+      `SELECT m.raw_json, m.session_year, m.chamber, ${fullNameCol(db, "m.")}, ${seen ? "ms.left_observed_at" : "NULL AS left_observed_at"}
        FROM members m
        ${seen ? "LEFT JOIN member_sessions ms ON ms.member_id=m.member_id AND ms.chamber=m.chamber AND ms.session_year=m.session_year AND ms.district=m.district" : ""}
        WHERE m.session_year=? AND m.chamber=? ORDER BY m.short_name LIMIT ? OFFSET ?`
     ).all(sessionOf(sessionYear), chamber.toUpperCase(), limit, offset) as MemberRow[];
-    return summaryRows(rows);
+    return summaryRows(db, rows);
   });
 }
 
@@ -373,17 +421,17 @@ export function localDistrictMembers(sessionYear: number, chamber: string, distr
     const seen = hasTable(db, "member_sessions");
     const rows = (seen
       ? db.prepare(
-          `SELECT m.raw_json, m.session_year, ms.left_observed_at FROM member_sessions ms
+          `SELECT m.raw_json, m.session_year, m.chamber, ${fullNameCol(db, "m.")}, ms.left_observed_at FROM member_sessions ms
            JOIN members m ON m.member_id=ms.member_id AND m.chamber=ms.chamber AND m.session_year=ms.session_year
            WHERE ms.chamber=? AND ms.session_year=? AND ms.district=?
            ORDER BY ms.first_seen_at, ms.session_member_id, m.member_id`
         ).all(ch, year, district)
       : db.prepare(
-          `SELECT raw_json, session_year, NULL AS left_observed_at FROM members
+          `SELECT raw_json, session_year, chamber, ${fullNameCol(db)}, NULL AS left_observed_at FROM members
            WHERE chamber=? AND session_year=? AND district=?
            ORDER BY json_extract(raw_json, '$.sessionMemberId'), member_id`
         ).all(ch, year, district)) as MemberRow[];
-    const out: Rows & { betanyc?: Record<string, unknown> } = summaryRows(rows);
+    const out: Rows & { betanyc?: Record<string, unknown> } = summaryRows(db, rows);
     const notes: string[] = out.betanyc?.note ? [String(out.betanyc.note)] : [];
     if (rows.length > 1) notes.push(midSessionNote(rows.length, ch, district, year));
     if (year >= currentSession() && !out.items.some((i) => i.incumbent === true)) {
@@ -403,9 +451,19 @@ export function localDistrictMembers(sessionYear: number, chamber: string, distr
 export function localGetMember(sessionYear: number, chamber: string, memberId: number) {
   return query((db) => {
     const year = sessionOf(sessionYear);
-    const row = db.prepare("SELECT raw_json FROM members WHERE session_year=? AND chamber=? AND member_id=? LIMIT 1")
-      .get(year, chamber.toUpperCase(), memberId) as { raw_json: string } | undefined;
-    return row ? forSession(JSON.parse(row.raw_json), year, currentSession()) : null;
+    const row = db.prepare(`SELECT raw_json, chamber, ${fullNameCol(db)} FROM members WHERE session_year=? AND chamber=? AND member_id=? LIMIT 1`)
+      .get(year, chamber.toUpperCase(), memberId) as { raw_json: string; chamber: string; full_name: string | null } | undefined;
+    if (!row) return null;
+    const raw = JSON.parse(row.raw_json);
+    const out = filledFromRow(forSession(raw, year, currentSession()), row);
+    // A summary row has no contact details or sessions served (#125 QA): say so, never leave it to look complete.
+    if (!raw.person && !raw.service) {
+      const note = "This member's record in the local copy is a summary: it has no contact details, " +
+        "sessions served or session map. get_member_profile gives what BetaNYC has about the member; " +
+        "the member's page on nysenate.gov or nyassembly.gov has contact details.";
+      out.betanyc = { ...(out.betanyc ?? {}), left_out: note };
+    }
+    return out;
   });
 }
 
@@ -496,15 +554,10 @@ export function localSearchMembers(
     // from the member's most recent sponsored bill), and names the fields it filled in
     // `betanyc.filled`.
     const current = currentSession();
-    const items = rows.map((r) => {
-      const out = memberSummary(JSON.parse(r.raw_json), r.session_year, current);
-      const filled: string[] = [];
-      if (out.chamber == null && r.chamber != null) { out.chamber = r.chamber; filled.push("chamber"); }
-      if (out.fullName == null && r.full_name != null) { out.fullName = r.full_name; filled.push("fullName"); }
-      return filled.length ? { ...out, betanyc: { ...(out.betanyc ?? {}), filled } } : out;
-    });
+    const items = rows.map((r) => withService(db, filledFromRow(memberSummary(JSON.parse(r.raw_json), r.session_year, current), r)));
     const former = items.some((i) => i.incumbent === false);
-    return former ? { items, size: items.length, betanyc: { note: FORMER_MEMBERS_NOTE } } : { items, size: items.length };
+    const note = serviceNote(items, former ? FORMER_MEMBERS_NOTE : undefined);
+    return note ? { items, size: items.length, betanyc: { note } } : { items, size: items.length };
   });
 }
 

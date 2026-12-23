@@ -152,3 +152,34 @@ test("nobody said it: an empty list; until leaves later transcripts out; bad inp
   assert.equal((await callTool(null, "search_remarks", { member_id: 401, chamber: "senate", until: "June" })).isError, true);
   assert.equal((await callTool(null, "search_remarks", { member_id: 401, chamber: "assembly", session_year: 2025 })).isError, true, "wrong chamber");
 });
+
+test("a presiding chair's label at a hearing is the member's own (bench loop 3)", () => {
+  // The 2025 budget hearings print Liz Krueger, who chairs Senate Finance, as CHAIRWOMAN KRUEGER.
+  const s = rm.speakerMatcher("senate", "KRUEGER");
+  for (const l of ["CHAIRWOMAN KRUEGER", "CHAIR KRUEGER", "CHAIRPERSON KRUEGER", "SENATOR KRUEGER"]) assert.equal(s.test(l, "senate_hearing"), "yes", l);
+  assert.equal(s.test("CHAIRWOMAN KRUEGER", "senate_floor"), "no", "hearings only");
+  assert.equal(s.test("CHAIRMAN PRETLOW", "senate_hearing"), "no");
+  const c = rm.speakerMatcher("senate", "RYAN C");
+  assert.equal(c.test("CHAIRMAN C. RYAN", "senate_hearing"), "yes");
+  assert.equal(c.test("CHAIRMAN S. RYAN", "senate_hearing"), "no");
+  assert.equal(c.test("CHAIRMAN RYAN", "senate_hearing"), "ambiguous", "two Ryans: counted, never guessed");
+  assert.equal(rm.speakerMatcher("assembly", "PRETLOW").test("CHAIRMAN PRETLOW", "senate_hearing"), "yes");
+  const src = { kind: "senate_hearing", date: "2025-02-27", record: {}, text: " 1        CHAIRWOMAN KRUEGER:  Good morning. This is the taxes hearing.\n 2        SENATOR LIU:  Thank you.\n" };
+  const got = rm.remarksIn([src], s, []);
+  assert.equal(got.remarks.length, 1);
+  assert.equal(got.remarks[0].speaker_label, "CHAIRWOMAN KRUEGER");
+});
+
+test("a chair who is never labeled SENATOR is found in the local copy, and the answer says what CHAIR leaves out", { skip }, async () => {
+  const db = new Database(CORPUS);
+  const h = { filename: "constructed-chair.txt", id: 9999, date: "2025-02-27", title: "CONSTRUCTED BUDGET HEARING", text: " 1        CHAIRWOMAN KRUEGER:  Good morning. This is the zoning-of-taxes hearing.\n 2        SENATOR LIU:  Thank you.\n" };
+  db.prepare("INSERT INTO hearing_transcripts VALUES (?, 2025, 1, ?)").run(h.filename, JSON.stringify(h));
+  try {
+    const p = payload(await callTool(null, "search_remarks", { member_id: 401, chamber: "senate", session_year: 2025, kind: "hearing", topic: "zoning-of-taxes" }));
+    assert.equal(p.items.length, 1);
+    assert.match(p.betanyc.note, /CHAIR.* does not say Senate or Assembly/);
+  } finally {
+    db.prepare("DELETE FROM hearing_transcripts WHERE filename = ?").run(h.filename);
+    db.close();
+  }
+});

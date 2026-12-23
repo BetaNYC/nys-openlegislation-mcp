@@ -55,26 +55,45 @@ export function senateLabel(shortName: string): string {
   return m ? `SENATOR ${m[2]}. ${m[1]}` : `SENATOR ${shortName.trim().toUpperCase()}`;
 }
 
-export type Matcher = { needle: string; test: (label: string) => "yes" | "no" | "ambiguous"; describe: string };
+type Verdict = "yes" | "no" | "ambiguous";
+export type Matcher = { needle: string; test: (label: string, kind?: Remark["kind"]) => Verdict; describe: string; surname: string };
+
+/** `CHAIRWOMAN KRUEGER`, `CHAIR C. RYAN`: how a hearing prints the member who presides. */
+export const CHAIR_LABEL = /^CHAIR(?:WOMAN|MAN|PERSON)?\s/;
+
+/**
+ * At a hearing, a presiding chair's label counts as the member (bench loop 3, 2026-12-23: the 2025
+ * budget hearings print Senator Krueger only as CHAIRWOMAN KRUEGER). Chairs there ask questions and
+ * speak for themselves, unlike a floor session's ACTING PRESIDENT. With an initial in the short name
+ * and none in the label, it could be another member of that surname: ambiguous, never guessed.
+ */
+function chairVerdict(label: string, surname: string, initial: string | null): Verdict {
+  if (!CHAIR_LABEL.test(label)) return "no";
+  const x = /^(?:([A-Z])\.\s+)?(.+)$/.exec(label.replace(CHAIR_LABEL, "").trim());
+  if (!x || x[2] !== surname) return "no";
+  if (!initial) return x[1] ? "no" : "yes";
+  return x[1] === initial ? "yes" : x[1] ? "no" : "ambiguous";
+}
 
 /** Who counts as this member in a transcript. */
 export function speakerMatcher(chamber: "senate" | "assembly", shortName: string): Matcher {
   const short = shortName.trim().toUpperCase();
-  if (chamber === "senate") {
-    const label = senateLabel(short);
-    return { needle: label, describe: label, test: (l) => (l === label ? "yes" : "no") };
-  }
   const m = /^(.+?)\s+([A-Z])$/.exec(short);
   const surname = m ? m[1] : short;
   const initial = m ? m[2] : null;
+  if (chamber === "senate") {
+    const label = senateLabel(short);
+    return { needle: label, describe: label, surname, test: (l, kind) => (l === label ? "yes" : kind === "senate_hearing" ? chairVerdict(l, surname, initial) : "no") };
+  }
   const esc = surname.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const re = new RegExp(`^(?:(?:MR|MS|MRS|MX|DR)\\.?|ASSEMBLY(?:MEMBER|WOMAN|MAN))\\s+(?:([A-Z])\\.\\s+)?${esc}$`);
   return {
     needle: surname,
+    surname,
     describe: initial ? `MR./MS. ${initial}. ${surname} or ASSEMBLYMEMBER ${initial}. ${surname}` : `MR./MS. ${surname} or ASSEMBLYMEMBER ${surname}`,
-    test: (l) => {
+    test: (l, kind) => {
       const x = re.exec(l);
-      if (!x) return "no";
+      if (!x) return kind === "senate_hearing" ? chairVerdict(l, surname, initial) : "no";
       if (!initial) return x[1] ? "no" : "yes";
       return x[1] === initial ? "yes" : x[1] ? "no" : "ambiguous";
     },
@@ -125,7 +144,7 @@ export function remarksIn(sources: Source[], matcher: Matcher, terms: string[], 
   let ambiguous = 0;
   for (const s of sources) {
     for (const t of splitTurns(s.text)) {
-      const v = matcher.test(t.label);
+      const v = matcher.test(t.label, s.kind);
       if (v === "ambiguous") { ambiguous++; continue; }
       if (v !== "yes") continue;
       if (!terms.every((x) => termRe(x).test(t.text))) continue;
@@ -173,7 +192,7 @@ export async function findRemarks(apiKey: ApiKey, o: {
   // for each year it does not (senators only), and a note for what is left.
   for (const kind of o.kinds) {
     if (kind === "floor" && o.chamber === "assembly") continue;
-    const local = await localTranscriptTexts(kind, years, senateLabelNeedle);
+    const local = await localTranscriptTexts(kind, years, kind === "hearing" && o.chamber === "senate" ? matcher.surname : senateLabelNeedle);
     const key = kind === "floor" ? "senate_floor" : "senate_hearings";
     const words = kind === "floor" ? "floor" : "hearing";
     const Label = `Senate ${words} transcripts`;
@@ -196,7 +215,10 @@ export async function findRemarks(apiKey: ApiKey, o: {
     const liveYears = plan.filter((p) => p.live).map((p) => p.year);
     if (liveYears.length) {
       out.live = true;
-      const term = `"${matcher.needle}"${terms.length ? ` AND ${terms.map((t) => (/\s/.test(t) ? `"${t}"` : t)).join(" AND ")}` : ""}`;
+      const who = kind === "hearing"
+        ? `(${[matcher.needle, ...["CHAIR", "CHAIRWOMAN", "CHAIRMAN"].map((c) => `${c} ${matcher.needle.replace(/^SENATOR /, "")}`)].map((x) => `"${x}"`).join(" OR ")})`
+        : `"${matcher.needle}"`;
+      const term = `${who}${terms.length ? ` AND ${terms.map((t) => (/\s/.test(t) ? `"${t}"` : t)).join(" AND ")}` : ""}`;
       const cands: Obj[] = [];
       for (const year of [...liveYears].reverse()) {
         try {
@@ -244,7 +266,7 @@ export async function findRemarks(apiKey: ApiKey, o: {
       }
       if (unread.length) out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: the Senate's API did not return ${unread.length} matching transcript(s): ${unread.join(", ")}; they were not read.`);
       if (dated.length && out.remarks.length === had && unread.length < Math.min(dated.length, LIVE_TRANSCRIPTS)) {
-        out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: the transcripts read mention this member and the topic, but none has a turn by the member holding every topic word.`);
+        out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: ${terms.length ? "the transcripts read mention this member and the topic, but none has a turn by the member holding every topic word" : "the transcripts read mention this member, but none has a turn labeled as theirs"}.`);
       }
       if (dated.length > LIVE_TRANSCRIPTS) {
         const oldest = dated[LIVE_TRANSCRIPTS - 1].date.slice(0, 10);
@@ -283,6 +305,10 @@ export async function findRemarks(apiKey: ApiKey, o: {
       const why = !apiKey ? " There is no API key to ask the Senate's API." : o.chamber === "assembly" ? " Assemblymembers at joint hearings are found only in a local copy with transcript text." : "";
       out.notes.push(`${Label}: ${parts.join(". ")}.${why}`);
     }
+  }
+
+  if (out.remarks.some((r) => CHAIR_LABEL.test(r.speaker_label))) {
+    out.notes.push("Senate hearings: a CHAIR label (CHAIRWOMAN KRUEGER) is matched by surname; it does not say Senate or Assembly, so at a joint hearing check that the chair is this member.");
   }
 
   // Assembly floor: local copy only.

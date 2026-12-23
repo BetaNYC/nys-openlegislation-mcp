@@ -101,6 +101,45 @@ export async function getCommittee(
   return apiFetch<Committee>(url);
 }
 
+/** One committee meeting with the addenda it replaced (get_committee_meetings). */
+export type MeetingRow = CommitteeMeeting & { earlierAddenda?: Array<{ addendum: string; meeting: CommitteeMeeting["meeting"] }> };
+
+/** Addendum order: "" (the agenda itself), then A, B, ... Z, AA. */
+const addendumRank = (a: string | undefined) => [String(a ?? "").length, String(a ?? "")] as const;
+const laterAddendum = (a: CommitteeMeeting, b: CommitteeMeeting) => {
+  const [la, sa] = addendumRank(a.addendum);
+  const [lb, sb] = addendumRank(b.addendum);
+  return la !== lb ? la > lb : sa > sb;
+};
+
+export const ONE_ROW_NOTE =
+  "The API lists each addendum to a committee's agenda as its own row (a new time or room, more bills, or a " +
+  "postponement), so BetaNYC lists one row per meeting (one committee in one agenda): the latest addendum's details, " +
+  "with the rows it replaced under earlierAddenda. total counts meetings, not rows. A postponement is said only in the notes.";
+
+/**
+ * One committee's meetings with each meeting once (bench 2026-12-23): rows of the same agenda
+ * (agendaId) are addenda to one meeting, and the latest addendum holds its current time, room and
+ * notes. Earliest first by that time.
+ */
+export function oneRowPerMeeting(rows: CommitteeMeeting[]): MeetingRow[] {
+  const groups = new Map<string, CommitteeMeeting[]>();
+  for (const r of rows) {
+    const key = `${r.agendaId?.year}-${r.agendaId?.number}-${String(r.committeeId?.name ?? "").toLowerCase()}`;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const out: MeetingRow[] = [];
+  for (const g of groups.values()) {
+    const latest = g.reduce((a, b) => (laterAddendum(b, a) ? b : a));
+    const earlier = g.filter((r) => r !== latest).sort((a, b) => (laterAddendum(a, b) ? 1 : -1));
+    out.push(earlier.length ? { ...latest, earlierAddenda: earlier.map((r) => ({ addendum: r.addendum, meeting: r.meeting })) } : latest);
+  }
+  return out
+    .map((m, i) => ({ m, i }))
+    .sort((a, b) => String(a.m.meeting?.meetingDateTime ?? "").localeCompare(String(b.m.meeting?.meetingDateTime ?? "")) || a.i - b.i)
+    .map((x) => x.m);
+}
+
 /** The API's largest page (API Conventions, "Paging": limit 1 - 1000). */
 const MEETINGS_PAGE_SIZE = 1000;
 /** A safety stop: a two-year session has had about 600 meetings, so one page is normal. */
@@ -159,16 +198,16 @@ export async function getCommitteeMeetings(
   const to = `${sessionYear + 1}-12-31T23:59:59`;
   const all = await fetchMeetings(apiKey, from, to);
 
-  const matches = all.filter(
+  const matches = oneRowPerMeeting(all.filter(
     (m) => m.committeeId?.chamber?.toLowerCase() === chamber && sameName(m.committeeId.name, committeeName)
-  );
+  ));
   const items = matches.slice(offset, offset + limit);
 
   let note =
     `BetaNYC filtered the Senate's list of all committee meetings from ${from} to ${to} ` +
     `(GET /api/3/agendas/meetings/{from}/{to}) to the ${chamber} committee named "${committeeName}", ` +
     "earliest first, as the API orders them. For the bills and votes at a meeting, call get_agenda " +
-    "with the meeting's agendaId.year and agendaId.number.";
+    "with the meeting's agendaId.year and agendaId.number. " + ONE_ROW_NOTE;
   if (chamber === "assembly") {
     note += " The Senate's service publishes meeting agendas for Senate committees only, so an Assembly committee has none here.";
   }

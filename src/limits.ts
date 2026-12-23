@@ -354,12 +354,278 @@ export async function fitDepth(full: number, render: (depth: number, slim: boole
   return render(lowest, true);
 }
 
+// ─── Agendas and floor calendars (get_agenda, get_calendar) ──────────────────
+
+/** True for a member record as the API nests it in a vote, an attendance list or a sponsor. */
+const isMember = (o: Obj) => "memberId" in o && "shortName" in o && ("imgName" in o || "sessionMemberId" in o);
+
+/** `v` with every nested member record cut to VOTE_MEMBER_FIELDS (who they are). */
+export function slimMembersDeep<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(slimMembersDeep) as T;
+  if (!isObj(v)) return v;
+  if (isMember(v)) {
+    const o: Obj = {};
+    for (const k of VOTE_MEMBER_FIELDS) if (k in v) o[k] = v[k];
+    return o as T;
+  }
+  const out: Obj = {};
+  for (const [k, x] of Object.entries(v)) out[k] = slimMembersDeep(x);
+  return out as T;
+}
+
+/** One list of bills or votes in an agenda or calendar, for paging and cutting. */
+type RecordList = { label: string; next: Obj; items: unknown[]; put: (items: unknown[]) => void };
+
+const normName = (x: string) => x.trim().replace(/&/g, " and ").replace(/\s+/g, " ").toLowerCase();
+
+/** An agenda's committees, by the name the API gives (committeeId.name). */
+export function agendaCommittees(agenda: unknown): string[] {
+  if (!isObj(agenda) || !isObj(agenda.committeeAgendas) || !Array.isArray(agenda.committeeAgendas.items)) return [];
+  return agenda.committeeAgendas.items
+    .map((c) => (isObj(c) && isObj(c.committeeId) ? String(c.committeeId.name ?? "") : ""))
+    .filter(Boolean);
+}
+
+/** A floor calendar's sections (floor and supplemental), plus "active_list" when it has one. */
+export function calendarSections(cal: unknown): string[] {
+  const out = new Set<string>();
+  if (!isObj(cal)) return [];
+  const sectionsOf = (c: unknown) => {
+    if (isObj(c) && isObj(c.entriesBySection) && isObj(c.entriesBySection.items)) for (const k of Object.keys(c.entriesBySection.items)) out.add(k);
+  };
+  sectionsOf(cal.floorCalendar);
+  if (isObj(cal.supplementalCalendars) && isObj(cal.supplementalCalendars.items)) for (const s of Object.values(cal.supplementalCalendars.items)) sectionsOf(s);
+  if (isObj(cal.activeLists) && isObj(cal.activeLists.items) && Object.keys(cal.activeLists.items).length) out.add("active_list");
+  return [...out];
+}
+
+/** A list inside a deep copy, read and written in place. */
+function listAt(holder: Obj, key: string, label: string, next: Obj): RecordList | null {
+  const box = holder[key];
+  if (!isObj(box) || !Array.isArray(box.items)) return null;
+  return { label, next, items: box.items, put: (items) => { holder[key] = { ...box, items }; } };
+}
+
+/** The lists of bills and votes in an agenda copy, each committee's addenda in order. */
+function agendaLists(agenda: Obj, attendance = false): RecordList[] {
+  const out: RecordList[] = [];
+  const cas = isObj(agenda.committeeAgendas) && Array.isArray(agenda.committeeAgendas.items) ? agenda.committeeAgendas.items : [];
+  for (const ca of cas) {
+    if (!isObj(ca) || !isObj(ca.addenda) || !Array.isArray(ca.addenda.items)) continue;
+    const name = isObj(ca.committeeId) ? String(ca.committeeId.name ?? "") : "";
+    for (const ad of ca.addenda.items) {
+      if (!isObj(ad)) continue;
+      const tag = `${name}${ad.addendumId ? `, addendum ${String(ad.addendumId)}` : ""}`;
+      const bills = listAt(ad, "bills", `${tag}: bills`, { committee: name });
+      if (bills) out.push(bills);
+      if (isObj(ad.voteInfo)) {
+        const votes = listAt(ad.voteInfo, "votesList", `${tag}: votes`, { committee: name });
+        if (votes) out.push(votes);
+        // Only for the outline (capRecord): a roll call is never paged by offset.
+        const roll = attendance ? listAt(ad.voteInfo, "attendanceList", `${tag}: attendance`, { committee: name }) : null;
+        if (roll) out.push(roll);
+      }
+    }
+  }
+  return out;
+}
+
+/** The lists of bill entries in a calendar copy: floor sections, supplemental sections, active lists. */
+function calendarLists(cal: Obj): RecordList[] {
+  const out: RecordList[] = [];
+  const sections = (c: unknown, where: string) => {
+    if (!isObj(c) || !isObj(c.entriesBySection) || !isObj(c.entriesBySection.items)) return;
+    const items = c.entriesBySection.items;
+    for (const sec of Object.keys(items)) {
+      const l = listAt(items, sec, `${where}, ${sec}`, { section: sec });
+      if (l) out.push(l);
+    }
+  };
+  sections(cal.floorCalendar, "floor calendar");
+  if (isObj(cal.supplementalCalendars) && isObj(cal.supplementalCalendars.items)) {
+    for (const [v, s] of Object.entries(cal.supplementalCalendars.items)) sections(s, `supplemental calendar ${v}`);
+  }
+  if (isObj(cal.activeLists) && isObj(cal.activeLists.items)) {
+    for (const [n, a] of Object.entries(cal.activeLists.items)) {
+      if (isObj(a)) {
+        const l = listAt(a, "entries", `active list ${n}`, { section: "active_list" });
+        if (l) out.push(l);
+      }
+    }
+  }
+  return out;
+}
+
+/** The fields an agenda bill keeps in a slim agenda: a bill row (billRow) without its actions,
+ * milestones or full sponsor record. */
+function slimAgendaBill(b: unknown): unknown {
+  if (!isObj(b)) return b;
+  return slimMembersDeep({ ...b, ...(isObj(b.billInfo) ? { billInfo: billRow(b.billInfo) } : {}) });
+}
+
+/** The fields a calendar entry keeps in a slim calendar: a bill row plus where it is on the calendar. */
+const CALENDAR_ENTRY_FIELDS = ["billCalNo", "sectionType", "billHigh", "selectedVersion"] as const;
+function slimCalendarEntry(e: unknown): unknown {
+  if (!isObj(e)) return e;
+  const out = billRow(e) as Obj;
+  for (const k of CALENDAR_ENTRY_FIELDS) if (k in e) out[k] = e[k];
+  if ("subBillInfo" in e) out.subBillInfo = isObj(e.subBillInfo) ? billRow(e.subBillInfo) : e.subBillInfo;
+  return slimMembersDeep(out);
+}
+
+export const AGENDA_SLIM_NOTE =
+  "To fit one answer, each bill is a summary (the bill's identity, sponsor, summary and status; get_bill has its " +
+  "actions and text) and each member in an attendance list or vote is listed by memberId, shortName, fullName and districtCode.";
+export const CALENDAR_SLIM_NOTE =
+  "To fit one answer, each calendar entry is a bill summary (identity, sponsor, summary, status) with its calendar " +
+  "number and section; get_bill has the bill's actions and text.";
+
+/** What a get_agenda or get_calendar call narrowed the record to. */
+/** `id` is the record's own arguments (year with agenda_no or calendar_no), which every rest call repeats. */
+export type RecordPick = { kind: "agenda"; committee?: string; offset: number; id?: Obj } | { kind: "calendar"; section?: string; offset: number; id?: Obj };
+
+/**
+ * The record narrowed as asked: an agenda to one committee, a calendar to one section (or the
+ * active lists), and each remaining list of bills or votes starting at `offset`. A name the record
+ * does not have is an error naming the ones it has. With nothing asked, the record unchanged.
+ */
+export function pickRecord(record: unknown, pick: RecordPick): { record: unknown } | { error: string } {
+  if (!isObj(record)) return { record };
+  const want = pick.kind === "agenda" ? pick.committee : pick.section;
+  if (want === undefined && !pick.offset) return { record };
+  // A summary from the local copy (no committees or sections) says so itself (withSummaryNote).
+  if (pick.kind === "agenda" ? !isObj(record.committeeAgendas) : !(isObj(record.floorCalendar) && isObj(record.floorCalendar.entriesBySection))) return { record };
+  const copy = structuredClone(record) as Obj;
+  const betanyc = isObj(copy.betanyc) ? copy.betanyc : {};
+  const shown: string[] = [];
+  if (pick.kind === "agenda" && want !== undefined) {
+    const names = agendaCommittees(copy);
+    const items = isObj(copy.committeeAgendas) && Array.isArray(copy.committeeAgendas.items) ? copy.committeeAgendas.items : [];
+    const keep = items.filter((c) => isObj(c) && isObj(c.committeeId) && normName(String(c.committeeId.name ?? "")) === normName(want));
+    if (!keep.length) return { error: `This agenda has no committee named '${want}'. Its committees: ${names.join(", ") || "none"}.` };
+    copy.committeeAgendas = { ...(copy.committeeAgendas as Obj), items: keep, size: keep.length };
+    shown.push(`Only the ${String((keep[0] as Obj & { committeeId: Obj }).committeeId.name)} committee is shown, as asked; the agenda has ${names.length}: ${names.join(", ")}.`);
+  }
+  if (pick.kind === "calendar" && want !== undefined) {
+    const names = calendarSections(copy);
+    const sec = names.find((n) => n.toLowerCase() === want.trim().toLowerCase().replace(/[\s-]+/g, "_"));
+    if (!sec) return { error: `This calendar has no section '${want}'. Its sections: ${names.join(", ") || "none"}.` };
+    const only = (c: unknown) => {
+      if (!isObj(c) || !isObj(c.entriesBySection) || !isObj(c.entriesBySection.items)) return c;
+      const items = c.entriesBySection.items;
+      return { ...c, entriesBySection: { ...c.entriesBySection, items: sec in items ? { [sec]: items[sec] } : {} } };
+    };
+    if (sec === "active_list") {
+      if (isObj(copy.floorCalendar)) copy.floorCalendar = { ...only(copy.floorCalendar) as Obj, entriesBySection: { items: {}, size: 0 } };
+      copy.supplementalCalendars = { items: {}, size: 0 };
+    } else {
+      copy.floorCalendar = only(copy.floorCalendar);
+      if (isObj(copy.supplementalCalendars) && isObj(copy.supplementalCalendars.items)) {
+        const sups: Obj = {};
+        for (const [v, s] of Object.entries(copy.supplementalCalendars.items)) sups[v] = only(s);
+        copy.supplementalCalendars = { ...copy.supplementalCalendars, items: sups };
+      }
+      copy.activeLists = { items: {}, size: 0 };
+    }
+    shown.push(`Only ${sec} is shown, as asked; the calendar has ${names.join(", ")}.`);
+  }
+  if (pick.offset) {
+    for (const l of pick.kind === "agenda" ? agendaLists(copy) : calendarLists(copy)) l.put(l.items.slice(pick.offset));
+    shown.push(`Each list of ${pick.kind === "agenda" ? "bills and votes" : "bill entries"} starts after its first ${pick.offset} item${pick.offset === 1 ? "" : "s"} (offset ${pick.offset}).`);
+  }
+  return { record: { ...copy, betanyc: { ...betanyc, shown: shown.join(" ") } } };
+}
+
+/** The record with bills, entries and members cut to summaries, and a note saying so. */
+export function slimRecord(record: unknown, kind: "agenda" | "calendar"): unknown {
+  if (!isObj(record)) return record;
+  const copy = structuredClone(record) as Obj;
+  for (const l of kind === "agenda" ? agendaLists(copy) : calendarLists(copy)) {
+    l.put(l.items.map(kind === "agenda" ? (l.label.endsWith(": votes") ? slimMembersDeep : slimAgendaBill) : slimCalendarEntry));
+  }
+  const out = kind === "agenda" ? slimMembersDeep(copy) : copy; // attendance lists
+  const betanyc = isObj(copy.betanyc) ? copy.betanyc : {};
+  return { ...out, betanyc: { ...betanyc, slim: kind === "agenda" ? AGENDA_SLIM_NOTE : CALENDAR_SLIM_NOTE } };
+}
+
+/**
+ * The record with each list of bills or votes cut to its first `k` items, and betanyc.cut naming
+ * every cut list, how many it shows of how many, and the call that gives the rest: the record's
+ * own arguments (`id`) with the committee or section and offset, so it works as printed (bench
+ * loop 2). `outline` also cuts each committee's roll call: the last step for an agenda too big
+ * for one bill per list. An agenda's cut names every committee.
+ */
+export function capRecord(record: unknown, kind: "agenda" | "calendar", k: number, offset = 0, id: Obj = {}, outline = false): unknown {
+  if (!isObj(record)) return record;
+  const copy = structuredClone(record) as Obj;
+  const cuts: Array<{ list: string; shown: number; total: number; rest: { tool: string; arguments: Obj } }> = [];
+  for (const l of kind === "agenda" ? agendaLists(copy, outline) : calendarLists(copy)) {
+    if (l.items.length <= k) continue;
+    cuts.push({
+      list: l.label, shown: k, total: l.items.length,
+      rest: { tool: `get_${kind}`, arguments: { ...id, ...l.next, offset: offset + k } },
+    });
+    l.put(l.items.slice(0, k));
+  }
+  if (!cuts.length) return copy;
+  const betanyc = isObj(copy.betanyc) ? copy.betanyc : {};
+  const by = kind === "agenda" ? "committee" : "section";
+  const kept = k === 0
+    ? `the lists below are left out${outline ? " (bills, votes and roll calls)" : ""}, each named with the call that gives it`
+    : `each list shows at most ${k} item${k === 1 ? "" : "s"}; the lists below were cut`;
+  return {
+    ...copy,
+    betanyc: {
+      ...betanyc,
+      cut: {
+        note: `To keep this answer under ${BUDGET_WORDS}, ${kept}. ` +
+          `For the rest of a list, call get_${kind} with the arguments its rest gives (the ${by} and offset).`,
+        ...(kind === "agenda" ? { committees: agendaCommittees(copy) } : {}),
+        lists: cuts,
+      },
+    },
+  };
+}
+
+/** The longest list of bills or votes in the record. */
+export function longestRecordList(record: unknown, kind: "agenda" | "calendar"): number {
+  if (!isObj(record)) return 0;
+  return Math.max(0, ...(kind === "agenda" ? agendaLists(record) : calendarLists(record)).map((l) => l.items.length));
+}
+
+/**
+ * An agenda or calendar answer that fits ANSWER_BUDGET: the record as it is; else slim (bill
+ * summaries, members by who they are); else slim with each list of bills or votes cut to the most
+ * items that fit, saying which lists lost items and how to get them. Never cut JSON.
+ */
+export async function fitRecord(record: unknown, kind: "agenda" | "calendar", offset: number, render: (payload: unknown) => Promise<CallToolResult | null>, id: Obj = {}): Promise<CallToolResult | null> {
+  const fits = (r: CallToolResult | null) => !r || byteLength(textOf(r)) <= ANSWER_BUDGET;
+  let r = await render(record);
+  if (fits(r)) return r;
+  const slim = slimRecord(record, kind);
+  r = await render(slim);
+  if (fits(r)) return r;
+  const n = longestRecordList(slim, kind);
+  let lo = 0;
+  let hi = Math.max(0, n - 1);
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (fits(await render(capRecord(slim, kind, mid, offset, id)))) lo = mid;
+    else hi = mid - 1;
+  }
+  r = await render(capRecord(slim, kind, lo, offset, id));
+  // Too big with every list empty (bench loop 2: 12 committees' roll calls): the outline, so the
+  // size backstop never cuts the answer, or its cut note, a second time.
+  if (!fits(r) && kind === "agenda") r = await render(capRecord(slim, kind, 0, offset, id, true));
+  return r;
+}
+
 // ─── The backstop ─────────────────────────────────────────────────────────────
 
 /** How to ask for less, per tool, for a cut answer. */
 const NARROW: Record<string, string> = {
-  get_calendar: "The whole calendar is at https://legislation.nysenate.gov/.",
-  get_agenda: "The whole agenda is at https://legislation.nysenate.gov/.",
+  get_calendar: "Call get_calendar with section (one section, or active_list) and offset for the rest. The whole calendar is at https://legislation.nysenate.gov/.",
+  get_agenda: "Call get_agenda with committee (one committee's bills and votes) and offset for the rest. The whole agenda is at https://legislation.nysenate.gov/.",
   get_committee: "The whole record is at https://legislation.nysenate.gov/.",
   get_bill_votes: "Every vote is on the bill's page at https://www.nysenate.gov/legislation.",
   get_law_tree: "Call get_law_tree with a location_id from this answer, or a smaller depth.",
@@ -382,11 +648,50 @@ export function cutToBytes(s: string, max: number): string {
   return s.slice(0, code >= 0xd800 && code <= 0xdbff ? lo - 1 : lo);
 }
 
+/** Where a cut answer says what it left out (betanyc.cut). */
+export type CutNote = { note: string; lists?: Array<{ path: string; shown: number; total: number }>; more_lists_cut?: number; texts_shortened?: number; earlier?: Obj };
+
 /**
- * The backstop for every data answer: an answer over ANSWER_BUDGET keeps its source lines and as
- * much of its JSON as fits, and says it was cut, from how many bytes, and how to ask for less.
- * The JSON is then incomplete, which the note says. Errors and answers under the budget are
- * passed on unchanged.
+ * `v` with every array longer than `k` cut to its first `k` items and every string longer than
+ * `chars` cut to `chars` characters; what was cut is pushed on `lists` (path, shown, total) and
+ * counted in `texts`.
+ */
+function shrink(v: unknown, k: number, chars: number, path: string, lists: Array<{ path: string; shown: number; total: number }>, texts: { n: number }): unknown {
+  if (typeof v === "string") {
+    if (v.length <= chars) return v;
+    texts.n++;
+    return `${v.slice(0, chars)}…`;
+  }
+  if (Array.isArray(v)) {
+    const kept = v.length > k ? v.slice(0, k) : v;
+    if (v.length > k) lists.push({ path: path || "(top)", shown: k, total: v.length });
+    return kept.map((x, i) => shrink(x, k, chars, `${path}[${i}]`, lists, texts));
+  }
+  if (isObj(v)) {
+    const out: Obj = {};
+    for (const [key, x] of Object.entries(v)) out[key] = shrink(x, k, chars, path ? `${path}.${key}` : key, lists, texts);
+    return out;
+  }
+  return v;
+}
+
+function longest(v: unknown, what: "array" | "string"): number {
+  if (typeof v === "string") return what === "string" ? v.length : 0;
+  if (Array.isArray(v)) return Math.max(what === "array" ? v.length : 0, ...v.map((x) => longest(x, what)));
+  if (isObj(v)) return Math.max(0, ...Object.values(v).map((x) => longest(x, what)));
+  return 0;
+}
+
+/** At most this many cut lists are named in betanyc.cut.lists; the rest are counted. */
+const CUT_LISTS_NAMED = 12;
+
+/**
+ * The backstop for every data answer (#76; bench 2026-12-23): an answer over ANSWER_BUDGET keeps
+ * its source lines and stays whole, valid JSON. Every list longer than some number of items is
+ * cut to that many (the most that fits), then, only if that is not enough, every long text is
+ * shortened. betanyc.cut says the answer was cut, from how many bytes, which lists lost items
+ * (shown of total) and how to ask for less. Errors and answers under the budget are passed on
+ * unchanged. A body that is not a JSON object falls back to cutting the text, which says so.
  */
 export function capAnswer(name: string, result: CallToolResult): CallToolResult {
   if (result.isError || result.content.length !== 1 || result.content[0].type !== "text") return result;
@@ -396,10 +701,67 @@ export function capAnswer(name: string, result: CallToolResult): CallToolResult 
   const at = text.indexOf(FOOTER_SEP);
   const body = at >= 0 ? text.slice(0, at) : text;
   const footer = at >= 0 ? text.slice(at) : "";
+  const how = NARROW[name] ?? NARROW_DEFAULT;
+  let parsed: unknown = null;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    parsed = null;
+  }
+  if (isObj(parsed)) {
+    // A cut the tool already made (fitRecord) is kept whole, never cut again or replaced (bench loop 2).
+    const prior = isObj(parsed.betanyc) && isObj(parsed.betanyc.cut) ? parsed.betanyc.cut : null;
+    const root: Obj = prior ? { ...parsed, betanyc: Object.fromEntries(Object.entries(parsed.betanyc as Obj).filter(([key]) => key !== "cut")) } : parsed;
+    const render = (k: number, chars: number): string | null => {
+      const lists: Array<{ path: string; shown: number; total: number }> = [];
+      const texts = { n: 0 };
+      const out = shrink(root, k, chars, "", lists, texts) as Obj;
+      const named = lists.slice(0, CUT_LISTS_NAMED);
+      const cut: CutNote = {
+        note: `This answer was ${total.toLocaleString("en-US")} bytes, more than the ${BUDGET_WORDS} this server ` +
+          `sends at once. To fit, ${lists.length ? `each list keeps its first ${k} item${k === 1 ? "" : "s"}` : ""}` +
+          `${lists.length && texts.n ? " and " : ""}${texts.n ? `each text over ${chars.toLocaleString("en-US")} characters is shortened (ending in …)` : ""}` +
+          `; the JSON is complete, but what is listed under lists was left out. ${how}` +
+          (prior ? " earlier is the cut this tool made first, whole." : ""),
+        ...(named.length ? { lists: named } : {}),
+        ...(lists.length > named.length ? { more_lists_cut: lists.length - named.length } : {}),
+        ...(texts.n ? { texts_shortened: texts.n } : {}),
+        ...(prior ? { earlier: prior } : {}),
+      };
+      const betanyc = isObj(out.betanyc) ? out.betanyc : {};
+      const t = `${JSON.stringify({ ...out, betanyc: { ...betanyc, cut } })}${footer}`;
+      return byteLength(t) <= ANSWER_BUDGET ? t : null;
+    };
+    const maxLen = longest(root, "array");
+    const maxChars = longest(root, "string");
+    // The most items per list that fits, keeping every text whole.
+    if (maxLen > 1 && render(1, Infinity)) {
+      let lo = 1;
+      let hi = maxLen - 1;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (render(mid, Infinity)) lo = mid;
+        else hi = mid - 1;
+      }
+      return { ...result, content: [{ type: "text", text: render(lo, Infinity)! }] };
+    }
+    // Else one item per list and the longest texts that fit.
+    const k = 1;
+    if (maxChars > 200 && render(k, 200)) {
+      let lo = 200;
+      let hi = maxChars - 1;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (render(k, mid)) lo = mid;
+        else hi = mid - 1;
+      }
+      return { ...result, content: [{ type: "text", text: render(k, lo)! }] };
+    }
+  }
   const note = (kept: number) =>
     `\n…\n[Cut: this answer was ${total.toLocaleString("en-US")} bytes, more than the ${BUDGET_WORDS} ` +
     `this server sends at once, so only the first ${kept.toLocaleString("en-US")} bytes of its data are ` +
-    `shown, and the JSON above is incomplete. ${NARROW[name] ?? NARROW_DEFAULT}]`;
+    `shown, and the JSON above is incomplete. ${how}]`;
   const room = Math.max(0, ANSWER_BUDGET - byteLength(footer) - byteLength(note(total)) - 8);
   const kept = cutToBytes(body, room);
   return { ...result, content: [{ type: "text", text: `${kept}${note(byteLength(kept))}${footer}` }] };

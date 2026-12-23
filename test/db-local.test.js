@@ -89,8 +89,14 @@ test("members and committees", { skip }, async () => {
   // List rows are summaries read as of the session asked (#82); an old corpus (no member_sessions
   // table, no detail_level) still answers.
   assert.deepEqual(members.items.map((m) => m.memberId), [2, 1]);
-  assert.deepEqual(members.items[0], { memberId: 2, shortName: null, fullName: null, chamber: null, sessionYear: 2025, districtCode: null });
-  assert.deepEqual(await db.localGetMember(2025, "senate", 1), { memberId: 1 });
+  // chamber comes from the row's own column when the record lacks it (bench 2026-12-23).
+  // Bench loop 2: sessionYearsServed from the sessions the copy holds; a missing incumbent flag said.
+  assert.deepEqual(members.items[0], { memberId: 2, shortName: null, fullName: null, chamber: "SENATE", sessionYear: 2025, districtCode: null, sessionYearsServed: [2025],
+    betanyc: { filled: ["chamber", "sessionYearsServed"], left_out: "incumbent: this member's record in the local copy has no such flag" } });
+  const one = await db.localGetMember(2025, "senate", 1);
+  assert.equal(one.memberId, 1);
+  assert.equal(one.chamber, "SENATE");
+  assert.match(one.betanyc.left_out, /has no contact details/);
   assert.equal(await db.localGetMember(2025, "assembly", 1), null);
   assert.deepEqual((await db.localListCommittees(2025, "senate")).items, [{ name: "Finance" }]);
   assert.deepEqual(await db.localGetCommittee(2025, "senate", "Finance"), { name: "Finance" });

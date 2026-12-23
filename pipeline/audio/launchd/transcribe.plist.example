@@ -30,6 +30,8 @@
          LONG_BACKLOG, never dropped silently; preflight.py fails MAX_HOURS without it. -->
     <key>MAX_HOURS</key><string>8</string>
     <key>LONG_BACKLOG</key><string>PIPELINE_DIR/out/long-backlog.txt</string>
+    <!-- LONG_AUDIO=pieces cuts long audio into pieces (pipeline/audio/pieces.py), and MAX_HOURS then
+         skips nothing. Leave it out until a real long video has passed end to end (#195). -->
     <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
   </dict>
   <key>RunAtLoad</key><false/>

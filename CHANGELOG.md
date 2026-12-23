@@ -64,6 +64,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `dictionary_pr.sh` adds new pairs heard at least 3 times (names: State legislators only) to
   hearings-transcripts' `misheard-unchecked.csv` in one pull request for a person to review.
   Tests in `test_dictionary_candidates.py`.
+- **`pipeline/audio/pieces.py`: long videos in pieces** (#195). With `LONG_AUDIO=pieces`,
+  `asr.py` cuts audio longer than `PIECE_MINUTES` (default 30) into overlapping pieces
+  (`OVERLAP_SECONDS`, default 30), transcribes them one at a time and joins the machine transcript
+  with absolute times, each word once. A failed run resumes at the first unsaved piece. `MAX_HOURS`
+  then skips nothing. Off by default until a real long video passes end to end. On generated
+  audio, Whisper's audio loading peaked at about 2.4 GB per hour of audio before; in 30-minute
+  pieces, the whole step with the real model peaked at 5.5 GB. `embed_sentences.py` reads one
+  sentence's audio at a time instead of the whole file (2.4 GB for 10 hours before). `asr.py` and
+  `embed_sentences.py` write their outputs under a temp name first, and read the working folder from `SENATE_DIARIZE_HOME` (`folders.py`). Tests
+  in `test_long_audio.py`.
 
 ### Fixed
 

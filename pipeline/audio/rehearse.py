@@ -34,7 +34,7 @@ sys.path.insert(0, HERE)
 from testkit import SANDBOXED, Scratch
 
 REAL = ["nightly.sh", "discover.py", "download.py", "download_retry_v2.sh", "run_all.py", "youtube_lock.py",
-        "dictionary_pr.sh", "titles.py", "datakey.py", "assembly.py", "shared_state.py", "folders.py", "folders.sh"]
+        "dictionary_pr.sh", "titles.py", "datakey.py", "assembly.py", "shared_state.py", "folders.py", "folders.sh", "pieces.py"]
 
 STEP = r'''import json, os, sys
 step = os.path.basename(sys.argv[0])

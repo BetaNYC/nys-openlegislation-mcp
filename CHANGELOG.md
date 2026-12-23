@@ -13,7 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Senate YouTube audio, transcribe it locally (mlx-whisper), group voices (TitaNet via
   sherpa-onnx) and name speakers from cues, the official floor transcript and a voiceprint
   library. Runs outside the server; not in the npm package. Saved as they ran on 2026-12-18;
-  machine names and the cookie file path come from environment settings.
+  machine names and the cookie file path come from environment settings. `run_all.py` can split
+  the work by year with a second machine (`YEARS`, `years.txt`, `SEND_TO`), lets a smaller machine
+  skip very long hearings (`MAX_HOURS`), caps the memory each step may use (`MAX_RSS_GB`, which
+  stops the step and leaves the video for a bigger machine), logs each failed step's exit code, and stops cleanly on a
+  `STOP` file. `helper_loop.sh` keeps a helper pulling new audio while the main machine is still
+  downloading.
 - **`pipeline/audio/verify_guests.py`: guest names checked against official lists** (#172).
   Nominee and witness names heard in committee video are matched to the floor transcript's
   nomination list and to public hearing speaker labels, by spelling and sound. A match keeps
@@ -24,6 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   videos to the download list, then starts the paced downloader and the batch if they are
   not running. A launchd example runs it at 9:30 pm. The downloader and batch now handle any
   year, not only 2025 and 2026.
+- **`pipeline/audio/dictionary_candidates.py`: civic dictionary candidates** (#172;
+  BetaNYC/hearings-transcripts#84). For floor sessions, lists where Whisper's words differ from
+  the official transcript, after dropping formatting and wording noise. Each night
+  `dictionary_pr.sh` adds new pairs heard at least 3 times (names: State legislators only) to
+  hearings-transcripts' `misheard-unchecked.csv` in one pull request for a person to review.
+  Tests in `test_dictionary_candidates.py`.
 
 ### Fixed
 

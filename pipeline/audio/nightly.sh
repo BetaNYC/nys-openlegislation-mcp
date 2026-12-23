@@ -4,7 +4,10 @@
 #   1. Look at the newest videos on the Senate's YouTube channel (one page, no login) and add
 #      this year's new ones to <year>/urls.txt.
 #   2. Start the paced downloader (download_retry_v2.sh) for this year if it is not running.
-#   3. Start the batch (run_all.py: words, voices, names, guest-name check) if it is not running.
+#   3. Start the batch (run_all.py: words, voices, names, guest-name check, dictionary candidates)
+#      if it is not running.
+#   4. Put new civic dictionary candidates in a pull request on hearings-transcripts
+#      (dictionary_pr.sh). Runs even on a night YouTube shows a bot check.
 # Settings (environment): YTDLP (default yt-dlp on PATH), PLAYLIST_END (default 60).
 # Log: ~/senate-diarize/nightly.log
 set -u
@@ -23,13 +26,17 @@ before=$(wc -l < $AUDIO/$YEAR/urls.txt)
     [[ "$title" == *"/$YEAR"* ]] || continue                    # titles end with MM/DD/YYYY
     grep -q -- "=$id\$" $AUDIO/$YEAR/urls.txt || echo "https://www.youtube.com/watch?v=$id" >> $AUDIO/$YEAR/urls.txt
   done
+bot=0
 if grep -q -E "not a bot|Sign in to confirm|HTTP Error 429" $DIAR/nightly.list.err; then
-  log "list: YouTube bot check; skipping downloads tonight"; exit 0
+  log "list: YouTube bot check; skipping downloads tonight"; bot=1
+else
+  log "list: $(( $(wc -l < $AUDIO/$YEAR/urls.txt) - before )) new $YEAR videos"
 fi
-log "list: $(( $(wc -l < $AUDIO/$YEAR/urls.txt) - before )) new $YEAR videos"
 
 # 2. downloader
-if pgrep -f download_retry > /dev/null; then
+if (( bot )); then
+  :
+elif pgrep -f download_retry > /dev/null; then
   log "downloader already running"
 else
   ( cd $AUDIO/$YEAR && YEAR=$YEAR FIRST_WAIT=0 nohup $DIAR/download_retry_v2.sh >> $AUDIO/$YEAR/retry.log 2>&1 < /dev/null & )
@@ -43,3 +50,6 @@ else
   ( cd $DIAR && nohup ./.venv/bin/python run_all.py >> run_all.log 2>&1 < /dev/null & )
   log "batch started"
 fi
+
+# 4. dictionary candidates -> pull request on hearings-transcripts
+if out=$($DIAR/dictionary_pr.sh 2>&1); then log "${out##*$'\n'}"; else log "dictionary: FAILED: ${out##*$'\n'}"; fi

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- On-demand transcription batch (run_all.py) on a helper machine. It never starts by itself:
+     no RunAtLoad, no KeepAlive, no schedule. Copy to ~/Library/LaunchAgents/, replace HOME_DIR
+     with your home folder, YEARS with the years this machine takes and MAIN_HOST with the main
+     machine's ssh name, then load it once:
+       launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/nyc.betanyc.senate-transcribe.plist
+     Start:  launchctl kickstart gui/$(id -u)/nyc.betanyc.senate-transcribe
+     Stop:   touch ~/senate-diarize/STOP   (finishes the current video, then exits)
+     Run it this way rather than with nohup from a terminal or agent shell, which can end with
+     that shell. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>nyc.betanyc.senate-transcribe</string>
+  <key>ProgramArguments</key>
+  <array><string>HOME_DIR/senate-diarize/.venv/bin/python</string><string>run_all.py</string></array>
+  <key>WorkingDirectory</key><string>HOME_DIR/senate-diarize</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>YEARS</key><string>YEARS</string>
+    <key>SEND_TO</key><string>MAIN_HOST:senate-diarize/out/</string>
+    <!-- On a 16 GB Mac, leave hearings over 8 hours to the main machine. -->
+    <key>MAX_HOURS</key><string>8</string>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key><false/>
+  <key>StandardOutPath</key><string>HOME_DIR/senate-diarize/run_all.log</string>
+  <key>StandardErrorPath</key><string>HOME_DIR/senate-diarize/run_all.log</string>
+</dict>
+</plist>

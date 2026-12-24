@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **about_data: machine transcripts start in 2025, not 2027** (#192). `about_data` and `data.json`
+  said they start 2027-01-01. The first recording is from January 8, 2025.
 - **Nightly build: Assembly bills never on the floor are read again** (#227). Their page has an
   empty Chamber Video/Transcript table, which the parser took for a changed site, so the whole page
   (committee votes, memo) was dropped and the nightly backfill of passed bills was skipped from

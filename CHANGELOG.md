@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Corpus build: load Assembly bill pages read on another machine** (#227).
+  `scripts/load-assembly-pages.js` puts saved nyassembly.gov bill pages into the corpus through the
+  same parser and writer the nightly build uses, and `corpus-build.yml` takes them from an
+  `asm-pages-*` release when run by hand with `assembly_pages`.
+
 ### Fixed
 
 - **Nightly build: Assembly bills never on the floor are read again** (#227). Their page has an

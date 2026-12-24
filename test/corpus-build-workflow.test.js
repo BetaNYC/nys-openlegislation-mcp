@@ -53,3 +53,17 @@ test("an already-published tag passes only when its file is this build's file", 
   assert.match(WF, /::error::A different build is already published as \$TAG/);
   assert.match(WF, /if \[ "\$NEWEST" = "\$TAG" \]/);
 });
+
+// #227: pages read on another machine go in only when a person names their release, before the
+// Assembly step, and the tag never reaches the shell unchecked.
+test("Assembly pages from another machine: hand runs only, a checked tag and checksum, before the Assembly step", () => {
+  const at = WF.indexOf("- name: Assembly bill pages read on another machine");
+  const next = WF.indexOf("- name: Assembly votes and memos from nyassembly.gov");
+  assert.ok(at > 0 && next > at);
+  const step = WF.slice(at, next);
+  assert.match(step, /if: github\.event_name == 'workflow_dispatch' && inputs\.assembly_pages != ''/);
+  assert.match(step, /PAGES_TAG: \$\{\{ inputs\.assembly_pages \}\}/);
+  assert.equal(WF.match(/\$\{\{ inputs\.assembly_pages \}\}/g).length, 1, "used only as an environment value");
+  assert.match(step, /=~ \^asm-pages-/);
+  assert.match(step, /sha256sum --check --strict/);
+});

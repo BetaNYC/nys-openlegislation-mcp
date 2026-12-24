@@ -510,7 +510,7 @@
       },
       "update_frequency": "daily",
       "coverage": {
-        "start": "2027-01-01",
+        "start": "2025-01-08",
         "end": null,
         "geography": "New York State Legislature (Senate and Assembly)",
         "known_gaps": [

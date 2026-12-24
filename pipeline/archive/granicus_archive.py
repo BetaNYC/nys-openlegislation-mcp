@@ -35,6 +35,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import caption_file
 from session_key import data_key
 
 SITE = "https://nystateassembly.granicus.com"
@@ -527,51 +528,56 @@ def captions_due(meta, date):
     return waited(meta.get("captions_checked"), hours)
 
 
-def is_vtt(body):
-    return body.removeprefix(b"\xef\xbb\xbf").startswith(b"WEBVTT")
-
-
-def captions_saved(folder):
-    """True when the clip's captions file is there and is captions, not a saved error message."""
+def captions_suspended():
+    """True for about a day after the site refused captions. The file is in STATE, so it holds
+    across runs: they go on with audio and video instead of being stopped by captions again."""
     try:
-        with open(folder / "captions.vtt", "rb") as f:
-            return is_vtt(f.read(16))
+        return not waited((STATE / "captions-refused").read_text().strip(), RECHECK_HOURS)
     except OSError:
         return False
 
 
+def captions_refused(why):
+    write_atomic(STATE / "captions-refused", now())
+    CAPTIONS_REFUSED[0] = 0
+    raise Blocked(f"{why}; captions are not asked for again for about a day")
+
+
 async def read_captions(ch, clip, folder, meta):
     """Ask for a clip's captions once and note the answer in meta (the caller saves it).
-    For a clip without captions the site answers 200 with a WebVTT header and no lines."""
+    For a clip without captions the site answers 200 with a WebVTT header and no lines; only
+    that counts as "none"."""
     try:
         c = await ch.fetch_text(f"/videos/{clip}/captions.vtt")
         status, body = c["status"], base64.b64decode(c["b64"])
     except Exception as e:
         status, body, answer = None, b"", f"error: {' '.join(str(e).split())[:200]}"
     if status == 429:
-        raise Blocked(f"429 on captions of c{clip}")
+        captions_refused(f"429 on captions of c{clip}")
     if status == 403:
         CAPTIONS_REFUSED[0] += 1
         if CAPTIONS_REFUSED[0] >= MAX_GONE:
-            raise Blocked(f"403 on captions of {MAX_GONE} clips in a row, last c{clip}")
+            captions_refused(f"403 on captions of {MAX_GONE} clips in a row, last c{clip}")
     elif status:
         CAPTIONS_REFUSED[0] = 0
-    if status == 200 and is_vtt(body):
-        answer = "yes" if b"-->" in body else "none"
-    elif status in (404, 410):
-        answer = "none"
+    if status == 200 and caption_file.is_vtt(body):
+        answer = "yes" if caption_file.has_cues(body) else "none"
     elif status:
         answer = f"error: HTTP {status}" + (", not a captions file" if status == 200 else "")
+    saved = caption_file.state(folder)
+    if saved == "bad":  # an error message saved as captions
+        os.replace(folder / "captions.vtt", folder / caption_file.BAD_NAME)
     if answer == "yes":
         write_atomic(folder / "captions.vtt", body)
-    else:
-        bad = folder / "captions.vtt"
-        if bad.exists() and not captions_saved(folder):  # an error message saved as captions
-            os.replace(bad, folder / "captions-not-valid.txt")
-        if answer != "none":
-            log(f"c{clip} captions not read ({answer}); asking again in about a day")
-    meta["captions"] = "yes" if answer == "yes" else "pending"
+    elif answer != "none":
+        log(f"c{clip} captions not read ({answer}); asking again in about a day")
+    keep = saved == "ok" or (saved == "unknown" and meta.get("captions") == "yes")
+    meta["captions"] = "yes" if answer == "yes" or keep else "pending"
     meta["captions_answer"], meta["captions_checked"] = answer, now()
+
+
+class AgendaFailed(Exception):
+    """The clip's agenda was not saved; everything else was."""
 
 
 async def archive_clip(ch, view, row):
@@ -590,8 +596,9 @@ async def archive_clip(ch, view, row):
         raise RuntimeError(f"{folder.name}: media.json says clip {meta.get('clip_id')}; left for a person to look at")
     have = {m for m in want if meta.get("missing", {}).get(m) or present(folder, meta.get("files", {}).get(m), m)}
     pages_done = meta.get("pages_fetched")
-    caps_pending = (meta.get("captions") == "pending" and captions_due(meta, d)) or (
-        meta.get("captions") == "yes" and not captions_saved(folder))  # lost, or never captions: fetch again
+    ask = not captions_suspended()
+    caps_pending = ask and ((meta.get("captions") == "pending" and captions_due(meta, d)) or (
+        meta.get("captions") == "yes" and caption_file.state(folder) in ("missing", "bad")))  # fetch again
     agenda_due = row["agenda"] and not meta.get("agenda") and waited(meta.get("agenda_tried"), RECHECK_HOURS)
     if have == want and pages_done and not caps_pending and not agenda_due:
         return False
@@ -619,7 +626,10 @@ async def archive_clip(ch, view, row):
         cues, stream = parse_player(src)
         write_atomic(folder / "index.json", json.dumps(cues, indent=1))
         meta["index_points"], meta["stream_url"] = len(cues), stream
-        await read_captions(ch, row["clip"], folder, meta)
+        if ask:
+            await read_captions(ch, row["clip"], folder, meta)
+        else:
+            meta.setdefault("captions", "pending")  # no check time: due as soon as captions can be asked for
         meta["pages_fetched"] = now()
         write_atomic(mpath, json.dumps(meta, indent=1))
     agenda_error = None
@@ -647,7 +657,7 @@ async def archive_clip(ch, view, row):
     log(f"ok c{row['clip']} {kind} {d} {row['name'][:60]} "
         f"[{','.join(sorted(meta['files']))}; captions {meta['captions']}; {meta.get('index_points', 0)} index pts]")
     if agenda_error:  # reported once the rest is saved; tried again in about a day
-        raise RuntimeError(f"agenda not saved: {agenda_error}")
+        raise AgendaFailed(f"agenda not saved: {agenda_error}")
     return True
 
 
@@ -798,6 +808,9 @@ async def main(open_browser=None):
                     c["failed"] += 1
                     failed.append(row["clip"])
                     log(f"FAIL c{row['clip']} {row['name'][:60]}: {' '.join(str(e).split())[:300]}")
+                    if isinstance(e, AgendaFailed):  # the rest was fetched: count it and pause as usual
+                        done += 1
+                        await asyncio.sleep(random.uniform(3, 8))
                 if LIMIT and done >= LIMIT:
                     log(f"limit {LIMIT} reached")
                     break

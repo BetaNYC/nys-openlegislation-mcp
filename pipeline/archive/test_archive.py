@@ -24,6 +24,7 @@ import granicus_archive as ga  # noqa: E402
 import session_key  # noqa: E402
 import build_index  # noqa: E402
 import seed_ledger  # noqa: E402
+import caption_file  # noqa: E402
 import merge_holding  # noqa: E402
 import preflight  # noqa: E402
 
@@ -539,7 +540,7 @@ class CaptionRechecks(Scratch):
         super().setUp()
         ga.CAPTIONS_REFUSED[0] = 0
 
-    def run_at(self, when, rows, answer="none", rc=0, agenda=False, fail=None, **env):
+    def run_at(self, when, rows, answer="none", rc=0, agenda=False, fail=None, visits=None, **env):
         """One run at time `when`. answer: "yes", "none", or a (status, body) / exception the
         caption request gives. Returns the browser, with .asked = clips asked for captions."""
         self.configure(VIEWS="6", **env)
@@ -560,7 +561,8 @@ class CaptionRechecks(Scratch):
         b.fetch_text = fetch_text
         with mock.patch.object(ga, "clock", lambda: when):
             self.assertEqual(self.run_main(b), rc)
-        self.assertEqual(sum("/player/clip/" in u for u in b.pages), len(b.asked))  # one page visit per ask
+        opened = sum("/player/clip/" in u for u in b.pages)  # one page visit per ask, unless told otherwise
+        self.assertEqual(opened, len(b.asked) if visits is None else visits)
         return b
 
     def asked(self, *a, **k):
@@ -590,7 +592,7 @@ class CaptionRechecks(Scratch):
         self.assertEqual(self.asked(FROZEN + 60 * self.D, rows), 0)
 
     def test_errors_get_the_short_wait_and_media_still_saves(self):
-        for n, bad in enumerate([(503, b"busy"), (200, b"Failed to connect to database"), (200, b""),
+        for n, bad in enumerate([(503, b"busy"), (404, b""), (410, b""), (200, b"Failed to connect to database"), (200, b""),
                                  (403, b"no"), OSError("dropped")]):
             row = (str(60 + n), "Session", "Mar 07, 2005", "01h 00m")
             with self.subTest(bad=bad):
@@ -606,6 +608,7 @@ class CaptionRechecks(Scratch):
 
     def test_refusals_stop_the_run(self):
         self.assertEqual(self.asked(FROZEN, [self.OLD], (429, b""), rc=3), 1)
+        (self.state / "captions-refused").rename(self.tmp / "refused-429")  # the day's wait is over
         rows = [(str(n), "Session", "Mar 07, 2005", "01h 00m") for n in range(70, 76)]
         self.assertEqual(self.asked(FROZEN, rows, (403, b""), rc=3), 3)
 
@@ -657,22 +660,84 @@ class CaptionRechecks(Scratch):
             self.assertFalse(ga.captions_due(m, "2005-03-07"))
             self.assertTrue(ga.captions_due({"captions_checked": m["captions_checked"]}, "2005-03-07"))  # older media.json
 
-    def test_merge_keeps_the_newest_check(self):
-        for held, main, want in (("2027-02-06", "2027-01-07", "held"), ("2027-01-07", "2027-02-06", "main"),
-                                 ("2027-02-06", None, "held"), (None, "2027-01-07", "main")):
-            with self.subTest(held=held, main=main):
-                base = Path(tempfile.mkdtemp(dir=self.tmp))
-                nas, hold = base / "nas", base / "hold"
-                nas.mkdir(), hold.mkdir()
-                for root, name, day in ((nas, "main", main), (hold, "held", held)):
-                    extra = {"captions_answer": name, "captions_checked": day and day + "T00:00:00+00:00"}
-                    make_clip(root, "sessions", "2026", "a", 9, captions="pending", extra=extra)
-                with mock.patch.object(merge_holding, "free_bytes", lambda p: 10 ** 15), \
-                        mock.patch.object(merge_holding, "print", lambda *a: None, create=True):
-                    merge_holding.merge(nas, hold, apply=True)
-                m = json.loads(next(nas.glob("sessions/*/*/media.json")).read_text())
-                day = held if want == "held" else main
-                self.assertEqual((m["captions_answer"], m["captions_checked"]), (want, day + "T00:00:00+00:00"))
+    def test_refused_captions_do_not_starve_the_media(self):
+        """30 clips whose captions are refused: one stop, then every file is saved."""
+        rows = [(str(n), "Session", "Mar 07, 2005", "01h 00m") for n in range(100, 130)]
+        self.assertEqual(self.asked(FROZEN, rows, (403, b""), rc=3), 3)
+        b = self.run_at(FROZEN + 6 * self.H, rows, (403, b""), visits=28)  # pages still saved, captions left alone
+        self.assertEqual(b.asked, [])
+        self.assertEqual(len(list(self.root.glob("sessions/*/*/audio.mp3"))), 30)
+        b = self.run_at(FROZEN + 7 * self.H, rows, MEDIA="mp3,mp4")
+        self.assertEqual((len(b.asked), sum(u.endswith(".mp4") for u in b.downloads)), (0, 30))
+        self.assertEqual(self.asked(FROZEN + 21 * self.H, rows, "yes"), 30)  # and captions come later
+        self.assertEqual(self.asked(FROZEN + 22 * self.H, rows), 0)
+
+    def test_read_error_never_displaces_captions(self):
+        self.run_at(FROZEN, [self.OLD], "yes")
+        good = (self.folder() / "captions.vtt").read_bytes()
+        with mock.patch.object(caption_file, "state", lambda f: "unknown"):
+            self.assertEqual(self.asked(FROZEN + self.H, [self.OLD], (503, b"")), 0)
+            meta = self.meta()
+            asyncio.run(ga.read_captions(FakeBrowser({}, captions=False), "50", self.folder(), meta))
+        self.assertEqual((meta["captions"], (self.folder() / "captions.vtt").read_bytes()), ("yes", good))
+        self.assertFalse((self.folder() / caption_file.BAD_NAME).exists())
+
+    def test_caption_file_states(self):
+        d = self.tmp
+        self.assertEqual(caption_file.state(d), "missing")
+        (d / "captions.vtt").write_bytes(b"\xef\xbb\xbfWEBVTT\n")
+        self.assertEqual(caption_file.state(d), "ok")
+        (d / "captions.vtt").write_text("Failed to connect to database")
+        self.assertEqual(caption_file.state(d), "bad")
+        with mock.patch.object(caption_file, "open", side_effect=OSError("share"), create=True):
+            self.assertEqual(caption_file.state(d), "unknown")
+        self.assertFalse(caption_file.has_cues(b"WEBVTT\n\nNOTE a --> b\n"))
+        self.assertTrue(caption_file.has_cues(b"WEBVTT\n\n00:00:20.180 --> 00:00:23.583\nHi\n"))
+
+    def test_failed_agenda_counts_toward_the_limit(self):
+        rows = [self.OLD, ("52", "Session", "Mar 08, 2005", "01h 00m")]
+        b = self.run_at(FROZEN, rows, agenda=True, fail={"AgendaViewer": RuntimeError("timeout")}, rc=6, LIMIT="1")
+        self.assertEqual(len(b.downloads), 1)
+
+    def merged(self, main, held, main_vtt=None, held_vtt=None):
+        """Merge one clip: main and held are media.json fields. Returns (status, media.json, folder)."""
+        base = Path(tempfile.mkdtemp(dir=self.tmp))
+        nas, hold = base / "nas", base / "hold"
+        nas.mkdir(), hold.mkdir()
+        for root, extra, vtt in ((nas, main, main_vtt), (hold, held, held_vtt)):
+            d = make_clip(root, "sessions", "2026", "a", 9, captions="pending", extra=extra)
+            if vtt:
+                (d / "captions.vtt").write_text(vtt)
+        with mock.patch.object(merge_holding, "free_bytes", lambda p: 10 ** 15), \
+                mock.patch.object(merge_holding, "print", lambda *a: None, create=True):
+            merge_holding.merge(nas, hold)  # the dry run changes nothing
+            self.assertEqual((next(nas.glob("sessions/*/*")) / "captions.vtt").exists(), bool(main_vtt))
+            status = merge_holding.merge(nas, hold, apply=True)[3]
+        folder = next(nas.glob("sessions/*/*"))
+        return status, json.loads((folder / "media.json").read_text()), folder
+
+    def test_merge_takes_the_newest_check_whole(self):
+        old, new = "2027-01-07T00:00:00+00:00", "2027-02-06T00:00:00+00:00"
+        full = lambda t: {"captions_answer": "none", "captions_checked": t}  # noqa: E731
+        legacy = lambda t: {"captions_checked": t}  # noqa: E731
+        for main, held, want in ((full(old), full(new), full(new)), (full(new), full(old), full(new)),
+                                 (legacy(new), full(old), legacy(new)), (full(old), legacy(new), legacy(new)),
+                                 ({}, full(old), full(old)), (full(old), {}, full(old))):
+            with self.subTest(main=main, held=held):
+                status, m, _ = self.merged(main, held)
+                self.assertEqual((status, {k: m[k] for k in m if k.startswith("captions_")}), (0, want))
+
+    def test_merge_prefers_real_captions_over_a_saved_error(self):
+        bad, good = "Failed to connect to database", "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi\n"
+        yes = {"captions": "yes"}
+        status, m, d = self.merged(yes, yes, bad, good)
+        self.assertEqual((status, m["captions"], (d / "captions.vtt").read_text()), (0, "yes", good))
+        self.assertEqual((d / caption_file.BAD_NAME).read_text(), bad)
+        status, m, d = self.merged(yes, yes, good, bad)
+        self.assertEqual((status, (d / "captions.vtt").read_text()), (0, good))
+        status, m, d = self.merged({}, yes, None, bad)
+        self.assertEqual((status, m["captions"], (d / "captions.vtt").exists()), (1, "pending", False))
+        self.assertTrue(seed_ledger.verify(self.merged(yes, {}, bad)[2])[2])  # the ledger check sees it too
 
 
 class SessionKey(unittest.TestCase):

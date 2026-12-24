@@ -6,7 +6,7 @@ A ledger line is a promise that the clip is saved, so each folder is checked fir
 
   - the clip id in media.json matches the folder name (…-c<id>);
   - every file media.json lists under "files" is there, with the byte count it records;
-  - captions marked "yes" have a captions.vtt.
+  - captions marked "yes" have a captions.vtt that is really captions (WebVTT).
 
 Only folders that pass are written, with their root and folder path. Dry run by default:
 
@@ -29,6 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import caption_file  # noqa: E402
 from granicus_archive import append_line  # noqa: E402
 
 
@@ -53,9 +54,8 @@ def verify(folder):
             problems.append(f"{medium}: {f.name} is {f.stat().st_size} bytes, media.json says {info['bytes']}")
         else:
             good[medium] = info.get("bytes")
-    caps = folder / "captions.vtt"
-    if m.get("captions") == "yes" and not (caps.is_file() and caps.stat().st_size > 20):
-        problems.append("captions marked yes but captions.vtt is missing or empty")
+    if m.get("captions") == "yes" and caption_file.state(folder) != "ok":
+        problems.append("captions marked yes but captions.vtt is missing or not captions")
     return clip, good, problems
 
 

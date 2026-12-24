@@ -7,7 +7,8 @@ by hand, from a session that can write there, once access is back:
 
 For each clip folder: files the main archive lacks are copied in (to a temporary name, checked
 against the size media.json records, then renamed), with a free-space check first; files it
-already has stay as they are; media.json is merged (each source's "files" entries are kept). A
+already has stay as they are (except a captions.vtt that holds an error message, not captions: it
+is renamed captions-not-valid.txt and the held captions are used); media.json is merged (each source's "files" entries are kept). A
 folder with a problem (a short file on either side) is reported and its media.json is not
 merged. An existing main-archive media.json keeps its own fields: a legacy file is not given the
 data key (the index computes it). A clip is matched by
@@ -25,6 +26,8 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
+
+import caption_file
 
 
 def clip_dirs(root):
@@ -106,6 +109,7 @@ def merge(nas, hold, apply=False):
             print(f"PROBLEM {hdir.relative_to(hold)}: media.json unreadable ({e}); skipped")
             status = max(status, 1)
             continue
+        replaced = False  # the main archive's captions were an error message; the held ones are used
         problems, files_out = [], {**h.get("files", {}), **n.get("files", {})}
         cid = m.group(1) if m else None
         for side, meta, folder in (("held", h, hdir), ("main archive", n, ndir)):
@@ -126,7 +130,14 @@ def merge(nas, hold, apply=False):
                 problems.append(f"held {f.name} is {f.stat().st_size} bytes, media.json says {want}")
                 continue
             dest = ndir / f.name
-            if dest.exists():
+            if f.name == "captions.vtt" and caption_file.state(hdir) != "ok":
+                continue  # an error message saved as captions, or unreadable: not worth copying
+            if f.name == "captions.vtt" and caption_file.state(ndir) == "bad":
+                print(f"{ndir.relative_to(nas)}: captions.vtt is not captions; using the held copy")
+                if apply:
+                    dest.replace(ndir / caption_file.BAD_NAME)
+                replaced = True
+            elif dest.exists():
                 have = expected_bytes(n, f.name)
                 if have is not None and dest.stat().st_size != have:
                     problems.append(f"main archive's {f.name} is {dest.stat().st_size} bytes, its media.json "
@@ -151,9 +162,8 @@ def merge(nas, hold, apply=False):
             if not any(p.is_file() and (info.get("bytes") is None or p.stat().st_size == info["bytes"]) for p in places):
                 problems.append(f"{medium}: media.json lists {name} but no copy of the right size is there")
         if "yes" in (h.get("captions"), n.get("captions")):
-            places = [ndir / "captions.vtt"] if apply else [ndir / "captions.vtt", hdir / "captions.vtt"]
-            if not any(p.is_file() for p in places):
-                problems.append("captions marked yes but captions.vtt is missing")
+            if not any(caption_file.state(p) == "ok" for p in ([ndir] if apply else [ndir, hdir])):
+                problems.append("captions marked yes but captions.vtt is missing or not captions")
         if problems:
             status = max(status, 1)
             for p in problems:
@@ -164,14 +174,13 @@ def merge(nas, hold, apply=False):
         else:
             out = {**h, **n}
         out["files"] = files_out
-        if n.get("captions") == "pending" and h.get("captions") == "yes":
-            out["captions"] = "yes"
-            out.update({k: h[k] for k in ("captions_checked", "captions_answer") if k in h})
-        elif n.get("captions") == h.get("captions") == "pending" and later(h, n):
-            for k in ("captions_checked", "captions_answer"):  # the two belong together
-                out.pop(k, None)
-                if k in h:
-                    out[k] = h[k]
+        # The captions fields come from one side only, so an answer never gets the other's time.
+        hc, nc = h.get("captions"), n.get("captions")
+        held = not n or (hc == "yes" and (replaced or nc != "yes")) or (hc == nc == "pending" and later(h, n))
+        for k in ("captions", "captions_checked", "captions_answer"):
+            out.pop(k, None)
+            if k in (h if held else n):
+                out[k] = (h if held else n)[k]
         if cid:
             existing[cid] = ndir  # a second held folder for this clip goes into the same place
         if apply:

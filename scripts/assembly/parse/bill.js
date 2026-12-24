@@ -102,7 +102,7 @@ export function parseBillPage(html, options = {}) {
     actions: bodies.actions !== undefined ? parseActions(bodies.actions) : null,
     committeeVotes: bodies.committeeVotes !== undefined ? parseCommitteeVotes(bodies.committeeVotes) : null,
     floorVotes: bodies.floorVotes !== undefined ? parseFloorVotes(bodies.floorVotes) : null,
-    memo: bodies.memo !== undefined ? parsePreSection(bodies.memo, "memo") : null,
+    memo: bodies.memo !== undefined ? parseMemo(bodies.memo) : null,
     text: bodies.text !== undefined ? parsePreSection(bodies.text, "text") : null,
     transcripts: bodies.transcripts !== undefined ? parseTranscriptLinks(bodies.transcripts) : null,
   };
@@ -259,6 +259,12 @@ function parseFloorVotes(body) {
   return out;
 }
 
+/** The memo, or null when the page says "Memo not available" (common on new bills, #227). */
+function parseMemo(body) {
+  const memo = parsePreSection(body, "memo");
+  return /^memo not available\.?$/i.test(memo.text.trim()) ? null : memo;
+}
+
 /**
  * Memo or Text: legacy HTML inside <pre> (`<B><U>BILL NUMBER:</U></B>`, `<BASEFONT>`). Kept as text
  * with its line breaks; `headings` lists the bold-underlined headings in order. Not parsed into fields.
@@ -276,6 +282,8 @@ function parsePreSection(body, which) {
  * Granicus video link with its offset (link only; never fetched), and the www2 transcript links
  * (`.../transcripts/<session>/<M-D-YY>.pdf#search=...` and `.html#<anchor>`).
  * `date` comes from the transcript file name (the transcript's own header date can be wrong).
+ * A bill never taken up on the floor has the section with an empty table: [] (#227). Rows we cannot
+ * read, or no table, still fail the contract.
  */
 function parseTranscriptLinks(body) {
   const out = [];
@@ -301,7 +309,8 @@ function parseTranscriptLinks(body) {
       videoOffset: offset ? offset[1] : null,
     });
   }
-  contract(out.length > 0 || /no\s+video|no\s+transcript/i.test(text(body)), PAGE, "Chamber Video/Transcript section has no rows");
+  const emptyTable = /^\s*<table\b[^>]*>\s*(?:<tbody>\s*<\/tbody>\s*)?<\/table>\s*$/i.test(sectionBody(body));
+  contract(out.length > 0 || emptyTable || /no\s+video|no\s+transcript/i.test(text(body)), PAGE, "Chamber Video/Transcript section has no rows");
   return out;
 }
 

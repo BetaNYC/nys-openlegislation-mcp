@@ -21,7 +21,8 @@ export const MACHINE_LABEL = "machine transcript";
 export const MACHINE_NOTE =
   "machine_transcripts: text made by BetaNYC's speech recognition from the video. It is not the official record: it can " +
   "mishear words, numbers and names, and it is listed apart from the official transcripts and records. Each passage links " +
-  "to the moment in the video; check it there before quoting.";
+  "to the video where that part of the text starts, so the words can come up to about half a minute after the link " +
+  "opens; check them there before quoting.";
 export const MACHINE_SPEAKER_NOTE =
   " A speaker name, where shown, is a machine guess (is_guess: true, with how it was guessed), never a confirmed name; " +
   "Assembly recordings carry no names yet.";
@@ -65,7 +66,7 @@ export type MachineItem = {
 };
 
 /** The data key's kinds, as the video finder names them. */
-const FINDER_KIND: Record<string, string> = { floor: "floor_session", committee: "committee_meeting", hearing: "public_hearing" };
+export const FINDER_KIND: Record<string, string> = { floor: "floor_session", committee: "committee_meeting", hearing: "public_hearing" };
 
 function hasTables(db: any): boolean {
   return Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'machine_transcript_segments'").get());
@@ -160,10 +161,12 @@ export function billNumberQuery(chamberLetter: "S" | "A", number: string): strin
  * A one- or two-digit number after its bill words with more digits right behind it is most likely the
  * start of a longer number broken up ("Senate print 30 36 20", "Senate bill 70 121"), so it cannot
  * confirm a bill. This hides it from the confirmed match; the plain text still makes it possible.
- * "3", "30" and "3rd" behind it are "third reading".
+ * "3", "30" and "3rd" behind it are "third reading". The same after a bare letter: "s 46 49" is
+ * S4649, "S-7-8-4-3" S7843 and "A1-98" A198 (never "S1-2025", a year).
  */
 const hideBroken = (text: string): string =>
-  text.replace(/\b((?:Senate|Assembly)\s+(?:(?:Bill|Print)(?:\s+(?:Number|No\.?))?|Number|No\.?)\s+)(?=\d{1,2}(?:,?\s+(?!3(?:0|rd)?\b)|\s*,|-(?!(?:19|20)\d\d))\d)/gi, "$1#");
+  text.replace(/\b((?:Senate|Assembly)\s+(?:(?:Bill|Print)(?:\s+(?:Number|No\.?))?|Number|No\.?)\s+)(?=\d{1,2}(?:,?\s+(?!3(?:0|rd)?\b)|\s*,|-(?!(?:19|20)\d\d))\d)/gi, "$1#")
+    .replace(/(?<![\w'\u2019])([SA](?:\s*[.-]\s*|\s+)?)(?=\d{1,2}(?:\s+(?!3(?:0|rd)?\b)|-)\d{1,3}(?!\d|[.,]\d))/gi, "$1#");
 
 export type BillName = { chamber: "S" | "A"; number: string };
 

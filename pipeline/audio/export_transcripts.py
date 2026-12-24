@@ -92,7 +92,9 @@ Field mapping (docs/machine-transcripts.md):
                chunked = asr.json's "pieces" count is more than 1 (LONG_AUDIO=pieces cut the audio)
   segments     Senate: the named turns, in whole milliseconds, label SPEAKER_<voice>; a name
                only when it is set, is not a role (PRESIDING, SECRETARY, CHAIR, CLERK), and a
-               guest's name only when verify_guests.py verified it (the official spelling).
+               guest's name only when verify_guests.py verified it (the official spelling). A turn
+               longer than 30 seconds is cut into pieces at the engine's own word times, at a
+               sentence end or a pause and never inside a bill number (cut_turn).
                Assembly: the words grouped into sentences, no speaker, never a name (#189).
 Never exported: the pipeline's own id, clip_dir, caption_status, date_source, meta_version, the
 year fields of the metadata, any path or machine name.
@@ -111,6 +113,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import difflib
 import glob
 import hashlib
 import json
@@ -450,9 +453,98 @@ def speaker_of(turn, guests: dict):
     return {"label": label, "name_guess": guess, "name_source": source if guess else None, "confidence": conf}
 
 
-def senate_segments(named, guests, duration):
+LONGEST = 30.0   # seconds: a link opens where its segment starts, so a segment is never much longer
+ENOUGH = 10.0    # seconds: from here a sentence end is a good place to cut
+BILL_WORD = re.compile(r"^\W*(?:senate|assembly|bills?|print|number|no\.?|calendar|chapter|section|[sa][.-]?|)$", re.I)
+NUMBER_WORD = re.compile(r"^(?:\W*\d|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|"
+                         r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|oh\b)", re.I)
+
+
+def can_cut(before: str, after: str) -> bool:
+    """Whether a segment may end between these two words: never inside a word the engine cut in
+    pieces ("10" + ",642"), nor inside a bill number or between it and the words that name it
+    ("Senate Print" + "10642"), because a number is looked for in one segment at a time."""
+    if not after[:1].isalnum() or BILL_WORD.search(before):
+        return False
+    return not NUMBER_WORD.match(after)
+
+
+def word_times(turns, words):
+    """For each turn, its words with their times: [(word, start or None, end or None), ...]. A turn's
+    text is the engine's words in order, so they are matched in order over the whole recording; a
+    word that does not match (text corrected afterwards) has no time and is never a place to cut."""
+    timed = [(x, w["s"], w["e"]) for w in words
+             if isinstance(w, dict) and isinstance(w.get("s"), (int, float)) and isinstance(w.get("e"), (int, float))
+             for x in str(w.get("w", "")).split()]
+    texts = [clean_text(t.get("text")).split() for t in turns]
+    said = [x for t in texts for x in t]
+    heard = [x for x, _, _ in timed]
+    times = [(None, None)] * len(said)
+    if said == heard:
+        times = [(s, e) for _, s, e in timed]
+    else:
+        for a, b, n in difflib.SequenceMatcher(None, said, heard, autojunk=False).get_matching_blocks():
+            for k in range(n):
+                times[a + k] = timed[b + k][1:]
+    out, at = [], 0
+    for t in texts:
+        out.append([(x, *times[at + k]) for k, x in enumerate(t)])
+        at += len(t)
+    return out
+
+
+def cut_turn(start, end, words, longest=LONGEST, enough=ENOUGH):
+    """A turn longer than `longest` seconds, cut into (start, end, text) at the engine's own word
+    times: at the first sentence end past `enough` seconds, else at the longest pause before
+    `longest`. Where no cut is allowed (can_cut) the piece runs on to the next place that is."""
+    n, out, i, at = len(words), [], 0, start
+
+    def cut_ok(k):   # a cut before word k
+        s = words[k][1]
+        return s is not None and at < s < end and can_cut(words[k - 1][0], words[k][0])
+
+    while i < n and end - at > longest:
+        best, pause = None, -1.0
+        for k in range(i + 1, n):
+            s = words[k][1]
+            if s is None:
+                continue
+            if s - at > longest and best is not None:
+                break
+            if s - at < enough or not cut_ok(k):
+                continue
+            if words[k - 1][0][-1:] in ".?!":
+                best = k
+                break
+            gap = s - (words[k - 1][2] if words[k - 1][2] is not None else s)
+            if gap > pause:
+                best, pause = k, gap
+        if best is None:
+            break
+        stop = words[best - 1][2]
+        stop = words[best][1] if stop is None else min(max(stop, at), words[best][1])
+        out.append((at, stop, " ".join(w[0] for w in words[i:best])))
+        i, at = best, words[best][1]
+    out.append((at, end, " ".join(w[0] for w in words[i:])))
+    return out
+
+
+def senate_segments(named, guests, duration, words=()):
+    """The named turns; one longer than LONGEST is cut at the engine's word times, each piece with
+    the turn's speaker (4.1.0 test: turns of up to 22 minutes put links minutes early)."""
     g = verified_guests(guests)
-    return tidy(((t.get("s", 0), t.get("e", 0), t.get("text"), speaker_of(t, g)) for t in named["turns"] if isinstance(t, dict)), duration)
+    turns = [t for t in named["turns"] if isinstance(t, dict)]
+    is_long = [isinstance(t.get("e"), (int, float)) and isinstance(t.get("s", 0), (int, float))
+               and t["e"] - t.get("s", 0) > LONGEST for t in turns]
+    timed = word_times(turns, words) if words and any(is_long) else [[]] * len(turns)
+    rows = []
+    for t, cut, w in zip(turns, is_long, timed):
+        speaker = speaker_of(t, g)
+        if cut and w:
+            rows += [(a, b, text, speaker) for a, b, text in cut_turn(t.get("s", 0), t["e"], w)]
+        else:
+            rows.append((t.get("s", 0), t.get("e", 0), t.get("text"), speaker))
+    return tidy(rows, duration)
 
 
 def word_segments(words, duration, pause=1.0, longest=30.0):
@@ -568,7 +660,7 @@ def build(vid, out_dir, audio, assembly_roots, pipeline_commit, meta=None):
         if published is None:
             missing.add("published_at")
         named, guests = read_json(o(NAMED)), read_json(o(".guests.json"))
-        segments_of = lambda d: senate_segments(named, guests, d)  # noqa: E731
+        segments_of = lambda d: senate_segments(named, guests, d, asr["words"])  # noqa: E731
         last_word = max([last_word] + [t.get("e") for t in named["turns"] if isinstance(t, dict)
                                        and isinstance(t.get("e"), (int, float)) and not isinstance(t.get("e"), bool)])
     known = duration

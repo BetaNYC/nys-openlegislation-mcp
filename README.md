@@ -580,9 +580,11 @@ What each event can link:
 | Assembly committee meeting | agenda and committee vote, from the copy of nyassembly.gov | not linked: the Assembly's video page, nyassembly.gov/av/ |
 | Assembly public hearing | notice on nyassembly.gov | Granicus link from the committee's hearings page, when it has one |
 | Joint hearing (both chambers) | one event, `chamber: "joint"`, `chambers: ["senate", "assembly"]`, found whether you ask for either chamber; notice on nyassembly.gov and the Senate's transcript when its title matches | Granicus link from the Assembly committee's hearings page, when it has one |
-| Senate floor, committee meeting, hearing | transcript, agenda (with time and room), floor calendar, vote | not linked (below) |
+| Senate floor, committee meeting, hearing | transcript, agenda (with time and room), floor calendar, vote | YouTube link in `machine_transcripts`, where BetaNYC has made a machine transcript of the video (below) |
 
-Senate video is not linked yet. The Open Legislation API has no video, and nysenate.gov answers a
+Senate video is linked only where BetaNYC has made a machine transcript of it: the link opens where
+that part of the text starts, up to about half a minute before the words. For any other Senate event
+the answer says there is no link. The Open Legislation API has no video, and nysenate.gov answers a
 script with a bot challenge, so its pages are not read. An optional lookup of candidate videos from
 the YouTube Data API is built but **off by default**; it runs only when `NYS_SENATE_VIDEO=youtube`,
 `YOUTUBE_API_KEY` and `NYS_SENATE_YOUTUBE_CHANNEL_ID` are all set, and BetaNYC has not turned it on

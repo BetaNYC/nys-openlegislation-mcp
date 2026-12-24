@@ -73,7 +73,11 @@ test("find_video_by_date, Senate floor day: the machine transcript is listed apa
   const p = payload(r);
   assert.equal(p.events.length, 1, "the official floor event is unchanged");
   assert.ok(p.events[0].record.some((x) => x.what === "floor transcript (2027-01-06T11:00)"));
-  assert.ok(!JSON.stringify(p.events).includes("machine"), "machine text never mixes into the official events");
+  // The event points at the recording listed below, and never says its video is not linked (4.1.0 test).
+  assert.equal(p.events[0].video_status, "see machine_transcripts");
+  assert.match(p.events[0].where_video_lives, /machine_transcripts in this answer links Senate video/);
+  assert.ok(!/No link to this Senate video/.test(JSON.stringify(p.events)));
+  assert.deepEqual(p.events[0].video, [], "machine evidence never mixes into the official event's own links");
   assert.deepEqual(ids(p), ["yt:fixtureSen1"]);
   const m = p.machine_transcripts[0];
   assert.equal(m.label, "machine transcript");

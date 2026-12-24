@@ -136,8 +136,8 @@ import {
   OTHER_BILL_NOTE,
   type Limits,
 } from "./billDiscussion.js";
-import { findBillVideo, findVideoByDate, VIDEO_RULES_NOTE, type VideoEvent, type LocalType } from "./videoFinder.js";
-import { machineBillMentions, machineCountLine, machineImportedAt, machineNote, machinePossibleLine, machineSourceLine, machineTranscriptsOn, type MachineItem } from "./machineTranscripts.js";
+import { findBillVideo, findVideoByDate, NO_SENATE_VIDEO_LINK, SENATE_VIDEO_IN_MACHINE, SENATE_VIDEO_WHERE, VIDEO_RULES_NOTE, type VideoEvent, type LocalType } from "./videoFinder.js";
+import { FINDER_KIND, machineBillMentions, machineCountLine, machineImportedAt, machineNote, machinePossibleLine, machineSourceLine, machineTranscriptsOn, type MachineItem } from "./machineTranscripts.js";
 import { YOUTUBE_SOURCE_LINE } from "./senateVideo.js";
 import { findRemarks } from "./remarks.js";
 import { seatsIn, senateCommittees, billCounts, assemblyParts } from "./memberProfile.js";
@@ -1562,7 +1562,7 @@ async function videoAnswer(
     ];
     const foot = [...lines, ...counts, CAVEAT];
     const body = {
-      ...payload, notes,
+      ...payload, events: payload.events.map((e) => withMachineVideo(e, items)), notes,
       ...(items.length || more ? { machine_transcripts: items } : {}),
       ...(maybe.length || maybeMore ? { machine_transcripts_possible: maybe } : {}),
       betanyc: { video: VIDEO_RULES_NOTE, machine_transcripts: machineNote(items, more, kind) },
@@ -1582,6 +1582,18 @@ async function videoAnswer(
     text = build(shrink(machine.slice(0, k), 100, 1), machineMore + machine.length - k, [], possibleMore + possible.length);
   }
   return { content: [{ type: "text", text }] };
+}
+
+/** An event never says its Senate video is not linked beside a machine transcript that links it
+ * (4.1.0 test): with a recording of the same day and kind listed, it points there. */
+function withMachineVideo(e: VideoEvent, items: MachineItem[]): VideoEvent {
+  if (!e.where_video_lives?.includes(SENATE_VIDEO_WHERE)) return e;
+  const here = items.some((i) => i.sitting.event_date === e.date && FINDER_KIND[i.sitting.kind] === e.kind && i.sitting.chambers.includes("senate"));
+  if (!here) return e;
+  return {
+    ...e, video_status: "see machine_transcripts", where_video_lives: e.where_video_lives.replace(SENATE_VIDEO_WHERE, SENATE_VIDEO_IN_MACHINE),
+    missing: e.missing.filter((x) => x !== NO_SENATE_VIDEO_LINK && x !== "No link to this hearing's video."),
+  };
 }
 
 /** The finder's "nothing found" sentences, said of the official records when machine

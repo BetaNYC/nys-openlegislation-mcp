@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [4.1.0] - 2026-12-23
 
+### Fixed
+
+- **Machine transcripts, from the test of 4.1.0 before release** (#192). (1) A speaker's turn of up
+  to 22 minutes was one segment, so its link could open minutes before the words (S10642: almost 6).
+  The export now cuts turns longer than 30 seconds at the speech engine's own word times, at a
+  sentence end or a pause, never inside a bill number (`cut_turn` in
+  `pipeline/audio/export_transcripts.py`). (2) `find_bill_video` took vote counts as bill numbers
+  ("ayes 59, nays 1", heard as "59, a .s. 1", was S1) and the start of a broken number as the whole
+  ("s 46 49" was S46). Counts are no longer matches; broken numbers are possible matches only.
+  (3) A Senate event no longer says its video is not linked when `machine_transcripts` in the same
+  answer links that day's recording.
+
 ### Added
 
 - **Assembly archive: hearings and events by default, loud failures, disk headroom, data key**

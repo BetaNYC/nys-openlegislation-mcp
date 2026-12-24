@@ -351,7 +351,8 @@ const isNotFound = (a) => !a.isError && body(a)?.result === "not_found_in_local_
 /** The source ids of an answer's machine transcripts, sorted. */
 const machineIds = (a) => (body(a)?.machine_transcripts ?? []).map((m) => m.recording?.source_id).sort().join(",");
 /** Every machine transcript in an answer is labeled, and no official event mentions one. */
-const labeled = (a) => (body(a)?.machine_transcripts ?? []).every((m) => m.label === "machine transcript") && !JSON.stringify(body(a)?.events ?? []).includes("machine");
+const labeled = (a) => (body(a)?.machine_transcripts ?? []).every((m) => m.label === "machine transcript") &&
+  !/machine transcript|youtube\.com|SPEAKER_/.test(JSON.stringify(body(a)?.events ?? [])); // an event may point to machine_transcripts, never hold its text or links
 /** The print numbers and sessions a local search returned. */
 const hits = (a) => (body(a)?.items ?? []).map((i) => `${i.result?.printNo}-${i.result?.session}`).sort().join(",");
 

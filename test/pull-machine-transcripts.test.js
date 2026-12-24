@@ -88,6 +88,22 @@ test("a damaged file, and an older generation, write nothing (exit 3)", { skip }
   assert.equal(count(db), 2, "the transcripts already there stay");
 });
 
+// Linux only: Mac tar never shows the twins, so there the test would prove nothing.
+const skipOnMac = skip || (process.platform === "darwin" ? "Mac tar hides ._ files" : false);
+test("hidden ._ twins from a Mac's tar are left out", { skip: skipOnMac }, () => {
+  const generation = "mt-2027-02-07-eeeeeee";
+  const dir = release("mac", generation, ["mtPull00001"], "2027-02-07");
+  writeFileSync(join(dir, `._${generation}`), "x");
+  writeFileSync(join(dir, generation, "._manifest.json"), "x");
+  const tar = join(dir, "machine-transcripts.tar.gz");
+  execFileSync("tar", ["-czf", tar, "-C", dir, `._${generation}`, generation]);
+  writeFileSync(`${tar}.sha256`, `${createHash("sha256").update(readFileSync(tar)).digest("hex")}  machine-transcripts.tar.gz\n`);
+  const db = corpus("mac.db");
+  const r = run("--db", db, "--from-dir", dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(count(db), 1);
+});
+
 test("no database, or none named, is a usage error (exit 2)", () => {
   assert.equal(run("--from-dir", tmp).status, 2);
   assert.equal(run("--db", join(tmp, "missing.db"), "--from-dir", tmp).status, 2);

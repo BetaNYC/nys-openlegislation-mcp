@@ -60,8 +60,9 @@ All four match: done. Keep the previous corpus file in the data folder until the
      first, never copy over another file).
    - Code: install the previous server version (the one you wrote down) the same way it was
      deployed.
-   - Restart the server so it opens the previous file. A server that is not restarted keeps the
-     file it opened.
+   - Restart the server, for the previous code. (For the data alone no restart is needed: a server
+     newer than 4.1.0 opens the previous file at its next tool call. 4.1.0 and earlier keep the
+     file they opened until they are restarted.)
 3. **Read again.** `serverInfo.version` is the previous version; `about_data` names the previous
    generation; the historical record matches.
    The known new record is expected to be missing or older now.

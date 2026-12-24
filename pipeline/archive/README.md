@@ -1,6 +1,6 @@
 # Media archive: New York State Assembly video (Granicus)
 
-Report generated 2026-12-20. Last revised 2026-12-22.
+Report generated 2026-12-20. Last revised 2026-12-24.
 
 The Assembly publishes its floor sessions, public hearings and events on Granicus
 (`nystateassembly.granicus.com`). Each clip there has an MP3, an MP4, captions, timed index points
@@ -16,8 +16,20 @@ folder per clip, so the record survives an outage and we never download the same
 | 7 | Events (budget conference committees, press conferences) | 400 | 2005–2026 | about 270 |
 
 Audio alone is about 480 GB; video about 4.3 TB. Captions exist for most years back to 2007; the
-newest clips get them a few days later, so the script marks those `pending` and re-checks them on
-the next run.
+newest clips get them a few days later, so the script marks those `pending` and asks again later:
+about once a day for a clip up to 30 days old (New York date), once every 30 days for an older one
+(most of those, 2005 and 2006 above all, never had captions). The long wait needs the site's own
+answer that there are none, which is a WebVTT file with no timed lines; after an error it asks
+again in about a day, then after 2, 4 and so on up to 30 days while the errors go on
+(`captions_errors` counts them). If the site refuses captions (a 429, or a 403 for three clips in a row) the
+run stops, and later runs leave captions alone for about a day (`STATE_DIR/captions-refused` has
+the time) while they go on with audio and video. Refused agendas are left alone the same way
+(`STATE_DIR/agendas-refused`). In `media.json`, `captions_checked` is the last time asked and `captions_answer` is
+`yes`, `none` or the error. Anything that is not WebVTT is never saved as captions, and one saved
+that way earlier is fetched again (the old file stays as `captions-not-valid.txt`). An agenda that
+fails is tried again in about a day too, and never holds up the audio or video. A holding run (below) fetches audio
+and video the main archive lacks; it does not re-check captions, so those wait for the next run
+that can write to the main archive.
 
 MP3 and video lengths agree within 0–4 seconds on the 11 clips checked (older clips run about 4
 seconds longer). A matching length does not prove a matching start, so any work that ties audio
@@ -72,7 +84,7 @@ A job setting such as `VIEWS=6` leaves out hearings and events. Check the instal
 | Exit | Meaning | What `run_archive.sh` does |
 |---|---|---|
 | 0 | Done (or `LIMIT` reached) | Next phase |
-| 3 | Refused: a 429, a 403 on a page, or three media 403s in a row | Waits `BLOCK_WAIT`, at most `MAX_BLOCKS` times, then exits 3 |
+| 3 | Refused: a 429, a 403 on a page, or three 403s in a row on media or on captions | Waits `BLOCK_WAIT`, at most `MAX_BLOCKS` times, then exits 3 |
 | 4 | Low disk (below) | Exits 4 at once |
 | 5 | A listing failed to load, or was empty for a view known to have clips (6, 8, 7, or any view with an earlier non-empty listing), or under half as long as the last good one. That view is skipped and its listing is saved as `….rejected.json`, never as the snapshot | Retries `MAX_TRIES` times, then exits 5 |
 | 6 | Some clips failed; the others were saved | Retries `MAX_TRIES` times, then goes on to the video pass and ends with 6 |
@@ -82,8 +94,8 @@ A job setting such as `VIEWS=6` leaves out hearings and events. Check the instal
 A STOP file ends the run after the current clip (or before the first listing) and keeps its
 status (6 if a clip had failed). The runner sees the used STOP file and stops too, whatever the
 exit code; a STOP file that appears while the runner waits to retry ends it as well. The
-runner's exit keeps the worst status of the night: a later good phase or a stop never hides a
-failure.
+runner's exit keeps the worst status a phase ended with: a later good phase or a stop never hides
+a failure. A retry that succeeds clears the error it retried.
 
 Every run logs one line per view, `view 6: found 1702, saved 3, skipped 1698, failed 1`, and
 writes the same counts and the failed clip ids to `STATE_DIR/last-run.json`.

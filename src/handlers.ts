@@ -122,6 +122,7 @@ import {
   localMemberBills,
   localHasBills,
   sessionOf,
+  withCorpus,
 } from "./db.js";
 import { assemblySourceLines, assemblyTranscriptKey, NO_ASSEMBLY_COPY } from "./assemblyTranscripts.js";
 import {
@@ -557,10 +558,10 @@ function fitList(
   return withK(lo);
 }
 
-/** Every tool call. A data answer over ANSWER_BUDGET is cut by capAnswer, the backstop (#76);
+/** Every tool call. All its questions to the local corpus read one file (withCorpus, #231). A data answer over ANSWER_BUDGET is cut by capAnswer, the backstop (#76);
  * BetaNYC's shared tools (whats_changed, about_betanyc, about_data) page their own answers. */
 export async function callTool(apiKey: ApiKey, name: string, args: unknown): Promise<CallToolResult> {
-  const r = await callToolUncapped(apiKey, name, args);
+  const r = await withCorpus(() => callToolUncapped(apiKey, name, args));
   return betanyc.handles(name) ? r : capAnswer(name, r);
 }
 

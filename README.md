@@ -387,7 +387,7 @@ scripts/pull-corpus.sh                       # newest release into data/
 scripts/pull-corpus.sh --data-dir /srv/corpus # another folder; point NYS_CORPUS_DB at /srv/corpus/corpus.db
 ```
 
-It downloads into a staging folder inside the data folder (on the same disk, never `/tmp`), checks the compressed and the decompressed SHA-256, runs `PRAGMA quick_check`, and refuses a build older than the one in place or one that fails the freshness check. It saves the file as `corpus-<build_id>.db` with its manifest beside it, and points the `corpus.db` symlink at it in one rename. The first time, a `corpus.db` that is a regular file is moved to `corpus-legacy-<date>.db`. Each corpus file has its own `-wal` and `-shm` names, so a leftover from the old one never meets the new one. Restart the server afterwards so it opens the new file.
+It downloads into a staging folder inside the data folder (on the same disk, never `/tmp`), checks the compressed and the decompressed SHA-256, runs `PRAGMA quick_check`, and refuses a build older than the one in place or one that fails the freshness check. It saves the file as `corpus-<build_id>.db` with its manifest beside it, and points the `corpus.db` symlink at it in one rename. The first time, a `corpus.db` that is a regular file is moved to `corpus-legacy-<date>.db`. Each corpus file has its own `-wal` and `-shm` names, so a leftover from the old one never meets the new one. A running server picks the new file up by itself within a few seconds, at its next tool call: a call already running finishes on the old file, and a file that will not open or has no bills is refused, with a line on stderr. Versions before that change (4.1.0 and earlier) must be restarted.
 
 | Flag | What it does |
 |---|---|
@@ -405,7 +405,7 @@ Exit codes: `0` installed, already current, or a dry run passed; `1` a check fai
 The previous corpus stays in the data folder; older ones move to `data/.trash/`, which nothing empties for you. Each is about 1.1 GB, so empty `.trash/` when you no longer need those copies. To go back one build, point the symlink back (the same single rename the script uses). The `build_id` already starts with `corpus-`, so the file is `<build_id>.db`; the command refuses a file that is not there:
 
 ```bash
-node scripts/lib/corpus-release.js swap data/corpus.db <previous build_id>.db   # e.g. corpus-2026-12-21-abc1234.db; then restart the server
+node scripts/lib/corpus-release.js swap data/corpus.db <previous build_id>.db   # e.g. corpus-2026-12-21-abc1234.db; restart a server of version 4.1.0 or earlier
 ```
 
 The next `pull-corpus.sh` moves forward again to the newest release (it reuses the file already there if it matches).

@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `scripts/load-assembly-pages.js` puts saved nyassembly.gov bill pages into the corpus through the
   same parser and writer the nightly build uses, and `corpus-build.yml` takes them from an
   `asm-pages-*` release when run by hand with `assembly_pages`.
+- **A new local corpus is used without a restart** (#231). When `scripts/pull-corpus.sh` swaps in a
+  newer file, the server opens it at the next tool call (it looks at most every 2 seconds). A call
+  already running finishes on the file it started with, and the old file is closed after its last
+  call, so its disk space can be freed. A file that will not open, or has lost its bills or sync
+  dates, is refused with one line on stderr, and the server goes on with the file it has.
 
 ### Fixed
 

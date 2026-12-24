@@ -2,7 +2,12 @@
 # scripts/pull-corpus.sh
 #
 # Download the newest `corpus-*` data release, check it, and swap it in atomically (#90).
-# The repository is public, so this needs no API key.
+# The repository and data.beta.nyc are public, so this needs no API key.
+#
+# Two places have the file (#232): https://data.beta.nyc/mcp/nys-corpus/ (BetaNYC's own copy of
+# the newest release) and the GitHub releases. GitHub says which release is newest and what its
+# checksums are; the big file comes from data.beta.nyc when it has that release, else from GitHub.
+# If GitHub does not answer, data.beta.nyc alone is enough. Every check below is the same for both.
 #
 #   1. Ask the GitHub API for the newest published, non-draft, non-prerelease release tagged
 #      corpus-YYYY-MM-DD-<sha7> (https://docs.github.com/en/rest/releases/releases#list-releases).
@@ -20,7 +25,7 @@
 #
 # Usage:
 #   scripts/pull-corpus.sh [--data-dir DIR] [--release TAG] [--from-dir DIR] [--repo OWNER/NAME]
-#                          [--dry-run] [--allow-stale]
+#                          [--source auto|site|github] [--site URL] [--dry-run] [--allow-stale]
 #
 #   --data-dir DIR     Folder holding corpus.db (default: data/ in this clone). Point the server's
 #                      NYS_CORPUS_DB at DIR/corpus.db if you change it.
@@ -29,6 +34,9 @@
 #   --from-dir DIR     Take manifest.json and the .zst from a local folder instead of GitHub
 #                      (tests, and trying a build before it is published).
 #   --repo OWNER/NAME  Repository to read releases from (default BetaNYC/nys-openlegislation-mcp).
+#   --source WHERE     auto (default): both places, as above. github: only GitHub. site: only
+#                      data.beta.nyc. With --release or --repo, auto means github.
+#   --site URL         Another folder with a latest.json like data.beta.nyc's.
 #   --dry-run          Download and check everything, then stop: corpus.db and the data folder's
 #                      corpus files are not touched.
 #   --allow-stale      Install even if the freshness check fails (the build workflow uses this to
@@ -59,7 +67,10 @@ FRESHNESS="${PULL_CORPUS_FRESHNESS_SCRIPT:-$ROOT/scripts/check-freshness.js}"
 DATA_DIR="$ROOT/data"
 RELEASE=""
 FROM_DIR=""
-REPO="BetaNYC/nys-openlegislation-mcp"
+DEFAULT_REPO="BetaNYC/nys-openlegislation-mcp"
+REPO="$DEFAULT_REPO"
+WHERE="auto"
+SITE="https://data.beta.nyc/mcp/nys-corpus"
 DRY_RUN=0
 ALLOW_STALE=0
 
@@ -76,6 +87,10 @@ while [ $# -gt 0 ]; do
     --from-dir=*) FROM_DIR="${1#*=}"; shift ;;
     --repo) [ $# -ge 2 ] || die 2 "--repo needs OWNER/NAME"; REPO="$2"; shift 2 ;;
     --repo=*) REPO="${1#*=}"; shift ;;
+    --source) [ $# -ge 2 ] || die 2 "--source needs auto, site or github"; WHERE="$2"; shift 2 ;;
+    --source=*) WHERE="${1#*=}"; shift ;;
+    --site) [ $# -ge 2 ] || die 2 "--site needs a URL"; SITE="$2"; shift 2 ;;
+    --site=*) SITE="${1#*=}"; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --allow-stale) ALLOW_STALE=1; shift ;;
     -h|--help) sed -n '2,/^set -euo/p' "$0" | sed -e '$d' -e 's/^# \{0,1\}//'; exit 0 ;;
@@ -86,6 +101,12 @@ done
 case "$REPO" in */*) ;; *) die 2 "--repo must be OWNER/NAME" ;; esac
 if [ -n "$RELEASE" ]; then
   case "$RELEASE" in corpus-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*) ;; *) die 2 "--release must be a corpus-YYYY-MM-DD-<sha7> tag" ;; esac
+fi
+case "$WHERE" in auto|site|github) ;; *) die 2 "--source must be auto, site or github" ;; esac
+SITE="${SITE%/}"
+if [ -n "$RELEASE" ] || [ "$REPO" != "$DEFAULT_REPO" ]; then
+  [ "$WHERE" != site ] || die 2 "--source site has only the newest release of $DEFAULT_REPO"
+  WHERE=github
 fi
 if [ -n "$FROM_DIR" ] && [ -n "$RELEASE" ]; then die 2 "use --from-dir or --release, not both"; fi
 
@@ -143,32 +164,75 @@ download() {
   curl -fsSL --retry 3 --retry-delay 5 -H "User-Agent: nys-openlegislation-mcp-pull-corpus" -o "$2" "$1"
 }
 
+field() { node -e 'const v=JSON.parse(process.argv[1])[process.argv[2]];process.stdout.write(v==null?"":String(v))' "$1" "$2"; }
+
+# From data.beta.nyc. A site that is down must not hold us up for long: GitHub has the same file.
+site_get() {
+  # $1 = file name in the folder, $2 = output file
+  curl -fsSL --retry 1 --retry-delay 2 --connect-timeout 10 --speed-limit 10000 --speed-time 30 \
+    -H "User-Agent: nys-openlegislation-mcp-pull-corpus" -o "$2" "$SITE/$1"
+}
+SITE_TAG=""
+site_look() {
+  # Sets SITE_TAG to the release the site has, with its manifest in $STAGE/site-manifest.json.
+  local pick
+  if ! site_get latest.json "$STAGE/latest.json" 2> /dev/null; then log "$SITE did not answer"; return 1; fi
+  if ! pick="$(helper site-latest "$STAGE/latest.json" 2> /dev/null)"; then log "$SITE has no usable latest.json"; return 1; fi
+  if ! site_get "$(field "$pick" manifest)" "$STAGE/site-manifest.json" 2> /dev/null; then log "$SITE has no manifest for $(field "$pick" tag)"; return 1; fi
+  SITE_TAG="$(field "$pick" tag)"
+}
+# From GitHub. Sets TAG, ZST_URL and ZST_DIGEST, with the manifest in $MANIFEST. Returns the exit
+# code this script would stop with, and the reason in $WHY.
+WHY=""
+github_look() {
+  local releases="$STAGE/releases.json" pick
+  if [ -n "$RELEASE" ]; then
+    if ! api "/releases/tags/$RELEASE" "$STAGE/one.json"; then WHY="could not read release $RELEASE from github.com/$REPO"; return 6; fi
+    node -e 'const fs=require("fs");fs.writeFileSync(process.argv[2],JSON.stringify([JSON.parse(fs.readFileSync(process.argv[1],"utf8"))]))' "$STAGE/one.json" "$releases"
+  else
+    if ! api "/releases?per_page=100" "$releases"; then WHY="could not list the releases of github.com/$REPO"; return 6; fi
+  fi
+  if ! pick="$(helper latest-release "$releases")"; then
+    WHY="no published corpus-* release with a manifest.json and a .db.zst in github.com/$REPO${RELEASE:+ (tag $RELEASE)}"; return 3
+  fi
+  if ! download "$(field "$pick" manifest_url)" "$MANIFEST"; then WHY="could not download manifest.json of $(field "$pick" tag)"; return 6; fi
+  TAG="$(field "$pick" tag)"
+  ZST_URL="$(field "$pick" zst_url)"
+  ZST_DIGEST="$(field "$pick" zst_digest)"
+  log "newest release: $TAG (published $(field "$pick" published_at))"
+}
+
 MANIFEST="$STAGE/manifest.json"
+SOURCE=""
+TAG=""
+ZST_URL=""
+ZST_DIGEST=""
 if [ -n "$FROM_DIR" ]; then
   [ -f "$FROM_DIR/manifest.json" ] || die 3 "no manifest.json in $FROM_DIR"
   cp "$FROM_DIR/manifest.json" "$MANIFEST" || die 7 "cannot copy the manifest"
   SOURCE="$FROM_DIR"
-  ZST_DIGEST=""
 else
-  RELEASES="$STAGE/releases.json"
-  if [ -n "$RELEASE" ]; then
-    api "/releases/tags/$RELEASE" "$STAGE/one.json" || die 6 "could not read release $RELEASE from github.com/$REPO"
-    node -e 'const fs=require("fs");fs.writeFileSync(process.argv[2],JSON.stringify([JSON.parse(fs.readFileSync(process.argv[1],"utf8"))]))' "$STAGE/one.json" "$RELEASES"
+  if [ "$WHERE" != github ]; then site_look || true; fi
+  if [ "$WHERE" = site ]; then
+    [ -n "$SITE_TAG" ] || die 6 "could not read the newest release from $SITE"
   else
-    api "/releases?per_page=100" "$RELEASES" || die 6 "could not list the releases of github.com/$REPO"
+    set +e
+    github_look
+    rc=$?
+    set -e
+    if [ "$rc" -ne 0 ]; then
+      [ -n "$SITE_TAG" ] || die "$rc" "$WHY"
+      log "$WHY; using $SITE"
+    elif [ -n "$SITE_TAG" ] && [ "$SITE_TAG" != "$TAG" ]; then
+      log "$SITE has $SITE_TAG, not the newest; using GitHub"
+      SITE_TAG=""
+    fi
   fi
-  set +e
-  PICK="$(helper latest-release "$RELEASES")"
-  rc=$?
-  set -e
-  [ "$rc" -eq 0 ] || die 3 "no published corpus-* release with a manifest.json and a .db.zst in github.com/$REPO${RELEASE:+ (tag $RELEASE)}"
-  field() { printf '%s' "$PICK" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const v=JSON.parse(s)[process.argv[1]];process.stdout.write(v==null?"":String(v))})' "$1"; }
-  TAG="$(field tag)"
-  ZST_URL="$(field zst_url)"
-  ZST_DIGEST="$(field zst_digest)"
-  log "newest release: $TAG (published $(field published_at))"
-  download "$(field manifest_url)" "$MANIFEST" || die 6 "could not download manifest.json of $TAG"
-  SOURCE=""
+  if [ -z "$ZST_URL" ]; then # only the site answered
+    TAG="$SITE_TAG"
+    mv "$STAGE/site-manifest.json" "$MANIFEST" || die 7 "cannot move the manifest"
+    log "newest release on $SITE: $TAG"
+  fi
 fi
 
 mget() { helper manifest-get "$MANIFEST" "$1"; }
@@ -213,16 +277,32 @@ else
 fi
 
 # ─── 3. Download, check, decompress, check ──────────────────────────────────
+sha256() { node -e 'const h=require("crypto").createHash("sha256");require("fs").createReadStream(process.argv[1]).on("data",d=>h.update(d)).on("end",()=>process.stdout.write(h.digest("hex"))).on("error",e=>{console.error(e.message);process.exit(1)})' "$1"; }
+
 ZST="$STAGE/$ZST_NAME"
 if [ -n "$SOURCE" ]; then
   [ -f "$SOURCE/$ZST_NAME" ] || die 3 "no $ZST_NAME in $SOURCE"
   cp "$SOURCE/$ZST_NAME" "$ZST" || die 7 "cannot copy $ZST_NAME into $STAGE"
 else
-  log "downloading $ZST_NAME"
-  download "$ZST_URL" "$ZST" || die 6 "could not download $ZST_NAME"
+  got=""
+  if [ -n "$SITE_TAG" ]; then
+    log "downloading $ZST_NAME from $SITE"
+    if ! site_get "$ZST_NAME" "$ZST"; then
+      [ -n "$ZST_URL" ] || die 6 "could not download $ZST_NAME from $SITE, and GitHub did not answer"
+      log "that did not work; using GitHub"
+    else
+      got="$(sha256 "$ZST")" || die 7 "cannot read $ZST"
+      if [ "$got" != "$ZST_SHA" ] && [ -n "$ZST_URL" ]; then
+        log "the file from $SITE does not match its SHA-256; using GitHub"
+        got=""
+      fi
+    fi
+  fi
+  if [ -z "$got" ]; then
+    log "downloading $ZST_NAME from GitHub"
+    download "$ZST_URL" "$ZST" || die 6 "could not download $ZST_NAME"
+  fi
 fi
-
-sha256() { node -e 'const h=require("crypto").createHash("sha256");require("fs").createReadStream(process.argv[1]).on("data",d=>h.update(d)).on("end",()=>process.stdout.write(h.digest("hex"))).on("error",e=>{console.error(e.message);process.exit(1)})' "$1"; }
 
 got="$(sha256 "$ZST")" || die 7 "cannot read $ZST"
 [ "$got" = "$ZST_SHA" ] || die 1 "$ZST_NAME has SHA-256 $got, the manifest says $ZST_SHA; nothing changed"

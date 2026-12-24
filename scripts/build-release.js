@@ -28,7 +28,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { makeBuildId, tagNames, readSyncState, rowCounts, sha256File, validateManifest, MANIFEST_FORMAT, ZSTD_LONG } from "./lib/corpus-release.js";
+import { makeBuildId, tagNames, readSyncState, rowCounts, sessionDaysOf, sha256File, validateManifest, MANIFEST_FORMAT, ZSTD_LONG } from "./lib/corpus-release.js";
 import { nyStamp, nyWallTime } from "./lib/ny-time.js";
 
 const fail = (msg, code = 1) => {
@@ -100,7 +100,7 @@ console.log(`build-release: copying ${resolve(src)} (VACUUM INTO)`);
 }
 
 // 2. Mode, build id, integrity, and what the manifest reports.
-let syncState, counts;
+let syncState, counts, sessionDays;
 {
   const copy = new Database(tmpPath);
   try {
@@ -116,6 +116,7 @@ let syncState, counts;
     if (!(integrity.length === 1 && integrity[0] === "ok")) throw new Error(`integrity_check failed: ${integrity.slice(0, 5).join("; ")}`);
     syncState = readSyncState(copy);
     counts = rowCounts(copy);
+    sessionDays = sessionDaysOf(copy);
   } catch (err) {
     copy.close();
     fail(`${err.message} (the unfinished copy is ${tmpPath})`);
@@ -138,6 +139,7 @@ const manifest = {
   schema_version: syncState.schema_version ?? null,
   sync_state: syncState,
   row_counts: counts,
+  session_days: sessionDays,
   files: {
     compressed: { name: zstName, sha256: await sha256File(zstPath), bytes: statSync(zstPath).size },
     raw: { name: rawName, sha256: await sha256File(rawPath), bytes: statSync(rawPath).size },

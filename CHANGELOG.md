@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `scripts/load-assembly-pages.js` puts saved nyassembly.gov bill pages into the corpus through the
   same parser and writer the nightly build uses, and `corpus-build.yml` takes them from an
   `asm-pages-*` release when run by hand with `assembly_pages`.
+- **More corpus builds on session days** (#232). On days the Legislature sits, `corpus-build.yml` also
+  starts every 3 hours from 10:10 am to 10:10 pm New York time. A first step (`scripts/extra-build.js`)
+  stops it on other days and when nothing changed. Old releases are now pruned by day (every build of
+  the newest 8 days, the last of each of 14 days, the first of each month), as 14 releases can now be
+  three days. `manifest.json` has a new key, `session_days`.
+- **`scripts/pull-corpus.sh` can take the file from data.beta.nyc** (#232), and falls back to GitHub when
+  that site is down, behind or sends a file that fails its checksum. `--source site|github` picks one.
 
 ### Fixed
 

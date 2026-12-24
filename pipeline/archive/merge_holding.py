@@ -177,7 +177,7 @@ def merge(nas, hold, apply=False):
         # The captions fields come from one side only, so an answer never gets the other's time.
         hc, nc = h.get("captions"), n.get("captions")
         held = not n or (hc == "yes" and (replaced or nc != "yes")) or (hc == nc == "pending" and later(h, n))
-        for k in ("captions", "captions_checked", "captions_answer"):
+        for k in ("captions", "captions_checked", "captions_answer", "captions_errors"):
             out.pop(k, None)
             if k in (h if held else n):
                 out[k] = (h if held else n)[k]

@@ -17,11 +17,14 @@ def has_cues(body):
 
 
 def state(folder):
-    """"ok", "missing", "bad" (read, and not WebVTT) or "unknown" (could not be read just now,
+    """"ok", "missing", "bad" (read, and not WebVTT with timed lines) or "unknown" (could not be read just now,
     e.g. a network share hiccup: never a reason to move or replace the file)."""
     try:
         with open(folder / "captions.vtt", "rb") as f:
-            return "ok" if is_vtt(f.read(16)) else "bad"
+            body = f.read(4096)  # the first timed line is near the top: no need for the whole file
+            if is_vtt(body) and not has_cues(body):
+                body += f.read()
+            return "ok" if has_cues(body) else "bad"
     except FileNotFoundError:
         return "missing"
     except OSError:

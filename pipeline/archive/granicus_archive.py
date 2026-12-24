@@ -516,8 +516,14 @@ def waited(since, hours):
 def captions_due(meta, date):
     """True when it is time to ask again for captions the site did not have last time. Without
     this wait every run asks again for every clip that has none, and those never finish. The long
-    wait needs the site's own answer that there are none; an error gets the short one."""
-    hours = RECHECK_HOURS
+    wait needs the site's own answer that there are none. An error gets the short one, doubled for
+    each error in a row (at most the long one), so clips that always fail, first in the list, can't
+    use up every day's tries and keep the later ones from being asked for."""
+    try:
+        errors = min(max(int(meta.get("captions_errors") or 0), 0), 10)
+    except (TypeError, ValueError):
+        errors = 0
+    hours = min(RECHECK_HOURS * 2 ** max(errors - 1, 0), RECHECK_OLD_HOURS)
     if meta.get("captions_answer") == "none":
         try:
             age = clock().astimezone(NEW_YORK).date() - datetime.strptime(date, "%Y-%m-%d").date()
@@ -544,7 +550,8 @@ def captions_refused(why):
 
 
 async def read_captions(ch, clip, folder, meta):
-    """Ask for a clip's captions once and note the answer in meta (the caller saves it).
+    """Ask for a clip's captions once and note the answer in meta (the caller saves it, also when
+    this raises Blocked).
     For a clip without captions the site answers 200 with a WebVTT header and no lines; only
     that counts as "none"."""
     try:
@@ -552,19 +559,13 @@ async def read_captions(ch, clip, folder, meta):
         status, body = c["status"], base64.b64decode(c["b64"])
     except Exception as e:
         status, body, answer = None, b"", f"error: {' '.join(str(e).split())[:200]}"
-    if status == 429:
-        captions_refused(f"429 on captions of c{clip}")
-    if status == 403:
-        CAPTIONS_REFUSED[0] += 1
-        if CAPTIONS_REFUSED[0] >= MAX_GONE:
-            captions_refused(f"403 on captions of {MAX_GONE} clips in a row, last c{clip}")
-    elif status:
-        CAPTIONS_REFUSED[0] = 0
     if status == 200 and caption_file.is_vtt(body):
         answer = "yes" if caption_file.has_cues(body) else "none"
     elif status:
         answer = f"error: HTTP {status}" + (", not a captions file" if status == 200 else "")
     saved = caption_file.state(folder)
+    if saved == "unknown":  # never write over a file we could not look at
+        answer = "error: the saved captions.vtt could not be read"
     if saved == "bad":  # an error message saved as captions
         os.replace(folder / "captions.vtt", folder / caption_file.BAD_NAME)
     if answer == "yes":
@@ -574,6 +575,18 @@ async def read_captions(ch, clip, folder, meta):
     keep = saved == "ok" or (saved == "unknown" and meta.get("captions") == "yes")
     meta["captions"] = "yes" if answer == "yes" or keep else "pending"
     meta["captions_answer"], meta["captions_checked"] = answer, now()
+    if answer in ("yes", "none"):
+        meta.pop("captions_errors", None)
+    else:
+        meta["captions_errors"] = int(meta.get("captions_errors") or 0) + 1
+    if status == 429:
+        captions_refused(f"429 on captions of c{clip}")
+    if status == 403:
+        CAPTIONS_REFUSED[0] += 1
+        if CAPTIONS_REFUSED[0] >= MAX_GONE:
+            captions_refused(f"403 on captions of {MAX_GONE} clips in a row, last c{clip}")
+    elif status:
+        CAPTIONS_REFUSED[0] = 0
 
 
 class AgendaFailed(Exception):
@@ -627,7 +640,12 @@ async def archive_clip(ch, view, row):
         write_atomic(folder / "index.json", json.dumps(cues, indent=1))
         meta["index_points"], meta["stream_url"] = len(cues), stream
         if ask:
-            await read_captions(ch, row["clip"], folder, meta)
+            try:
+                await read_captions(ch, row["clip"], folder, meta)
+            except Blocked:  # keep the page and the try, so this clip is not first in line again
+                meta["pages_fetched"] = now()
+                write_atomic(mpath, json.dumps(meta, indent=1))
+                raise
         else:
             meta.setdefault("captions", "pending")  # no check time: due as soon as captions can be asked for
         meta["pages_fetched"] = now()
@@ -637,7 +655,11 @@ async def archive_clip(ch, view, row):
         try:
             meta["agenda"] = await ch.download(f"{SITE}/AgendaViewer.php?view_id={view}&clip_id={row['clip']}",
                                                folder / "agenda", keep_ext=True)
-        except (Blocked, LowDisk):
+        except LowDisk:
+            raise
+        except Blocked:  # note the try, so the next runs get to the audio and video
+            meta["agenda_tried"] = now()
+            write_atomic(mpath, json.dumps(meta, indent=1))
             raise
         except Exception as e:
             agenda_error, meta["agenda_tried"] = f"{type(e).__name__} {e}", now()

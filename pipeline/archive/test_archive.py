@@ -664,7 +664,7 @@ class CaptionRechecks(Scratch):
         """30 clips whose captions are refused: one stop, then every file is saved."""
         rows = [(str(n), "Session", "Mar 07, 2005", "01h 00m") for n in range(100, 130)]
         self.assertEqual(self.asked(FROZEN, rows, (403, b""), rc=3), 3)
-        b = self.run_at(FROZEN + 6 * self.H, rows, (403, b""), visits=28)  # pages still saved, captions left alone
+        b = self.run_at(FROZEN + 6 * self.H, rows, (403, b""), visits=27)  # pages still saved, captions left alone
         self.assertEqual(b.asked, [])
         self.assertEqual(len(list(self.root.glob("sessions/*/*/audio.mp3"))), 30)
         b = self.run_at(FROZEN + 7 * self.H, rows, MEDIA="mp3,mp4")
@@ -682,11 +682,67 @@ class CaptionRechecks(Scratch):
         self.assertEqual((meta["captions"], (self.folder() / "captions.vtt").read_bytes()), ("yes", good))
         self.assertFalse((self.folder() / caption_file.BAD_NAME).exists())
 
+    def test_unreadable_captions_are_not_overwritten(self):
+        self.run_at(FROZEN, [self.OLD], "yes")
+        f = self.folder() / "captions.vtt"
+        f.write_text("WEBVTT\n\n00:00:09.000 --> 00:00:10.000\nMine\n")
+        before, meta = f.read_bytes(), {**self.meta(), "captions": "pending"}
+        with mock.patch.object(caption_file, "state", lambda d: "unknown"):
+            asyncio.run(ga.read_captions(FakeBrowser({}), "50", self.folder(), meta))
+        self.assertEqual((f.read_bytes(), meta["captions"]), (before, "pending"))
+        with mock.patch.object(ga, "clock", lambda: FROZEN + 20 * self.H):
+            self.assertTrue(ga.captions_due(meta, "2005-03-07"))
+
+    def test_clips_that_always_fail_do_not_block_the_later_ones(self):
+        """Clips 1-3 always answer 403; clip 4 has captions. It must get its turn."""
+        rows = [(str(n), "Session", "Mar 07, 2005", "01h 00m") for n in (1, 2, 3, 4)]
+        self.configure(VIEWS="6")
+        b_page, asked = "/videos/4/", []
+
+        def browser():
+            b = FakeBrowser({"6": listing(rows)})
+            real = b.fetch_text
+
+            async def fetch_text(path):
+                asked.append(path)
+                return await real(path) if b_page in path else {"status": 403, "b64": ""}
+
+            b.fetch_text = fetch_text
+            return b
+
+        for hour in range(0, 61, 5):
+            with mock.patch.object(ga, "clock", lambda: FROZEN + hour * self.H):
+                self.run_main(browser())
+        m = json.loads(next(self.root.glob("sessions/*/*-c4/media.json")).read_text())
+        self.assertEqual(m["captions"], "yes")
+        self.assertLessEqual(len(asked), 10)
+
+    def test_error_wait_doubles_and_resets(self):
+        for hours, due in ((0, 1), (19, 0), (20, 1), (59, 0), (60, 1), (139, 0), (140, 1)):
+            with self.subTest(hours=hours):
+                self.assertEqual(self.asked(FROZEN + hours * self.H, [self.OLD], (503, b"")), due)
+        self.assertEqual(self.meta()["captions_errors"], 4)
+        self.assertEqual(self.asked(FROZEN + 300 * self.H, [self.OLD]), 1)
+        self.assertNotIn("captions_errors", self.meta())
+        with mock.patch.object(ga, "clock", lambda: FROZEN):
+            m = {"captions_answer": "error", "captions_checked": (FROZEN - 30 * self.D).isoformat()}
+            for n in (50, 10 ** 9, "x", -4):
+                self.assertTrue(ga.captions_due({**m, "captions_errors": n}, "2005-03-07"), n)
+
+    def test_refused_agenda_does_not_hold_up_the_video(self):
+        self.run_at(FROZEN, [self.OLD], MEDIA="mp3")
+        bad = {"AgendaViewer": ga.Blocked("429")}
+        self.run_at(FROZEN + self.H, [self.OLD], agenda=True, fail=bad, rc=3, MEDIA="mp3")
+        self.run_at(FROZEN + 7 * self.H, [self.OLD], agenda=True, fail=bad, MEDIA="mp3,mp4")
+        self.assertIn("mp4", self.meta()["files"])
+
     def test_caption_file_states(self):
         d = self.tmp
         self.assertEqual(caption_file.state(d), "missing")
-        (d / "captions.vtt").write_bytes(b"\xef\xbb\xbfWEBVTT\n")
-        self.assertEqual(caption_file.state(d), "ok")
+        (d / "captions.vtt").write_bytes(b"\xef\xbb\xbfWEBVTT\n\n" + b"NOTE long\n" * 900 + b"00:00:20.180 --> 00:00:23.583\nHi\n")
+        self.assertEqual(caption_file.state(d), "ok")  # the first timed line is past the first read
+        (d / "captions.vtt").write_bytes(b"WEBVTT\n\n")
+        self.assertEqual(caption_file.state(d), "bad")
         (d / "captions.vtt").write_text("Failed to connect to database")
         self.assertEqual(caption_file.state(d), "bad")
         with mock.patch.object(caption_file, "open", side_effect=OSError("share"), create=True):
@@ -733,6 +789,8 @@ class CaptionRechecks(Scratch):
         status, m, d = self.merged(yes, yes, bad, good)
         self.assertEqual((status, m["captions"], (d / "captions.vtt").read_text()), (0, "yes", good))
         self.assertEqual((d / caption_file.BAD_NAME).read_text(), bad)
+        status, m, d = self.merged(yes, yes, "WEBVTT\n\n", good)  # a header with no lines is not captions
+        self.assertEqual((status, (d / "captions.vtt").read_text()), (0, good))
         status, m, d = self.merged(yes, yes, good, bad)
         self.assertEqual((status, (d / "captions.vtt").read_text()), (0, good))
         status, m, d = self.merged({}, yes, None, bad)

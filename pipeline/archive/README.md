@@ -19,8 +19,9 @@ Audio alone is about 480 GB; video about 4.3 TB. Captions exist for most years b
 newest clips get them a few days later, so the script marks those `pending` and asks again later:
 about once a day for a clip up to 30 days old (New York date), once every 30 days for an older one
 (most of those, 2005 and 2006 above all, never had captions). The long wait needs the site's own
-answer that there are none, which is a WebVTT file with no timed lines; after any error it asks
-again in about a day. If the site refuses captions (a 429, or a 403 for three clips in a row) the
+answer that there are none, which is a WebVTT file with no timed lines; after an error it asks
+again in about a day, then after 2, 4 and so on up to 30 days while the errors go on
+(`captions_errors` counts them). If the site refuses captions (a 429, or a 403 for three clips in a row) the
 run stops, and later runs leave captions alone for about a day (`STATE_DIR/captions-refused` has
 the time) while they go on with audio and video. In `media.json`, `captions_checked` is the last time asked and `captions_answer` is
 `yes`, `none` or the error. Anything that is not WebVTT is never saved as captions, and one saved

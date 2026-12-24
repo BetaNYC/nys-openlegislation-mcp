@@ -371,7 +371,7 @@ class Export(unittest.TestCase):
 
     def test_a_cut_never_falls_inside_a_bill_number(self):
         for before, after in [("10", ",642"), ("Print", "10642"), ("number", "eleven"), ("thousand", "six"), ("S", "-1242A"),
-                              ("S.", "1234"), ("No.", "12"), ("Senate", "bill"), ("long", "-term")]:
+                              ("S.", "1234"), ("No.", "12"), ("Senate", "bill"), ("long", "-term"), ("1086", "D"), ("hundred", "and"), ("642", "A.")]:
             self.assertFalse(ex.can_cut(before, after), (before, after))
         for before, after in [("reading.", "Senator"), ("yes", "Thank"), ("agenda", "The")]:
             self.assertTrue(ex.can_cut(before, after), (before, after))

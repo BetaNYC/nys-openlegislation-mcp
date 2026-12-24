@@ -47,7 +47,7 @@ recordings.push(
   ["mtBroke0001", "2027-02-17", "Senate print 41 36 20 by Senator Ortt. Assembly number 13 325 is substituted. Senate bill 43 3rd reading. Senate Print 70-53 by Senator Webb. Assembly number 17 ,0006C, Budget Bill. Senate Bill 44-2027."],
   ["mtAyes00001", "2027-02-15", "Voting in the negative, Senator Weik. I-S-57, A-S-1. I.S. 58."],
   ["mtTally0001", "2027-02-18", "Voting in the negative, Senator Walczyk. I ask 59, a .s. 1. The bill is passed. I .s. 39, Ne .s. 23. Ayes 41, a .s 14. I-36 and A-16. I-37, A-22. It is a once-in-a-40-year dynamic."],
-  ["mtBroke0002", "2027-02-19", "Next bill s 46 49 a by Chair Kavanagh. Bill number S-7-8-4-3. A1-98-Brisport. Then S 47 3rd reading, S48-2027 and Bill S .49 by Senator Skoufis."],
+  ["mtBroke0002", "2027-02-19", "Next bill s 46 49 a by Chair Kavanagh. Bill number S-7-8-4-3. A1-98-Brisport. Then S 47 3rd reading, S48-2027 and Bill S .49 by Senator Skoufis. Senate Bill 52. 80B by Senator Krueger. Senate Bill 53. 10 members spoke."],
   ["mtMany00001", "2027-02-16", "Senate Print 9999 is taken up.", undefined, ["Senate Print 9999 is debated.", "Senate Print 9999 again.", "Read Senate Print 9999.", "Senate Print 9999 is passed."]],
   ["mtTwin00002", "2027-02-14", "Bill Number 7777 was read."],
 );
@@ -301,5 +301,6 @@ test("the first piece of a number broken up after a bare S or A never confirms a
     const m = await machineBillMentions(c, n, 2027);
     assert.deepEqual([idsOf(m), m.possible.map((i) => i.recording.source_id)], [[], ["yt:mtBroke0002"]], c + n);
   }
-  for (const n of ["47", "48", "49"]) assert.deepEqual(idsOf(await machineBillMentions("S", n, 2027)), ["yt:mtBroke0002"], n);
+  assert.deepEqual(idsOf(await machineBillMentions("S", "52", 2027)), [], "Senate Bill 52. 80B is S5280B");
+  for (const n of ["47", "48", "49", "53"]) assert.deepEqual(idsOf(await machineBillMentions("S", n, 2027)), ["yt:mtBroke0002"], n);
 });

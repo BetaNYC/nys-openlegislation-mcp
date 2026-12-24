@@ -466,6 +466,8 @@ def can_cut(before: str, after: str) -> bool:
     ("Senate Print" + "10642"), because a number is looked for in one segment at a time."""
     if not after[:1].isalnum() or BILL_WORD.search(before):
         return False
+    if NUMBER_WORD.match(before) and (after.strip(".,").lower() == "and" or re.fullmatch(r"[A-Za-z]\W*", after)):
+        return False   # "one hundred" + "and twenty", "1086" + "D" (the amendment letter)
     return not NUMBER_WORD.match(after)
 
 

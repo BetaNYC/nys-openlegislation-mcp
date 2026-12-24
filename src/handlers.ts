@@ -1585,10 +1585,13 @@ async function videoAnswer(
 }
 
 /** An event never says its Senate video is not linked beside a machine transcript that links it
- * (4.1.0 test): with a recording of the same day and kind listed, it points there. */
-function withMachineVideo(e: VideoEvent, items: MachineItem[]): VideoEvent {
+ * (4.1.0 test): with a recording of the same day, kind and committee listed, it points there. */
+export function withMachineVideo(e: VideoEvent, items: MachineItem[]): VideoEvent {
   if (!e.where_video_lives?.includes(SENATE_VIDEO_WHERE)) return e;
-  const here = items.some((i) => i.sitting.event_date === e.date && FINDER_KIND[i.sitting.kind] === e.kind && i.sitting.chambers.includes("senate"));
+  // A day has many committee meetings: only a recording whose title names this committee is this one's.
+  const plain = (s: string) => ` ${s.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim()} `;
+  const sameCommittee = (title: string) => e.kind !== "committee_meeting" || (!!e.committee && plain(title).includes(` on${plain(e.committee)}`));
+  const here = items.some((i) => i.sitting.event_date === e.date && FINDER_KIND[i.sitting.kind] === e.kind && i.sitting.chambers.includes("senate") && sameCommittee(i.recording.title));
   if (!here) return e;
   return {
     ...e, video_status: "see machine_transcripts", where_video_lives: e.where_video_lives.replace(SENATE_VIDEO_WHERE, SENATE_VIDEO_IN_MACHINE),

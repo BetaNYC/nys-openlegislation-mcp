@@ -162,10 +162,10 @@ export function billNumberQuery(chamberLetter: "S" | "A", number: string): strin
  * start of a longer number broken up ("Senate print 30 36 20", "Senate bill 70 121"), so it cannot
  * confirm a bill. This hides it from the confirmed match; the plain text still makes it possible.
  * "3", "30" and "3rd" behind it are "third reading". The same after a bare letter: "s 46 49" is
- * S4649, "S-7-8-4-3" S7843 and "A1-98" A198 (never "S1-2025", a year).
+ * S4649, "Senate Bill 12. 80B" is S1280B, "S-7-8-4-3" S7843 and "A1-98" A198 (never "S1-2025", a year).
  */
 const hideBroken = (text: string): string =>
-  text.replace(/\b((?:Senate|Assembly)\s+(?:(?:Bill|Print)(?:\s+(?:Number|No\.?))?|Number|No\.?)\s+)(?=\d{1,2}(?:,?\s+(?!3(?:0|rd)?\b)|\s*,|-(?!(?:19|20)\d\d))\d)/gi, "$1#")
+  text.replace(/\b((?:Senate|Assembly)\s+(?:(?:Bill|Print)(?:\s+(?:Number|No\.?))?|Number|No\.?)\s+)(?=\d{1,2}(?:(?:,?\s+(?!3(?:0|rd)?\b)|\s*,|-(?!(?:19|20)\d\d))\d|\.\s+\d{2,3}(?:[A-Z]\b|\s+by\b)))/gi, "$1#")
     .replace(/(?<![\w'\u2019])([SA](?:\s*[.-]\s*|\s+)?)(?=\d{1,2}(?:\s+(?!3(?:0|rd)?\b)|-)\d{1,3}(?!\d|[.,]\d))/gi, "$1#");
 
 export type BillName = { chamber: "S" | "A"; number: string };

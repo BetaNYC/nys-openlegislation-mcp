@@ -96,7 +96,7 @@ export const NO_SENATE_VIDEO_LINK = "No link to this Senate video.";
 /** Said instead when the same answer links a recording of that day and kind in machine_transcripts. */
 export const SENATE_VIDEO_IN_MACHINE =
   "machine_transcripts in this answer links Senate video of the same kind from this day. Check the recording's title: " +
-  "a day can have more than one meeting.";
+  "a day can have more than one.";
 export const ASSEMBLY_COMMITTEE_VIDEO_WHERE =
   `The Assembly posts committee meeting video on its video page (${ASSEMBLY_VIDEO_PAGE}, "Watch Live"). ` +
   "This server keeps no link to a single committee meeting's video.";

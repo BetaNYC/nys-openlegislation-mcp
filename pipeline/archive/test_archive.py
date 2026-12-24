@@ -5,6 +5,7 @@ browser, a frozen clock and no network: opening a socket fails the test. Nothing
 machine's own job settings; those checks live in preflight.py, run by hand.
 """
 import asyncio
+import base64
 import json
 import os
 import shutil
@@ -60,7 +61,7 @@ class FakeBrowser:
         import base64
         body = b"WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello there, Assembly.\n"
         if not self.captions:
-            return {"status": 404, "b64": ""}
+            return {"status": 200, "b64": base64.b64encode(b"WEBVTT\n\n").decode()}  # what the site really sends
         return {"status": 200, "b64": base64.b64encode(body).decode()}
 
     async def download(self, url, dest, keep_ext=False):
@@ -505,6 +506,7 @@ class RoundThree(Scratch):
         folder = next(self.root.glob("sessions/2026/*-c101"))
         m = json.loads((folder / "media.json").read_text())
         m["captions"] = "pending"
+        del m["captions_checked"]  # due now
         (folder / "media.json").write_text(json.dumps(m))
         self.run_main(FakeBrowser({"6": listing([("101", "Session", "Jan 06, 2027", "01h 00m")])}))
         m = json.loads((folder / "media.json").read_text())
@@ -530,54 +532,147 @@ class CaptionRechecks(Scratch):
     """Clips without captions must not be asked about on every run (2,362 visits to 157 clips
     in one morning, 2026-12-24)."""
 
-    def visits(self, row, when, captions=False, **env):
-        """Clip pages opened by one run at time `when`."""
+    OLD = ("50", "3-7-05 Session", "Mar 07, 2005", "01h 00m")
+    H, D = timedelta(hours=1), timedelta(days=1)
+
+    def setUp(self):
+        super().setUp()
+        ga.CAPTIONS_REFUSED[0] = 0
+
+    def run_at(self, when, rows, answer="none", rc=0, agenda=False, fail=None, **env):
+        """One run at time `when`. answer: "yes", "none", or a (status, body) / exception the
+        caption request gives. Returns the browser, with .asked = clips asked for captions."""
         self.configure(VIEWS="6", **env)
-        b = FakeBrowser({"6": listing([row])}, captions=captions)
-        opened, real = [], b.page
+        html = listing(rows)
+        if agenda:
+            html = html.replace("</tr>", '<td><a href="AgendaViewer.php?x">Agenda</a></td></tr>')
+        b = FakeBrowser({"6": html}, fail=fail, captions=answer == "yes")
+        b.asked, real = [], b.fetch_text
 
-        async def page(url):
-            if "/player/clip/" in url:
-                opened.append(url)
-            return await real(url)
+        async def fetch_text(path):
+            b.asked.append(path.split("/")[2])
+            if isinstance(answer, Exception):
+                raise answer
+            if isinstance(answer, tuple):
+                return {"status": answer[0], "b64": base64.b64encode(answer[1]).decode()}
+            return await real(path)
 
-        b.page = page
+        b.fetch_text = fetch_text
         with mock.patch.object(ga, "clock", lambda: when):
-            self.assertEqual(self.run_main(b), 0)
-        return len(opened)
+            self.assertEqual(self.run_main(b), rc)
+        self.assertEqual(sum("/player/clip/" in u for u in b.pages), len(b.asked))  # one page visit per ask
+        return b
+
+    def asked(self, *a, **k):
+        return len(self.run_at(*a, **k).asked)
+
+    def folder(self):
+        return next(self.root.glob("sessions/*/*/media.json")).parent
 
     def meta(self):
-        return json.loads(next(self.root.glob("sessions/*/*/media.json")).read_text())
-
-    OLD = ("50", "3-7-05 Session", "Mar 07, 2005", "01h 00m")
+        return json.loads((self.folder() / "media.json").read_text())
 
     def test_old_clip_waits_a_month(self):
-        self.assertEqual(self.visits(self.OLD, FROZEN), 1)
-        self.assertEqual(self.meta()["captions"], "pending")
-        self.assertEqual(self.visits(self.OLD, FROZEN + timedelta(minutes=30)), 0)
-        self.assertEqual(self.visits(self.OLD, FROZEN + timedelta(days=29)), 0)
-        self.assertEqual(self.visits(self.OLD, FROZEN + timedelta(days=30)), 1)
-        self.assertEqual(self.visits(self.OLD, FROZEN + timedelta(days=31)), 0)  # the wait starts over
+        rows = [self.OLD]
+        self.assertEqual(self.asked(FROZEN, rows), 1)
+        self.assertEqual((self.meta()["captions"], self.meta()["captions_answer"]), ("pending", "none"))
+        self.assertEqual(self.asked(FROZEN + self.H / 2, rows), 0)
+        self.assertEqual(self.asked(FROZEN + 29 * self.D, rows), 0)
+        self.assertEqual(self.asked(FROZEN + 30 * self.D, rows), 1)
+        self.assertEqual(self.asked(FROZEN + 31 * self.D, rows), 0)  # the wait starts over
 
     def test_new_clip_is_asked_daily_until_captions_come(self):
-        row = ("51", "Session", FROZEN.strftime("%b %d, %Y"), "01h 00m")
-        self.assertEqual(self.visits(row, FROZEN), 1)
-        self.assertEqual(self.visits(row, FROZEN + timedelta(hours=19)), 0)
-        self.assertEqual(self.visits(row, FROZEN + timedelta(hours=20), captions=True), 1)
-        self.assertEqual(self.meta()["captions"], "yes")
-        self.assertEqual(self.visits(row, FROZEN + timedelta(days=60)), 0)
+        rows = [("51", "Session", "Jan 06, 2027", "01h 00m")]
+        self.assertEqual(self.asked(FROZEN, rows), 1)
+        self.assertEqual(self.asked(FROZEN + 19 * self.H, rows), 0)
+        self.assertEqual(self.asked(FROZEN + 20 * self.H, rows, "yes"), 1)
+        self.assertEqual((self.meta()["captions"], self.meta()["captions_answer"]), ("yes", "yes"))
+        self.assertEqual(self.asked(FROZEN + 60 * self.D, rows), 0)
 
-    def test_waiting_for_captions_does_not_hold_up_the_video(self):
-        self.assertEqual(self.visits(self.OLD, FROZEN, MEDIA="mp3"), 1)
-        self.assertEqual(self.visits(self.OLD, FROZEN + timedelta(hours=1), MEDIA="mp3,mp4"), 0)
+    def test_errors_get_the_short_wait_and_media_still_saves(self):
+        for n, bad in enumerate([(503, b"busy"), (200, b"Failed to connect to database"), (200, b""),
+                                 (403, b"no"), OSError("dropped")]):
+            row = (str(60 + n), "Session", "Mar 07, 2005", "01h 00m")
+            with self.subTest(bad=bad):
+                self.assertEqual(self.asked(FROZEN, [row], bad), 1)
+                d = next(self.root.glob(f"sessions/*/*-c{row[0]}"))
+                m = json.loads((d / "media.json").read_text())
+                self.assertTrue(m["captions_answer"].startswith("error"), m["captions_answer"])
+                self.assertEqual((m["captions"], sorted(m["files"])), ("pending", ["mp3"]))
+                self.assertFalse((d / "captions.vtt").exists())
+                self.assertEqual(self.asked(FROZEN + self.H, [row]), 0)
+                self.assertEqual(self.asked(FROZEN + 20 * self.H, [row], "yes"), 1)
+                self.assertTrue((d / "captions.vtt").exists())
+
+    def test_refusals_stop_the_run(self):
+        self.assertEqual(self.asked(FROZEN, [self.OLD], (429, b""), rc=3), 1)
+        rows = [(str(n), "Session", "Mar 07, 2005", "01h 00m") for n in range(70, 76)]
+        self.assertEqual(self.asked(FROZEN, rows, (403, b""), rc=3), 3)
+
+    def test_error_message_saved_as_captions_is_replaced(self):
+        for answer, status in (("none", "pending"), ("yes", "yes")):
+            with self.subTest(answer=answer):
+                self.run_at(FROZEN, [self.OLD], "yes")
+                (self.folder() / "captions.vtt").write_text("Failed to connect to database")
+                self.assertEqual(self.asked(FROZEN + self.H, [self.OLD], answer), 1)
+                self.assertEqual(self.meta()["captions"], status)
+                self.assertEqual((self.folder() / "captions.vtt").exists(), answer == "yes")
+                self.assertEqual(self.asked(FROZEN + 2 * self.H, [self.OLD]), 0)
+                m = self.meta()  # back to a clean start for the next case
+                m["captions_checked"] = None
+                (self.folder() / "media.json").write_text(json.dumps(m))
+
+    def test_age_is_counted_in_new_york(self):
+        """At 9 pm on Jan 6 in New York a Dec 7 clip is 30 days old, though it is Jan 7 in UTC."""
+        meta = {"captions_answer": "none", "captions_checked": (FROZEN - 21 * self.H).isoformat()}
+        self.assertTrue(ga.captions_due(meta, "2026-12-07"))
+        self.assertFalse(ga.captions_due(meta, "2026-12-06"))
+
+    def test_video_pass_does_not_ask_again(self):
+        self.assertEqual(self.asked(FROZEN, [self.OLD], MEDIA="mp3"), 1)
+        self.assertEqual(self.asked(FROZEN + self.H, [self.OLD], MEDIA="mp3,mp4"), 0)
         self.assertEqual(sorted(self.meta()["files"]), ["mp3", "mp4"])
 
-    def test_unusable_times_ask_again(self):
+    def test_agenda_posted_later_is_fetched_without_asking_for_captions(self):
+        self.run_at(FROZEN, [self.OLD])
+        b = self.run_at(FROZEN + self.H, [self.OLD], agenda=True)
+        self.assertEqual((len(b.asked), len(b.downloads)), (0, 1))
+        self.assertIn("agenda", self.meta())
+
+    def test_failed_agenda_costs_nothing_else_and_waits(self):
+        bad = {"AgendaViewer": RuntimeError("timeout")}
+        b = self.run_at(FROZEN, [self.OLD], agenda=True, fail=bad, rc=6)
+        self.assertEqual((len(b.asked), sorted(self.meta()["files"])), (1, ["mp3"]))
+        b = self.run_at(FROZEN + self.H / 6, [self.OLD], agenda=True, fail=bad)  # the runner's retry
+        self.assertEqual((b.asked, b.downloads), ([], []))
+        b = self.run_at(FROZEN + 20 * self.H, [self.OLD], agenda=True)
+        self.assertEqual((len(b.asked), len(b.downloads)), (0, 1))
+
+    def test_unusable_times_and_dates_ask_sooner(self):
         with mock.patch.object(ga, "clock", lambda: FROZEN):
-            for t in (None, "", "soon", "2026-01-01T00:00:00", (FROZEN + timedelta(days=9)).isoformat()):
-                self.assertTrue(ga.captions_due({"captions_checked": t}, "2005-03-07"), t)
-            self.assertTrue(ga.captions_due({}, "2005-03-07"))
-            self.assertFalse(ga.captions_due({"captions_checked": FROZEN.isoformat()}, "0000-00-00"))
+            for t in (None, "", "soon", "2026-01-01T00:00:00", (FROZEN + 9 * self.D).isoformat()):
+                self.assertTrue(ga.captions_due({"captions_answer": "none", "captions_checked": t}, "2005-03-07"), t)
+            m = {"captions_answer": "none", "captions_checked": (FROZEN - self.D).isoformat()}
+            self.assertTrue(ga.captions_due(m, "0000-00-00"))
+            self.assertFalse(ga.captions_due(m, "2005-03-07"))
+            self.assertTrue(ga.captions_due({"captions_checked": m["captions_checked"]}, "2005-03-07"))  # older media.json
+
+    def test_merge_keeps_the_newest_check(self):
+        for held, main, want in (("2027-02-06", "2027-01-07", "held"), ("2027-01-07", "2027-02-06", "main"),
+                                 ("2027-02-06", None, "held"), (None, "2027-01-07", "main")):
+            with self.subTest(held=held, main=main):
+                base = Path(tempfile.mkdtemp(dir=self.tmp))
+                nas, hold = base / "nas", base / "hold"
+                nas.mkdir(), hold.mkdir()
+                for root, name, day in ((nas, "main", main), (hold, "held", held)):
+                    extra = {"captions_answer": name, "captions_checked": day and day + "T00:00:00+00:00"}
+                    make_clip(root, "sessions", "2026", "a", 9, captions="pending", extra=extra)
+                with mock.patch.object(merge_holding, "free_bytes", lambda p: 10 ** 15), \
+                        mock.patch.object(merge_holding, "print", lambda *a: None, create=True):
+                    merge_holding.merge(nas, hold, apply=True)
+                m = json.loads(next(nas.glob("sessions/*/*/media.json")).read_text())
+                day = held if want == "held" else main
+                self.assertEqual((m["captions_answer"], m["captions_checked"]), (want, day + "T00:00:00+00:00"))
 
 
 class SessionKey(unittest.TestCase):

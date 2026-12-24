@@ -33,6 +33,7 @@ can wait before trying again.
 import asyncio, base64, hashlib, html as H, json, os, random, re, shutil, subprocess, sys, threading, time
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from session_key import data_key
 
@@ -494,26 +495,83 @@ def present(folder, info, m):
         return False
 
 
+NEW_YORK = ZoneInfo("America/New_York")
 CAPTIONS_NEW_DAYS = 30  # captions usually arrive a few days after the clip
-RECHECK_NEW_HOURS = 20  # a clip that new is asked about once a day
-RECHECK_OLD_HOURS = 30 * 24  # an older one once a month: most will never have captions
+RECHECK_HOURS = 20  # wait after an error, or for a clip that new: about once a day
+RECHECK_OLD_HOURS = 30 * 24  # wait for an older clip the site says has no captions
+CAPTIONS_REFUSED = [0]  # 403s on captions in a row
+
+
+def waited(since, hours):
+    """True when `since` (a saved time) is at least that many hours ago. A missing or unusable
+    time, or one in the future (a clock that was wrong), never holds up a check."""
+    try:
+        gone = (clock() - datetime.fromisoformat(since)).total_seconds() / 3600
+    except (TypeError, ValueError):
+        return True
+    return gone < 0 or gone >= hours
 
 
 def captions_due(meta, date):
     """True when it is time to ask again for captions the site did not have last time. Without
-    this wait every run asks again for every clip that has none, and those never finish."""
+    this wait every run asks again for every clip that has none, and those never finish. The long
+    wait needs the site's own answer that there are none; an error gets the short one."""
+    hours = RECHECK_HOURS
+    if meta.get("captions_answer") == "none":
+        try:
+            age = clock().astimezone(NEW_YORK).date() - datetime.strptime(date, "%Y-%m-%d").date()
+            if age.days > CAPTIONS_NEW_DAYS:
+                hours = RECHECK_OLD_HOURS
+        except ValueError:
+            pass  # no usable date: keep the short wait
+    return waited(meta.get("captions_checked"), hours)
+
+
+def is_vtt(body):
+    return body.removeprefix(b"\xef\xbb\xbf").startswith(b"WEBVTT")
+
+
+def captions_saved(folder):
+    """True when the clip's captions file is there and is captions, not a saved error message."""
     try:
-        since = clock() - datetime.fromisoformat(meta["captions_checked"])
-        hours = since.total_seconds() / 3600
-    except (KeyError, TypeError, ValueError):
-        return True  # never checked, or no usable time
-    if hours < 0:
-        return True  # a time in the future (a clock that was wrong) must not block the check
+        with open(folder / "captions.vtt", "rb") as f:
+            return is_vtt(f.read(16))
+    except OSError:
+        return False
+
+
+async def read_captions(ch, clip, folder, meta):
+    """Ask for a clip's captions once and note the answer in meta (the caller saves it).
+    For a clip without captions the site answers 200 with a WebVTT header and no lines."""
     try:
-        age = (clock().date() - datetime.strptime(date, "%Y-%m-%d").date()).days
-    except ValueError:
-        age = CAPTIONS_NEW_DAYS + 1  # no usable date: treat as old
-    return hours >= (RECHECK_NEW_HOURS if age <= CAPTIONS_NEW_DAYS else RECHECK_OLD_HOURS)
+        c = await ch.fetch_text(f"/videos/{clip}/captions.vtt")
+        status, body = c["status"], base64.b64decode(c["b64"])
+    except Exception as e:
+        status, body, answer = None, b"", f"error: {' '.join(str(e).split())[:200]}"
+    if status == 429:
+        raise Blocked(f"429 on captions of c{clip}")
+    if status == 403:
+        CAPTIONS_REFUSED[0] += 1
+        if CAPTIONS_REFUSED[0] >= MAX_GONE:
+            raise Blocked(f"403 on captions of {MAX_GONE} clips in a row, last c{clip}")
+    elif status:
+        CAPTIONS_REFUSED[0] = 0
+    if status == 200 and is_vtt(body):
+        answer = "yes" if b"-->" in body else "none"
+    elif status in (404, 410):
+        answer = "none"
+    elif status:
+        answer = f"error: HTTP {status}" + (", not a captions file" if status == 200 else "")
+    if answer == "yes":
+        write_atomic(folder / "captions.vtt", body)
+    else:
+        bad = folder / "captions.vtt"
+        if bad.exists() and not captions_saved(folder):  # an error message saved as captions
+            os.replace(bad, folder / "captions-not-valid.txt")
+        if answer != "none":
+            log(f"c{clip} captions not read ({answer}); asking again in about a day")
+    meta["captions"] = "yes" if answer == "yes" else "pending"
+    meta["captions_answer"], meta["captions_checked"] = answer, now()
 
 
 async def archive_clip(ch, view, row):
@@ -533,8 +591,9 @@ async def archive_clip(ch, view, row):
     have = {m for m in want if meta.get("missing", {}).get(m) or present(folder, meta.get("files", {}).get(m), m)}
     pages_done = meta.get("pages_fetched")
     caps_pending = (meta.get("captions") == "pending" and captions_due(meta, d)) or (
-        meta.get("captions") == "yes" and not (folder / "captions.vtt").is_file())  # captions lost: fetch again
-    if have == want and pages_done and not caps_pending:
+        meta.get("captions") == "yes" and not captions_saved(folder))  # lost, or never captions: fetch again
+    agenda_due = row["agenda"] and not meta.get("agenda") and waited(meta.get("agenda_tried"), RECHECK_HOURS)
+    if have == want and pages_done and not caps_pending and not agenda_due:
         return False
     check_space(estimate_bytes(row, "pages"), f"c{row['clip']} pages")
     new = not meta
@@ -560,18 +619,18 @@ async def archive_clip(ch, view, row):
         cues, stream = parse_player(src)
         write_atomic(folder / "index.json", json.dumps(cues, indent=1))
         meta["index_points"], meta["stream_url"] = len(cues), stream
-        c = await ch.fetch_text(f"/videos/{row['clip']}/captions.vtt")
-        body = base64.b64decode(c["b64"])
-        if c["status"] == 200 and len(body) > 20:
-            write_atomic(folder / "captions.vtt", body)
-            meta["captions"] = "yes"
-        else:
-            meta["captions"] = "pending"
-            meta["captions_checked"] = now()
-        if row["agenda"] and not meta.get("agenda"):
+        await read_captions(ch, row["clip"], folder, meta)
+        meta["pages_fetched"] = now()
+        write_atomic(mpath, json.dumps(meta, indent=1))
+    agenda_error = None
+    if agenda_due:  # after the pages are recorded, so a bad agenda costs neither them nor the media
+        try:
             meta["agenda"] = await ch.download(f"{SITE}/AgendaViewer.php?view_id={view}&clip_id={row['clip']}",
                                                folder / "agenda", keep_ext=True)
-        meta["pages_fetched"] = now()
+        except (Blocked, LowDisk):
+            raise
+        except Exception as e:
+            agenda_error, meta["agenda_tried"] = f"{type(e).__name__} {e}", now()
         write_atomic(mpath, json.dumps(meta, indent=1))
     for m in sorted(want - have):
         check_space(estimate_bytes(row, m), f"c{row['clip']} {m}")
@@ -587,6 +646,8 @@ async def archive_clip(ch, view, row):
     ledger_add(row["clip"], meta["files"], ROOT, folder)
     log(f"ok c{row['clip']} {kind} {d} {row['name'][:60]} "
         f"[{','.join(sorted(meta['files']))}; captions {meta['captions']}; {meta.get('index_points', 0)} index pts]")
+    if agenda_error:  # reported once the rest is saved; tried again in about a day
+        raise RuntimeError(f"agenda not saved: {agenda_error}")
     return True
 
 

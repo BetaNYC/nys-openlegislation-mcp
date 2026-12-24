@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 
@@ -68,6 +69,18 @@ def safe_copy(src, dest, want):
         return f"copy of {src.name} is {got} bytes, expected {want if want is not None else src.stat().st_size}"
     tmp.rename(dest)
     return None
+
+
+def later(a, b):
+    """True when a's captions check is a usable time and newer than b's (or b has none)."""
+    def when(m):
+        try:
+            t = datetime.fromisoformat(m.get("captions_checked"))
+        except (TypeError, ValueError):
+            return None
+        return t if t.tzinfo else None
+    ta, tb = when(a), when(b)
+    return ta is not None and (tb is None or ta > tb)
 
 
 def merge(nas, hold, apply=False):
@@ -153,6 +166,12 @@ def merge(nas, hold, apply=False):
         out["files"] = files_out
         if n.get("captions") == "pending" and h.get("captions") == "yes":
             out["captions"] = "yes"
+            out.update({k: h[k] for k in ("captions_checked", "captions_answer") if k in h})
+        elif n.get("captions") == h.get("captions") == "pending" and later(h, n):
+            for k in ("captions_checked", "captions_answer"):  # the two belong together
+                out.pop(k, None)
+                if k in h:
+                    out[k] = h[k]
         if cid:
             existing[cid] = ndir  # a second held folder for this clip goes into the same place
         if apply:

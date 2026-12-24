@@ -17,8 +17,15 @@ folder per clip, so the record survives an outage and we never download the same
 
 Audio alone is about 480 GB; video about 4.3 TB. Captions exist for most years back to 2007; the
 newest clips get them a few days later, so the script marks those `pending` and asks again later:
-once a day for a clip up to 30 days old, once every 30 days for an older one (most of those, 2005
-and 2006 above all, never had captions). `captions_checked` in `media.json` is the last time asked.
+about once a day for a clip up to 30 days old (New York date), once every 30 days for an older one
+(most of those, 2005 and 2006 above all, never had captions). The long wait needs the site's own
+answer that there are none, which is a WebVTT file with no lines; after an error it asks again in
+about a day. In `media.json`, `captions_checked` is the last time asked and `captions_answer` is
+`yes`, `none` or the error. Anything that is not WebVTT is never saved as captions, and one saved
+that way earlier is fetched again (the old file stays as `captions-not-valid.txt`). An agenda that
+fails is tried again in about a day too, and never holds up the audio or video. A holding run (below) fetches audio
+and video the main archive lacks; it does not re-check captions, so those wait for the next run
+that can write to the main archive.
 
 MP3 and video lengths agree within 0–4 seconds on the 11 clips checked (older clips run about 4
 seconds longer). A matching length does not prove a matching start, so any work that ties audio

@@ -534,19 +534,30 @@ def captions_due(meta, date):
     return waited(meta.get("captions_checked"), hours)
 
 
-def captions_suspended():
-    """True for about a day after the site refused captions. The file is in STATE, so it holds
-    across runs: they go on with audio and video instead of being stopped by captions again."""
+def suspended(what):
+    """True for about a day after the site refused `what` ("captions" or "agendas"). The file is in
+    STATE, so it holds across runs: they go on with audio and video instead of being stopped again."""
     try:
-        return not waited((STATE / "captions-refused").read_text().strip(), RECHECK_HOURS)
+        return not waited((STATE / f"{what}-refused").read_text().strip(), RECHECK_HOURS)
     except OSError:
         return False
 
 
+def suspend(what):
+    write_atomic(STATE / f"{what}-refused", now())
+    log(f"{what} refused; not asking for {what} again for about a day")
+
+
 def captions_refused(why):
-    write_atomic(STATE / "captions-refused", now())
+    suspend("captions")
     CAPTIONS_REFUSED[0] = 0
-    raise Blocked(f"{why}; captions are not asked for again for about a day")
+    raise Blocked(why)
+
+
+def caption_error(meta, answer):
+    """Note a failed try for captions, so the wait before the next one grows."""
+    meta["captions_answer"], meta["captions_checked"] = answer, now()
+    meta["captions_errors"] = int(meta.get("captions_errors") or 0) + 1
 
 
 async def read_captions(ch, clip, folder, meta):
@@ -571,14 +582,14 @@ async def read_captions(ch, clip, folder, meta):
     if answer == "yes":
         write_atomic(folder / "captions.vtt", body)
     elif answer != "none":
-        log(f"c{clip} captions not read ({answer}); asking again in about a day")
+        log(f"c{clip} captions not read ({answer}); asking again later")
     keep = saved == "ok" or (saved == "unknown" and meta.get("captions") == "yes")
     meta["captions"] = "yes" if answer == "yes" or keep else "pending"
-    meta["captions_answer"], meta["captions_checked"] = answer, now()
     if answer in ("yes", "none"):
+        meta["captions_answer"], meta["captions_checked"] = answer, now()
         meta.pop("captions_errors", None)
     else:
-        meta["captions_errors"] = int(meta.get("captions_errors") or 0) + 1
+        caption_error(meta, answer)
     if status == 429:
         captions_refused(f"429 on captions of c{clip}")
     if status == 403:
@@ -609,10 +620,11 @@ async def archive_clip(ch, view, row):
         raise RuntimeError(f"{folder.name}: media.json says clip {meta.get('clip_id')}; left for a person to look at")
     have = {m for m in want if meta.get("missing", {}).get(m) or present(folder, meta.get("files", {}).get(m), m)}
     pages_done = meta.get("pages_fetched")
-    ask = not captions_suspended()
+    ask = not suspended("captions")
     caps_pending = ask and ((meta.get("captions") == "pending" and captions_due(meta, d)) or (
         meta.get("captions") == "yes" and caption_file.state(folder) in ("missing", "bad")))  # fetch again
-    agenda_due = row["agenda"] and not meta.get("agenda") and waited(meta.get("agenda_tried"), RECHECK_HOURS)
+    agenda_due = row["agenda"] and not meta.get("agenda") and waited(meta.get("agenda_tried"), RECHECK_HOURS) and (
+        not suspended("agendas"))
     if have == want and pages_done and not caps_pending and not agenda_due:
         return False
     check_space(estimate_bytes(row, "pages"), f"c{row['clip']} pages")
@@ -634,7 +646,13 @@ async def archive_clip(ch, view, row):
         write_atomic(mpath, json.dumps(meta, indent=1))
         ledger_add(row["clip"], meta["files"], ROOT, folder)
     if not pages_done or caps_pending:
-        src = await ch.page(meta["player_url"] + "&redirect=true")
+        try:
+            src = await ch.page(meta["player_url"] + "&redirect=true")
+        except Blocked as e:
+            if pages_done:  # only here for captions: the try counts, so other clips get their turn
+                caption_error(meta, f"error: {e}")
+                write_atomic(mpath, json.dumps(meta, indent=1))
+            raise
         write_atomic(folder / "player.html", src)
         cues, stream = parse_player(src)
         write_atomic(folder / "index.json", json.dumps(cues, indent=1))
@@ -657,7 +675,8 @@ async def archive_clip(ch, view, row):
                                                folder / "agenda", keep_ext=True)
         except LowDisk:
             raise
-        except Blocked:  # note the try, so the next runs get to the audio and video
+        except Blocked:  # note the try and leave agendas alone, so the next runs get to the media
+            suspend("agendas")
             meta["agenda_tried"] = now()
             write_atomic(mpath, json.dumps(meta, indent=1))
             raise

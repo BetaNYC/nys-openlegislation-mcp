@@ -23,7 +23,8 @@ answer that there are none, which is a WebVTT file with no timed lines; after an
 again in about a day, then after 2, 4 and so on up to 30 days while the errors go on
 (`captions_errors` counts them). If the site refuses captions (a 429, or a 403 for three clips in a row) the
 run stops, and later runs leave captions alone for about a day (`STATE_DIR/captions-refused` has
-the time) while they go on with audio and video. In `media.json`, `captions_checked` is the last time asked and `captions_answer` is
+the time) while they go on with audio and video. Refused agendas are left alone the same way
+(`STATE_DIR/agendas-refused`). In `media.json`, `captions_checked` is the last time asked and `captions_answer` is
 `yes`, `none` or the error. Anything that is not WebVTT is never saved as captions, and one saved
 that way earlier is fetched again (the old file stays as `captions-not-valid.txt`). An agenda that
 fails is tried again in about a day too, and never holds up the audio or video. A holding run (below) fetches audio

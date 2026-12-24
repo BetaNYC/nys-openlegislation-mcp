@@ -736,6 +736,37 @@ class CaptionRechecks(Scratch):
         self.run_at(FROZEN + 7 * self.H, [self.OLD], agenda=True, fail=bad, MEDIA="mp3,mp4")
         self.assertIn("mp4", self.meta()["files"])
 
+    def test_many_refused_agendas_do_not_starve_the_media(self):
+        """Eight saved clips gain agendas that are refused; a ninth clip still needs its audio."""
+        rows = [(str(n), "Session", "Mar 07, 2005", "01h 00m") for n in range(200, 209)]
+        self.run_at(FROZEN, rows[:8], MEDIA="mp3")
+        bad = {"AgendaViewer": ga.Blocked("429")}
+        self.run_at(FROZEN + self.H, rows, agenda=True, fail=bad, rc=3, MEDIA="mp3", visits=0)
+        self.run_at(FROZEN + 7 * self.H, rows, agenda=True, fail=bad, MEDIA="mp3")
+        b = self.run_at(FROZEN + 8 * self.H, rows, agenda=True, fail=bad, MEDIA="mp3,mp4")
+        self.assertEqual(sum(u.endswith(".mp4") for u in b.downloads), 9)
+        b = self.run_at(FROZEN + 30 * self.H, rows, agenda=True, MEDIA="mp3,mp4")  # and agendas come later
+        self.assertEqual(sum("AgendaViewer" in u for u in b.downloads), 9)
+
+    def test_refused_player_page_does_not_block_other_captions(self):
+        rows = [(str(n), "Session", "Mar 07, 2005", "01h 00m") for n in (1, 2)]
+        self.run_at(FROZEN, rows)
+        for days in (30, 30.25):
+            self.configure(VIEWS="6")
+            b = FakeBrowser({"6": listing(rows)})
+            real = b.page
+
+            async def page(url):
+                if "/player/clip/1?" in url:
+                    raise ga.Blocked("403")
+                return await real(url)
+
+            b.page = page
+            with mock.patch.object(ga, "clock", lambda: FROZEN + days * self.D):
+                self.run_main(b)
+        m = json.loads(next(self.root.glob("sessions/*/*-c2/media.json")).read_text())
+        self.assertEqual(m["captions"], "yes")
+
     def test_caption_file_states(self):
         d = self.tmp
         self.assertEqual(caption_file.state(d), "missing")

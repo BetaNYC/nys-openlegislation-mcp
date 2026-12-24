@@ -184,7 +184,7 @@ jobs:
           if gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json" \
             && node scripts/lib/corpus-release.js latest-release "$RUNNER_TEMP/releases.json" > "$RUNNER_TEMP/newest.json" \
             && curl -fsSL --retry 3 --max-time 60 -o "$RUNNER_TEMP/manifest.json" "$(jq -r .manifest_url "$RUNNER_TEMP/newest.json")" \
-            && node scripts/extra-build.js "$RUNNER_TEMP/manifest.json" > "$RUNNER_TEMP/extra.txt"; then
+            && timeout 240 node scripts/extra-build.js "$RUNNER_TEMP/manifest.json" > "$RUNNER_TEMP/extra.txt"; then
             cat "$RUNNER_TEMP/extra.txt"
             RUN=$(sed -n 's/^run=//p' "$RUNNER_TEMP/extra.txt")
             head -1 "$RUNNER_TEMP/extra.txt" >> "$GITHUB_STEP_SUMMARY"

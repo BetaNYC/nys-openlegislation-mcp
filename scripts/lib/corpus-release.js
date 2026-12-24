@@ -229,6 +229,8 @@ export function compareBuilds(manifest, current) {
   const a = instant(manifest.created_at);
   const b = instant(cur.build_created_at);
   if (!Number.isNaN(a) && !Number.isNaN(b)) return a > b ? "newer" : "older";
+  // The one in place has a time and this one has none we can read: never take that for newer (#232).
+  if (Number.isNaN(a) && !Number.isNaN(b)) return "older";
   // No time recorded in place: fall back to the dates in the build ids.
   const da = BUILD_ID.exec(manifest.build_id)?.[1];
   const db = BUILD_ID.exec(cur.build_id)?.[1];

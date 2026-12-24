@@ -214,6 +214,13 @@ test("prunePlan by day: all builds of 8 days, then the last published of each da
   assert.deepEqual(kept.filter((t) => /-02-0[1-6]-/.test(t)), ["corpus-2027-02-01-fffffff"], "the first of the month");
 });
 
+test("compareBuilds: a build whose time cannot be read never replaces one with a time (#232)", () => {
+  const current = { build_id: "corpus-2027-01-06-abcdef0", build_created_at: "2027-01-06T18:00:00-05:00" };
+  for (const created_at of [undefined, "", "2027-01-06T25:00:00Z"]) {
+    assert.equal(compareBuilds({ build_id: "corpus-2027-01-06-1234567", created_at }, current), "older");
+  }
+});
+
 test("siteLatest takes only a plain latest.json", () => {
   const id = "corpus-2027-01-06-abcdef0-2";
   assert.deepEqual(siteLatest({ build_id: id, manifest: `${id}.manifest.json` }), { tag: id, manifest: `${id}.manifest.json` });

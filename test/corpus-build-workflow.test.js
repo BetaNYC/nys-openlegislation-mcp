@@ -30,6 +30,7 @@ test("session-day builds: New York time, their own mode, and only the plan job's
   assert.equal(WF.match(/if: github\.event_name == 'schedule' && steps\.plan\.outputs\.mode == 'session'/g).length, 2, "a hand run is never skipped");
   assert.equal(WF.match(/env\.MODE == 'daily' \|\|/g).length, WF.match(/env\.MODE == 'daily' \|\| env\.MODE == 'session' \|\|/g).length, "every daily step runs on session days too");
   assert.match(WF, /&& \[ "\$MODE" != "session" \]; then\n\s+step --backfill/);
+  assert.match(WF, /&& timeout 240 node scripts\/extra-build\.js/, "a slow API ends in a build, not in a job that ran out of time");
   assert.match(WF, /--source github --allow-stale/, "a build starts from the release itself");
 });
 

@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { lstatSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { compareBuilds, compareRowCounts, compareTags, isCorpusTag, makeBuildId, pickLatestRelease, prunePlan, swapSymlink, tagNames, textFlags, validateManifest } from "../scripts/lib/corpus-release.js";
+import { compareBuilds, compareRowCounts, compareTags, isCorpusTag, makeBuildId, pickLatestRelease, prunePlan, siteLatest, swapSymlink, tagNames, textFlags, validateManifest } from "../scripts/lib/corpus-release.js";
 
 const rel = (tag, published_at, { draft = false, prerelease = false, assets = true } = {}) => ({
   tag_name: tag,
@@ -64,7 +64,7 @@ test("compareRowCounts: shrink, disappear and 4x growth fail; small tables may g
   assert.ok(allowed.notes.every((n) => n.startsWith("allowed by --allow-size-change")));
 });
 
-test("prunePlan: keeps the newest 14 and the first release of each of the last 12 months", () => {
+test("prunePlan: keeps the newest 14 days and the first release of each of the last 12 months", () => {
   const releases = [];
   // Daily releases from 2025-10-01 to 2026-12-13.
   for (let d = new Date("2025-10-01T00:00:00Z"); d <= new Date("2026-12-13T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 1)) {
@@ -74,7 +74,14 @@ test("prunePlan: keeps the newest 14 and the first release of each of the last 1
   releases.push(rel("v3.0.1", "2026-12-09T00:00:00Z"));
   releases.push(rel("corpus-2026-12-14-fffffff", null, { draft: true }));
   const now = new Date("2026-12-14T09:00:00Z");
-  const del = new Set(prunePlan(releases, "corpus-2026-12-14-1234567", { now }));
+  // Ten at a time: run it until nothing is left to delete, as the daily builds do.
+  const del = new Set();
+  for (let left = releases; ; left = left.filter((r) => !del.has(r.tag_name))) {
+    const now10 = prunePlan(left, "corpus-2026-12-14-1234567", { now });
+    assert.ok(now10.length <= 10);
+    if (!now10.length) break;
+    now10.forEach((t) => del.add(t));
+  }
   const kept = releases.filter((r) => !r.draft).map((r) => r.tag_name).filter((t) => t.startsWith("corpus-") && !del.has(t));
   const keptDaily = kept.filter((t) => t >= "corpus-2026-12-01");
   // The new one plus the 13 before it, then first-of-month for 2026-01 .. 2026-12.
@@ -178,12 +185,46 @@ test("prunePlan keeps the newest -N of a day and never deletes this run's suffix
   const releases = [];
   for (let d = 1; d <= 14; d++) releases.push(rel(`corpus-2026-12-${String(d).padStart(2, "0")}-abcdef0`, null));
   releases.push(rel("corpus-2026-12-14-abcdef0-2", null));
-  const del = prunePlan(releases, "corpus-2026-12-14-abcdef0-3", { keepDaily: 3, now });
+  const del = prunePlan(releases, "corpus-2026-12-14-abcdef0-3", { keepAllDays: 1, keepDaily: 3, now });
   assert.ok(!del.includes("corpus-2026-12-14-abcdef0-3"));
-  assert.ok(!del.includes("corpus-2026-12-14-abcdef0-2"), "one of the newest 3");
-  assert.ok(!del.includes("corpus-2026-12-14-abcdef0"), "one of the newest 3");
-  assert.ok(del.includes("corpus-2026-12-13-abcdef0"));
+  assert.ok(!del.includes("corpus-2026-12-14-abcdef0-2"), "the newest day keeps every build");
+  assert.ok(!del.includes("corpus-2026-12-14-abcdef0"), "the newest day keeps every build");
+  assert.ok(!del.includes("corpus-2026-12-12-abcdef0"), "one of the newest 3 days");
+  assert.ok(del.includes("corpus-2026-12-11-abcdef0"));
   assert.ok(!del.includes("corpus-2026-12-01-abcdef0"), "first of the month");
+});
+
+// #232: six builds on a session day would push a 14-release limit down to two or three days.
+test("prunePlan by day: all builds of 8 days, then the last published of each day, whatever its commit", () => {
+  const releases = [];
+  for (let d = 1; d <= 20; d++) {
+    const day = `2027-02-${String(d).padStart(2, "0")}`;
+    // The later build has the "smaller" commit, so the tag alone would pick the wrong one.
+    releases.push(rel(`corpus-${day}-fffffff`, `${day}T09:00:00Z`), rel(`corpus-${day}-aaaaaaa`, `${day}T21:00:00Z`));
+  }
+  const now = new Date("2027-02-20T22:00:00Z");
+  let left = releases;
+  for (let del; (del = prunePlan(left, "corpus-2027-02-20-aaaaaaa-2", { now })).length; ) {
+    assert.ok(del.length <= 10 && !del.includes("corpus-2027-02-20-aaaaaaa-2"));
+    left = left.filter((r) => !del.includes(r.tag_name));
+  }
+  const kept = left.map((r) => r.tag_name);
+  for (let d = 13; d <= 20; d++) assert.equal(kept.filter((t) => t.includes(`-02-${d}-`)).length, 2, `Feb ${d}: every build`);
+  for (let d = 7; d <= 12; d++) assert.deepEqual(kept.filter((t) => t.includes(`-02-${String(d).padStart(2, "0")}-`)), [`corpus-2027-02-${String(d).padStart(2, "0")}-aaaaaaa`]);
+  assert.deepEqual(kept.filter((t) => /-02-0[1-6]-/.test(t)), ["corpus-2027-02-01-fffffff"], "the first of the month");
+});
+
+test("compareBuilds: a build whose time cannot be read never replaces one with a time (#232)", () => {
+  const current = { build_id: "corpus-2027-01-06-abcdef0", build_created_at: "2027-01-06T18:00:00-05:00" };
+  for (const created_at of [undefined, "", "2027-01-06T25:00:00Z"]) {
+    assert.equal(compareBuilds({ build_id: "corpus-2027-01-06-1234567", created_at }, current), "older");
+  }
+});
+
+test("siteLatest takes only a plain latest.json", () => {
+  const id = "corpus-2027-01-06-abcdef0-2";
+  assert.deepEqual(siteLatest({ build_id: id, manifest: `${id}.manifest.json` }), { tag: id, manifest: `${id}.manifest.json` });
+  for (const bad of [null, {}, { build_id: id }, { build_id: id, manifest: "../x" }, { build_id: "../x", manifest: "../x.manifest.json" }]) assert.equal(siteLatest(bad), null);
 });
 
 test("validateManifest takes a suffixed build id and still matches it to the commit (#148)", () => {

@@ -18,6 +18,7 @@
  *     "schema_version": "<sync_state.schema_version>" | null,
  *     "sync_state": { "<key>": "<value>", ... },    // every row, after build_id is written
  *     "row_counts": { "<table>": n, ... },          // ordinary tables (no FTS internals)
+ *     "session_days": { "<year>": ["YYYY-MM-DD", ...] }, // since #232; may be missing or {}
  *     "files": {
  *       "compressed": { "name": "corpus-<id>.db.zst", "sha256": "...", "bytes": n },
  *       "raw":        { "name": "corpus-<id>.db",     "sha256": "...", "bytes": n }
@@ -28,6 +29,7 @@
  * pull-corpus.sh and .github/workflows/corpus-build.yml:
  *
  *   node scripts/lib/corpus-release.js latest-release <releases.json>
+ *   node scripts/lib/corpus-release.js site-latest <latest.json>
  *   node scripts/lib/corpus-release.js manifest-get <manifest.json> <key>
  *   node scripts/lib/corpus-release.js current-build <db>
  *   node scripts/lib/corpus-release.js check-newer <manifest.json> <db>
@@ -227,6 +229,8 @@ export function compareBuilds(manifest, current) {
   const a = instant(manifest.created_at);
   const b = instant(cur.build_created_at);
   if (!Number.isNaN(a) && !Number.isNaN(b)) return a > b ? "newer" : "older";
+  // The one in place has a time and this one has none we can read: never take that for newer (#232).
+  if (Number.isNaN(a) && !Number.isNaN(b)) return "older";
   // No time recorded in place: fall back to the dates in the build ids.
   const da = BUILD_ID.exec(manifest.build_id)?.[1];
   const db = BUILD_ID.exec(cur.build_id)?.[1];
@@ -260,17 +264,33 @@ export function pickLatestRelease(releases) {
   };
 }
 
+/** The most releases one run deletes; the rest wait for the next. The publish job refuses a longer list. */
+export const PRUNE_AT_ONCE = 10;
+
 /**
- * Which corpus releases to delete so that what remains is the newest `keepDaily` and the first
- * release of each month for the last `monthsBack` months (#89). `newTag` is the release this run
- * publishes; it counts as the newest and is never deleted. Only corpus-* tags are considered.
- * Returns the tags to delete, oldest first.
+ * Which corpus releases to delete (#89, by day since #232, when session days got several builds).
+ * What remains: every release of the newest `keepAllDays` days that have one, the last release of
+ * each of the newest `keepDaily` days, and the first release of each month for the last
+ * `monthsBack` months. `newTag` is the release this run publishes; it counts as the newest and is
+ * never deleted. Only corpus-* tags are considered. Returns the tags to delete, oldest first, at
+ * most PRUNE_AT_ONCE of them.
  */
-export function prunePlan(releases, newTag, { keepDaily = 14, monthsBack = 12, now = new Date() } = {}) {
-  const tags = new Set((Array.isArray(releases) ? releases : []).filter((r) => r && r.draft === false && isCorpusTag(r.tag_name)).map((r) => r.tag_name));
-  if (isCorpusTag(newTag)) tags.add(newTag);
-  const dated = [...tags].map((tag) => ({ tag, date: BUILD_ID.exec(tag)[1] })).sort((a, b) => compareTags(a.tag, b.tag));
-  const keep = new Set(dated.slice(-keepDaily).map((d) => d.tag));
+export function prunePlan(releases, newTag, { keepAllDays = 8, keepDaily = 14, monthsBack = 12, now = new Date() } = {}) {
+  // When each was published: two builds of one day can come from different commits, whose order
+  // the tag does not show. A tag with no time (this run's) is the newest of its day.
+  const at = new Map();
+  for (const r of Array.isArray(releases) ? releases : []) {
+    if (r && r.draft === false && isCorpusTag(r.tag_name)) at.set(r.tag_name, instant(r.published_at));
+  }
+  if (isCorpusTag(newTag)) at.set(newTag, Infinity);
+  const dated = [...at.keys()]
+    .map((tag) => ({ tag, date: BUILD_ID.exec(tag)[1] }))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : at.get(a.tag) - at.get(b.tag) || compareTags(a.tag, b.tag)));
+  const days = [...new Set(dated.map((d) => d.date))];
+  const recent = new Set(days.slice(-keepAllDays));
+  const lastOfDay = new Map(dated.map((d) => [d.date, d.tag]));
+  const keep = new Set(dated.filter((d) => recent.has(d.date)).map((d) => d.tag));
+  for (const day of days.slice(-keepDaily)) keep.add(lastOfDay.get(day));
   if (isCorpusTag(newTag)) keep.add(newTag);
   const cutoff = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsBack + 1, 1)).toISOString().slice(0, 7);
   const firstOfMonth = new Map();
@@ -279,7 +299,28 @@ export function prunePlan(releases, newTag, { keepDaily = 14, monthsBack = 12, n
     if (month >= cutoff && !firstOfMonth.has(month)) firstOfMonth.set(month, d.tag);
   }
   for (const tag of firstOfMonth.values()) keep.add(tag);
-  return dated.filter((d) => !keep.has(d.tag)).map((d) => d.tag);
+  return dated.filter((d) => !keep.has(d.tag)).map((d) => d.tag).slice(0, PRUNE_AT_ONCE);
+}
+
+/**
+ * The Legislature's scheduled session days in a corpus, as { "<year>": ["YYYY-MM-DD", ...] }, the
+ * latest version of each year's list. In the manifest, so the extra builds (scripts/extra-build.js,
+ * #232) know what day it is without the corpus. {} when the table is missing.
+ */
+export function sessionDaysOf(db) {
+  const has = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'legislature_session_days'").get();
+  const out = {};
+  if (!has) return out;
+  const rows = db.prepare(`SELECT year, date FROM legislature_session_days t
+    WHERE version = (SELECT MAX(version) FROM legislature_session_days u WHERE u.year = t.year) ORDER BY date`).all();
+  for (const r of rows) (out[r.year] ??= []).push(r.date);
+  return out;
+}
+
+/** latest.json on data.beta.nyc (BetaNYC/mcp-server#100): { build_id, manifest } or null. */
+export function siteLatest(latest) {
+  const id = latest?.build_id;
+  return isCorpusTag(id) && latest.manifest === `${id}.manifest.json` ? { tag: id, manifest: latest.manifest } : null;
 }
 
 async function openDb(path, { readonly = true } = {}) {
@@ -355,6 +396,12 @@ async function main(argv) {
   switch (cmd) {
     case "latest-release": {
       const pick = pickLatestRelease(readJson(pos[0]));
+      if (!pick) return 3;
+      console.log(JSON.stringify(pick));
+      return 0;
+    }
+    case "site-latest": {
+      const pick = siteLatest(readJson(pos[0]));
       if (!pick) return 3;
       console.log(JSON.stringify(pick));
       return 0;

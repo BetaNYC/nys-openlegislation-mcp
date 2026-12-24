@@ -15,7 +15,23 @@ const crons = [...WF.matchAll(/^\s+- cron: "([^"]+)"$/gm)].map((m) => m[1]);
 test("the plan job names the daily cron line exactly; every other line is the seating window's weekly run", () => {
   assert.equal(crons[0], "41 8 * * *");
   assert.match(WF, new RegExp(`\\[ "\\$SCHEDULE" != "${crons[0].replace(/\*/g, "\\*")}" \\]`), "the plan compares against the daily line");
-  assert.deepEqual(crons.slice(1), ["17 11 1-31 1 *", "17 11 1-15 2 *"], "January 1 to February 15 (#93); remove after 2027-02-15");
+  assert.deepEqual(crons.slice(1, 3), ["17 11 1-31 1 *", "17 11 1-15 2 *"], "January 1 to February 15 (#93); remove after 2027-02-15");
+});
+
+// #232: the plan job knows the extra builds by their exact cron line, and only they are ever skipped.
+test("session-day builds: New York time, their own mode, and only the plan job's check can stop them", () => {
+  const extra = crons[3];
+  assert.equal(crons.length, 4);
+  assert.match(WF, new RegExp(`cron: "${extra.replace(/\*/g, "\\*")}"\n\\s+timezone: "America/New_York"`));
+  assert.ok(WF.includes(`[ "$SCHEDULE" = "${extra}" ]; then\n            MODE=session`));
+  assert.ok(WF.indexOf(`"$SCHEDULE" = "${extra}"`) < WF.indexOf('"$SCHEDULE" != "41 8 * * *"'), "asked before the seating-window rule");
+  assert.match(WF, /run: \$\{\{ steps\.extra\.outputs\.run \|\| 'true' \}\}/, "no answer means build");
+  assert.match(WF, /needs: plan\n\s+if: needs\.plan\.outputs\.run == 'true'/);
+  assert.equal(WF.match(/if: github\.event_name == 'schedule' && steps\.plan\.outputs\.mode == 'session'/g).length, 2, "a hand run is never skipped");
+  assert.equal(WF.match(/env\.MODE == 'daily' \|\|/g).length, WF.match(/env\.MODE == 'daily' \|\| env\.MODE == 'session' \|\|/g).length, "every daily step runs on session days too");
+  assert.match(WF, /&& \[ "\$MODE" != "session" \]; then\n\s+step --backfill/);
+  assert.match(WF, /&& timeout 240 node scripts\/extra-build\.js/, "a slow API ends in a build, not in a job that ran out of time");
+  assert.match(WF, /--source github --allow-stale/, "a build starts from the release itself");
 });
 
 test("scheduled runs wait for CORPUS_AUTO_PUBLISH, whichever cron line started them", () => {

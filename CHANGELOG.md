@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   empty Chamber Video/Transcript table, which the parser took for a changed site, so the whole page
   (committee votes, memo) was dropped and the nightly backfill of passed bills was skipped from
   December 15. An empty table now means no links, and earlier links are kept; rows we cannot read
-  still fail. "Memo not available" is no longer a memo.
+  still fail. "Memo not available" is no longer a memo. A page whose committee votes or transcript
+  links we can no longer read now fails, so it never erases the votes and links saved before.
 
 ## [4.1.0] - 2026-12-23
 

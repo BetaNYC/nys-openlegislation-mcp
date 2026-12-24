@@ -218,6 +218,10 @@ function parseCommitteeVotes(body) {
       `committee vote ${vote.committee} ${m[3]}: caption says ${vote.ayes}/${vote.nays}, rows give ${ayes}/${nays}`);
     out.push(vote);
   }
+  // Every tally on the page must have been read: votes that moved out of the captions we know must
+  // fail the page, never pass as "no votes" and erase the ones saved before (#228 review).
+  const tallies = (text(sectionBody(body)).match(/AYE\s*\/\s*NAY\s*:|Committee:/gi) ?? []).length;
+  contract(tallies <= 2 * out.length, PAGE, `Committee Votes section has votes we cannot read (${out.length} read)`);
   return out;
 }
 
@@ -309,6 +313,7 @@ function parseTranscriptLinks(body) {
       videoOffset: offset ? offset[1] : null,
     });
   }
+  contract(out.length === 0 || out.some((r) => r.videoUrl || r.htmlUrl || r.pdfUrl), PAGE, "Chamber Video/Transcript rows have no video or transcript link we can read");
   const emptyTable = /^\s*<table\b[^>]*>\s*(?:<tbody>\s*<\/tbody>\s*)?<\/table>\s*$/i.test(sectionBody(body));
   contract(out.length > 0 || emptyTable || /no\s+video|no\s+transcript/i.test(text(body)), PAGE, "Chamber Video/Transcript section has no rows");
   return out;

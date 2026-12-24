@@ -185,8 +185,8 @@ export function storeAssemblyTranscriptLinks(db, printNo, session, transcripts, 
         quarantined++;
       } else good.push({ t, info });
     }
-    // A page whose links all mismatch keeps the earlier links (never wiped by a bad page).
-    if (good.length === 0 && quarantined > 0) return { files: 0, links: 0, quarantined };
+    // A page with no usable transcript link keeps the earlier links (never wiped by a bad page).
+    if (good.length === 0 && (transcripts ?? []).length > 0) return { files: 0, links: 0, quarantined };
     del.run(pn, sess, SOURCE_BILL_PAGE);
     const files = new Set();
     const seqs = new Map();

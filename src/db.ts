@@ -89,8 +89,8 @@ function fileNow(): { id: string; path: string } | null {
   }
 }
 
-function open(file: { id: string; path: string }): Handle {
-  const db = new (DatabaseCtor as any)(file.path, { readonly: true, fileMustExist: true }) as Database;
+function open(file: { id: string; path: string }, timeout: number): Handle {
+  const db = new (DatabaseCtor as any)(file.path, { readonly: true, fileMustExist: true, timeout }) as Database;
   return { db, id: file.id, path: file.path, users: 0 };
 }
 
@@ -110,14 +110,24 @@ function hasRow(db: Database, table: string): boolean | null {
   }
 }
 
+/** How long a question waits for a file someone is writing: better-sqlite3's own default. */
+const BUSY_MS = 5_000;
+
 /** Why `next` should not replace `old`, or null when it looks like a corpus. pull-corpus.sh has
  * already checked the whole file; this catches a file put there some other way. A table may be
  * empty only when the old file plainly has it empty too: not being able to read the old one just
- * now (a sync holds it) is no reason to accept less. */
+ * now (a sync holds it) is no reason to accept less. Nothing here waits for a lock: better-sqlite3
+ * would stop the whole server while it waits, and the old file is fine to go on with. */
 function problemWith(next: Database, old: Database): string | null {
   next.prepare("SELECT COUNT(*) FROM sqlite_master").get(); // throws when it is not a readable database
   for (const table of Object.keys(CORE_TABLES)) {
-    if (!hasRow(next, table) && hasRow(old, table) !== false) return `its ${table} table is missing, empty or in another shape`;
+    const has = hasRow(next, table);
+    if (has === null) return `its ${table} table is missing, locked or in another shape`;
+    if (has) continue;
+    old.pragma("busy_timeout = 0");
+    const had = hasRow(old, table);
+    old.pragma(`busy_timeout = ${BUSY_MS}`);
+    if (had !== false) return `its ${table} table is empty`;
   }
   return null;
 }
@@ -146,8 +156,9 @@ function latest(): Handle | null {
   let next: Handle | null = null;
   let problem: string | null;
   try {
-    next = open(file);
+    next = open(file, current ? 0 : BUSY_MS);
     problem = current ? problemWith(next.db, current.db) : null;
+    next.db.pragma(`busy_timeout = ${BUSY_MS}`);
   } catch (err) {
     problem = err instanceof Error ? err.message : String(err);
   }

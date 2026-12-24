@@ -137,7 +137,7 @@ test("a bad new file is refused, said once, and the old one stays; the good one 
   const was = `start${n}`;
   writeFileSync(join(DIR, "junk.db"), "this is not a database, only words ".repeat(200));
   writeFileSync(join(DIR, "empty.db"), "");
-  for (const [file, why] of [["junk.db", /not a database/], ["empty.db", /sync_state table is missing, empty/], [corpus("no-bills", { bills: false }), /bills table is missing, empty/]]) {
+  for (const [file, why] of [["junk.db", /not a database/], ["empty.db", /sync_state table is missing/], [corpus("no-bills", { bills: false }), /bills table is empty/]]) {
     pointAt(file);
     const said = await stderrOf(async () => {
       assert.equal(await title(), was);
@@ -162,7 +162,6 @@ test("a file with the right tables but other columns is refused", opts, async ()
 
 test("a bad file is refused even while the good one is locked, and the good one answers again after", { ...opts, timeout: 60_000 }, async () => {
   const old = await handle();
-  old.pragma("busy_timeout = 50");
   const lock = new Database(join(DIR, `start${n}.db`));
   lock.exec("BEGIN EXCLUSIVE");
   const db = new Database(join(DIR, "unrelated.db"));
@@ -170,13 +169,45 @@ test("a bad file is refused even while the good one is locked, and the good one 
   db.close();
   pointAt("unrelated.db");
   try {
-    await stderrOf(title);
+    const t = performance.now();
+    await stderrOf(handle);
+    assert.ok(performance.now() - t < 1_000, "the check does not wait for the lock");
     assert.equal(await handle(), old);
   } finally {
     lock.exec("ROLLBACK");
     lock.close();
   }
   assert.equal(await title(), `start${n}`);
+});
+
+test("a new file that someone is writing does not hold the server up, and is taken once it is free", opts, async () => {
+  pointAt(corpus("busy"));
+  const lock = new Database(join(DIR, "busy.db"));
+  lock.exec("BEGIN EXCLUSIVE");
+  const t = performance.now();
+  await stderrOf(async () => assert.equal(await title(), `start${n}`));
+  assert.ok(performance.now() - t < 1_000);
+  lock.exec("ROLLBACK");
+  lock.close();
+  await stderrOf(async () => assert.equal(await title(), "busy"));
+  assert.equal((await handle()).pragma("busy_timeout", { simple: true }), 5_000);
+});
+
+test("an old file with an empty table takes a new one with it empty too, but not one of another shape", opts, async () => {
+  const bare = (name, cols) => {
+    const db = new Database(join(DIR, `${name}.db`));
+    db.exec(`CREATE TABLE bills (session_year, print_no, raw_json); INSERT INTO bills VALUES (2027, 'S1', '{"title":"${name}"}'); CREATE TABLE sync_state (${cols});`);
+    db.close();
+    return `${name}.db`;
+  };
+  // The first file a server opens is taken as it is, so empty one of the open file's tables.
+  const db = new Database(join(DIR, `start${n}.db`));
+  db.exec("DELETE FROM sync_state");
+  db.close();
+  pointAt(bare("other-shape", "unrelated"));
+  await stderrOf(async () => assert.equal(await title(), `start${n}`));
+  pointAt(bare("also-empty", "key, value"));
+  await stderrOf(async () => assert.equal(await title(), "also-empty"));
 });
 
 test("corpus.db gone or pointing nowhere: the open file goes on answering", opts, async () => {

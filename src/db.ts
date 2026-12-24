@@ -5,9 +5,10 @@
  * all functions return null — the MCP server falls back to the live API.
  */
 
-import { existsSync } from "fs";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { existsSync, realpathSync, statSync } from "fs";
 import { fileURLToPath } from "url";
-import { dirname, join } from "path";
+import { basename, dirname, join } from "path";
 import { toFts5 } from "./searchTerms.js";
 import { currentSessionYear, sessionYearOf } from "./sessionClock.js";
 import { forSession, memberSummary, midSessionNote, FORMER_MEMBERS_NOTE } from "./members.js";
@@ -24,28 +25,186 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // NYS_CORPUS_DB overrides the corpus location; default is data/corpus.db in the package.
 const DB_PATH = process.env.NYS_CORPUS_DB ?? join(__dirname, "..", "data", "corpus.db");
 
-// ─── DB handle (lazy singleton) ───────────────────────────────────────────────
+// ─── DB handle ────────────────────────────────────────────────────────────────
+//
+// The corpus is opened on first use and kept open. scripts/pull-corpus.sh installs a newer one by
+// pointing the corpus.db symlink at another file, so before a tool call starts we look (at most
+// every `corpusTiming.checkEveryMs`) at which file corpus.db is now, and open the new one (#231).
+//  - A tool call reads one file from start to end: `withCorpus` pins it, however many questions
+//    the call asks and however long it waits for the API in between.
+//  - A new file that will not open, or fails a small check, is logged and left alone; the server
+//    goes on with the file it has.
+//  - The old file is closed when the last call using it ends, which frees its disk space.
+// Changes made inside the same file (scripts/sync.js) show up by themselves, as SQLite does.
 
 type BetterSqlite3 = typeof import("better-sqlite3");
-let DatabaseCtor: BetterSqlite3 | null = null;
-let _db: ReturnType<BetterSqlite3> | null = null;
+type Database = ReturnType<BetterSqlite3>;
+interface Handle {
+  db: Database;
+  /** Which file this is: real path, device and inode. */
+  id: string;
+  path: string;
+  /** Tool calls reading it now. */
+  users: number;
+}
+/** One tool call. `handle` is unset until its first question; null means "no corpus". */
+interface Call {
+  handle?: Handle | null;
+  done: boolean;
+}
 
-async function getDb(): Promise<ReturnType<BetterSqlite3> | null> {
-  if (_db) return _db;
-  if (!existsSync(DB_PATH)) return null;
-  if (!DatabaseCtor) {
-    try {
-      const mod = await import("better-sqlite3");
-      DatabaseCtor = mod.default as unknown as BetterSqlite3;
-    } catch {
-      return null; // better-sqlite3 not installed — pure API mode
-    }
-  }
+/** Tunable for tests only. */
+export const corpusTiming = {
+  /** How often to look whether corpus.db is another file. */
+  checkEveryMs: 2_000,
+  /** How long to leave a file that failed its check before trying it again. */
+  retryBadMs: 60_000,
+};
+
+let DatabaseCtor: BetterSqlite3 | null = null;
+let current: Handle | null = null;
+let checkedAt = -Infinity;
+let bad: { id: string; at: number } | null = null;
+const calls = new AsyncLocalStorage<Call>();
+
+async function loadSqlite(): Promise<boolean> {
+  if (DatabaseCtor) return true;
   try {
-    _db = new (DatabaseCtor as any)(DB_PATH, { readonly: true }) as ReturnType<BetterSqlite3>;
-    return _db;
+    const mod = await import("better-sqlite3");
+    DatabaseCtor = mod.default as unknown as BetterSqlite3;
+    return true;
+  } catch {
+    return false; // better-sqlite3 not installed — pure API mode
+  }
+}
+
+/** The file corpus.db is right now, or null when there is none. */
+function fileNow(): { id: string; path: string } | null {
+  try {
+    const path = realpathSync(DB_PATH);
+    const st = statSync(path, { bigint: true });
+    return { id: `${path}:${st.dev}:${st.ino}`, path };
   } catch {
     return null;
+  }
+}
+
+function open(file: { id: string; path: string }, timeout: number): Handle {
+  const db = new (DatabaseCtor as any)(file.path, { readonly: true, fileMustExist: true, timeout }) as Database;
+  return { db, id: file.id, path: file.path, users: 0 };
+}
+
+/** What every corpus must have, with the columns the queries below read. */
+const CORE_TABLES: Record<string, string> = {
+  sync_state: "key, value",
+  bills: "session_year, print_no, raw_json",
+};
+
+/** Whether `table` has a row with the columns we read: null when it cannot be read (no such table
+ * or column, or the file is locked or damaged). */
+function hasRow(db: Database, table: string): boolean | null {
+  try {
+    return db.prepare(`SELECT ${CORE_TABLES[table]} FROM ${table} LIMIT 1`).get() !== undefined;
+  } catch {
+    return null;
+  }
+}
+
+/** How long a question waits for a file someone is writing: better-sqlite3's own default. */
+const BUSY_MS = 5_000;
+
+/** Why `next` should not replace `old`, or null when it looks like a corpus. pull-corpus.sh has
+ * already checked the whole file; this catches a file put there some other way. A table may be
+ * empty only when the old file plainly has it empty too: not being able to read the old one just
+ * now (a sync holds it) is no reason to accept less. Nothing here waits for a lock: better-sqlite3
+ * would stop the whole server while it waits, and the old file is fine to go on with. */
+function problemWith(next: Database, old: Database): string | null {
+  next.prepare("SELECT COUNT(*) FROM sqlite_master").get(); // throws when it is not a readable database
+  for (const table of Object.keys(CORE_TABLES)) {
+    const has = hasRow(next, table);
+    if (has === null) return `its ${table} table is missing, locked or in another shape`;
+    if (has) continue;
+    old.pragma("busy_timeout = 0");
+    const had = hasRow(old, table);
+    old.pragma(`busy_timeout = ${BUSY_MS}`);
+    if (had !== false) return `its ${table} table is empty`;
+  }
+  return null;
+}
+
+/** Close `h` once it is no longer the current file and no tool call is reading it. */
+function closeIfUnused(h: Handle): void {
+  if (h === current || h.users > 0 || !h.db.open) return;
+  try {
+    h.db.close();
+  } catch {
+    // Nothing to do: the process lets go of it at exit.
+  }
+}
+
+/** The handle for a question starting now, after a look at which file corpus.db is. No awaits:
+ * nothing can swap or close a file between this and the caller's use of it. */
+function latest(): Handle | null {
+  const now = performance.now();
+  if (current && now - checkedAt < corpusTiming.checkEveryMs) return current;
+  checkedAt = now;
+  const file = fileNow();
+  // Gone (someone is moving files about): the open file still reads fine.
+  if (!file || file.id === current?.id) return current;
+  if (bad?.id === file.id && now - bad.at < corpusTiming.retryBadMs) return current;
+
+  let next: Handle | null = null;
+  let problem: string | null;
+  try {
+    next = open(file, current ? 0 : BUSY_MS);
+    problem = current ? problemWith(next.db, current.db) : null;
+    next.db.pragma(`busy_timeout = ${BUSY_MS}`);
+  } catch (err) {
+    problem = err instanceof Error ? err.message : String(err);
+  }
+  if (problem !== null || !next) {
+    next?.db.close();
+    // Said once for each bad file, on stderr: stdout is the MCP channel.
+    if (current && bad?.id !== file.id) {
+      console.error(`nys-openlegislation-mcp: did not switch to the new corpus ${basename(file.path)} (${problem}); still using ${basename(current.path)}.`);
+    }
+    if (current) bad = { id: file.id, at: now };
+    return current;
+  }
+  const old = current;
+  current = next;
+  bad = null;
+  if (old) {
+    console.error(`nys-openlegislation-mcp: now using the corpus ${basename(next.path)} (was ${basename(old.path)}).`);
+    closeIfUnused(old);
+  }
+  return current;
+}
+
+/** The database for a question: the one this tool call started with, else the latest. */
+function pick(): Database | null {
+  const call = calls.getStore();
+  if (!call || call.done) return latest()?.db ?? null;
+  if (call.handle === undefined) {
+    call.handle = latest();
+    if (call.handle) call.handle.users++;
+  }
+  return call.handle?.db ?? null;
+}
+
+/** Run one tool call against one corpus file: every question `fn` asks reads the same file, even
+ * when a newer one is installed meanwhile. */
+export async function withCorpus<T>(fn: () => Promise<T>): Promise<T> {
+  if (calls.getStore()?.done === false) return fn(); // already inside a call
+  const call: Call = { done: false };
+  try {
+    return await calls.run(call, fn);
+  } finally {
+    call.done = true;
+    if (call.handle) {
+      call.handle.users--;
+      closeIfUnused(call.handle);
+    }
   }
 }
 
@@ -70,7 +229,8 @@ type Rows = { items: Record<string, unknown>[]; size: number };
 
 /** Run `fn` against the corpus; null when there is no corpus or it throws. */
 async function query<T>(fn: (db: any) => T): Promise<T | null> {
-  const db = await getDb();
+  if (!(await loadSqlite())) return null;
+  const db = pick();
   if (!db) return null;
   try {
     return fn(db);

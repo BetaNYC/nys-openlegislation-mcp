@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   three days. `manifest.json` has a new key, `session_days`.
 - **`scripts/pull-corpus.sh` can take the file from data.beta.nyc** (#232), and falls back to GitHub when
   that site is down, behind or sends a file that fails its checksum. `--source site|github` picks one.
+- **A new local corpus is used without a restart** (#231). When `scripts/pull-corpus.sh` swaps in a
+  newer file, the server opens it at the next tool call (it looks at most every 2 seconds). A call
+  already running finishes on the file it started with, and the old file is closed after its last
+  call, so its disk space can be freed. A file that will not open, or has lost its bills or sync
+  dates, is refused with one line on stderr, and the server goes on with the file it has.
 
 ### Fixed
 

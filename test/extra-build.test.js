@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decide, isSessionDay } from "../scripts/extra-build.js";
+import { FEEDS, countAll, decide, isSessionDay } from "../scripts/extra-build.js";
 import { ensureAssemblySchema } from "../scripts/lib/assembly-site-store.js";
 import { sessionDaysOf } from "../scripts/lib/corpus-release.js";
 import { Database, buildRelease, makeCorpus, skipReason } from "./helpers/corpus-release.js";
@@ -31,6 +31,20 @@ test("a session day is yes when something was updated since the sync, no when no
   assert.equal((await decide(manifest, { ...now, countUpdates: count(12) })).run, true);
   assert.equal((await decide(manifest, { ...now, countUpdates: count(0) })).run, false);
   assert.deepEqual(asked[0], ["2027-01-06T10:12:00", "2027-01-06T13:08:00"], "New York times, as the sync asks");
+});
+
+test("every list the sync reads counts: a new transcript alone is a reason to build", async () => {
+  const sync = readFileSync(new URL("../scripts/sync.js", import.meta.url), "utf8");
+  const read = [...sync.matchAll(/`(\/[a-z/]*updates)\/\$\{RANGE\}`/g)].map((m) => m[1]);
+  assert.deepEqual([...FEEDS].sort(), [...new Set(read)].sort(), "the same lists as scripts/sync.js");
+  const asked = [];
+  const only = (feed, n) => async (path) => (asked.push(path), path.startsWith(`${feed}/`) ? n : 0);
+  for (const f of FEEDS) assert.equal(await countAll(only(f, 1), "A", "B"), 1, f);
+  assert.equal(await countAll(only("none", 1), "A", "B"), 0);
+  assert.equal(await countAll(only("/hearings/updates", undefined), "A", "B"), undefined, "no count is not zero");
+  asked.length = 0;
+  await countAll(only("/updates", 7), "A", "B");
+  assert.deepEqual(asked, ["/updates/A/B"], "stops at the first with any");
 });
 
 test("the day is New York's: 10:10 pm is still the session day, though it is tomorrow in UTC", async () => {

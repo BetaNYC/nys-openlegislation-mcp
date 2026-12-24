@@ -246,7 +246,11 @@ BUILD_ID_RE='^corpus-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]{7}(-([2-9]|[1-9][0-9]+)
 if [ -n "${TAG:-}" ] && [ "$TAG" != "$BUILD_ID" ]; then die 1 "release $TAG carries a manifest for $BUILD_ID"; fi
 case "$ZST_NAME" in */*|.*|'') die 1 "manifest compressed file name '$ZST_NAME' is not a plain name" ;; esac
 if [ -n "${ZST_DIGEST:-}" ] && [ "$ZST_DIGEST" != "$ZST_SHA" ]; then die 1 "GitHub's digest of $ZST_NAME is not the manifest's SHA-256"; fi
-log "build: $BUILD_ID (created $(mget created_at))"
+# Without a time we cannot tell which of two builds of one day is newer (#232).
+CREATED="$(mget created_at 2> /dev/null)" || die 1 "manifest.json has no created_at"
+CREATED_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'
+[[ "$CREATED" =~ $CREATED_RE ]] || die 1 "manifest created_at '$CREATED' is not a time with its offset"
+log "build: $BUILD_ID (created $CREATED)"
 
 # ─── 2. Newer than what is in place? Fresh? ─────────────────────────────────
 set +e

@@ -4,7 +4,7 @@
  *
  * Should this extra corpus build run? (#232) On session days corpus-build.yml also starts every 3
  * hours. This is its cheap first step: it reads the newest release's manifest, and asks the
- * Open Legislation API one question.
+ * Open Legislation API how many updates there are, in every list scripts/sync.js reads (5 at most).
  *
  *   node scripts/extra-build.js <manifest.json> [--now=ISO]
  *
@@ -28,6 +28,19 @@ export function isSessionDay(manifest, day) {
   return Array.isArray(days) && days.length ? days.includes(day) : null;
 }
 
+/** The update lists scripts/sync.js reads. */
+export const FEEDS = ["/updates", "/laws/updates", "/laws/tree/updates", "/transcripts/updates", "/hearings/updates"];
+
+/** Updates in a range over all the lists, asking no further than the first with any. `total(path)`
+ * asks one list. A list that gives no count makes the whole count unknown (undefined). */
+export async function countAll(total, from, to) {
+  for (const feed of FEEDS) {
+    const n = await total(`${feed}/${from}/${to}`);
+    if (n !== 0) return n;
+  }
+  return 0;
+}
+
 /** { run, why }. `countUpdates(from, to)` gives the number of updates in a range of New York times. */
 export async function decide(manifest, { now = new Date(), countUpdates }) {
   const day = nyWallTime(now).slice(0, 10);
@@ -40,7 +53,7 @@ export async function decide(manifest, { now = new Date(), countUpdates }) {
     const from = nyWallTime(synced);
     const n = await countUpdates(from, nyWallTime(rangeEnd(now)));
     if (n === 0) return { run: false, why: `${today}, but nothing was updated since ${from}` };
-    return { run: true, why: Number.isInteger(n) ? `${today}; ${n} updates since ${from}` : `${today}; the API gave no count` };
+    return { run: true, why: Number.isInteger(n) ? `${today}; at least ${n} updates since ${from}` : `${today}; the API gave no count` };
   } catch (e) {
     return { run: true, why: `${today}; could not ask what changed (${e.message})` };
   }
@@ -52,7 +65,7 @@ async function main(args) {
   const manifest = JSON.parse(readFileSync(file, "utf8"));
   const countUpdates = async (from, to) => {
     const api = createApiClient({ apiKey: process.env.NYS_LEGISLATION_API_KEY });
-    return (await api.get(`/updates/${from}/${to}`, { limit: 1 })).total;
+    return countAll(async (path) => (await api.get(path, { limit: 1 })).total, from, to);
   };
   const { run, why } = await decide(manifest, { ...(nowArg ? { now: new Date(nowArg) } : {}), countUpdates });
   console.log(why);

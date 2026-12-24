@@ -307,6 +307,18 @@ test("two places: data.beta.nyc alone is enough when GitHub does not answer, wit
   assert.equal(good.pull().status, 4);
   assert.equal(corpusIn(good.data), newer.manifest.build_id);
 
+  // A manifest with no time cannot show it is newer than another build of the same day.
+  const early = release("alone-early", "2027-01-09T15:10:00Z");
+  const late = release("alone-late", "2027-01-09T18:10:00Z", 150, ["--commit=1234567890123456789012345678901234567890"]);
+  const timeless = spoiled(early, "timeless", (b) => b);
+  writeFileSync(join(timeless.dir, "manifest.json"), JSON.stringify({ ...early.manifest, created_at: undefined }));
+  const t = web("alone-timeless", { github: null, site: timeless });
+  assert.equal(pullCorpus(["--from-dir", late.dir, "--data-dir", t.data]).status, 0);
+  const refused = t.pull();
+  assert.equal(refused.status, 1, refused.stdout);
+  assert.match(refused.stderr, /no created_at/);
+  assert.equal(corpusIn(t.data), late.manifest.build_id);
+
   assert.equal(web("none", { github: null, site: null }).pull().status, 6, "neither answers");
 });
 

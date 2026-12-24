@@ -91,6 +91,10 @@ on:
         description: "Let a table shrink, or grow more than 4 times, against the last release"
         type: boolean
         default: false
+      assembly_pages:
+        description: "Load Assembly bill pages read on another machine: a release tag, asm-pages-YYYY-MM-DD (blank: none)"
+        type: string
+        default: ""
 
 # Nothing by default; each job asks for what it needs.
 permissions: {}
@@ -224,6 +228,27 @@ jobs:
           NYS_LEGISLATION_API_KEY: ${{ secrets.NYS_LEGISLATION_API_KEY }}
           NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
         run: node scripts/sync.js
+
+      # A big one-time backfill (#227): bill pages read on other machines, at the same pace and under
+      # the same rules, and published as an asm-pages-* release on this repository. Hand runs only.
+      # Before the Assembly step below, so that step does not read the same pages again. Any trouble
+      # fails the build: someone asked for these pages by name.
+      - name: Assembly bill pages read on another machine
+        if: github.event_name == 'workflow_dispatch' && inputs.assembly_pages != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+          PAGES_TAG: ${{ inputs.assembly_pages }}
+        run: |
+          set -euo pipefail
+          [[ "$PAGES_TAG" =~ ^asm-pages-20[0-9]{2}-[01][0-9]-[0-3][0-9](-[0-9]+)?$ ]] || { echo "::error::'$PAGES_TAG' is not an asm-pages-YYYY-MM-DD tag"; exit 1; }
+          D="$RUNNER_TEMP/asm-pages"
+          mkdir -p "$D/pages"
+          gh release download "$PAGES_TAG" --repo "$GITHUB_REPOSITORY" --pattern 'assembly-pages.tar.gz*' --dir "$D"
+          (cd "$D" && sha256sum --check --strict assembly-pages.tar.gz.sha256)
+          tar -xzf "$D/assembly-pages.tar.gz" -C "$D/pages" --no-same-owner
+          node scripts/load-assembly-pages.js "--db=$NYS_CORPUS_DB" "--dir=$D/pages"
+          echo "Loaded Assembly bill pages from $PAGES_TAG" >> "$GITHUB_STEP_SUMMARY"
 
       # Assembly votes and sponsor memos from nyassembly.gov (#95, #96), which the Senate's API
       # does not carry: the bill pages of bills the sync just stored with action in the Assembly,

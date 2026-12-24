@@ -494,6 +494,28 @@ def present(folder, info, m):
         return False
 
 
+CAPTIONS_NEW_DAYS = 30  # captions usually arrive a few days after the clip
+RECHECK_NEW_HOURS = 20  # a clip that new is asked about once a day
+RECHECK_OLD_HOURS = 30 * 24  # an older one once a month: most will never have captions
+
+
+def captions_due(meta, date):
+    """True when it is time to ask again for captions the site did not have last time. Without
+    this wait every run asks again for every clip that has none, and those never finish."""
+    try:
+        since = clock() - datetime.fromisoformat(meta["captions_checked"])
+        hours = since.total_seconds() / 3600
+    except (KeyError, TypeError, ValueError):
+        return True  # never checked, or no usable time
+    if hours < 0:
+        return True  # a time in the future (a clock that was wrong) must not block the check
+    try:
+        age = (clock().date() - datetime.strptime(date, "%Y-%m-%d").date()).days
+    except ValueError:
+        age = CAPTIONS_NEW_DAYS + 1  # no usable date: treat as old
+    return hours >= (RECHECK_NEW_HOURS if age <= CAPTIONS_NEW_DAYS else RECHECK_OLD_HOURS)
+
+
 async def archive_clip(ch, view, row):
     """Save one clip. Returns True when something was fetched, False when it was already done."""
     kind = KINDS.get(view, f"view{view}")
@@ -510,7 +532,7 @@ async def archive_clip(ch, view, row):
         raise RuntimeError(f"{folder.name}: media.json says clip {meta.get('clip_id')}; left for a person to look at")
     have = {m for m in want if meta.get("missing", {}).get(m) or present(folder, meta.get("files", {}).get(m), m)}
     pages_done = meta.get("pages_fetched")
-    caps_pending = meta.get("captions") == "pending" or (
+    caps_pending = (meta.get("captions") == "pending" and captions_due(meta, d)) or (
         meta.get("captions") == "yes" and not (folder / "captions.vtt").is_file())  # captions lost: fetch again
     if have == want and pages_done and not caps_pending:
         return False

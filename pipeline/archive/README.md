@@ -1,6 +1,6 @@
 # Media archive: New York State Assembly video (Granicus)
 
-Report generated 2026-12-20. Last revised 2026-12-22.
+Report generated 2026-12-20. Last revised 2026-12-24.
 
 The Assembly publishes its floor sessions, public hearings and events on Granicus
 (`nystateassembly.granicus.com`). Each clip there has an MP3, an MP4, captions, timed index points
@@ -16,8 +16,9 @@ folder per clip, so the record survives an outage and we never download the same
 | 7 | Events (budget conference committees, press conferences) | 400 | 2005–2026 | about 270 |
 
 Audio alone is about 480 GB; video about 4.3 TB. Captions exist for most years back to 2007; the
-newest clips get them a few days later, so the script marks those `pending` and re-checks them on
-the next run.
+newest clips get them a few days later, so the script marks those `pending` and asks again later:
+once a day for a clip up to 30 days old, once every 30 days for an older one (most of those, 2005
+and 2006 above all, never had captions). `captions_checked` in `media.json` is the last time asked.
 
 MP3 and video lengths agree within 0–4 seconds on the 11 clips checked (older clips run about 4
 seconds longer). A matching length does not prove a matching start, so any work that ties audio

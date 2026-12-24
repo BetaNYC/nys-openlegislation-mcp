@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -524,6 +524,60 @@ class RoundThree(Scratch):
         with mock.patch.object(ga, "free_bytes", lambda p: 30 * 10 ** 9):
             self.assertIsNone(ga.room_short(4 * 10 ** 9))
             self.assertIn("staging", ga.room_short(6 * 10 ** 9))
+
+
+class CaptionRechecks(Scratch):
+    """Clips without captions must not be asked about on every run (2,362 visits to 157 clips
+    in one morning, 2026-12-24)."""
+
+    def visits(self, row, when, captions=False, **env):
+        """Clip pages opened by one run at time `when`."""
+        self.configure(VIEWS="6", **env)
+        b = FakeBrowser({"6": listing([row])}, captions=captions)
+        opened, real = [], b.page
+
+        async def page(url):
+            if "/player/clip/" in url:
+                opened.append(url)
+            return await real(url)
+
+        b.page = page
+        with mock.patch.object(ga, "clock", lambda: when):
+            self.assertEqual(self.run_main(b), 0)
+        return len(opened)
+
+    def meta(self):
+        return json.loads(next(self.root.glob("sessions/*/*/media.json")).read_text())
+
+    OLD = ("50", "3-7-05 Session", "Mar 07, 2005", "01h 00m")
+
+    def test_old_clip_waits_a_month(self):
+        self.assertEqual(self.visits(self.OLD, FROZEN), 1)
+        self.assertEqual(self.meta()["captions"], "pending")
+        self.assertEqual(self.visits(self.OLD, FROZEN + timedelta(minutes=30)), 0)
+        self.assertEqual(self.visits(self.OLD, FROZEN + timedelta(days=29)), 0)
+        self.assertEqual(self.visits(self.OLD, FROZEN + timedelta(days=30)), 1)
+        self.assertEqual(self.visits(self.OLD, FROZEN + timedelta(days=31)), 0)  # the wait starts over
+
+    def test_new_clip_is_asked_daily_until_captions_come(self):
+        row = ("51", "Session", FROZEN.strftime("%b %d, %Y"), "01h 00m")
+        self.assertEqual(self.visits(row, FROZEN), 1)
+        self.assertEqual(self.visits(row, FROZEN + timedelta(hours=19)), 0)
+        self.assertEqual(self.visits(row, FROZEN + timedelta(hours=20), captions=True), 1)
+        self.assertEqual(self.meta()["captions"], "yes")
+        self.assertEqual(self.visits(row, FROZEN + timedelta(days=60)), 0)
+
+    def test_waiting_for_captions_does_not_hold_up_the_video(self):
+        self.assertEqual(self.visits(self.OLD, FROZEN, MEDIA="mp3"), 1)
+        self.assertEqual(self.visits(self.OLD, FROZEN + timedelta(hours=1), MEDIA="mp3,mp4"), 0)
+        self.assertEqual(sorted(self.meta()["files"]), ["mp3", "mp4"])
+
+    def test_unusable_times_ask_again(self):
+        with mock.patch.object(ga, "clock", lambda: FROZEN):
+            for t in (None, "", "soon", "2026-01-01T00:00:00", (FROZEN + timedelta(days=9)).isoformat()):
+                self.assertTrue(ga.captions_due({"captions_checked": t}, "2005-03-07"), t)
+            self.assertTrue(ga.captions_due({}, "2005-03-07"))
+            self.assertFalse(ga.captions_due({"captions_checked": FROZEN.isoformat()}, "0000-00-00"))
 
 
 class SessionKey(unittest.TestCase):

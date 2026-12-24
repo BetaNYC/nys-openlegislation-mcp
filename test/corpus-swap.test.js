@@ -137,7 +137,7 @@ test("a bad new file is refused, said once, and the old one stays; the good one 
   const was = `start${n}`;
   writeFileSync(join(DIR, "junk.db"), "this is not a database, only words ".repeat(200));
   writeFileSync(join(DIR, "empty.db"), "");
-  for (const [file, why] of [["junk.db", /not a database/], ["empty.db", /sync_state table is missing or empty/], [corpus("no-bills", { bills: false }), /bills table is missing or empty/]]) {
+  for (const [file, why] of [["junk.db", /not a database/], ["empty.db", /sync_state table is missing, empty/], [corpus("no-bills", { bills: false }), /bills table is missing, empty/]]) {
     pointAt(file);
     const said = await stderrOf(async () => {
       assert.equal(await title(), was);
@@ -149,6 +149,34 @@ test("a bad new file is refused, said once, and the old one stays; the good one 
   }
   pointAt(corpus("good-again"));
   await stderrOf(async () => assert.equal(await title(), "good-again"));
+});
+
+test("a file with the right tables but other columns is refused", opts, async () => {
+  const db = new Database(join(DIR, "shape.db"));
+  db.exec("CREATE TABLE bills (id); CREATE TABLE sync_state (id); INSERT INTO bills VALUES (1); INSERT INTO sync_state VALUES (1);");
+  db.close();
+  pointAt("shape.db");
+  const said = await stderrOf(async () => assert.equal(await title(), `start${n}`));
+  assert.match(said.join(), /in another shape/);
+});
+
+test("a bad file is refused even while the good one is locked, and the good one answers again after", { ...opts, timeout: 60_000 }, async () => {
+  const old = await handle();
+  old.pragma("busy_timeout = 50");
+  const lock = new Database(join(DIR, `start${n}.db`));
+  lock.exec("BEGIN EXCLUSIVE");
+  const db = new Database(join(DIR, "unrelated.db"));
+  db.exec("CREATE TABLE other (x)");
+  db.close();
+  pointAt("unrelated.db");
+  try {
+    await stderrOf(title);
+    assert.equal(await handle(), old);
+  } finally {
+    lock.exec("ROLLBACK");
+    lock.close();
+  }
+  assert.equal(await title(), `start${n}`);
 });
 
 test("corpus.db gone or pointing nowhere: the open file goes on answering", opts, async () => {

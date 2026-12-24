@@ -94,20 +94,30 @@ function open(file: { id: string; path: string }): Handle {
   return { db, id: file.id, path: file.path, users: 0 };
 }
 
-const hasRow = (db: Database, table: string): boolean => {
-  try {
-    return db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get() !== undefined;
-  } catch {
-    return false;
-  }
+/** What every corpus must have, with the columns the queries below read. */
+const CORE_TABLES: Record<string, string> = {
+  sync_state: "key, value",
+  bills: "session_year, print_no, raw_json",
 };
 
+/** Whether `table` has a row with the columns we read: null when it cannot be read (no such table
+ * or column, or the file is locked or damaged). */
+function hasRow(db: Database, table: string): boolean | null {
+  try {
+    return db.prepare(`SELECT ${CORE_TABLES[table]} FROM ${table} LIMIT 1`).get() !== undefined;
+  } catch {
+    return null;
+  }
+}
+
 /** Why `next` should not replace `old`, or null when it looks like a corpus. pull-corpus.sh has
- * already checked the whole file; this catches a file put there some other way. */
+ * already checked the whole file; this catches a file put there some other way. A table may be
+ * empty only when the old file plainly has it empty too: not being able to read the old one just
+ * now (a sync holds it) is no reason to accept less. */
 function problemWith(next: Database, old: Database): string | null {
   next.prepare("SELECT COUNT(*) FROM sqlite_master").get(); // throws when it is not a readable database
-  for (const table of ["sync_state", "bills"]) {
-    if (hasRow(old, table) && !hasRow(next, table)) return `its ${table} table is missing or empty`;
+  for (const table of Object.keys(CORE_TABLES)) {
+    if (!hasRow(next, table) && hasRow(old, table) !== false) return `its ${table} table is missing, empty or in another shape`;
   }
   return null;
 }

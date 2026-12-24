@@ -14,6 +14,7 @@ To report a bug in this server or ask for a new feature, [open an issue on GitHu
 - **Who it affects:** Anyone looking for where a bill came up in a video of the New York State Legislature.
 - **MCP version:** [nys-openlegislation-mcp 4.1.0](CHANGELOG.md#410---2026-12-23)
 - **More detail:** [The issue](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/192) · [How the transcripts are made](docs/machine-transcripts.md)
+- **Update 2026-12-23:** A Senate link opens the video when the words are said or up to about half a minute before them, not always at that second. Keep watching until you hear the bill.
 
 ## 2026-12-23: Big agendas and calendars come whole; member names and meeting counts fixed
 

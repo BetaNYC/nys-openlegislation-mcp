@@ -73,7 +73,11 @@ test("find_video_by_date, Senate floor day: the machine transcript is listed apa
   const p = payload(r);
   assert.equal(p.events.length, 1, "the official floor event is unchanged");
   assert.ok(p.events[0].record.some((x) => x.what === "floor transcript (2027-01-06T11:00)"));
-  assert.ok(!JSON.stringify(p.events).includes("machine"), "machine text never mixes into the official events");
+  // The event points at the recording listed below, and never says its video is not linked (4.1.0 test).
+  assert.equal(p.events[0].video_status, "see machine_transcripts");
+  assert.match(p.events[0].where_video_lives, /machine_transcripts in this answer links Senate video/);
+  assert.ok(!/No link to this Senate video/.test(JSON.stringify(p.events)));
+  assert.deepEqual(p.events[0].video, [], "machine evidence never mixes into the official event's own links");
   assert.deepEqual(ids(p), ["yt:fixtureSen1"]);
   const m = p.machine_transcripts[0];
   assert.equal(m.label, "machine transcript");
@@ -158,4 +162,17 @@ test("about_data: the machine transcripts are a source of their own, not officia
   assert.match(t, /2026-12-20T03:00:00-05:00/);
   const all = await callTool(null, "about_data", {});
   assert.match(text(all), /machine-transcripts|Machine transcripts/);
+});
+
+test("a committee event points only at a recording of its own committee (4.1.0 re-check)", async () => {
+  const { withMachineVideo } = await import("../dist/handlers.js");
+  const { SENATE_VIDEO_WHERE, NO_SENATE_VIDEO_LINK } = await import("../dist/videoFinder.js");
+  const event = (committee) => ({ date: "2026-01-12", chamber: "senate", kind: "committee_meeting", committee, what_happened: [], record: [], video: [], video_status: "not linked", where_video_lives: SENATE_VIDEO_WHERE, missing: [NO_SENATE_VIDEO_LINK] });
+  const items = (title) => [{ sitting: { event_date: "2026-01-12", kind: "committee", chambers: ["senate"] }, recording: { title } }];
+  const status = (committee, title) => withMachineVideo(event(committee), items(title)).video_status;
+  assert.equal(status("Elections", "Senate Standing Committee on Elections - 01/12/2026"), "see machine_transcripts");
+  assert.equal(status("Rules", "Senate Standing Committee on Elections - 01/12/2026"), "not linked");
+  assert.equal(status("Education", "Senate Standing Committee on Higher Education - 01/12/2026"), "not linked");
+  assert.equal(status("Energy And Telecommunications", "Senate Standing Committee on Energy & Telecommunications - 01/12/2026"), "see machine_transcripts");
+  assert.deepEqual(withMachineVideo(event("Elections"), items("Senate Standing Committee on Elections - 01/12/2026")).missing, []);
 });

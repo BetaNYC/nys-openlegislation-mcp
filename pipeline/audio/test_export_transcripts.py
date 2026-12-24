@@ -347,6 +347,51 @@ class Export(unittest.TestCase):
         self.assertEqual((segs[0]["start_s"], segs[-1]["end_s"]), (0, 900))
         self.assertTrue(all(a["end_s"] == b["start_s"] for a, b in zip(segs, segs[1:])))
 
+    def long_turn(self, words, corrected=None):
+        ws = [{"s": s, "e": e, "w": w} for s, e, w in words]
+        text = corrected or " ".join(w for _, _, w in words)
+        named = {"turns": [{"s": words[0][0], "e": words[-1][1], "voice": 3, "name": "GONZALEZ", "name_source": "cue", "text": text}]}
+        return ex.senate_segments(named, {}, 5000, ws)
+
+    def test_a_long_turn_is_cut_at_the_engines_word_times(self):
+        """4.1.0 test: S10642 was said 352 s into a 365 s segment, so its link opened minutes early."""
+        words, t = [], 0.0
+        for k in range(12):
+            for w in f"Senator Smith moves to discharge Assembly bill number 11 ,5{k:02d} a substitute for Senate bill 10 ,6{k:02d} third reading.".split():
+                words.append((t, t + 0.5, w))
+                t += 0.5
+        segs = self.long_turn(words)
+        self.assertGreater(len(segs), 3)
+        self.assertTrue(all(s["end_s"] - s["start_s"] <= 30 for s in segs))
+        self.assertTrue(all(s["speaker"]["name_guess"] == "GONZALEZ" for s in segs))
+        self.assertEqual(" ".join(s["text"] for s in segs), ex.join_pieces(" ".join(w for _, _, w in words)))
+        hit = next(s for s in segs if "10,611" in s["text"])
+        said = next(a for a, _, w in words if w == ",611")
+        self.assertTrue(hit["start_s"] <= said <= hit["end_s"] and said - hit["start_s"] < 30)
+
+    def test_a_cut_never_falls_inside_a_bill_number(self):
+        for before, after in [("10", ",642"), ("Print", "10642"), ("number", "eleven"), ("thousand", "six"), ("S", "-1242A"),
+                              ("S.", "1234"), ("No.", "12"), ("Senate", "bill"), ("long", "-term"), ("1086", "D"), ("hundred", "and"), ("642", "A.")]:
+            self.assertFalse(ex.can_cut(before, after), (before, after))
+        for before, after in [("reading.", "Senator"), ("yes", "Thank"), ("agenda", "The")]:
+            self.assertTrue(ex.can_cut(before, after), (before, after))
+        # no pause at all, and numbers everywhere: words are kept, whatever the length
+        words = [(k * 1.0, k + 1.0, "10642") for k in range(80)]
+        self.assertEqual(len(self.long_turn(words)), 1)
+
+    def test_a_corrected_turn_is_cut_only_where_its_words_match(self):
+        words = [(k * 1.0, k * 1.0 + 0.8, f"word{k}" + ("." if k % 12 == 11 else "")) for k in range(60)]
+        fixed = " ".join("O'Mara" if k == 12 else w for k, (_, _, w) in enumerate(words))
+        segs = self.long_turn(words, corrected=fixed)
+        self.assertEqual(" ".join(s["text"] for s in segs), fixed)
+        self.assertGreater(len(segs), 1)
+        for s in segs[1:]:
+            self.assertEqual(s["start_s"], float(re.match(r"word(\d+)", s["text"]).group(1)))
+
+    def test_a_short_turn_is_not_cut(self):
+        words = [(k * 1.0, k + 0.9, "yes.") for k in range(29)]
+        self.assertEqual(len(self.long_turn(words)), 1)
+
     def test_speaker_names(self):
         base = {"voice": 0, "name_source": "cue"}
         turns = [dict(base, s=0, e=1, name="Gianaris", text="a"),

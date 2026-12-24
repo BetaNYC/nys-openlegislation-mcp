@@ -49,7 +49,7 @@ import { failure } from "./coverage.js";
 
 export type Chamber = "senate" | "assembly";
 export type EventKind = "floor_session" | "committee_meeting" | "public_hearing";
-export type VideoStatus = "time-stamped link" | "event video" | "candidate videos" | "not linked";
+export type VideoStatus = "time-stamped link" | "event video" | "candidate videos" | "not linked" | "see machine_transcripts";
 
 export type RecordLink = { what: string; url?: string; tool?: { name: string; arguments: Record<string, unknown> } };
 export type VideoLink = { url: string; starts_at?: string | null; title?: string; published_at?: string };
@@ -90,8 +90,13 @@ export const MOMENTS_NOTE =
 export const ASSEMBLY_VIDEO_PAGE = "https://nyassembly.gov/av/";
 export const SENATE_VIDEO_WHERE =
   "The Senate posts video of floor sessions, committee meetings and hearings on nysenate.gov and its YouTube channel. " +
-  "This server does not link a specific Senate video yet: the Open Legislation API has none, and a video source " +
-  "needs BetaNYC's approval first (issue #123).";
+  "The Open Legislation API gives no video links. This server links a Senate video only where BetaNYC has made a " +
+  "machine transcript of it, and it lists none for this event.";
+export const NO_SENATE_VIDEO_LINK = "No link to this Senate video.";
+/** Said instead when the same answer links a recording of that day and kind in machine_transcripts. */
+export const SENATE_VIDEO_IN_MACHINE =
+  "machine_transcripts in this answer links Senate video of the same kind from this day. Check the recording's title: " +
+  "a day can have more than one.";
 export const ASSEMBLY_COMMITTEE_VIDEO_WHERE =
   `The Assembly posts committee meeting video on its video page (${ASSEMBLY_VIDEO_PAGE}, "Watch Live"). ` +
   "This server keeps no link to a single committee meeting's video.";
@@ -271,7 +276,7 @@ async function finishVideo(events: VideoEvent[], printNo: string | null, session
         add(ev.missing, "These are videos the Senate's YouTube channel published that day, not a confirmed match: check the title.");
       } else {
         ev.where_video_lives = SENATE_VIDEO_WHERE;
-        add(ev.missing, "No link to this Senate video.");
+        add(ev.missing, NO_SENATE_VIDEO_LINK);
       }
     }
     const sittingsHaveTranscripts = ev.kind === "floor_session" && !ev.sitting &&

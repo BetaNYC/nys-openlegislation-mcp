@@ -147,6 +147,27 @@ test("a bill page read stores its Chamber Video/Transcript links for the transcr
   db.close();
 });
 
+test("a bill never on the floor has an empty video table: the page is read, and earlier links stay (#227)", { skip }, async () => {
+  const db = makeCorpus();
+  const html = page("bill_A00163_2027.html");
+  const parsed = parseBillPage(html);
+  assert.deepEqual([parsed.transcripts, parsed.floorVotes, parsed.committeeVotes], [[], [], []]);
+  assert.equal(parsed.memo, null, '"Memo not available" is not a memo');
+  const { storeAssemblyTranscriptLinks } = await import("../scripts/assembly/store-transcripts.js");
+  storeAssemblyTranscriptLinks(db, "A163", 2027, [{ htmlUrl: "https://www2.assembly.state.ny.us/write/upload/transcripts/2027/1-6-27.html#163" }], "2027-01-07T04:00:00-05:00");
+  const { fetcher } = siteFetcher({ A00163: res(200, html) });
+  const r = await readBillPages({ db, fetcher, bills: [{ printNo: "A163", session: 2027, bill: A6453, apiHash: "x" }] });
+  assert.deepEqual([r.written, r.failed, r.memos], [1, 0, 0]);
+  assert.equal(rows(db, "SELECT COUNT(*) n FROM assembly_transcript_bills WHERE print_no = 'A163' AND session = 2027")[0].n, 1);
+  // A section we cannot read is still a broken page.
+  const table = /(<h3 [^>]*id='jump_to_Chamber[^>]*>[^<]*<\/h3>)\s*<table[^>]*>\s*<\/table>/;
+  assert.match(html, table);
+  for (const other of ["", "<table><tr><td>new layout</td></tr></table>", "<div>new layout</div>"]) {
+    assert.throws(() => parseBillPage(html.replace(table, `$1${other}`)), /has no rows/);
+  }
+  db.close();
+});
+
 // ─── selection ───────────────────────────────────────────────────────────────
 
 test("selection: bills the sync stored that show Assembly action, never one that does not", { skip }, () => {

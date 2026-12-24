@@ -5,6 +5,17 @@ All notable changes to `@betanyc/nys-openlegislation-mcp` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Nightly build: Assembly bills never on the floor are read again** (#227). Their page has an
+  empty Chamber Video/Transcript table, which the parser took for a changed site, so the whole page
+  (committee votes, memo) was dropped and the nightly backfill of passed bills was skipped from
+  December 15. An empty table now means no links, and earlier links are kept; rows we cannot read
+  still fail. "Memo not available" is no longer a memo. A page whose committee votes or transcript
+  links we can no longer read now fails, so it never erases the votes and links saved before.
+
 ## [4.1.0] - 2026-12-23
 
 ### Added

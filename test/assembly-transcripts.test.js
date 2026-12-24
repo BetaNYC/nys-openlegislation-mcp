@@ -312,3 +312,16 @@ test("revalidation window: the run's own clock (now) picks the New York day, not
   db.close();
   assert.deepEqual(asked, ["https://example.test/12-1-26.html"]);
 });
+
+test("a page with rows but no usable transcript link keeps the links saved before (#228 review)", { skip }, () => {
+  const db = new Database(":memory:");
+  store.ensureAssemblyTranscriptTables(db);
+  const save = (rows) => store.storeAssemblyTranscriptLinks(db, "A163", 2025, rows, "2026-12-23T22:00:00-05:00");
+  const count = () => db.prepare("SELECT COUNT(*) n FROM assembly_transcript_bills").get().n;
+  save([{ day: "6-4-26", htmlUrl: "https://www2.assembly.state.ny.us/write/upload/transcripts/2025/6-4-26.html#163", pdfUrl: null }]);
+  const before = count();
+  assert.ok(before > 0);
+  save([{ day: "6-4-26", htmlUrl: null, pdfUrl: null, videoUrl: null }]);
+  assert.equal(count(), before);
+  db.close();
+});

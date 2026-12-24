@@ -105,8 +105,9 @@ export async function readBillPages(o) {
     out.members += s.members;
     out.matched += s.matched;
     if (s.memo) out.memos++;
-    // The page's Chamber Video/Transcript links (#97). Absent section (null): keep earlier links.
-    if (page.transcripts) {
+    // The page's Chamber Video/Transcript links (#97). Absent section (null) or an empty one (a bill
+    // never on the floor, #227): keep earlier links, as a day on the floor is never taken back.
+    if (page.transcripts?.length) {
       const t = storeAssemblyTranscriptLinks(o.db, printNo, session, page.transcripts, res.fetchedAt);
       out.transcriptLinks += t.links;
       if (t.quarantined) {

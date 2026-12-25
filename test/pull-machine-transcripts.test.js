@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -86,6 +86,28 @@ test("a damaged file, and an older generation, write nothing (exit 3)", { skip }
   assert.equal(r.status, 3);
   assert.match(r.stderr, /nothing was written/);
   assert.equal(count(db), 2, "the transcripts already there stay");
+});
+
+test("the newest release is found past the first page of releases", { skip }, () => {
+  // The real script with a pretend curl: 200 corpus releases on two full pages, then the transcripts.
+  const generation = "mt-2027-02-08-abababa";
+  const dir = release("paged", generation, ["mtPull00001"], "2027-02-08");
+  const entry = (tag_name, published_at) => ({ tag_name, published_at, draft: false, prerelease: false, assets: ["", ".sha256"].map((x) => ({ name: `machine-transcripts.tar.gz${x}`, browser_download_url: `https://files.test/machine-transcripts.tar.gz${x}` })) });
+  const corpora = Array.from({ length: 200 }, (_, i) => entry(`corpus-${i}`, "2027-02-09T08:00:00Z"));
+  const pages = [corpora.slice(0, 100), corpora.slice(100), [entry("mt-2027-02-01-cdcdcdc", "2027-02-01T08:00:00Z"), entry(generation, "2027-02-08T08:00:00Z")]];
+  pages.forEach((p, i) => writeFileSync(join(dir, `page${i + 1}.json`), JSON.stringify(p)));
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "curl"), `#!/usr/bin/env bash
+while [ $# -gt 1 ]; do if [ "$1" = -o ]; then out="$2"; shift; fi; shift; done
+case "$1" in *"&page="*) cp "${dir}/page\${1##*=}.json" "$out" ;; *) cp "${dir}/\${1##*/}" "$out" ;; esac
+`);
+  chmodSync(join(bin, "curl"), 0o755);
+  const db = corpus("paged.db");
+  const r = spawnSync("bash", [join(ROOT, "scripts", "pull-machine-transcripts.sh"), "--db", db], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, new RegExp(`newest machine transcripts: ${generation}`));
+  assert.equal(count(db), 1);
 });
 
 // Linux only: Mac tar never shows the twins, so there the test would prove nothing.

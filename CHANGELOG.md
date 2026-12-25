@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-25
+
 ### Added
 
+- **Search a bill by its Senate or its Assembly number** (#180). `find_bill_video` and `find_bill_discussion`
+  search every number a bill goes by, in both houses, whichever one is given: its "same as" bills and the bill
+  substituted for it, followed both ways (`src/billFamily.ts`). A10221 found nothing before; it now finds the
+  Senate's votes on S8646A. New `same_bill` field; what comes from another number is marked. Asking by any of a bill's
+  numbers gives the same events.
 - **The Assembly's own video captions and video index, from 2025 on** (#183). `find_bill_video` gives
   an Assembly floor session a link that opens where the bill is taken up, from the Assembly's index of
   its video, and lists passages of the Assembly's captions that name the bill, hearings included, in a
@@ -16,10 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   taken up and their times. `scripts/export-assembly-captions.js` and `scripts/import-assembly-captions.js`
   move them from the video archive to the corpus; `corpus-build.yml` loads the newest `cap-*` release.
   New `about_data` topic `assembly-captions`; corpus schema version 5. See `docs/assembly-captions.md`.
-- **Corpus build: load Assembly bill pages read on another machine** (#227).
-  `scripts/load-assembly-pages.js` puts saved nyassembly.gov bill pages into the corpus through the
-  same parser and writer the nightly build uses, and `corpus-build.yml` takes them from an
-  `asm-pages-*` release when run by hand with `assembly_pages`.
+- **New machine transcripts and Assembly captions can publish themselves** (#192). `scripts/publish-media-data.js` exports,
+  compares with the newest release, packs, tries the import on a scratch database, uploads a draft, checks it, and only
+  then makes it public. A dry run is the default, and nothing is scheduled until a person sets it up
+  (`docs/runbooks/publish-media-data.md`). The pipeline's morning status has a line for it.
 - **More corpus builds on session days** (#232). On days the Legislature sits, `corpus-build.yml` also
   starts every 3 hours from 10:10 am to 10:10 pm New York time. A first step (`scripts/extra-build.js`)
   stops it on other days and when nothing changed. Old releases are now pruned by day (every build of
@@ -33,10 +40,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   call, so its disk space can be freed. A file that will not open, or has lost its bills or sync
   dates, is refused with one line on stderr, and the server goes on with the file it has.
 
+### Changed
+
+- **`find_bill_video` gathers days the bill was only on a Senate floor calendar** in a new `calendar_only` list
+  when there are three or more. They hid the days it came up: S6995 had 23 events, 20 of them such days.
+- **`get_bill` says when another print took a bill's place** (#180). A6453B's status is "Assembly Floor Calendar" for good;
+  S6953B, the same bill, was signed. The answer now names the bill that went on, and its status when the copy has it.
+  1,612 bills of 2025-2026 read as waiting on a calendar or in committee that were signed or vetoed under the other number.
+- **`get_bill` points to `find_bill_discussion` and `find_bill_video`** for what was said about a bill. In a test, a
+  small assistant read transcripts one by one instead and missed the day S450 was read for A659.
+- **`search_bills` and `search` say to put a phrase in double quotes** (#50). A search of the Senate's service with
+  two or more plain words now adds a line with the quoted form: `congestion pricing` matches every bill with either word.
+
 ### Fixed
 
+- **`get_bill`: a bill too big for one answer keeps its status, notes and memo** (#152). A6453B's answer was cut in the
+  middle of a sponsor list. Long sponsor lists and history are now shortened instead, only as far as needed, and
+  `betanyc.left_out` names each one (`src/billFit.ts`). New `memo_offset` reads a long sponsor's memo in parts.
+- **`about_data` says how far the copy of nyassembly.gov's bill pages has got** (#151): filled by the nightly build,
+  never when asked, with the bills read per session. A bill not read yet says so, with its link.
+- **One "Official record" link** (#49): `about_data` and the answers from the same source now give the same one.
+- **A year near a bill's number blocks the match only when it dates the bill** (#208). "Senate Print 1234, which amends
+  the credit enacted in 2019" is a mention again; "Back in 2023, Senator Smith's S1234 passed" is no longer this
+  session's S1234. In 287,641 stored passages 38 more mentions are confirmed and none is lost; 37 of the 38 are right.
+- **Bill numbers in lists** (#208): "1,234,5,678" is read as 1234 and 5678, and "in 2,027 homes" is not a year.
+- **Machine transcripts: a copy that missed a generation is no longer stuck** (#209). The manifest lists what was
+  retracted and when, so importer and exporter count a big drop the same way. The exporter checks its work folder's
+  marker, and a date set by a person against the title and the upload date.
+- **Release lookups read every page**, not only the first 100 (`corpus-build.yml`, `pull-corpus.sh`,
+  `pull-machine-transcripts.sh`).
 - **A resolution read on the Assembly floor is no longer taken for a bill** (#183). The clerk reads
   resolution K541 as "Assembly number 541"; machine transcripts of Assembly video listed it under A541.
+
+## [4.1.0] - 2026-12-23
+
+### Fixed
 
 - **about_data: machine transcripts start in 2025, not 2027** (#192). `about_data` and `data.json`
   said they start 2027-01-01. The first recording is from January 8, 2025.
@@ -46,11 +84,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   December 15. An empty table now means no links, and earlier links are kept; rows we cannot read
   still fail. "Memo not available" is no longer a memo. A page whose committee votes or transcript
   links we can no longer read now fails, so it never erases the votes and links saved before.
-
-## [4.1.0] - 2026-12-23
-
-### Fixed
-
 - **Machine transcripts, from the test of 4.1.0 before release** (#192). (1) A speaker's turn of up
   to 22 minutes was one segment, so its link could open minutes before the words (S10642: almost 6).
   The export now cuts turns longer than 30 seconds at the speech engine's own word times, at a
@@ -63,6 +96,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Corpus build: load Assembly bill pages read on another machine** (#227).
+  `scripts/load-assembly-pages.js` puts saved nyassembly.gov bill pages into the corpus through the
+  same parser and writer the nightly build uses, and `corpus-build.yml` takes them from an
+  `asm-pages-*` release when run by hand with `assembly_pages`.
 - **Assembly archive: hearings and events by default, loud failures, disk headroom, data key**
   (#196, archive half of #191). Views 6, 8 and 7 each run on their own (`VIEWS=8`) and all three
   are the default. An empty listing for a view known to have clips (or one under half as long as

@@ -18,7 +18,7 @@ import {
 import { UpstreamError, timing } from "./http.js";
 import { provenance, toolError, type ChangedByBetanyc } from "./betanyc-tools.js";
 import { parseArgs, ParseArgsError, betanyc } from "./tools.js";
-import { corpusDateFor, withBuildOnlyWording, withTypeDates, type CorpusDate, type CorpusType } from "./corpusDates.js";
+import { corpusDateFor, withAssemblyProgress, withBuildOnlyWording, withTypeDates, type CorpusDate, type CorpusType } from "./corpusDates.js";
 import {
   getBill,
   searchBills,
@@ -26,7 +26,8 @@ import {
   getBillForVotes,
   votesOf,
 } from "./bills.js";
-import { assemblyVotesNote, withAssemblyMemo, withAssemblyNotes, withAssemblyVotes } from "./assembly.js";
+import { ASSEMBLY_NOT_READ, assemblyVotesNote, isAssemblyBill, nyassemblyBillUrl, withAssemblyNotes, withAssemblyVotes } from "./assembly.js";
+import { fitBill, memoView } from "./billFit.js";
 import {
   ASSEMBLY_SITE_CAVEAT,
   ASSEMBLY_SITE_CHANGES,
@@ -47,7 +48,7 @@ import {
   siteRoster,
   type ScheduleItem,
 } from "./assemblySite.js";
-import { quoteHyphenated } from "./searchTerms.js";
+import { quoteHint, quoteHyphenated } from "./searchTerms.js";
 import { nyCalendarYear, sessionPhase, nyDate } from "./sessionClock.js";
 import { findDistrict, withLayerParty } from "./districts.js";
 import { listLaws, getLawTree, getLawSection, withNysenateUrl } from "./laws.js";
@@ -128,17 +129,18 @@ import { assemblySourceLines, assemblyTranscriptKey, NO_ASSEMBLY_COPY } from "./
 import {
   billNumber,
   findSenate,
-  senateSide,
+  senateSides,
   usedLive,
   usedLocal,
-  assemblySide,
+  assemblySides,
   DEFAULT_LIMITS,
   VIDEO_LINKS_NOTE,
-  OTHER_BILL_NOTE,
   type Limits,
+  type Named,
 } from "./billDiscussion.js";
+import { billFamily, recordFailures, sameBillNote, twinsUnknown, TWINS_UNKNOWN_NOTE } from "./billFamily.js";
 import { findBillVideo, findVideoByDate, NO_SENATE_VIDEO_LINK, SENATE_VIDEO_IN_MACHINE, SENATE_VIDEO_WHERE, VIDEO_RULES_NOTE, type VideoEvent, type LocalType } from "./videoFinder.js";
-import { FINDER_KIND, machineBillMentions, machineCountLine, machineImportedAt, machineNote, machinePossibleLine, machineSourceLine, machineTranscriptsOn, type MachineItem } from "./machineTranscripts.js";
+import { FINDER_KIND, machineCountLine, machineImportedAt, machineNote, machinePossibleLine, machineSourceLine, machineTranscriptsOn, type MachineItem } from "./machineTranscripts.js";
 import { assemblyVideosOn, captionMentions, captionsCountLine, captionsImportedAt, captionsNote, captionsSourceLine, shrinkCaptions, type CaptionList } from "./assemblyCaptions.js";
 import { YOUTUBE_SOURCE_LINE } from "./senateVideo.js";
 import { findRemarks } from "./remarks.js";
@@ -173,7 +175,12 @@ const YEAR_RULE = "must be a whole four-digit year, such as 2025";
 const YEAR = z.number({ invalid_type_error: YEAR_RULE }).int(YEAR_RULE).min(1000, YEAR_RULE).max(9999, YEAR_RULE);
 const WHOLE_RULE = "must be a whole number, 0 or more";
 const WHOLE = z.number({ invalid_type_error: WHOLE_RULE }).int(WHOLE_RULE).min(0, WHOLE_RULE);
-const PRINT_NO = ID("a bill print number, such as S1234");
+/** "A.659", "s-659", "S 00659a" are ways to write a print number: one form, for every lookup. Anything
+ * else is passed on as given. */
+const PRINT_NO = ID("a bill print number, such as S1234").transform((v) => {
+  const m = /^([A-Z])[.-]*0*(\d{1,5})-?([A-Z]?)$/i.exec(v.replace(/\s+/g, ""));
+  return m ? `${m[1]}${m[2]}${m[3]}`.toUpperCase() : v;
+});
 /** Where a page of long text starts (#76): characters from the start, 0 for the first page. */
 const TEXT_OFFSET_RULE = "must be a whole number, 0 or more (0 starts at the beginning of the text)";
 const TEXT_OFFSET = z.number({ invalid_type_error: TEXT_OFFSET_RULE }).int(TEXT_OFFSET_RULE).min(0, TEXT_OFFSET_RULE).optional();
@@ -344,7 +351,14 @@ export function liveSearchNote(sent: string): string {
     "so the hyphen is not read as NOT. A leading - (as in -tax) still means NOT.";
 }
 
-/** Where a person can check any record from this server (DATA-SOURCES.json verify_at). */
+/** A live search's results with the notes that apply under betanyc.note, or as they were. */
+function withSearchNotes<T extends object>(results: T, ...notes: (string | null)[]): T {
+  const said = notes.filter(Boolean);
+  return said.length ? { ...results, betanyc: { note: said.join(" ") } } : results;
+}
+
+/** The Official record link of every Open Legislation answer: DATA-SOURCES.json's source_url and
+ * verify_at for the live and corpus sources, which about_data gives (#49; a test keeps them one). */
 export const VERIFY_AT = "https://legislation.nysenate.gov/";
 
 /**
@@ -578,7 +592,7 @@ async function callToolUncapped(
   // about_data's "How current" for the local copy is rewritten per data type (corpusDates.ts).
   if (betanyc.handles(name)) {
     const r = await betanyc.callAsync(name, args);
-    return name === "about_data" ? (withBuildOnlyWording(await withTypeDates(r as never)) as CallToolResult) : (r as CallToolResult);
+    return name === "about_data" ? (withBuildOnlyWording(await withAssemblyProgress(await withTypeDates(r as never))) as CallToolResult) : (r as CallToolResult);
   }
 
   /**
@@ -643,22 +657,26 @@ async function callToolUncapped(
         // A hyphenated word goes to the Senate's search as a phrase, not as a word and a NOT (#77).
         const sent = quoteHyphenated(term);
         const results = await searchBills(apiKey, sent, session_year, page.limit, page.offset);
-        return answer(billRows(sent === term ? results : { ...results, betanyc: { note: liveSearchNote(sent) } }), "live", page);
+        // Unquoted words match any of them, so the answer suggests the phrase (#50).
+        return answer(billRows(withSearchNotes(results, sent === term ? null : liveSearchNote(sent), quoteHint(term))), "live", page);
       }
 
       case "get_bill": {
-        const { print_no, session_year, full_text, text_offset } = parseArgs(name, {
+        const { print_no, session_year, full_text, text_offset, memo_offset } = parseArgs(name, {
           print_no: PRINT_NO,
           session_year: YEAR.optional(),
           full_text: z.boolean().optional(),
           text_offset: TEXT_OFFSET,
+          memo_offset: TEXT_OFFSET,
         }, args);
         if (text_offset !== undefined && !full_text) {
           return toolError("get_bill: text_offset pages through a bill's text, so it needs full_text: true. Call get_bill again with full_text true and text_offset.");
         }
+        if (memo_offset !== undefined && full_text) {
+          return toolError("get_bill: memo_offset reads the sponsor's memo and full_text the bill's text, one per call. Call get_bill again with only one of them.");
+        }
         const year = session_year ?? currentSessionYear();
         // #53, #76: the record without text by default; with full_text, the text one part at a time.
-        const view = (bill: unknown, size: number) => billRecord(bill, { fullText: full_text, textOffset: text_offset, size });
         // A list summary goes live with a key, or says it is a summary without one (#73).
         let local = unlessSummary(await localGetBill(year, print_no), "bill", sessionOf(year));
         // Asked for its text, a bill the copy saved without text (fetch-data.js --detail --no-text)
@@ -670,15 +688,23 @@ async function callToolUncapped(
         // when the corpus has read the bill's nyassembly.gov page, gives the memo from there
         // (#96) and points to get_bill_votes for the Assembly's votes (#95). The notes are read
         // from the whole record, before billRecord leaves fields out. With full_text (the bill's
-        // text, in parts) the memo is left out, and its note stays.
+        // text, in parts) the memo is left out, and a note says where it is. A record too big for
+        // one answer is shrunk by fitBill, never cut (#152); memo_offset reads a long memo on.
         const asm = await localAssemblyBill(year, print_no);
-        const shape = (bill: Parameters<typeof withAssemblyNotes>[0], size: number) => full_text
-          ? view(withAssemblyNotes(bill, print_no, year, asm && { ...asm, memo: null }), size)
-          : withAssemblyMemo(view(withAssemblyNotes(bill, print_no, year, asm), size), asm, print_no, size);
-        const localResp = await fitText((size) => localResponse(local && shape(local, size), "bills"));
+        const fit = async (bill: Parameters<typeof withAssemblyNotes>[0], render: (p: unknown) => Promise<CallToolResult | null>) => {
+          const noted0 = withAssemblyNotes(bill, print_no, year, asm, full_text);
+          // Where to go for what was said: assistants otherwise search transcripts one by one and miss the
+          // days another of the bill's numbers was read (4.2.0 test).
+          const noted = noted0 && billNumber(print_no)
+            ? { ...noted0, betanyc: { ...((noted0 as { betanyc?: object }).betanyc ?? {}), ...(await substitutedNote(bill, year)), where_it_came_up: BILL_CAME_UP_NOTE } } : noted0;
+          if (full_text) return fitText((size) => render(billRecord(noted, { fullText: true, textOffset: text_offset, size })));
+          if (memo_offset !== undefined) return fitText((size) => render(memoView(noted, asm, print_no, memo_offset, size)));
+          return fitBill(billRecord(noted), asm, print_no, render);
+        };
+        const localResp = local ? await fit(local, (p) => localResponse(p, "bills")) : await localResponse(null, "bills");
         if (localResp) return localResp;
         const result = await getBill(apiKey, year, print_no, full_text === true);
-        return (await fitText((size) => answer(shape(result, size), "live")))!;
+        return (await fit(result, (p) => answer(p, "live")))!;
       }
 
       case "list_bills": {
@@ -711,6 +737,14 @@ async function callToolUncapped(
             return answer({ ...votes, betanyc: { ...((votes as { betanyc?: object }).betanyc ?? {}), senate_votes: SENATE_VOTES_NEED_KEY } },
               await corpusDateFor("bills"));
           }
+          // The answer below is that this tool needs a key; for an Assembly bill it also says where
+          // the Assembly's votes stand and links them (#151).
+          if (isAssemblyBill(null, print_no)) {
+            const failed = errorResult(name, new MissingApiKeyError(), apiKey);
+            const url = nyassemblyBillUrl(print_no, year, "votes");
+            const said = stored?.read ? assemblyVotesNote(null, null, print_no, year, stored.read) : `${ASSEMBLY_NOT_READ} The Assembly's votes are at ${url}`;
+            return url ? { ...failed, content: [{ type: "text", text: `${(failed.content[0] as { text: string }).text}\n\n${said}` }] } : failed;
+          }
         }
         const bill = await getBillForVotes(apiKey, year, print_no);
         // #76: each Senate member by who they are. Then the Assembly's votes, which the API lacks,
@@ -721,7 +755,8 @@ async function callToolUncapped(
         // For a bill that has been in the Assembly with no Assembly votes here, the answer says so
         // and links them, so an empty list is not read as "no votes" (#80); when BetaNYC read the
         // page and it showed none, it says that, with the date. Off when Assembly votes are here.
-        const note = assemblyVotesNote(bill, votes, print_no, year, asm?.read);
+        const votesNote = assemblyVotesNote(bill, votes, print_no, year, asm?.read);
+        const note = votesNote && !asm?.read ? `${ASSEMBLY_NOT_READ} ${votesNote}` : votesNote;
         return answer(note ? { ...votes, betanyc: { ...((votes as { betanyc?: object }).betanyc ?? {}), note } } : votes, "live");
       }
 
@@ -1160,7 +1195,7 @@ async function callToolUncapped(
         const r = await findBillVideo(apiKey, print_no, session_year ?? currentSessionYear());
         const b = billNumber(print_no)!;
         const twins = r.twins.map((t) => billNumber(t)!);
-        const m = await machineBillMentions(b.chamber, b.number, r.session, twins);
+        const m = r.machine;
         const captions = (await captionMentions([b, ...twins], r.session)) ?? undefined;
         // A bill with more events than one answer holds is given in parts, each naming the offset
         // of the next, so no event is out of reach (S6995 had 23 events and showed 22).
@@ -1173,7 +1208,7 @@ async function callToolUncapped(
             : from > 0 || last < total
               ? [`Showing events ${from + 1}–${last} of ${total}, oldest first.${last < total ? ` For the next ones, call find_bill_video again with offset ${last}.` : ""}`]
               : [];
-          return videoAnswer({ printNo: r.printNo, session: r.session, events: r.events.slice(from, last), notes: [...paged, ...r.notes] }, r.sources, m?.items ?? [], m?.more ?? 0,
+          return videoAnswer({ printNo: r.printNo, session: r.session, ...(r.twins.length ? { same_bill: r.twins } : {}), events: r.events.slice(from, last), ...(r.calendar_only.length ? { calendar_only: r.calendar_only } : {}), notes: [...paged, ...r.notes] }, r.sources, m?.items ?? [], m?.more ?? 0,
             { kind: "bill", possible: m?.possible ?? [], possibleMore: m?.possibleMore ?? 0, captions });
         };
         const textOf = (a: CallToolResult) => (a.content[0] as { text: string }).text;
@@ -1250,7 +1285,7 @@ async function callToolUncapped(
           page.limit,
           page.offset
         );
-        return answer(results, "live", page);
+        return answer(withSearchNotes(results, quoteHint(term)), "live", page);
       }
 
       // ── Districts (#102) ────────────────────────────────────────────────────
@@ -1326,28 +1361,57 @@ export async function getAssemblyTranscript(dateTime: string, textOffset: number
   return (await fitText(render))!;
 }
 
+/** A bill replaced by the other house's print stops there: A6453B reads "Assembly Floor Calendar" for good,
+ * while S6953B, the same bill, was signed. Says which bill went on, and its status when the copy has it. */
+async function substitutedNote(bill: unknown, year: number): Promise<{ substituted?: string }> {
+  const rec = (bill ?? {}) as { basePrintNo?: string; substitutedBy?: { basePrintNo?: string; session?: number } | null; status?: { statusDesc?: string } | null; actions?: { items?: Array<{ text?: string; sequenceNo?: number }> } };
+  const by = rec.substitutedBy?.basePrintNo;
+  if (!by || by === rec.basePrintNo) return {};
+  const other = (await localGetBill(rec.substitutedBy?.session ?? year, by)) as { status?: { statusDesc?: string; actionDate?: string } } | null;
+  const { statusDesc, actionDate } = other?.status ?? {};
+  // A substitution can be undone: A659 was substituted by S450 in 2025, came back in 2026 and was vetoed itself.
+  // So the note is only for a bill whose own history ends at the substitution.
+  const last = [...(rec.actions?.items ?? [])].sort((a, b) => (a.sequenceNo ?? 0) - (b.sequenceNo ?? 0)).at(-1);
+  if (/signed|vetoed|adopted|governor/i.test(rec.status?.statusDesc ?? "") || (last && !/^SUBSTITUTED BY\b/i.test(last.text ?? ""))) return {};
+  return {
+    substituted: `${by} took this bill's place, so the status here stops at the substitution and is not the bill's outcome. ` +
+      (statusDesc ? `${by}: ${statusDesc}${actionDate ? `, ${actionDate}` : ""}, in this server's copy; get_bill ${by} for its record.` : `Call get_bill for ${by} to see what became of it.`),
+  };
+}
+
+/** In every bill's answer: the tools that find it in transcripts and video by all its numbers. */
+const BILL_CAME_UP_NOTE = "find_bill_discussion gives what was said about this bill, and find_bill_video its video, on every day it came up in either house under any of its numbers.";
+
 /** find_bill_discussion: the Senate's transcripts that mention a bill and the Assembly's floor
  * transcripts that take it up, as passages and links, cut until the answer fits (#76). */
 export async function findBillDiscussion(apiKey: ApiKey, printNo: string, session: number): Promise<CallToolResult> {
-  const found = await findSenate(apiKey, printNo, session);
-  const senateLive = usedLive(found.floor.from) || usedLive(found.hearings.from);
-  const senateLocal = usedLocal(found.floor.from) || usedLocal(found.hearings.from);
+  // Every number the bill goes by (#180): the Senate debated A11560 for S10642.
+  const family = await billFamily(apiKey, printNo, session);
+  const asked = printNo.replace(/\s+/g, "").toUpperCase();
+  const others = family.slice(1).map((m) => m.base);
+  const failures = recordFailures(family);
+  const all: Named[] = await Promise.all(family.map((m) => m.base).map(async (p) => ({ printNo: p, found: await findSenate(apiKey, p, session) })));
+  const from = all.flatMap(({ found: f }) => [f.floor.from, f.hearings.from]);
+  // The bill's other numbers are evidence too: where they were read is said with the rest.
+  const senateLive = from.some(usedLive) || (others.length > 0 && family.some((m) => m.how === "live"));
+  const senateLocal = from.some(usedLocal) || (others.length > 0 && family.some((m) => m.how.startsWith("local")));
   const render = async (lim: Limits) => {
-    const senate = senateSide(found, printNo, lim);
-    const assembly = await assemblySide(printNo, session, lim);
+    const senate = senateSides(all, lim);
+    const assembly = await assemblySides(all.map((n) => n.printNo), session, lim);
     const payload = {
-      printNo: printNo.replace(/\s+/g, "").toUpperCase(),
+      printNo: asked,
       session: sessionOf(session),
+      ...(others.length ? { same_bill: others } : {}),
       senate,
       assembly,
-      betanyc: { video: VIDEO_LINKS_NOTE, other_chamber: OTHER_BILL_NOTE },
+      betanyc: { video: VIDEO_LINKS_NOTE, ...(others.length ? { same_bill: sameBillNote(asked, others) } : twinsUnknown(family) ? { same_bill: TWINS_UNKNOWN_NOTE } : {}), ...(failures.length ? { incomplete: failures.join(" ") } : {}) },
     };
     const lines: string[] = [];
     if (senateLive) {
       lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: LIVE_CHANGES }).text);
     }
     if (senateLocal) {
-      const d = await corpusDateFor(usedLocal(found.floor.from) ? "floor_transcripts" : "hearing_transcripts");
+      const d = await corpusDateFor(all.some(({ found }) => usedLocal(found.floor.from)) ? "floor_transcripts" : all.some(({ found }) => usedLocal(found.hearings.from)) ? "hearing_transcripts" : "bills");
       lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: LOCAL_CHANGES }).text);
       if (d.note) lines.push(d.note);
     }

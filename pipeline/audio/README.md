@@ -306,15 +306,20 @@ and every file says so.
 
   The exporter uses that date (as `official`, with the session clock's session year) in place of
   the metadata's, which clears an upload guess, a needs-review hold or a missing date. A date after
-  today still waits. A file that is unreadable or misses a field holds the video, with the reason.
+  today still waits, and so does one more than a day after the upload. Something must agree with the
+  date: the title's own date, the upload time (up to 30 days after it) or, for a clip, the day the
+  video host lists. When all of them disagree it is most likely a typing mistake; if it is right all
+  the same, add `"evidence_checked": true`. A file that is unreadable or misses a field holds the
+  video, with the reason; a published video keeps its last version.
 - **Listed, never guessed.** A finished video with no event date, an id that is not a YouTube id
   or a clip, no words, no Granicus view, or a private string in its metadata (a path, an email, a
   login word) is listed in `<folder>/unexportable.json` and on stdout with the reason (exit 1).
   Pending videos are listed there too, each with its reason.
 - **Empty is not done.** An unset, missing or unreadable folder, an `out/` with no
   `<id>.meta.json` (an unmounted disk) or a missing Assembly root is exit 2 and writes nothing.
-  The audio folder and each Assembly root count only with their `.pipeline-folder` marker (the same
-  rule as the rest of the pipeline): `audio` in the audio folder, `assembly` in each Assembly root
+  The pipeline folder, the audio folder and each Assembly root count only with their
+  `.pipeline-folder` marker (the same rule as the rest of the pipeline): `pipeline` in the pipeline
+  folder, `audio` in the audio folder, `assembly` in each Assembly root
   (`echo assembly > <root>/.pipeline-folder` once, at install). An empty mount point has none.
 - **Generations.** Each run that finds something new writes a whole new folder,
   `<folder>/mt-<New York date>-<commit sha7>` (`-2`, `-3` for a second one that day), in a hidden
@@ -331,12 +336,15 @@ and every file says so.
   lost, the newest generation folder (by its manifest's `created_at`), and the run says so. If the
   published set cannot be known (an unreadable manifest), nothing can be counted as retracted, so
   the run is refused. Dropping at least 2 records and more than 5 or 20% of the last generation,
-  or all of them, is refused too (exit 4, `WARN`) unless `--allow-mass-retract`. A refused run
+  or all of them, is refused too (exit 4, `WARN`) unless `--allow-mass-retract`. The manifest's
+  `retracted` list names every drop and the generation it happened in, so a corpus that missed a
+  generation is not stopped by drops that were already checked. A refused run
   writes only `unexportable.json` (the reason under `refused`); no generation, `LATEST` and
   `sittings.json` stay as they were. A run with nothing new and nothing retracted writes no generation.
   Older generations are kept. Import:
   `node scripts/import-machine-transcripts.js --db=<build copy> --dir=<folder>/$(cat <folder>/LATEST)`.
-  How a generation reaches the server is still open (#192); nothing here sends it anywhere.
+  Nothing here sends it anywhere. `scripts/publish-media-data.js` runs this export and publishes the
+  result each night: [runbook](../../docs/runbooks/publish-media-data.md).
 - **Fields.** Senate segments are the named turns in whole milliseconds, labeled
   `SPEAKER_<voice>`; a name only when it is set, is not a role (PRESIDING, SECRETARY, CHAIR,
   CLERK), and, for a guest, only the official spelling `verify_guests.py` verified. Assembly

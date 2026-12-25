@@ -13,7 +13,7 @@
  * version may have no date for a type: its answers then say the date is not recorded and that
  * the data comes from the last full download. No date is guessed.
  */
-import { getSyncState } from "./db.js";
+import { assemblyReadCounts, getSyncState } from "./db.js";
 import { syncedAtWithZone } from "./syncTime.js";
 
 /** The kinds of data in the local copy. */
@@ -186,17 +186,40 @@ export async function withTypeDates<R extends AboutDataResult>(result: R): Promi
   } catch {
     state = null;
   }
-  const before = corpus.as_of;
-  const after = typeDatesSentence(before, state);
-  const head = `${corpus.title} [topic: corpus]`;
+  return withAsOf(result, new Map([["corpus", { as_of: typeDatesSentence(corpus.as_of, state) }]]));
+}
+
+/** about_data's answer with some sources' as_of (and status) replaced, by topic, in the text's
+ * "How current on this server" line and in structuredContent. */
+function withAsOf<R extends AboutDataResult>(result: R, changes: Map<string, { as_of: string; as_of_status?: string }>): R {
+  const old = result.structuredContent?.sources ?? [];
   const content = result.content.map((c) => {
     if (c.type !== "text" || typeof c.text !== "string") return c;
-    const blocks = c.text.split("\n\n").map((b) =>
-      b.startsWith(head) ? b.replace(`How current on this server: ${before}`, `How current on this server: ${after}`) : b);
+    const blocks = c.text.split("\n\n").map((b) => {
+      const s = old.find((x) => x.topic && changes.has(x.topic) && b.startsWith(`${x.title} [topic: ${x.topic}]`));
+      return s ? b.replace(`How current on this server: ${s.as_of}`, () => `How current on this server: ${changes.get(s.topic!)!.as_of}`) : b;
+    });
     return { ...c, text: blocks.join("\n\n") };
   });
-  const sources = result.structuredContent!.sources!.map((s) => (s === corpus ? { ...s, as_of: after } : s));
+  const sources = old.map((s) => (s.topic && changes.has(s.topic) ? { ...s, ...changes.get(s.topic) } : s));
   return { ...result, content, structuredContent: { ...result.structuredContent, sources } };
+}
+
+/** How far the nightly build has got with the Assembly's bill pages (#151): bills read, by session. */
+export function assemblyProgress(counts: Array<{ session: number; bills: number }>): string {
+  const n = (x: number) => x.toLocaleString("en-US");
+  return `Bills read so far: ${counts.map((c) => `${n(c.bills)} for the ${c.session} session`).join(", ")}. ` +
+    "The nightly build reads more; none is read when asked, and get_bill and get_bill_votes say when a bill has not been read";
+}
+
+/** about_data's answer with the nyassembly source's date followed by how many bills the copy has
+ * read. Left as it is when the copy has read none (withBuildOnlyWording says that) or there is no copy. */
+export async function withAssemblyProgress<R extends AboutDataResult>(result: R): Promise<R> {
+  const s = result.structuredContent?.sources?.find((x) => x.topic === "nyassembly") as { as_of?: string; as_of_status?: string } | undefined;
+  if (result.isError || s?.as_of_status !== "read") return result;
+  const counts = await assemblyReadCounts();
+  if (!counts.length) return result;
+  return withAsOf(result, new Map([["nyassembly", { as_of: `last page read ${s.as_of}. ${assemblyProgress(counts)}` }]]));
 }
 
 /** How each part the local copy may lack gets onto a server: built ahead of time, never fetched
@@ -204,9 +227,9 @@ export async function withTypeDates<R extends AboutDataResult>(result: R): Promi
 const BUILT_WITH: Record<string, string> = {
   districts: "the district shapes are saved into it with scripts/fetch-districts.js",
   lobbying: "COELIG's lobbyist registrations are saved with scripts/fetch-lobbying.js",
-  nyassembly: "Assembly votes and memos are read into it with scripts/fetch-assembly-bills.js",
+  nyassembly: "the nightly build reads Assembly votes and memos into it with scripts/fetch-assembly-bills.js; no bill has been read yet",
   "assembly-transcripts": "Assembly floor transcripts are read into it with scripts/fetch-assembly-transcripts.js",
-  "assembly-site": "the nyassembly.gov tables are filled with scripts/fetch-assembly-site.js",
+  "assembly-site": "the nightly build fills the nyassembly.gov tables with scripts/fetch-assembly-site.js",
   "machine-transcripts": "machine transcripts are imported with scripts/import-machine-transcripts.js",
   "assembly-captions": "the Assembly's video captions are loaded with scripts/import-assembly-captions.js",
 };
@@ -220,25 +243,14 @@ const BUILT_WITH: Record<string, string> = {
 export function withBuildOnlyWording<R extends AboutDataResult>(result: R): R {
   const sources = result.structuredContent?.sources;
   if (result.isError || !Array.isArray(sources)) return result;
-  const changed = new Map<string, { before: string; after: string; title: string }>();
-  const next = sources.map((s) => {
+  const changed = new Map<string, { as_of: string; as_of_status: string }>();
+  for (const s of sources as Array<(typeof sources)[number] & { as_of_status?: string }>) {
     const how = s.topic ? BUILT_WITH[s.topic] : undefined;
-    const st = s as typeof s & { as_of_status?: string };
-    if (!how || st.as_of_status !== "not-fetched" || typeof s.as_of !== "string") return s;
-    const after = `not available on this server: its local copy does not have this data (${how}; it is never downloaded when asked)`;
-    changed.set(s.topic!, { before: s.as_of, after, title: String(s.title ?? "") });
-    return { ...s, as_of: after, as_of_status: "unavailable" };
-  });
-  if (!changed.size) return result;
-  const content = result.content.map((c) => {
-    if (c.type !== "text" || typeof c.text !== "string") return c;
-    const blocks = c.text.split("\n\n").map((b) => {
-      for (const [topic, ch] of changed) {
-        if (b.startsWith(`${ch.title} [topic: ${topic}]`)) return b.replace(`How current on this server: ${ch.before}`, `How current on this server: ${ch.after}`);
-      }
-      return b;
+    if (!how || s.as_of_status !== "not-fetched" || typeof s.as_of !== "string") continue;
+    changed.set(s.topic!, {
+      as_of: `not available on this server: its local copy does not have this data (${how}; it is never downloaded when asked)`,
+      as_of_status: "unavailable",
     });
-    return { ...c, text: blocks.join("\n\n") };
-  });
-  return { ...result, content, structuredContent: { ...result.structuredContent, sources: next } };
+  }
+  return changed.size ? withAsOf(result, changed) : result;
 }

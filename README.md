@@ -184,7 +184,7 @@ Members and committees have no update list: re-run `fetch-data.js --types=member
 | `fetched_at_lobbying` | `fetch-lobbying.js` | When the lobbying copy last matched COELIG's dataset, downloaded or found unchanged (see "Lobbying registrations") |
 | `last_synced_at` | `sync.js` | The next window's start. It moves only when every feed of a window worked |
 | `include_law_text`, `include_transcript_text` | `fetch-data.js` | Whether the copy's laws and transcripts hold their text, which tells the sync whether to fetch it. Written only by a run that downloaded that type |
-| `schema_version` | both | `3` since 4.0.0 (`scripts/lib/corpus-schema.js`) |
+| `schema_version` | both | `5` since 4.2.0 (`scripts/lib/corpus-schema.js`) |
 | `build_id`, `build_created_at` | corpus release build | Which release a copy came from |
 
 A type's date is the latest of its keys (`scripts/lib/freshness.js`). On a copy built before 4.0.0, laws and transcripts have no date the sync can follow on from, so the sync writes no `fresh_at` for them and says so: run `fetch-data.js --types=laws,transcripts` once, and the sync keeps them current after that.
@@ -255,7 +255,7 @@ NYS_CORPUS_DB=data/corpus.db node scripts/fetch-assembly-bills.js --dry-run
 - **Writes.** A page is parsed whole before anything is written, and each bill is written in its own transaction, replacing that bill's earlier rows. A stop keeps every bill written before it.
 - **Tables** (schema 3, `scripts/lib/assembly-store.js`): `assembly_bill_reads` (each page read: when, from where, a hash of the API record it was read for), `assembly_votes` (`kind` floor or committee, committee, chair, date, the caption's `yeas`/`nays`, action, label, `read_at`, `source_url`, `record_hash`), `assembly_vote_members` (name and vote code as the site prints them, `remote`, and `member_id` when exactly one Assembly member of the session has that short name, cut at 15 characters), and `assembly_memos` (text, headings, `read_at`, `source_url`, hash). Print numbers are the API's (`A6453`), sessions the odd year.
 - **Exit codes:** 0 done (a time box or `--limit` that left bills for the next run is still 0); 1 could not run; 2 stopped by the site (403, 429, CAPTCHA, robots), bills read before it kept; 3 more than 5% of pages (and at least 3) failed their contract, the rest written. The corpus build treats 2 and 3 as warnings, not failures, so trouble on the Assembly's site never holds back the Senate's data.
-- **No freshness limit.** `check-freshness.js` does not judge Assembly data: out of session there is nothing to read for weeks, and each vote and memo carries its own read date in the answer. `about_data`'s `nyassembly` topic gives the latest page read.
+- **No freshness limit.** `check-freshness.js` does not judge Assembly data: out of session there is nothing to read for weeks, and each vote and memo carries its own read date in the answer. `about_data`'s `nyassembly` topic gives the latest page read and how many bills have been read for each session.
 
 #### Weekly cross-check
 
@@ -416,6 +416,8 @@ The next `pull-corpus.sh` moves forward again to the newest release (it reuses t
 
 After an approved deploy, read the new release back and, on a mismatch, roll the server version and the corpus back together: [docs/runbooks/corpus-read-back-and-rollback.md](docs/runbooks/corpus-read-back-and-rollback.md). `npm run rehearse` runs the whole path offline first (see [Tests](#tests)).
 
+New machine transcripts and Assembly captions become `mt-*` and `cap-*` data releases with `scripts/publish-media-data.js`, a nightly job on the machine that holds the videos. It is a dry run until a person adds `--publish`: [docs/runbooks/publish-media-data.md](docs/runbooks/publish-media-data.md).
+
 Every January (the new Legislature on Jan 1 of an odd year, its second year on Jan 1 of an even year), follow [docs/runbooks/legislature-rollover.md](docs/runbooks/legislature-rollover.md): the Jan 1 check, two scheduled runs before relying on capture, the first-session-day morning check, the preflights and the revision check (`pipeline/common/revision_check.py`). `npm run rehearse:rollover` rehearses it offline first.
 
 ### Roster snapshots (reviewed by a person)
@@ -475,8 +477,8 @@ three tools under "About this server" read only this package's own files.
 
 | Tool | Description |
 |---|---|
-| `search_bills` | Bill search with ElasticSearch syntax, optional session year filter (omit it to search all sessions; all sessions in the local corpus, when it answers). A phrase goes in double quotes; a word with a hyphen inside, such as `e-commerce`, is searched as one phrase; a leading `-` means NOT. The local corpus, when present, answers first and searches bill titles, summaries and sponsor names only, not full text; the Senate's live search covers whole bill records. An answer says how a term with search syntax in it was read (`betanyc.note`) |
-| `get_bill` | Get a specific bill by print number (e.g. `S1234`) and session year. By default the record without text, the active version's memo, and vote counts; `full_text: true` gives the active version's text instead, in parts (`text_offset`). The API has no Assembly sponsor memos: when the local copy has read the bill's nyassembly.gov page, an Assembly bill's memo is in `betanyc.assembly_memo` (its first 2,000 to 8,000 characters, with a link for the rest), labeled with its source and read date; otherwise `betanyc.note` says the memo is not in the API and links it. The same note covers Assembly votes, or points to `get_bill_votes` when the copy has them |
+| `search_bills` | Bill search with ElasticSearch syntax, optional session year filter (omit it to search all sessions; all sessions in the local corpus, when it answers). The Senate's search matches any of several unquoted words, so put a phrase in double quotes (`"congestion pricing"`); a live answer to an unquoted term suggests that form. A word with a hyphen inside, such as `e-commerce`, is searched as one phrase; a leading `-` means NOT. The local corpus, when present, answers first and searches bill titles, summaries and sponsor names only, not full text; the Senate's live search covers whole bill records. An answer says how a term with search syntax in it was read (`betanyc.note`) |
+| `get_bill` | Get a specific bill by print number (e.g. `S1234`) and session year. By default the record without text, the active version's memo, and vote counts; `full_text: true` gives the active version's text instead, in parts (`text_offset`). The API has no Assembly sponsor memos: when the local copy has read the bill's nyassembly.gov page, an Assembly bill's memo is in `betanyc.assembly_memo` (its first 2,000 to 8,000 characters), labeled with its source and read date; otherwise `betanyc.note` says the memo is not in the API and links it. The same note covers Assembly votes, or points to `get_bill_votes` when the copy has them, and says when the copy has not read the bill's page yet. `memo_offset` gives only the sponsor's memo, in parts. A record too big for one answer lists fewer sponsors and less history, each named in `betanyc.left_out`; it is never cut mid-record |
 | `list_bills` | List the bills in a session year (live: earliest published first, the API's order; local corpus: newest published first; each row a bill summary, without text, actions or votes) |
 | `get_bill_votes` | Get the Senate committee and floor votes on a bill (the `votes` block of the bill record, asked of the API each time), each member by `memberId`, `shortName`, `fullName` and `districtCode`. Then the Assembly's committee and floor votes, which the API lacks, when the local copy has read the bill's nyassembly.gov page: each has `chamber: "ASSEMBLY"`, the caption's totals, members grouped by the site's own codes (`Yes`, `No`, `ER` on the floor, where `ER` is undefined; `Aye`, `Nay`, `Excused`... in committee) by `name` as printed, with `memberId` where it matches one member and `remote: true` for a vote by video, and `betanyc.source` "from nyassembly.gov, read {date}; BetaNYC collected this". Without them, `betanyc.note` says the Assembly's votes are not here and links them, or that the page showed none when BetaNYC read it, so an empty list is not read as "no votes". With no API key it gives only the stored Assembly votes, and `betanyc.senate_votes` says the Senate's need a key |
 | `get_bill_updates` | Feed of bill changes within a date range |
@@ -611,6 +613,18 @@ apart when there are two (so do a bill's votes and actions, which are dated by d
 live lookup (meetings, hearings, transcript list) is named in the notes and the rest of the answer
 kept.
 
+A bill has one number in the Senate and another in the Assembly, and `find_bill_video` and
+`find_bill_discussion` search every number it goes by, from whichever one you give
+([#180](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/180)). A10221 alone was never taken up; its
+Senate twin S8646A was voted on in two committees and passed the Senate, and asking for either finds that. The other
+numbers come only from the Legislature's own record: a bill listed as "same as", or substituted for this one, followed
+in both directions. `same_bill` lists them, and what comes from another number says so (`as S8646`, or
+`named_as`). With no API key and only a summary of the bill in the local copy, a substitution is still known
+but a "same as" may not be, and the answer says so.
+
+Days when the bill was only listed on the Senate's floor calendar are gathered in `calendar_only` when there
+are three or more, so `events` holds the days it came up.
+
 Each Senate floor session also lists `moments`: where the bill was read in that day's transcript
 ([#155](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/155)). A moment starts at "THE
 SECRETARY: Calendar Number N". A debated or voted one ends at the line where its vote is announced
@@ -619,9 +633,7 @@ read one runs to the next bill read. Each gives its `status` (laid aside, debate
 voted, read, substituted), `calendar_no`, the `print_no` read (often the same-as bill: S10642 was
 debated as A11560), `substitutes_for` when that day's transcript records the substitution, `pages`
 as the transcript's own `page:line-page:line`, the roll call `result` and the senators who spoke
-within those pages. The bill and its amendments, same-as
-bills and substitute are all looked for, so this needs the full bill record (a key, or a local copy
-with full records); with a summary record only the bill's own number is. Transcript text comes
+within those pages. The bill, its amendments and its other numbers (below) are all looked for. Transcript text comes
 from the local copy, else, with a key, from the API, at most four transcripts a call. No video
 time yet. `eval/moments/` checks these moments against the prototype they were ported from (its
 README has the 2026-12-18 results).
@@ -659,7 +671,7 @@ and how they reach the corpus: [docs/assembly-captions.md](docs/assembly-caption
 | Tool | Description |
 |---|---|
 | `get_updates` | Aggregate change feed for a date range. `type` selects the timestamp the range filters on (`processed` or `published`); `content_type` restricts to `bills`, `agendas`, `calendars`, or `laws` |
-| `search` | Full-text search within one content type — `bills` (default), `laws`, `agendas`, `calendars`, `transcripts`, `hearings`. One type per call; the upstream API has no unified search endpoint. Search resolutions via `type: "bills"`. `session_year` is the session year for bills and the calendar year for agendas, calendars, transcripts and hearings; laws take none. |
+| `search` | Full-text search within one content type — `bills` (default), `laws`, `agendas`, `calendars`, `transcripts`, `hearings`. One type per call; the upstream API has no unified search endpoint. Search resolutions via `type: "bills"`. Unquoted words match any of them; put a phrase in double quotes. `session_year` is the session year for bills and the calendar year for agendas, calendars, transcripts and hearings; laws take none. |
 
 ### Lobbying
 

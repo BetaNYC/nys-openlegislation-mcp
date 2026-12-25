@@ -40,9 +40,6 @@ export const VIDEO_LINKS_NOTE =
   "Video is linked, never fetched: the Assembly's video host (Granicus) disallows robots, and Senate " +
   "Rule XV limits reuse of floor and committee footage.";
 
-export const OTHER_BILL_NOTE =
-  "Only this print number is searched; to find its same-as bill in the other chamber, call again with that print number.";
-
 /** A print number's chamber and number: S6953B -> { chamber: "S", number: "6953" }. Senate and
  * Assembly bills only (S, A); null otherwise. */
 export function billNumber(printNo: string): { chamber: "S" | "A"; number: string; base: string } | null {
@@ -71,7 +68,14 @@ export function plainPassage(s: string): string {
 
 /** A mention's explicit year, when the number is followed by one ("S1-2025", "S1/2025",
  * "Senate Bill 1 of 2025", "Senate Print 1, 2025 version", "S1 from the 2025 session"). */
-const EXPLICIT_YEAR = /^(?:\s*[-/\u2010-\u2015]\s*|,\s*|,?\s+(?:of|from|in)\s+(?:the\s+)?|\s*\(\s*(?:(?:of|from|in)\s+)?(?:the\s+)?)((?:19|20)\d\d)\b/i;
+const EXPLICIT_YEAR = /^(?:\s*[-/\u2010-\u2015]\s*|,\s*|,?\s+(?:of|from|(?:back\s+)?in)\s+(?:the\s+)?|\s*\(\s*(?:(?:of|from|in)\s+)?(?:the\s+)?)((?:19|20)\d\d)\b/i;
+/** ", in 2029 it takes effect", "In 2019 the state set up this fund": a sentence that starts with a
+ * time and has its own subject, or an amount ("in 2019 dollars"), so the year is not the bill's (#208). */
+const OWN_SENTENCE = /^,?\s+(?:back\s+)?in\s+(?:the\s+)?\d{4},?\s+(?!(?:i|we)\s+(?:believe|think)\b|(?:the|that)\s+(?:year|last|first|same|was)\b)(?:it|we|the|this|that|these|those|there|they|i|you|he|she|our|my|new|dollars|senators?|assembly\w*|mr|ms|mrs|governor)\b/i;
+/** What a legislature does to a bill, said in the past: a year beside it dates the bill. */
+const PAST_ACT = String.raw`(?:passed|introduced|filed|prefiled|signed|vetoed|carried|sponsored|enacted|adopted|considered|voted|chaptered|delivered|reported)`;
+/** ... unless that sentence says what was done to the bill: "in 2025 we passed it", "In 2025 it passed". */
+const DONE_TO_IT = new RegExp(String.raw`^,?\s+(?:back\s+)?in\s+(?:the\s+)?\d{4},?\s+(?:(?:it|(?:this|that|the)\s+bill)\s+(?:(?:was|had|has|also|been)\s+){0,3}(?:${PAST_ACT}|died|failed)|[^.!?;,]{1,40}?\s${PAST_ACT}\s+(?:it|this|that\s+bill))\b`, "i");
 
 /** A year said right before the mention ("the 2025 Senate Bill 1", "2025's S1"); never a
  * calendar or bill number ("Calendar Number 2025 Senate Print 1"). */
@@ -80,6 +84,10 @@ const YEAR_BEFORE = /(?<!\b(?:Number|No\.?|Calendar|Print|Bill)\s*)\b((?:19|20)\
 /** The year a citation gives right after a print number ("-2025", " of 2025", " (2025)",
  * ", 2025", " from 2025"), or null. */
 export function explicitYearAfter(rest: string): number | null {
+  const near = rest.slice(0, NEAR);
+  return OWN_SENTENCE.test(near) && !DONE_TO_IT.test(near) ? null : yearAfter(rest);
+}
+function yearAfter(rest: string): number | null {
   const y = EXPLICIT_YEAR.exec(rest);
   return y ? Number(y[1]) : null;
 }
@@ -92,35 +100,105 @@ export function explicitYearBefore(head: string): number | null {
 
 /** A year, or a session range ("2025-26", "2025-2026"). */
 const YEAR = String.raw`((?:19|20)\d\d)(?:\s*[-\u2010-\u2015/]\s*(?:\d{4}|\d{2}))?(?!\d)`;
+const MONTH = String.raw`(?:January|February|March|April|May|June|July|August|September|October|November|December)`;
 /** Never a calendar, bill, chapter or section number, and never the tail of another number. */
 const NOT_A_NUMBER = String.raw`(?<![\w$\u00a7.\-/])(?<!\b(?:Number|No\.?|Calendar|Print|Bill|Chapter|Section|Law|Laws)\s*)`;
-/** What a legislature does to a bill, said in the past: a year beside it dates the bill. */
-const PAST_ACT = String.raw`(?:passed|introduced|filed|prefiled|signed|vetoed|carried|sponsored|enacted|adopted|considered|voted|chaptered|delivered|reported)`;
+/** The year of a law, or a calendar number, that speech recognition runs into the next bill read:
+ * "chapter 260 of the laws of 1969 Senate print 6282", "calendar for 2018 Senate print 8265". */
+const NOT_A_LAW_YEAR = String.raw`(?<!\b(?:(?:laws?|lords)\s+of|calendar\s+(?:of|for))\s+(?:the\s+)?)`;
+/** Never a year of money or school ("fiscal year 2029"), nor the end of a date ("January 1, 2029"). */
+const NOT_A_BUDGET_YEAR = String.raw`(?<!\b(?:fiscal|school|budget|calendar|tax|academic|plan)\s+(?:years?\s+)?)(?<!\bFY\s*)(?<!\b${MONTH}\s+\d{1,2},?\s+)`;
 /** A year or range right before the mention: "the 2025 Senate Bill 1", "2025-26 Senate Bill 1",
  * "the 2025-26 session's Senate Bill 1". Never the object of a preposition ("the budget in 2025
  * Senate Print 1 is before us", as speech recognition runs sentences together). */
-const ATTACHED_BEFORE = new RegExp(String.raw`(?<!\b(?:in|since|through|until|till|by|during|before|after|to)\s+)${NOT_A_NUMBER}${YEAR}(?:['\u2019]s)?\s+(?:session(?:['\u2019]s)?\s+)?$`, "i");
-/** "In 2025 ... carried Senate Bill 1": a time said with a past act on the bill in the clause. */
-const ADVERBIAL_BEFORE = new RegExp(String.raw`\b(?:in|during)\s+(?:the\s+)?(?:[A-Z][a-z]+\s+)?${NOT_A_NUMBER}${YEAR}(?=[^.!?;]*\b${PAST_ACT}\b)`, "gi");
-/** ", which we passed in June 2025", ", signed in 2025": a past act on the bill, with its year. */
-const RELATIVE_AFTER = new RegExp(String.raw`^\s*,?\s*(?:(?:which|that)\b[^.!?;]{0,40}?)?\b(?:(?:was|were|been)\s+)?${PAST_ACT}\b[^.!?;]{0,40}?${NOT_A_NUMBER}${YEAR}`, "i");
-/** A clause boundary: a sentence or clause end followed by a space. */
-const CLAUSE_END = /[.!?;]\s/g;
+const ATTACHED_BEFORE = new RegExp(String.raw`(?<!\b(?:in|since|through|until|till|by|during|before|after|to)\s+(?:the\s+year\s+)?)${NOT_A_NUMBER}${NOT_A_LAW_YEAR}${NOT_A_BUDGET_YEAR}${YEAR}(?:['\u2019]s)?\s+(?:session(?:['\u2019]s)?\s+)?$`, "i");
+/** A time said before the mention: "In 2025", "Back in June 2025", "During the 2025-26 session",
+ * "On June 3, 2025". */
+const TIME_BEFORE = new RegExp(String.raw`\b(?:(?:in|during)\s+(?:the\s+)?(?:(?!fiscal|school|budget|calendar|tax|academic|plan)[A-Z]+\s+)?|on\s+${MONTH}\s+\d{1,2},?\s+)${NOT_A_NUMBER}${YEAR}`, "gi");
+const PAST_ACT_WORD = new RegExp(String.raw`\b${PAST_ACT}\b`, "i");
+/** Between a time and the mention, words that start another thought about now ("and today", "but
+ * now", "so"), or that make the mention something else than what the past act was done to ("the law
+ * that Senate Print 1 amends", "a program similar to Senate Print 1"). */
+const NEW_THOUGHT = /\b(?:today|tonight|now|currently|this (?:year|session|time)|(?:but|so|yet|while|whereas|because)|is why|that['\u2019]s why)\b/i;
+const NOT_ITS_OBJECT = /(?:(?<=\w\s+)that|\b(?:which|similar to|identical to|related to|compared to|like|unlike|amended by|replaced by|predecessor (?:of|to)))\s+$/i;
+/** The act right before the mention: "In the 2025 session we had Senate Bill 1". */
+const HAD_IT = /\bhad\s+$/i;
+/** The mention starts its own clause after "and" ("..., and Senate Print 1 improves on it"). */
+const AND_BEFORE = /\band\s+$/i;
+/** The clause has a verb of its own before the mention ("the budget in 2025 was late ..."). */
+const HAS_VERB = /\b(?:is|are|was|were|had|has|have|did|do|does|came|went|got|\w{3,}ed)\b/i;
+/** After the mention: an amendment letter and "by Senator Lee,", which any reading skips. */
+const SKIP_AFTER = String.raw`^(?:\s?-\s?[A-Z]\b)?(?:,?\s+(?:by|from)\s+[^.!?;,]{1,40},)?,?\s*`;
+/** What the bill did or had done to it, in the past ("was our bill", "passed this house"). */
+const PAST_AFTER = new RegExp(String.raw`${SKIP_AFTER}(?:(?:which|that|also|never|actually|finally|unanimously|again|it|too)\s+){0,2}(?:was|were|had|did|didn['\u2019]t|wasn['\u2019]t|died|failed|came|went|got|became|made|moved|${PAST_ACT})\b`, "i");
+/** What the bill does or is now ("improves on it", "is before us", "will take effect"). */
+const PRESENT_AFTER = new RegExp(String.raw`${SKIP_AFTER}(?!was\b|this\b|its\b|us\b|yes\b|ayes\b|always\b|perhaps\b)(?:(?:also|now|today|still|would|will|can|may|does|is|are)\b|[a-z]{3,}s\b)`, "i");
+/** ", which we passed in June 2025", ", signed in 2025", " (passed in 2025)", " was vetoed in 2025": a past act on the
+ * bill, with its year. [1]: who did it, after "which"; [2]: the words between the act and the year. */
+const RELATIVE_AFTER = new RegExp(
+  String.raw`^\s*[,(]?\s*(?:(?:which|that)\b([^.!?;]{0,40}?)|(?:(?:and|as)\s+)?(?:it|we|i)\s+|(?:the|a)\s+(?:same\s+)?(?:bill|one|measure|legislation)\s+(?:(?:that|which)\s+)?(?:(?:i|we|he|she|they|you|(?:senator|mr\.|ms\.|mrs\.)\s+\w+)\s+)?)?\b(?:(?:was|were|been|had|has|also|first|originally)\s+){0,3}(?:${PAST_ACT}|died|failed|became law)\b([^.!?;]{0,45}?)\b(?:(?:in|during|from|of)\s+(?:the\s+)?(?:(?:early|late|spring|fall|summer|winter|session|year|${MONTH})\s+){0,2}|${MONTH}\s+(?:\d{1,2},?\s+)?|(?<=\b${PAST_ACT}\s+))${NOT_A_NUMBER}${YEAR}`, "i");
+/** "which amends the tax credit enacted in 2019": the clause says what the bill does, so the act and
+ * its year belong to the other law. A name right before the act ("WHICH RAMOS SPONSORED") is not such a verb. */
+const DOES_NOW = /^\s*(?:(?:also|now|would|will|could|may|can|is|are|does|to)\b|(?!was\b|this\b|its\b|his\b|us\b|has\b|senators\b|members\b|others\b|colleagues\b|democrats\b|republicans\b)(?:[a-z]{3,}s|[A-Z]{3,}S)\b(?=\s+\w))/;
+/** The same after a remark of its own: "which I support, amends a law enacted in 2019". */
+const DOES_LATER = /,\s+(?:(?:also|now)\s+)?(?:(?:would|will)\s+[a-z]+|(?!was\b|this\b|his\b|its\b|has\b)[a-z]{3,}s)\s+(?:a|an|the|our|this|that)\b/i;
+/** Between the act and the year, words that start what the bill does or name another law:
+ * "introduced by Senator Lee, takes effect in 2029", "an act to amend the laws of 2019". */
+const ANOTHER_YEAR = /\b(?:takes?|taking|effect|effective|expires?|sunsets?|amend\w*|(?<!into )laws?|chapter|act|extend\w*|relat\w+|require\w*|fund(?:s|ing)|fiscal|budget|after|before|since|because|following|when|who)\b|,\s+(?!was\b|this\b|his\b|its\b)[a-z]{3,}s\b/i;
+/** A clause boundary: a sentence or clause end followed by a space; never the point of "Mr. Smith"
+ * or "Senator A. Smith". */
+const CLAUSE_END = /(?<!\b(?:Mr|Ms|Mrs|Dr|Sen|(?:Senator|Mr\.|Ms\.|Mrs\.)\s+[A-Z]))[.!?;]\s/gi;
 const NEAR = 80;
+
+/** A year beside a mention. `told`: known only from what is told of the bill ("in 2025 we passed",
+ * "in 2029"), not a citation ("of 2029"): no transcript tells the past of a later Legislature. */
+type Dated = { year: number; told: boolean };
+
+/** Years `head`, which ends right at a mention, gives it (its own clause only). `tail`: what comes
+ * after the mention, which says whether a time said first is the bill's (#208). */
+function datedBefore(head: string, tail: string): Dated[] {
+  let text = head.slice(-NEAR);
+  let start = head.length <= NEAR;
+  let cut = 0;
+  for (const c of text.matchAll(CLAUSE_END)) cut = (c.index ?? 0) + c[0].length;
+  if (cut) start = true;
+  text = text.slice(cut);
+  const out: Dated[] = [];
+  const b = ATTACHED_BEFORE.exec(text);
+  if (b) out.push({ year: Number(b[1]), told: false });
+  const after = tail.slice(0, NEAR);
+  for (const y of text.matchAll(TIME_BEFORE)) {
+    const between = text.slice(y.index! + y[0].length);
+    if (NEW_THOUGHT.test(between) || NOT_ITS_OBJECT.test(between)) continue;
+    // "and Senate Print 1 improves on it" is its own clause; "S77 and S1", a list, is not.
+    if (AND_BEFORE.test(between) && PRESENT_AFTER.test(after)) continue;
+    // Said first ("In 2025, ..."), a time goes with the whole clause; said later ("the budget in
+    // 2025 was late, and ..."), only with what has no verb of its own before the mention.
+    const first = start && !/[a-z0-9]/i.test(text.slice(0, y.index).replace(/\b(?:back|again|and|so|but|well|or|also|even|early|late)\b/gi, ""));
+    if (PAST_ACT_WORD.test(between) || HAD_IT.test(between) || (PAST_AFTER.test(after) && (first || !HAS_VERB.test(between)))) out.push({ year: Number(y[1]), told: true });
+  }
+  return out;
+}
+
+/** Years `tail`, which starts right after a mention, gives it. `head`: the text before the mention;
+ * after a past act there, "in 2025, the budget year" is still the act's time, not a new sentence. */
+function datedAfter(tail: string, head = ""): Dated[] {
+  const rest = tail.slice(0, 2 * NEAR).replace(/^\s?-\s?[A-Z]\b/i, ""); // "S1-A of 2025"
+  const out: Dated[] = [];
+  const acted = PAST_ACT_WORD.test(head.slice(-NEAR).split(CLAUSE_END).pop()!) && !/^,?\s+(?:Back\s+in|In)\b/.test(rest);
+  const e = acted ? yearAfter(rest) : explicitYearAfter(rest);
+  if (e !== null) out.push({ year: e, told: /^,?\s+(?:back\s+)?in\s/i.test(rest) });
+  const r = RELATIVE_AFTER.exec(rest.slice(0, NEAR));
+  if (r && !DOES_NOW.test(r[1] ?? "") && !DOES_LATER.test(r[1] ?? "") && !ANOTHER_YEAR.test(r[2])) out.push({ year: Number(r[3]), told: true });
+  return out;
+}
 
 /** Years attached to a mention that `head` ends right at (its own clause only): said right
  * before it, or a time said with a past act on the bill ("Back in 2025 Senator Smith carried").
- * Used across a segment boundary too (a transcript cut between "the 2025" and "Senate Bill 1"). */
-export function attachedYearsBefore(head: string): number[] {
-  let text = head.slice(-NEAR);
-  let cut = 0;
-  for (const c of text.matchAll(CLAUSE_END)) cut = (c.index ?? 0) + c[0].length;
-  text = text.slice(cut);
-  const out: number[] = [];
-  const b = ATTACHED_BEFORE.exec(text);
-  if (b) out.push(Number(b[1]));
-  for (const y of text.matchAll(ADVERBIAL_BEFORE)) out.push(Number(y[1]));
-  return out;
+ * Used across a segment boundary too (a transcript cut between "the 2025" and "Senate Bill 1").
+ * `tail`, the text after the mention, adds "In 2025, Senate Bill 1 passed" (#208). */
+export function attachedYearsBefore(head: string, tail = ""): number[] {
+  return datedBefore(head, tail).map((d) => d.year);
 }
 
 /** Years attached to a mention that `tail` starts right after: a citation year ("of 2025",
@@ -128,12 +206,7 @@ export function attachedYearsBefore(head: string): number[] {
  * June 2025"). Never a law it amends, an effective date, or a count ("the Laws of 2019", "takes
  * effect in 2029", "funds 2025 units"). */
 export function attachedYearsAfter(tail: string): number[] {
-  const out: number[] = [];
-  const e = explicitYearAfter(tail);
-  if (e !== null) out.push(e);
-  const r = RELATIVE_AFTER.exec(tail.slice(0, NEAR));
-  if (r) out.push(Number(r[1]));
-  return out;
+  return datedAfter(tail).map((d) => d.year);
 }
 
 /**
@@ -142,8 +215,13 @@ export function attachedYearsAfter(tail: string): number[] {
  * Laws of 2019" and "takes effect in 2029".
  */
 export function yearsNear(text: string, start: number, end: number): number[] {
-  return [...attachedYearsBefore(text.slice(Math.max(0, start - NEAR), start)), ...attachedYearsAfter(text.slice(end))];
+  return datedNear(text.slice(0, start), text.slice(end)).map((d) => d.year);
 }
+const datedNear = (head: string, tail: string): Dated[] => [...datedAfter(tail, head), ...datedBefore(head, tail)];
+
+/** Whether the years beside a mention let it name a bill of `session`. With no session, none do. */
+const inSession = (years: Dated[], session?: number): boolean =>
+  years.every((d) => session !== undefined && (sessionOf(d.year) === sessionOf(session) || (d.told && d.year > sessionOf(session))));
 
 type Mention = { index: number; end: number; named: boolean; year: number | null; confirmed: boolean };
 
@@ -174,12 +252,11 @@ function mentionsIn(text: string, chamber: "S" | "A", number: string, session?: 
     const word = spaced ? undefined : m[1] ?? m[2];
     const named = word ? word[0].toUpperCase() : null;
     if (named && named !== chamber) continue; // the other chamber's bill with the same number
-    // A year after the number or right before the mention (#177 review): either one outside the
-    // bill's Legislature means another session's bill.
-    // A year attached to the mention in its clause blocks confirmation too (#177 review, round 3).
-    const years = [explicitYearAfter(text.slice(m.index + m[0].length)), ...yearsNear(text, m.index, m.index + m[0].length)].filter((y): y is number => y !== null);
-    const year = years[0] ?? null;
-    const yearOk = years.every((y) => session !== undefined && sessionOf(y) === sessionOf(session));
+    // A year attached to the mention (#177 review, round 3; #208): one outside the bill's
+    // Legislature means another session's bill.
+    const years = datedNear(text.slice(0, m.index), text.slice(m.index + m[0].length));
+    const year = years[0]?.year ?? null;
+    const yearOk = inSession(years, session);
     out.push({ index: m.index, end: m.index + m[0].length, named: named !== null, year, confirmed: named !== null && yearOk });
   }
   return out;
@@ -209,11 +286,11 @@ export function segmentMention(prev: string, cur: string, next: string, chamber:
 /** Where in `cur` the first mention that confirms the bill starts (segmentMention's rule), or null. */
 export function confirmedAt(prev: string, cur: string, next: string, chamber: "S" | "A", number: string, session: number): number | null {
   for (const m of mentionsIn(cur, chamber, number, session)) {
-    if (!m.confirmed) continue;
-    const years: number[] = [];
-    if (!/[A-Za-z0-9]/.test(cur.slice(0, m.index))) years.push(...attachedYearsBefore(`${prev} `));
-    if (!/[A-Za-z0-9]/.test(cur.slice(m.end))) years.push(...attachedYearsAfter(`${cur.slice(m.end)} ${next}`));
-    if (years.every((y) => sessionOf(y) === sessionOf(session))) return m.index;
+    if (!m.named) continue;
+    // Where the mention opens or closes the segment, its years are read with the text on that side.
+    const opens = !/[A-Za-z0-9]/.test(cur.slice(0, m.index));
+    const closes = !/[A-Za-z0-9]/.test(cur.slice(m.end));
+    if (!opens && !closes ? m.confirmed : inSession(datedNear(opens ? `${prev} ` : cur.slice(0, m.index), closes ? `${cur.slice(m.end)} ${next}` : cur.slice(m.end)), session)) return m.index;
   }
   return null;
 }
@@ -266,7 +343,8 @@ export function confirmedHighlights(fragments: unknown, chamber: "S" | "A", numb
 }
 
 type Obj = Record<string, unknown>;
-export type SenateHit = Obj & { passages: string[] };
+/** `named_as`: the transcript names the bill by this other number of it (#180). */
+export type SenateHit = Obj & { passages: string[]; named_as?: string };
 /** "local copy", "Open Legislation API search", "local copy and Open Legislation API search",
  * any of those with " (partial)", or "not available" (coverage.ts's overallSource). */
 type From = string;
@@ -425,12 +503,76 @@ export function senateSide(found: SenateFound, printNo: string, lim: Limits): Se
   return side;
 }
 
+/** One searched number of the bill, and what its search found. */
+export type Named = { printNo: string; found: SenateFound };
+
+/** `lim` transcripts shared out between the numbers that have some (`counts`): each gets an equal
+ * part, and what one does not use goes to the others, the number asked for first. */
+export function shareOut(counts: number[], lim: number): number[] {
+  const out = counts.map(() => 0);
+  for (let left = lim, moved = true; left > 0 && moved; ) {
+    moved = false;
+    for (let i = 0; i < counts.length && left > 0; i++) if (out[i] < counts[i]) { out[i]++; left--; moved = true; }
+  }
+  return out;
+}
+
+/** The Senate side for every number the bill goes by (#180), the number asked for first: one list
+ * of each kind, where a transcript found by another number says so in `named_as`. */
+export function senateSides(all: Named[], lim: Limits): SenateSide {
+  if (all.length === 1) return senateSide(all[0].found, all[0].printNo, lim);
+  const every = all.map(({ found, printNo }) => senateSide(found, printNo, { ...lim, transcripts: Number.MAX_SAFE_INTEGER }));
+  // One number's failed search leaves the answer partial, whichever number was asked for.
+  const from = (kind: "floor" | "hearings") => overallSource(all.flatMap((n) => Object.values(n.found[kind].coverage)));
+  const out: SenateSide = { answered_from: { floor: from("floor"), hearings: from("hearings") }, floor: [], hearings: [], notes: [] };
+  const unconfirmed: { floor?: string[]; hearings?: string[] } = {};
+  for (const kind of ["floor", "hearings"] as const) {
+    const part = shareOut(every.map((s) => s[kind].length), lim.transcripts);
+    out[kind] = every.flatMap((s, i) => s[kind].slice(0, part[i]).map((h) => (i === 0 ? h : { ...h, named_as: all[i].printNo })));
+    // A transcript one number confirms is not doubtful because of another.
+    const sure = new Set(every.flatMap((s) => s[kind].map((h) => String(h[KINDS[kind].id] ?? ""))));
+    const missed = [...new Set(every.flatMap((s) => s.not_confirmed?.[kind] ?? []))].filter((id) => !sure.has(id)).sort();
+    const cap = lim.transcripts * 2;
+    if (missed.length) unconfirmed[kind] = missed.slice(0, cap);
+    // The same years were searched the same way for each number: said once, then only what differs.
+    const base = all[0].found[kind].note;
+    const said = new Set<string>();
+    every.forEach((s, i) => {
+      const note = s.notes[kind === "floor" ? 0 : 1];
+      const more = i > 0 && note.startsWith(base) ? note.slice(base.length).trim() : note;
+      if (!more || said.has(more)) return;
+      said.add(more);
+      if (i === 0) said.add(note.slice(base.length).trim());
+      out.notes.push(i === 0 ? note : `As ${all[i].printNo}: ${more}`);
+    });
+    const total = every.reduce((n, s) => n + s[kind].length, 0);
+    if (total > lim.transcripts) out.notes.push(`${KINDS[kind].words}: showing ${lim.transcripts} of ${total}, to keep the answer small.`);
+    if (missed.length > cap) out.notes.push(`${KINDS[kind].words}: not_confirmed lists ${cap} of ${missed.length}.`);
+  }
+  if (Object.keys(unconfirmed).length) out.not_confirmed = unconfirmed;
+  return out;
+}
+
 export type AssemblySide = {
   floor: Array<Obj>;
   hearings: string;
   note?: string;
   read_at?: string | null;
 };
+
+/** The Assembly side for every number the bill goes by (#180), as senateSides gives the Senate's. */
+export async function assemblySides(printNos: string[], session: number, lim: Limits): Promise<AssemblySide> {
+  const first = await assemblySide(printNos[0], session, lim);
+  if (printNos.length === 1 || first.read_at === undefined) return first;
+  const all = [first];
+  for (const p of printNos.slice(1)) all.push(await assemblySide(p, session, lim));
+  const part = shareOut(all.map((s) => s.floor.length), lim.transcripts);
+  const floor = all.flatMap((s, i) => s.floor.slice(0, part[i]).map((f) => (i === 0 ? f : { ...f, named_as: printNos[i] })));
+  const notes = floor.length ? all.filter((s) => s.floor.length).map((s) => s.note) : [first.note];
+  const note = [...new Set(notes.filter(Boolean))].join(" ");
+  const { note: _drop, ...rest } = first;
+  return { ...rest, floor, ...(note ? { note } : {}) };
+}
 
 /** The Assembly side, from the local copy (#97). */
 export async function assemblySide(printNo: string, session: number, lim: Limits): Promise<AssemblySide> {

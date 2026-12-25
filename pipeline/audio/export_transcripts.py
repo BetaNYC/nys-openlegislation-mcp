@@ -7,8 +7,8 @@
 done: an unset or missing folder, an unreadable out/, an out/ with no <id>.meta.json, or a named
 Assembly root that is missing (not mounted) is exit 2, and nothing is written. A folder is the
 right one only with its marker file, .pipeline-folder (the install step writes it, as for the rest
-of the pipeline, folders.py): "audio" in the Senate audio folder, "assembly" in each Assembly
-archive root. No marker, or another role's, is exit 2: an empty mount point never passes.
+of the pipeline, folders.py): "pipeline" in the pipeline folder, "audio" in the Senate audio folder,
+"assembly" in each Assembly archive root. No marker, or another role's, is exit 2: an empty mount point never passes.
 
 A machine transcript is text made by speech recognition from a video. It is never the official
 record; every file says so ("kind_of_text": "machine transcript", "label": "machine"). The format,
@@ -33,9 +33,12 @@ machine that means all of these (anything less is "pending" and waits for a late
 A person's date decision lives in its own file, out/<id>.date-review.json, which run_all.py never
 writes (so its nightly reconcile cannot undo it): {"event_date": "YYYY-MM-DD", "decided_by_role":
 "maintainer", "note": "<why>"}. It replaces the metadata's date (date_source "official", the
-session clock's session year) and so clears a guess, a needs-review hold or a missing date; the
-date must still not be after today. A file that is there but unreadable or incomplete holds the
-video (with the reason), never ignored.
+session clock's session year) and so clears a guess, a needs-review hold or a missing date. The
+date must still not be after today, nor more than a day after the upload, and something must agree
+with it: the date in the title, the upload time (up to 30 days after it) or, for a clip, the day
+the video host lists. When none does, the decision is most likely a typing mistake and the video is
+held, unless the file also says "evidence_checked": true (a person saw that they disagree). A file
+that is there but unreadable or incomplete holds the video (with the reason), never ignored.
 Each pending video is listed with its reason in <out>/unexportable.json.
 
 A finished video can still be unexportable; it is listed with the reason in <out>/unexportable.json
@@ -69,7 +72,10 @@ missing; LATEST lost and some generation's manifest unreadable) nothing can be c
 retracted, so the run is refused like a mass retraction. A run that would drop at least 2 records
 and more than 5 or more than 20% of the last generation, or every record, is refused too (no
 generation, exit 4) unless --allow-mass-retract; the manifest then says "allow_mass_retract":
-true. When nothing changed and nothing dropped out, no new generation is made. Its name:
+true. With an unknown baseline and that flag, a transient video keeps the last file that is still
+whole in the generation it was published in. The manifest's "retracted" list (only when there is
+something in it) names every recording an earlier or this generation dropped and which one did, so
+an importer that missed a generation can tell those drops from new ones. When nothing changed and nothing dropped out, no new generation is made. Its name:
 mt-<New York date>-<pipeline commit, 7 characters> (or "nocommit"), with -2, -3... for a second
 one the same day. Older generations are kept.
 
@@ -105,7 +111,7 @@ unknown baseline refused (nothing written to the published side: no generation, 
 sittings.json untouched; only <out>/unexportable.json is rewritten, with the reason under
 "refused"; WARN line); 5 both: some finished videos unexportable and published records retracted;
 1 one or more finished videos were unexportable (the rest exported); 3 published records were
-retracted, or every video in out/ is pending; 0 done (something exported, or nothing new). Each of
+retracted, or every video in out/ is pending (whether or not their last version stays); 0 done (something exported, or nothing new). Each of
 5, 1 and 3 prints a WARN line per cause (retracted, unexportable, all pending) for the morning
 status, so a retraction is never hidden behind exit 1.
 """
@@ -127,6 +133,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "common"))   # in the repository
 sys.path.insert(0, HERE)                                  # copied next to the scripts on a machine
 import session_clock  # noqa: E402
+import titles  # noqa: E402  (the date a title names)
 
 NY = ZoneInfo(session_clock.NY_TIME_ZONE)
 NAMED = ".named.thr0.6.json"
@@ -230,6 +237,8 @@ def pending_reason(out_dir, vid):
         name = f.get("name") if isinstance(f, dict) else None
         if not isinstance(name, str) or os.path.basename(name) != name:
             return "a manifest entry is not a file name"
+        if name == vid + REVIEW:
+            continue      # a person's file, not an output: editing it must not hold the video (date_review checks it)
         p = os.path.join(out_dir, name)
         if not os.path.exists(p) or os.path.getsize(p) != f.get("bytes"):
             return f"{name} is missing or not the size the manifest lists"
@@ -299,6 +308,60 @@ def apply_review(meta, review):
     return m
 
 
+CLIP_DATE = re.compile(r"^\s*(\d{1,2})[-./](\d{1,2})[-./](\d{4}|\d{2})\b")   # "2-27-25 Revenue Forecasting ..."
+
+
+def title_day(vid, title):
+    """The day the title names, or None. A clip's title may open with it, written with dashes."""
+    day = titles.title_date(title if isinstance(title, str) else "")
+    m = CLIP_DATE.match(title) if day is None and isinstance(title, str) and vid.startswith("asm-") else None
+    if m:
+        try:
+            day = dt.date(int(m[3]) + (2000 if len(m[3]) == 2 else 0), int(m[1]), int(m[2]))
+        except ValueError:
+            pass
+    return day
+
+
+def review_conflict(vid, meta, review, audio):
+    """Why a person's date cannot be right as written, or None. `meta` is the metadata before the
+    review. A correction is right when the title, the upload time or the clip's listed day agrees
+    with it (the others may be what was wrong); when each of them speaks against it, it is most
+    likely a typing mistake, and only "evidence_checked": true lets it through. More than
+    TITLE_AFTER_UPLOAD_DAYS after the upload is never right. Nothing to compare with is fine."""
+    day = dt.date.fromisoformat(review["event_date"])
+    said = []           # what speaks against the date
+    named = title_day(vid, meta.get("title"))
+    if named == day:
+        agrees = True
+    else:
+        agrees = False
+        if named:
+            said.append(f"the title says {named.isoformat()}")
+    if vid.startswith("asm-"):
+        posted, how = [], "the video host lists it on"
+        if meta.get("date_source", "granicus") == "granicus":
+            try:
+                posted = [dt.date.fromisoformat(meta["event_date"])]
+            except (KeyError, TypeError, ValueError):
+                pass
+    else:
+        posted, how = upload_days(senate_info(audio, vid)), "it was uploaded on"
+    if posted:
+        after = (day - max(posted)).days
+        if after > TITLE_AFTER_UPLOAD_DAYS:
+            return (f"its date-review file says {day.isoformat()}, but {how} {max(posted).isoformat()}, "
+                    f"{after} days earlier; fix the file")
+        if any(-TITLE_AFTER_UPLOAD_DAYS <= (p - day).days <= TITLE_BEFORE_UPLOAD_DAYS for p in posted):
+            agrees = True
+        else:
+            said.append(f"{how} {max(posted).isoformat()}")
+    if agrees or not said or review.get("evidence_checked") is True:
+        return None
+    return (f"its date-review file says {day.isoformat()}, but {' and '.join(said)}; fix the file, or add "
+            "\"evidence_checked\": true if the date is right all the same")
+
+
 def date_hold(vid, meta, today: dt.date):
     """None when the event date is known and not after today (New York); else why the video waits."""
     day = meta.get("event_date")
@@ -324,6 +387,17 @@ def upload_time(info):
     return ts if isinstance(ts, (int, float)) and not isinstance(ts, bool) else None
 
 
+def upload_days(info):
+    """The New York days the upload evidence names. A scheduled live stream's `timestamp` can be the
+    day it was announced and `release_timestamp` the day it ran, so both count."""
+    out = []
+    for k in ("timestamp", "release_timestamp"):
+        ts = info.get(k)
+        if isinstance(ts, (int, float)) and not isinstance(ts, bool) and ts:
+            out.append(dt.datetime.fromtimestamp(ts, dt.timezone.utc).astimezone(NY).date())
+    return out
+
+
 def title_date_hold(vid, meta, audio):
     """(None, False) unless a Senate title date cannot be checked against the upload, or is more than
     TITLE_BEFORE_UPLOAD_DAYS before or TITLE_AFTER_UPLOAD_DAYS after it; then (why, unknown). unknown
@@ -335,11 +409,11 @@ def title_date_hold(vid, meta, audio):
         day = dt.date.fromisoformat(meta["event_date"])
     except (KeyError, TypeError, ValueError):
         return None, False   # build() lists it unexportable
-    ts = upload_time(senate_info(audio, vid))
-    if ts is None:
+    days = upload_days(senate_info(audio, vid))
+    if not days:
         return (f"the title date {day.isoformat()} cannot be checked: no upload time ({vid}.info.json missing "
                 "or without a timestamp); it waits for the upload evidence or a date-review file"), True
-    up = dt.datetime.fromtimestamp(ts, dt.timezone.utc).astimezone(NY).date()
+    up = max(days)      # the later one: a stream announced before the meeting ran on the later day
     fix = f"a person fixes the title or writes {vid}{REVIEW}"
     if (up - day).days > TITLE_BEFORE_UPLOAD_DAYS:
         return (f"needs review: the title date {day.isoformat()} is {(up - day).days} days before the upload "
@@ -935,10 +1009,11 @@ def baseline(out):
     """What was published last: {"generation", "files", "note", "unknown"}. From LATEST and its
     manifest. When LATEST is lost (missing, unreadable, or naming no generation folder), the newest
     generation folder by its manifest's created_at, and "note" says so. "unknown" (a reason) when
-    the published set cannot be known: LATEST's manifest is unreadable or lists a missing file, or
+    the published set cannot be known ("maybe" then names the generation folders that could be it,
+    newest first): LATEST's manifest is unreadable or lists a missing file, or
     LATEST is lost and some generation folder's manifest is unreadable (which is newest is
     unknown). No LATEST and no generation folder at all is the first run (empty, not unknown)."""
-    b = {"generation": None, "files": {}, "note": None, "unknown": None}
+    b = {"generation": None, "files": {}, "note": None, "unknown": None, "maybe": []}
     try:
         with open(os.path.join(out, "LATEST"), encoding="utf-8") as f:
             name = f.read().strip()
@@ -953,6 +1028,7 @@ def baseline(out):
         if files is None:
             b["unknown"] = (f"the last generation {name} (LATEST) has no readable manifest.json, or a file it lists "
                             "is missing")
+            b["maybe"] = [name]
         else:
             b.update(generation=name, files=files, note=f"generation {name} (LATEST)")
         return b
@@ -969,11 +1045,41 @@ def baseline(out):
     if broken:
         b["unknown"] = (f"LATEST is {lost} and generation(s) {', '.join(broken)} have no readable manifest; "
                         "which generation is newest is unknown")
+        whole = [g for g in gens if g not in broken]
+        maybe = broken + ([max(whole, key=lambda g: (_created(out, g), g))] if whole else [])
+        b["maybe"] = sorted(maybe, key=lambda g: (os.path.getmtime(os.path.join(out, g)), g), reverse=True)
         return b
     newest = max(gens, key=lambda g: (_created(out, g), g))
     b.update(generation=newest, files=readable[newest],
              note=f"LATEST is {lost}; the baseline is the newest readable generation, {newest} (by its created_at)")
     return b
+
+
+def retracted_before(out, gens):
+    """{source_id: generation} of the drops the manifests of these generations record."""
+    found = {}
+    for g in gens:
+        man = read_json(os.path.join(out, g, "manifest.json"))
+        for x in (man.get("retracted") if isinstance(man, dict) and isinstance(man.get("retracted"), list) else []):
+            if isinstance(x, dict) and isinstance(x.get("source_id"), str) and isinstance(x.get("generation"), str):
+                found.setdefault(x["source_id"], x["generation"])
+    return found
+
+
+def whole_copy(out, gens, sid):
+    """The path of the last published file of `sid` in the first of these generation folders that has
+    it, when it is whole (its own checks hold; the folder's manifest cannot vouch for it); else None."""
+    for g in gens:
+        path = os.path.join(out, g, file_name(sid))
+        if not os.path.isfile(path):
+            continue
+        rec = read_json(path)
+        try:
+            ok = rec["source_id"] == sid and rec["checks"] == checks(rec["segments"])
+        except (KeyError, TypeError, ValueError):
+            ok = False
+        return path if ok else None
+    return None
 
 
 def generation_name(out, when: dt.datetime, commit):
@@ -1040,6 +1146,11 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
         raise InputMissing("no pipeline folder: give --home or set SENATE_DIARIZE_HOME")
     if not audio:
         raise InputMissing("no Senate audio folder: give --audio or set SENATE_AUDIO_ROOT")
+    if not os.path.isdir(home):
+        raise InputMissing(f"the pipeline folder {home} is missing (not mounted?)")
+    why = marker_problem(home, "pipeline", "the pipeline folder")
+    if why:
+        raise InputMissing(why)
     if not os.path.isdir(audio):
         raise InputMissing(f"the Senate audio folder {audio} is missing (not mounted?)")
     why = marker_problem(audio, "audio", "the Senate audio folder")
@@ -1085,6 +1196,8 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
                 why = (f"its date-review file gives event_date {review_day(out_dir, vid)}, after today in New York"
                        f" ({when.date().isoformat()}); fix the file")
             if review:
+                why = review_conflict(vid, meta, review, audio)
+                unknown = bool(why)      # held as unknown, like a date after today: a published video stays
                 meta = apply_review(meta, review)
         if not why:
             why = date_hold(vid, meta, when.date())
@@ -1124,13 +1237,13 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
     unexportable = [{"id": v, "reason": why} for v, why in sorted(problems)]
 
     exported, unchanged, kept = [], [], []
-    staged = {}       # name -> bytes, or None for a file linked unchanged from the last generation
+    staged = {}       # name -> bytes, or the path of an already published file to link unchanged
     for sid, rec in sorted(records.items()):
         body = encode(rec)
         name = file_name(sid)
         if name in prev_files and prev_files[name].get("sha256") == sha256_hex(body):
             unchanged.append(sid)
-            staged[name] = None
+            staged[name] = os.path.join(prev_dir, name)
             continue
         if name in prev_files and missing.get(sid):
             # a source is missing now (info.json, media.json): never overwrite a published value with null
@@ -1139,7 +1252,7 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
             if lost:
                 kept.append({"source_id": sid, "reason": f"the source of {', '.join(lost)} is missing now (info.json or "
                                                          "media.json); the last published version stays"})
-                staged[name] = None
+                staged[name] = os.path.join(prev_dir, name)
                 continue
         exported.append(sid)
         staged[name] = body
@@ -1154,9 +1267,25 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
         if vid in transient:
             # still growing, being copied, not re-marked done, evidence missing: keep what was published
             kept.append({"source_id": sid, "reason": why_of[vid]})
-            staged[name] = None
+            staged[name] = os.path.join(prev_dir, name)
         else:
             retracted.append({"source_id": sid, "reason": why_of.get(vid, "no longer in out/ (its metadata is gone)")})
+
+    dropped = retracted_before(out, [prev] if prev else [])
+    if base["unknown"]:
+        # what was published is unknown, but a transient video's last file may still be there and whole
+        gens = [g for g in os.listdir(out) if g.startswith("mt-") and os.path.isdir(os.path.join(out, g))]
+        dropped = retracted_before(out, sorted(gens))
+        for vid in sorted(transient):
+            sid = session_clock.source_id_of(vid) if _sid_ok(vid) else None
+            path = whole_copy(out, base["maybe"], sid) if sid and sid not in dropped else None
+            if path:
+                kept.append({"source_id": sid, "reason": why_of[vid]})
+                staged[file_name(sid)] = path
+        for g in gens:            # every recording a readable generation held and this one does not
+            for name in generation_files(out, g) or {}:
+                if name not in staged:
+                    dropped.setdefault(name[: -len(SUFFIX)].replace("_", ":", 1), None)
 
     mass = bool(base["unknown"]) or is_mass_retract(len(retracted), len(prev_files), len(staged))
     refused = mass and not allow_mass_retract
@@ -1182,6 +1311,9 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
         return result
     if not exported and not retracted and not base["unknown"]:
         save_ordinals(out, ordinals)
+        if prev and not base["note"].startswith("generation "):
+            write_atomic(os.path.join(out, "LATEST"), (prev + "\n").encode("utf-8"))
+            log(f"export: LATEST written again: {prev}")
         log(f"export: nothing new ({len(unchanged)} unchanged, {len(kept)} kept, {len(pending)} pending, "
             f"{len(unexportable)} unexportable)")
         return result
@@ -1194,12 +1326,11 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
         for name in sorted(staged):
             dest = os.path.join(stage, name)
             body = staged[name]
-            if body is None:
-                src = os.path.join(prev_dir, name)
+            if isinstance(body, str):
                 try:
-                    os.link(src, dest)
+                    os.link(body, dest)
                 except OSError:
-                    shutil.copy2(src, dest)
+                    shutil.copy2(body, dest)
                 with open(dest, "rb") as f:
                     body = f.read()
             else:
@@ -1210,14 +1341,23 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
                     "files": files, "counts": {"files": len(files), "segments": sum(f["segments"] for f in files)}}
         if allow_mass_retract and mass:
             manifest["allow_mass_retract"] = True
+        for x in retracted:
+            dropped[x["source_id"]] = gen
+        gone = [{"source_id": sid, "generation": g or gen} for sid, g in sorted(dropped.items()) if file_name(sid) not in staged]
+        if gone:
+            manifest["retracted"] = gone
+            if retracted and not base["unknown"]:
+                manifest["retracted_from"] = len(prev_files)
         write_atomic(os.path.join(stage, "manifest.json"), (json.dumps(manifest, indent=2) + "\n").encode("utf-8"))
+        # The ordinals first: a crash after this leaves only sittings nobody has seen, which the next
+        # run gives again; the other way round, a generation whose ordinals are lost stops every run.
+        save_ordinals(out, ordinals)
         os.rename(stage, os.path.join(out, gen))
     except BaseException:
         # leave nothing half made under a generation's name; the staging folder is moved aside, not deleted
         if os.path.isdir(stage):
             os.rename(stage, os.path.join(out, f".failed-{gen}-{os.getpid()}"))
         raise
-    save_ordinals(out, ordinals)
     write_atomic(os.path.join(out, "LATEST"), (gen + "\n").encode("utf-8"))
     result["generation"] = gen
     log(f"export: generation {gen}: exported {len(exported)}, unchanged {len(unchanged)}, kept {len(kept)}, "
@@ -1266,7 +1406,8 @@ def main(argv=None) -> int:
         print(f"export: WARN {len(r['unexportable'])} finished video(s) unexportable (listed above)")
     nothing = not r["exported"] and not r["unchanged"] and not r["unexportable"]
     if nothing:
-        print(f"export: WARN every video in out/ is pending ({len(r['pending'])}); nothing could be exported")
+        print(f"export: WARN every video in out/ is pending ({len(r['pending'])}); " +
+              (f"the last published version of {len(r['kept'])} stays" if r["kept"] else "nothing could be exported"))
     if r["unexportable"] and r["retracted"]:
         return 5
     if r["unexportable"]:

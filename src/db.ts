@@ -394,6 +394,13 @@ export function assemblyLastReadAt(): Promise<string | null> {
     .then((v) => v ?? null);
 }
 
+/** How many bill pages on nyassembly.gov the corpus has read, per session, newest first (#151); empty when
+ * it has read none, or has no Assembly tables. */
+export function assemblyReadCounts(): Promise<Array<{ session: number; bills: number }>> {
+  return query((db) => db.prepare("SELECT session_year AS session, COUNT(*) AS bills FROM assembly_bill_reads GROUP BY session_year ORDER BY session_year DESC").all() as
+    Array<{ session: number; bills: number }>).then((v) => v ?? []);
+}
+
 /** Why a local search_bills answer reads a term the way it does (#77), for a term with syntax in it. */
 export function localSearchNote(fts: string): string {
   return `The local copy's search read this term as ${fts} (SQLite FTS5 over bill titles, summaries and ` +

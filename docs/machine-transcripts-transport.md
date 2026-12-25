@@ -1,8 +1,9 @@
 # How a machine-transcript generation reaches the hosted server (design note, #192)
 
-Issue #192, for #199. Last revised 2026-12-23. **Option A is built, publishing by hand:**
+Issue #192, for #199. Last revised 2026-12-25. **Option A is built:**
 `scripts/pull-machine-transcripts.sh` loads the newest `mt-*` release into each nightly corpus
-build. Still open: the main machine publishing a new generation by itself each night.
+build, and `scripts/publish-media-data.js` makes that release by itself each night, once a person
+turns it on ([runbook](runbooks/publish-media-data.md)).
 
 To publish a generation by hand, from the exporter's output folder (`<gen>` is the generation id):
 
@@ -42,9 +43,14 @@ that night), so a lost night is repaired by the next one, and an unchanged file 
   (`source_id` = the file name, `yt_<id>` / `granicus_<clip>`). The importer deletes stored
   recordings that are not in it, and refuses an empty generation or a mass drop (rule below)
   unless the manifest carries `"allow_mass_retract": true`. A normal generation has exactly the six
-  keys above; `allow_mass_retract` is the only extra key, written only when the operator ran the
-  exporter with `--allow-mass-retract` and the drop crossed the rule. (Importer side: open, #199
-  follow-up; `verifyGeneration` must accept that one key.)
+  keys above. Two more are written only when needed: `allow_mass_retract`, when the operator ran the
+  exporter with `--allow-mass-retract` and the drop crossed the rule; and `retracted`, below.
+- **The `retracted` list** (#209): `[{ "source_id", "generation" }]`, every recording that was once
+  published and is not in this generation, with the generation that dropped it. The exporter counts
+  what each generation drops from the one before. A corpus that missed a generation sees several of
+  those drops at once, so the importer does not count again a drop the list puts in an *earlier*
+  generation: it passed the exporter's guard there. Every other drop counts, and an empty generation
+  is always refused without the flag. An importer older than 4.2.0 refuses a manifest with this key.
 - **What drops a recording.** Only a definite reason: its metadata is gone from `out/`; its event
   date is now a guess, has a source that cannot date it, is after today, or needs review; it became
   unexportable (session year disagrees, a private string, no speech, its times run far past its
@@ -61,8 +67,8 @@ that night), so a lost night is repaired by the next one, and an unchanged file 
 
 ## Option A: a public, versioned machine-transcript data release (chosen)
 
-1. The main machine's nightly job, after transcription, writes the generation to a new folder
-   and tars it with its manifest, then publishes it as a GitHub release
+1. The main machine's nightly job (`scripts/publish-media-data.js`), after transcription, writes
+   the generation to a new folder and tars it with its manifest, then publishes it as a GitHub release
    `mt-YYYY-MM-DD-<sha7>` on the public repository (a release-only token on the main machine;
    never the YouTube login, which stays where it is).
 2. `corpus-build.yml` downloads the newest `mt-*` release, checks its SHA-256, untars it into a
@@ -102,11 +108,11 @@ After an **approved** refresh, following
 Any mismatch: stop imports, roll the corpus back with the runbook's `swap` command, keep the
 generation folder for replay.
 
-## Owner and schedule (to fill in with the decision)
+## Owner and schedule
 
 Owner of the nightly export and publish: the main machine's pipeline
-(`pipeline/audio/export_transcripts.py`, scheduled by
-`pipeline/audio/launchd/machine-transcript-export.plist.example` at 3:45 am; it writes
-`<folder>/<generation>/` and `<folder>/LATEST`, and sends nothing). Owner of the import: the
-corpus build and the hosted refresh. Schedule: after the main machine's transcription finishes,
-before the hosted refresh at 04:30 New York time.
+(`scripts/publish-media-data.js`, example job
+`pipeline/audio/launchd/publish-media-data.plist.example` at 3:05 am New York time; it runs
+`pipeline/audio/export_transcripts.py` itself). Owner of the import: the corpus build and the hosted
+refresh. The daily corpus build starts at 08:41 UTC (3:41 am in winter, 4:41 in summer), so a
+release made after that goes into the next build. That does no harm: a generation is cumulative.

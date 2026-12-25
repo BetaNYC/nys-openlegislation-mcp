@@ -75,8 +75,12 @@ A folder handed to the importer is one **generation**: the export files and a `m
 ```
 
 `node scripts/import-machine-transcripts.js manifest --dir=<folder> --generation=<id>` writes one
-(the exporter can do the same in Python). One more key is allowed, only when a mass retraction
-is meant: `"allow_mass_retract": true` (a boolean; see Import). How a generation travels to a host is in
+(the exporter can do the same in Python). Two more keys are allowed: `"allow_mass_retract": true`,
+only when a mass retraction is meant (see Import), and `"retracted"`, a list of
+`{ "source_id", "generation" }`: what earlier generations and this one dropped (absent when nothing
+was), with `"retracted_from"`, how many recordings the generation before held, when this one dropped
+any. An importer older than 4.2.0 refuses a manifest with these keys and keeps what it has, so run the
+import from 4.2.0 or later ([transport, "Retraction"](machine-transcripts-transport.md#retraction-the-newest-manifest-is-the-published-set)). How a generation travels to a host is in
 [machine-transcripts-transport.md](machine-transcripts-transport.md).
 
 ## Import
@@ -101,12 +105,17 @@ node scripts/import-machine-transcripts.js --db=<corpus.db> --dir=<generation fo
   exporter's `unexportable.json` beside the generation folder, else "not in generation <id>").
   A listed file that is rejected keeps its earlier rows. A generation made before the one
   already imported (`created_at`) is refused whole (exit 3): it would retract newer records. One
-  made at the same time is refused when it would retract anything (a repeat import is fine).
+  made at the same time is refused when it would retract anything (a repeat import is fine). When
+  recordings are stored but that date was lost, the stored rows (`made_at`, and the day in the
+  generation's name) say how old a generation may be.
 - A **mass retraction** is refused whole (exit 3, nothing deleted), the exporter's own rule: an
   empty generation after stored recordings, or one dropping 2 or more recordings AND (more than 5
   or more than 20% of the stored ones). The exporter writes `"allow_mass_retract": true` in the
   manifest only when the operator meant it (`--allow-mass-retract`); then it is imported. One
-  recording dropping never needs the flag.
+  recording dropping never needs the flag. A drop that the manifest's `retracted` list puts in an
+  earlier generation is not counted: the exporter's guard already passed it there, and this corpus
+  only missed that generation. What this generation itself dropped is measured against
+  `retracted_from`, not against what this corpus happens to hold.
 - Official tables (`floor_transcripts`, `hearing_transcripts`, `assembly_transcripts`) are never
   read or written.
 
@@ -166,5 +175,4 @@ and a smaller segment count (a re-transcribed recording) as a note.
   and "Cities 2"), and lists a title with no topic on a day whose other sittings have one for a
   person to decide. A published ordinal never changes (the exporter's `sittings.json`; a bridging
   title joins one sitting, never merges two); a new sitting that day takes the next one.
-- Transport (#192): publishing a new generation by itself each night (loading the newest one into
-  the corpus is built).
+- Transport (#192): when to turn the nightly publisher on ([runbook](runbooks/publish-media-data.md)).

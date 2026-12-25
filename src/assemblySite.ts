@@ -19,7 +19,7 @@ import type { ChangedByBetanyc } from "./betanyc-tools.js";
 export const ASSEMBLY_SITE_SOURCE = {
   sourceName: "nyassembly.gov",
   publisher: "New York State Assembly",
-  sourceUrl: "https://nyassembly.gov/",
+  sourceUrl: "https://nyassembly.gov/leg/",
 } as const;
 
 /** What BetaNYC did to it (about_data's "assembly-site" source says the same). */

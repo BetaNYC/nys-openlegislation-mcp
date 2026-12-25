@@ -180,6 +180,12 @@ test("pickLatestRelease: two releases on one date, the later-published -2 wins; 
   assert.equal(pickLatestRelease(tie).tag, "corpus-2026-12-13-6eab5f8-10");
 });
 
+test("prunePlan: a prerelease never stands in for a day's last build, and is never deleted", () => {
+  const releases = Array.from({ length: 10 }, (_, i) => ({ tag_name: `corpus-2026-12-${10 + i}-abcdef${i}`, draft: false, prerelease: false, published_at: `2026-12-${10 + i}T09:00:00Z` }));
+  releases.push({ tag_name: "corpus-2026-12-11-fffffff", draft: false, prerelease: true, published_at: "2026-12-11T20:00:00Z" });
+  assert.deepEqual(prunePlan(releases, null, { now: new Date("2026-12-19T12:00:00Z") }), []);
+});
+
 test("prunePlan keeps the newest -N of a day and never deletes this run's suffixed tag (#148)", () => {
   const now = new Date("2026-12-20T12:00:00Z");
   const releases = [];

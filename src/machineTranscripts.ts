@@ -51,7 +51,7 @@ export type MachineSitting = {
   session_type: string; fiscal_year: string | null;
 };
 export type MachineSpeaker = { label: string | null; name_guess: string; name_source: string; is_guess: true };
-/** `named_as`: the print the passage names, when it is the bill's twin in the other house. */
+/** `named_as`: the print the passage names, when it is another number of the same bill. */
 export type MachinePassage = TimedLink & { end_s: number; text: string; named_as?: string; speaker?: MachineSpeaker };
 export type MachineItem = {
   label: typeof MACHINE_LABEL;
@@ -131,7 +131,8 @@ export const MACHINE_MAX_TIMES = 40;
  * number is never S10 followed by 571.
  * A thousands group is exactly 3 digits after the comma; a comma after it that does not start
  * another such group ends the number ("Senate Print 10,571, by Senator Smith" is S10571;
- * #177 review, round 3).
+ * #177 review, round 3), and the next number of a list may start there ("1,234,5,678" is 1234 and
+ * 5678). A count after "in" or "of" that would read as a year stays apart ("in 2,027 homes"; #208).
  * Speech recognition also breaks a number in two right after its bill words: "Senate Print 10,000
  * 167" is 10167, "Assembly number 10 325" is 10325 and "Assembly Bill Number 94 36" or "94-36" is 9436, also
  * before "3" or "30" ("third reading", as it is heard); "S-91-10" and "S10-210" are S9110 and
@@ -139,7 +140,7 @@ export const MACHINE_MAX_TIMES = 40;
  */
 export function normalizeBillNumbers(text: string): string {
   return String(text)
-    .replace(/(?<![\d,])(\d{1,2}),(\d{3})(?!\d|,\d{3}(?!\d))/g, "$1$2")
+    .replace(/(?<=^|[^\d,]|\d{3},)(?<!\b(?:in|of|since|from|by|until|through|during)\s+(?=1,9|2,0))(\d{1,2}),(\d{3})(?!\d|,\d{3}(?!\d))/gi, "$1$2")
     .replace(/\b((?:Senate|Assembly)\s+(?:(?:Bill|Print)(?:\s+(?:Number|No\.?))?|Number|No\.?)\s+)(?:(\d{1,2})000 (\d{2,3})|(1\d|\d)(?:,? |-)(\d{3})|(\d{2})(?:,? |-)(?!30,?\s+(?:and|en|in|th))(\d{2}))(?!\d|[.,]\d|%|,?\s+(?!3(?:0|rd)?\b)\d)/gi,
       (_m, words, thousands, rest, a, b, c, d) => words + (thousands ? thousands + rest.padStart(3, "0") : a ? a + b : c + d))
     .replace(/(?<![\w-])([SA])-?(\d{1,2})-(\d{1,3})(?=[A-Z]?\b)(?!-)/g, "$1$2$3");
@@ -194,6 +195,8 @@ export type MachineMentions = {
    * year said with it), never confirmed ones; listed as possible, never dropped. */
   possible: MachineItem[];
   possibleMore: number;
+  /** Every day a recording of the Senate floor names the bill (confirmed), listed here or not. */
+  floorDays: string[];
 };
 
 /**
@@ -203,7 +206,7 @@ export type MachineMentions = {
  * first, at most MACHINE_MAX_RECORDINGS, with how many more name it. Recordings whose mentions are
  * not confirmed are listed apart as possible (same limit). A mention split across two segments is
  * missed; a year in the segment before or after counts only when it attaches right at the
- * mention. `twins`: the same bill's prints in the other house (its same-as bill or substitute): the
+ * mention. `twins`: the same bill's other numbers (its same-as bills or substitute, billFamily.ts): the
  * Senate debated S10642 as A11560, so a passage that names a twin counts, marked `named_as`. Only a
  * confirmed mention of a twin does; a possible one is dropped. Null when the copy has no such tables.
  */
@@ -249,7 +252,10 @@ export function machineBillMentions(chamberLetter: "S" | "A", number: string, se
     }
     // A recording with any confirmed passage is confirmed (only those passages shown); the rest
     // are possible. Hits come newest first, so recordings keep that order.
+    const floorDays = new Set<string>();
     for (const [sourceId, list] of found) {
+      const day = item(rec.get(sourceId) as Row).sitting;
+      if (list.some((x) => x.status === "confirmed") && day.kind === "floor" && day.chambers.includes("senate")) floorDays.add(day.event_date);
       const confirmed = list.filter((x) => x.status === "confirmed");
       const kind = confirmed.length ? "confirmed" : "possible";
       const { out, beyond } = lists[kind];
@@ -266,6 +272,7 @@ export function machineBillMentions(chamberLetter: "S" | "A", number: string, se
     return {
       items: [...lists.confirmed.out.values()], more: lists.confirmed.beyond.size,
       possible: [...lists.possible.out.values()], possibleMore: lists.possible.beyond.size,
+      floorDays: [...floorDays],
     };
   });
 }
@@ -285,7 +292,7 @@ export function machineNote(items: MachineItem[], more = 0, kind: "bill" | "date
   const named = items.some((i) => i.passages?.some((p) => p.speaker));
   const s = more === 1 ? "" : "s";
   const twins = [...new Set(items.flatMap((i) => i.passages ?? []).map((p) => p.named_as).filter(Boolean))];
-  const twin = twins.length ? ` A passage marked named_as says the number of the same bill in the other house (${twins.join(", ")}).` : "";
+  const twin = twins.length ? ` A passage marked named_as says another number of the same bill (${twins.join(", ")}).` : "";
   const rest = more <= 0 ? ""
     : kind === "bill"
       ? ` These are the newest ${items.length}; ${more} more recording${s} name this bill and are not listed.`

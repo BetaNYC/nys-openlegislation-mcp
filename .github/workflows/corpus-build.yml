@@ -181,7 +181,7 @@ jobs:
         run: |
           set -euo pipefail
           RUN=true
-          if gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json" \
+          if gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[]' | jq -s . > "$RUNNER_TEMP/releases.json" \
             && node scripts/lib/corpus-release.js latest-release "$RUNNER_TEMP/releases.json" > "$RUNNER_TEMP/newest.json" \
             && curl -fsSL --retry 3 --max-time 60 -o "$RUNNER_TEMP/manifest.json" "$(jq -r .manifest_url "$RUNNER_TEMP/newest.json")" \
             && timeout 240 node scripts/extra-build.js "$RUNNER_TEMP/manifest.json" > "$RUNNER_TEMP/extra.txt"; then
@@ -628,8 +628,8 @@ jobs:
           TAG: ${{ needs.build.outputs.tag }}
         run: |
           set -euo pipefail
-          NEWEST=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-            --jq '[.[] | select(.draft == false and .prerelease == false and (.tag_name | test("^corpus-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]{7}(-([2-9]|[1-9][0-9]+))?$")))] | sort_by(.published_at) | last | .tag_name // ""')
+          NEWEST=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[]' \
+            | jq -rs '[.[] | select(.draft == false and .prerelease == false and (.tag_name | test("^corpus-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]{7}(-([2-9]|[1-9][0-9]+))?$")))] | sort_by(.published_at) | last | .tag_name // ""')
           if [ -z "$NEWEST" ]; then echo "No corpus release published yet."; exit 0; fi
           # This run's own tag is the newest: a re-run after it published. The next step checks
           # that the published file is this one.

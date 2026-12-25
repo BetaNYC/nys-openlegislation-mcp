@@ -73,7 +73,7 @@ test("eight sources: the Senate's official records twice (shared module 1.4.0), 
   assert.deepEqual(asm.changed_by_betanyc.steps, ["reshaped", "fields-removed"]);
   for (const s of body.sources.filter((x) => !["districts", "lobbying", "nyassembly", "assembly-transcripts", "assembly-site", "assembly-captions", "machine-transcripts"].includes(x.topic))) {
     assert.equal(s.publisher, "New York State Senate", s.topic);
-    assert.equal(s.source_url, "https://legislation.nysenate.gov/static/docs/html/index.html", s.topic);
+    assert.equal(s.source_url, "https://legislation.nysenate.gov/", s.topic);
     assert.equal(s.official, true, s.topic);
     assert.equal(s.figures_official, false, `${s.topic}: from 1.4.0 any step, reshaping too, means BetaNYC modified the data`);
     // #76: answers leave some fields out to stay small.
@@ -197,7 +197,7 @@ test("about_data over stdio, with no key: live is not available, the copy gives 
       `laws: ${NR}; floor transcripts: ${NR}; hearing transcripts: ${NR}; members: ${NR}; committees: ${NR}`);
     assert.ok(r.content[0].text.includes(`How current on this server: ${corpus.as_of}`), "the text says the same");
     assert.equal(r.structuredContent.contact_email, "lab@beta.nyc");
-    assert.match(r.content[0].text, /^BetaNYC modified this data: reshaped it and left some fields out\. This copy should not be considered the official record\. Official record: Open Legislation API \(New York State Senate\), https:\/\/legislation\.nysenate\.gov\/static\/docs\/html\/index\.html$/m);
+    assert.match(r.content[0].text, /^BetaNYC modified this data: reshaped it and left some fields out\. This copy should not be considered the official record\. Official record: Open Legislation API \(New York State Senate\), https:\/\/legislation\.nysenate\.gov\/$/m);
   } finally {
     await client.close();
   }

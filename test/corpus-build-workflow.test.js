@@ -83,3 +83,11 @@ test("Assembly pages from another machine: hand runs only, a checked tag and che
   assert.match(step, /=~ \^asm-pages-/);
   assert.match(step, /sha256sum --check --strict/);
 });
+
+test("every step that lists releases reads every page", () => {
+  const calls = WF.split("\n").filter((l) => l.includes("/releases?per_page="));
+  assert.equal(calls.length, 4);
+  for (const l of calls) assert.match(l, /gh api --paginate /, l.trim());
+  // With --paginate, gh runs --jq on each page by itself, so "the newest" is picked by jq over all of them.
+  assert.match(WF, /--paginate "repos\/\$GITHUB_REPOSITORY\/releases\?per_page=100" --jq '\.\[\]' \\\n\s+\| jq -rs '\[\.\[\] \| select\(\.draft == false/);
+});

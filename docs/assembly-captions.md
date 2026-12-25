@@ -41,6 +41,9 @@ gh release create cap-YYYY-MM-DD-<commit> <folder>/assembly-captions.ndjson.gz{,
   --title "Assembly video captions YYYY-MM-DD" --notes "<how many videos, from when to when>"
 ```
 
+`scripts/publish-media-data.js` does all three by itself each night, once a person turns it on
+([runbook](runbooks/publish-media-data.md)).
+
 `corpus-build.yml` loads the newest `cap-*` release in every build. When that fails it warns and the
 corpus keeps the captions it had. `--from-year=2005` takes in every year; nothing else changes.
 

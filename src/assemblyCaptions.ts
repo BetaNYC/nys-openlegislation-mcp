@@ -63,7 +63,7 @@ function item(r: Row): CaptionItem {
   };
 }
 
-/** Where the Assembly's video index lists a bill, or the same bill's print in the other house (the
+/** Where the Assembly's video index lists a bill, or another number of the same bill (the
  * floor often takes up the Senate's print), oldest first. Null when the copy has no such tables. */
 export function indexMoments(names: BillName[], session: number): Promise<IndexMoment[] | null> {
   return queryCorpus((db) => {
@@ -124,7 +124,7 @@ const BEFORE_INTRODUCED_MS = 7 * 86_400_000;
  * A video from before the bill was introduced names an older bill with the same number, so it is left out
  * (no floor bill in the Assembly's index of 2025 and 2026 comes before its bill's date). When the copy does
  * not have the bill, so its date is not known, only a video whose index lists the bill counts.
- * `names`: the bill first, then its prints in the other house.
+ * `names`: the bill first, then its other numbers (billFamily.ts).
  */
 export function captionMentions(names: BillName[], session: number): Promise<CaptionList | null> {
   return queryCorpus((db) => {
@@ -208,7 +208,7 @@ export function captionsNote(list: CaptionList): string {
   const twins = [...new Set(list.items.flatMap((i) => i.passages ?? []).map((p) => p.named_as).filter(Boolean))];
   return CAPTIONS_NOTE +
     (has((i) => i.passages) ? " A passage's link opens the video at opens_at, a point in the Assembly's own index; the words are at offset. With no opens_at it opens at the start." : "") +
-    (twins.length ? ` A passage marked named_as says the number of the same bill in the other house (${twins.join(", ")}).` : "") +
+    (twins.length ? ` A passage marked named_as says another number of the same bill (${twins.join(", ")}).` : "") +
     (has((i) => i.named_at) ? ` named_at gives the times the bill is named (the first ${MAX_TIMES} at most).` : "") +
     (has((i) => i.captions === "partial") ? " captions: \"partial\" means only part of that video has captions, so a bill can be missing from them." : "") +
     (has((i) => i.bills) ? " bills lists what the Assembly's index of that video names, with times; find_bill_video gives a link for each." : "");

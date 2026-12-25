@@ -241,15 +241,17 @@ type Obj = Record<string, any>;
 
 /** Every print to look for: the bill, its amendments, their same-as bills and its substitute
  * (fields of the Open Legislation bill record: basePrintNo, amendments.items[v].printNo and
- * .sameAs.items[].printNo, substitutedBy.basePrintNo). Sorted. */
+ * .sameAs.items[].printNo, substitutedBy.basePrintNo). A bill of another session with one of those
+ * numbers is another bill, and is left out. Sorted. */
 export function printsToFind(bill: Obj): string[] {
   const out = new Set<string>();
+  const same = (x: Obj) => x?.session === undefined || bill?.session === undefined || x.session === bill.session;
   if (typeof bill?.basePrintNo === "string") out.add(bill.basePrintNo);
   if (typeof bill?.printNo === "string") out.add(bill.printNo);
   for (const am of Object.values((bill?.amendments?.items ?? {}) as Record<string, Obj>)) {
     if (typeof am?.printNo === "string") out.add(am.printNo);
-    for (const s of (am?.sameAs?.items ?? []) as Obj[]) if (typeof s?.printNo === "string") out.add(s.printNo);
+    for (const s of (am?.sameAs?.items ?? []) as Obj[]) if (typeof s?.printNo === "string" && same(s)) out.add(s.printNo);
   }
-  if (typeof bill?.substitutedBy?.basePrintNo === "string") out.add(bill.substitutedBy.basePrintNo);
+  if (typeof bill?.substitutedBy?.basePrintNo === "string" && same(bill.substitutedBy)) out.add(bill.substitutedBy.basePrintNo);
   return [...out].sort();
 }

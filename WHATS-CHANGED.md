@@ -7,6 +7,15 @@ This page lists the changes to nys-openlegislation-mcp that a reader would notic
 
 To report a bug in this server or ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/nys-openlegislation-mcp/issues).
 
+## 2026-12-25: Find a bill in 288 State Assembly videos
+
+- **Tags:** MCP, Data
+- **What changed:** Your AI assistant can now find where a bill came up in 288 videos of New York State Assembly floor sessions, hearings and events from 2025 and 2026. The Assembly publishes two things with its videos: an index of the bills taken up on the floor, and captions typed while people speak. When the index lists a bill, the answer has a link that opens the video at that moment. For hearings, where the index names speakers and not bills, the captions are searched, and the answer gives the words and the time to skip to. For example, the Assembly took up A11560, the same bill as S10642, on June 3, 2026, 4 hours and 14 minutes into the video. Asking about a day now lists that day's Assembly videos and the bills in each. Captions are not an official transcript: some words, names and bill numbers are wrong or missing, so check the video before you quote it. Ten of the videos have no captions, and eight have captions for only part. On days the Legislature meets, BetaNYC's copy of the data is now also updated every three hours, from 10:10 am to 10:10 pm.
+- **If you used the old numbers:** If an answer said there was no link to an Assembly floor video from 2025 or 2026, ask again. If an answer listed a machine transcript of an Assembly floor session for a bill with the same number as a resolution read that day, check the video: when the clerk reads a resolution as "Assembly number 541", it was taken for bill A541. That is fixed.
+- **Who it affects:** Anyone looking for where a bill came up in the New York State Assembly.
+- **MCP version:** [nys-openlegislation-mcp 4.2.0](CHANGELOG.md#420---2026-12-25)
+- **More detail:** [The issue](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/183) · [How the captions are read](docs/assembly-captions.md)
+
 ## 2026-12-23: Search what was said in 621 legislative videos, with the time in the video
 
 - **Tags:** MCP, Data

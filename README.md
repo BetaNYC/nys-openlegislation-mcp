@@ -184,7 +184,7 @@ Members and committees have no update list: re-run `fetch-data.js --types=member
 | `fetched_at_lobbying` | `fetch-lobbying.js` | When the lobbying copy last matched COELIG's dataset, downloaded or found unchanged (see "Lobbying registrations") |
 | `last_synced_at` | `sync.js` | The next window's start. It moves only when every feed of a window worked |
 | `include_law_text`, `include_transcript_text` | `fetch-data.js` | Whether the copy's laws and transcripts hold their text, which tells the sync whether to fetch it. Written only by a run that downloaded that type |
-| `schema_version` | both | `3` since 4.0.0 (`scripts/lib/corpus-schema.js`) |
+| `schema_version` | both | `5` since 4.2.0 (`scripts/lib/corpus-schema.js`) |
 | `build_id`, `build_created_at` | corpus release build | Which release a copy came from |
 
 A type's date is the latest of its keys (`scripts/lib/freshness.js`). On a copy built before 4.0.0, laws and transcripts have no date the sync can follow on from, so the sync writes no `fresh_at` for them and says so: run `fetch-data.js --types=laws,transcripts` once, and the sync keeps them current after that.

@@ -44,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`find_bill_video` gathers days the bill was only on a Senate floor calendar** in a new `calendar_only` list
   when there are three or more. They hid the days it came up: S6995 had 23 events, 20 of them such days.
+- **`get_bill` says when another print took a bill's place** (#180). A6453B's status is "Assembly Floor Calendar" for good;
+  S6953B, the same bill, was signed. The answer now names the bill that went on, and its status when the copy has it.
+  1,612 bills of 2025-2026 read as waiting on a calendar or in committee that were signed or vetoed under the other number.
 - **`get_bill` points to `find_bill_discussion` and `find_bill_video`** for what was said about a bill. In a test, a
   small assistant read transcripts one by one instead and missed the day S450 was read for A659.
 - **`search_bills` and `search` say to put a phrase in double quotes** (#50). A search of the Senate's service with

@@ -46,9 +46,10 @@ if (Database) {
   put(full("S8646", ["A10221"], { actions: { items: [act("2026-01-12", "SENATE", "PASSED SENATE")] }, calendars: { items: [1, 2, 3, 4, 5].map((n) => ({ year: 2026, calendarNumber: n })) } }), "full");
   put(summary("A10221"), "summary");
   // A659 names S9650 (same as) and S450 (substituted); S450 names nobody.
-  put(full("A659", ["S9650"], { ...by("S450"), actions: { items: [act("2026-05-05", "ASSEMBLY", "PASSED ASSEMBLY")] } }), "full");
+  put(full("A659", ["S9650"], { ...by("S450"), status: { statusDesc: "Vetoed", actionDate: "2026-12-14" }, actions: { items: [act("2026-05-05", "ASSEMBLY", "PASSED ASSEMBLY")] } }), "full");
   put(summary("S450", { actions: { items: [act("2025-05-13", "SENATE", "PASSED SENATE")] } }), "summary");
   put(summary("S9650", { ...by("A659"), actions: { items: [act("2026-05-28", "SENATE", "SUBSTITUTED BY A659")] } }), "summary");
+  put(summary("S95", by("A95")), "summary");
   // No twin on record; one from another session; one tied to a resolution.
   put(full("S70", []), "full");
   put(summary("S71"), "summary");
@@ -200,6 +201,14 @@ test("a summary with no twin says the other number may exist; a full record with
 test("a bill's answer points to the tools that find what was said", { skip }, async () => {
   const b = JSON.parse((await callTool(null, "get_bill", { print_no: "S8646", session_year: 2025 })).content[0].text.split("\n\n---\n")[0]);
   assert.match(b.betanyc.where_it_came_up, /find_bill_discussion .* find_bill_video/);
+});
+
+test("get_bill: a substituted bill says its status is not the outcome, and what became of the other one", { skip }, async () => {
+  const get = async (p) => JSON.parse((await callTool(null, "get_bill", { print_no: p, session_year: 2025 })).content[0].text.split("\n\n---\n")[0]);
+  assert.match((await get("S9650")).betanyc.substituted, /^A659 took this bill's place.*A659: Vetoed, 2026-12-14/);
+  assert.equal((await get("A659")).betanyc.substituted, undefined, "it came back after the substitution and was vetoed itself");
+  assert.match((await get("S95")).betanyc.substituted, /^A95 took this bill's place.*Call get_bill for A95/, "not in the copy: where to ask");
+  assert.equal((await get("S8646")).betanyc.substituted, undefined);
 });
 
 test("shareOut: each number gets its part, and what one leaves goes to the others", () => {

@@ -686,12 +686,12 @@ async function callToolUncapped(
         // text, in parts) the memo is left out, and a note says where it is. A record too big for
         // one answer is shrunk by fitBill, never cut (#152); memo_offset reads a long memo on.
         const asm = await localAssemblyBill(year, print_no);
-        const fit = (bill: Parameters<typeof withAssemblyNotes>[0], render: (p: unknown) => Promise<CallToolResult | null>) => {
+        const fit = async (bill: Parameters<typeof withAssemblyNotes>[0], render: (p: unknown) => Promise<CallToolResult | null>) => {
           const noted0 = withAssemblyNotes(bill, print_no, year, asm, full_text);
           // Where to go for what was said: assistants otherwise search transcripts one by one and miss the
           // days another of the bill's numbers was read (4.2.0 test).
           const noted = noted0 && billNumber(print_no)
-            ? { ...noted0, betanyc: { ...((noted0 as { betanyc?: object }).betanyc ?? {}), where_it_came_up: BILL_CAME_UP_NOTE } } : noted0;
+            ? { ...noted0, betanyc: { ...((noted0 as { betanyc?: object }).betanyc ?? {}), ...(await substitutedNote(bill, year)), where_it_came_up: BILL_CAME_UP_NOTE } } : noted0;
           if (full_text) return fitText((size) => render(billRecord(noted, { fullText: true, textOffset: text_offset, size })));
           if (memo_offset !== undefined) return fitText((size) => render(memoView(noted, asm, print_no, memo_offset, size)));
           return fitBill(billRecord(noted), asm, print_no, render);
@@ -1354,6 +1354,22 @@ export async function getAssemblyTranscript(dateTime: string, textOffset: number
     return answer({ ...base, text: part, betanyc: { text_page: page } }, assemblyFrom(t.readAt), undefined, undefined, null, assemblySourceLines(t.readAt));
   };
   return (await fitText(render))!;
+}
+
+/** A bill replaced by the other house's print stops there: A6453B reads "Assembly Floor Calendar" for good,
+ * while S6953B, the same bill, was signed. Says which bill went on, and its status when the copy has it. */
+async function substitutedNote(bill: unknown, year: number): Promise<{ substituted?: string }> {
+  const rec = (bill ?? {}) as { basePrintNo?: string; substitutedBy?: { basePrintNo?: string; session?: number } | null; status?: { statusDesc?: string; actionDate?: string } | null };
+  const by = rec.substitutedBy?.basePrintNo;
+  if (!by || by === rec.basePrintNo) return {};
+  const other = (await localGetBill(rec.substitutedBy?.session ?? year, by)) as { status?: { statusDesc?: string; actionDate?: string } } | null;
+  const { statusDesc, actionDate } = other?.status ?? {};
+  // A substitution can be undone: A659 was substituted by S450 in 2025, came back in 2026 and was vetoed itself.
+  if (/signed|vetoed|adopted|governor/i.test(rec.status?.statusDesc ?? "") || (actionDate ?? "9") < (rec.status?.actionDate ?? "")) return {};
+  return {
+    substituted: `${by} took this bill's place, so the status here stops at the substitution and is not the bill's outcome. ` +
+      (statusDesc ? `${by}: ${statusDesc}${actionDate ? `, ${actionDate}` : ""}, in this server's copy; get_bill ${by} for its record.` : `Call get_bill for ${by} to see what became of it.`),
+  };
 }
 
 /** In every bill's answer: the tools that find it in transcripts and video by all its numbers. */

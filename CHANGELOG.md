@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Assembly archive: a blocked network drive sends it to the holding folder** (#178). The scheduler
+  tested the drive from its shell, but macOS allows network drives per program, so the test passed while the
+  archive program hung and every run stopped with exit 7. The program now does the test (`--probe`). In the
+  repository's scripts only, not the package.
 - **A network drive that drops out can no longer make a video disappear from a captions release** (#192).
   `scripts/export-assembly-captions.js` read "cannot be reached" as "not there" and left the video out; now the
   export stops and nothing is written. A video with no usable audio file gets its length from the video file, and

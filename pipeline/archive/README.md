@@ -121,7 +121,7 @@ under its real name; `media.json`, pages and captions are written the same way.
 
 Point the scheduler (launchd, cron) at `start_archive.sh`, every 30 minutes or so, with
 `NAS_ROOT` (the main archive) and `HOLD_ROOT` (a folder on a local disk). If a run is already
-going, it does nothing. Otherwise it checks that it can write to `NAS_ROOT` and saves there.
+going, it does nothing. Otherwise it checks that the archive program can list and write to `NAS_ROOT`, and saves there.
 If it can't, it saves to `HOLD_ROOT` and fetches only what the main archive lacks, going by the
 ledger (`~/.granicus-archive/ledger.jsonl`, one line per saved clip: clip id, media, root, folder
 path and byte counts). Only lines whose root is the main archive (`LEDGER_ROOT`, which
@@ -149,8 +149,16 @@ exits 2, writing nothing, when the root is not there. A normal run checks this i
 `yes` whose file is gone.
 
 This matters on macOS: a launchd job may be refused a network share until the user allows it
-in System Settings → Privacy & Security. The refusal shows up as a hang, not an error, so
-`start_archive.sh` gives the check 15 seconds.
+in System Settings → Privacy & Security. The refusal shows up as a hang, not an error.
+macOS decides this for each program: the scheduler's shell can be let in while the archive program
+(run by `uv`) hangs. So `start_archive.sh` asks the program itself, with
+`granicus_archive.py --probe`, which lists `NAS_ROOT` and writes an empty `.write-probe` file there.
+It gives up after 60 seconds, and the script stops waiting after 90 (`PROBE_WAIT`). To try it from
+where you are (exit 0 means it can):
+
+```bash
+ARCHIVE_ROOT=/path/to/archive/nys-assembly uv run --python 3.12 granicus_archive.py --probe; echo $?
+```
 
 Once the share can be written again, move the held clips in from a session that can write
 there:

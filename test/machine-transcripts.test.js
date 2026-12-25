@@ -663,6 +663,40 @@ test("a corpus that missed a generation is not stuck: a drop the list puts in an
   assert.match(r.stdout, /retracted 2/);
 });
 
+test("what a generation drops is measured against the one before it, though this corpus holds fewer", { skip }, () => {
+  // 4 stored; a missed generation had more; this one drops 2 of the 10 it came from (20%, allowed) and keeps 8.
+  const [a, b] = [FILES.senate, FILES.assembly];
+  const opts = { generation: "mt-test-gen3", now: new Date("2027-01-09T07:30:00Z") };
+  const both = [a, b].map((f) => ({ source_id: sourceOf(f), generation: "mt-test-gen3" }));
+  const make = (from, list = both) => {
+    const dir = without([a, b], { ...opts, retracted: list });
+    const path = join(dir, "manifest.json");
+    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), retracted_from: from }));
+    return dir;
+  };
+  const db = storedFixtures();
+  const before = digest(db, [...MACHINE, "sync_state"]);
+  // 2 of 4 is a big drop, and the manifest cannot claim a bigger set than what it lists and dropped.
+  assert.match(cli([`--db=${db}`, `--dir=${make(4)}`]).stderr, /drops 2 of the 4 recordings of the generation before it/);
+  for (const bad of [10, 1, 0, "4", null, 4.5]) assert.match(cli([`--db=${db}`, `--dir=${make(bad)}`]).stderr, /retracted_from/, String(bad));
+  assert.match(cli([`--db=${db}`, `--dir=${make(4, [{ ...both[0], generation: "mt-test-gen2" }])}`]).stderr, /retracted_from/, "nothing dropped now");
+  assert.equal(digest(db, [...MACHINE, "sync_state"]), before);
+  // The missed generation added six recordings: 2 of 10 is fine, and this corpus gets the six and drops the two.
+  const dir = without([a, b], opts);
+  const raw = readFileSync(join(FIX, b), "utf8");
+  for (let i = 1; i <= 6; i++) {
+    const rec = JSON.parse(raw.replaceAll("970001", `97001${i}`));
+    rec.sitting_id = rec.sitting_id.replace(/\d+$/, String(i + 1));
+    writeFileSync(join(dir, exportFileName(rec.source_id)), `${JSON.stringify(rec, null, 2)}\n`);
+  }
+  writeGenerationManifest(dir, { overwrite: true, ...opts, retracted: both });
+  const path = join(dir, "manifest.json");
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), retracted_from: 10 }));
+  const r = cli([`--db=${db}`, `--dir=${dir}`]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /imported 6, unchanged 2, retracted 2, rejected 0/);
+});
+
 test("the retracted list never opens the door to an empty generation, or to drops it does not name", { skip }, () => {
   const db = storedFixtures();
   const before = digest(db, [...MACHINE, "sync_state"]);
@@ -671,7 +705,7 @@ test("the retracted list never opens the door to an empty generation, or to drop
   assert.equal(cli([`--db=${db}`, `--dir=${without(ALL, { ...opts, retracted: all })}`]).status, 3);
   const r = cli([`--db=${db}`, `--dir=${without(ALL.slice(0, 3), { ...opts, retracted: all.slice(0, 1) })}`]);
   assert.equal(r.status, 3);
-  assert.match(r.stderr, /would remove 2 of 4 stored recordings \(besides 1 dropped by an earlier generation\)/);
+  assert.match(r.stderr, /would remove 2 of 4 stored recordings \(besides 1 the manifest accounts for\)/);
   assert.equal(digest(db, [...MACHINE, "sync_state"]), before);
 });
 
@@ -688,6 +722,8 @@ test("the retracted list is checked: its shape, no repeats, nothing the manifest
   assert.match(check([{ source_id: "yt:a", generation: "x" }]), /not a source_id/);
   assert.match(check([{ ...ok, reason: "x" }]), /not a source_id/);
   assert.match(check([ok, ok]), /twice/);
+  assert.match(check([{ ...ok, generation: null }]), /not a source_id/, "null is not the generation named 'null'");
+  assert.match(check([{ ...ok, source_id: ["yt:aaaaaaaaaaa"] }]), /not a source_id/);
   assert.match(check([{ ...ok, source_id: sourceOf(FILES.senate) }]), /also lists/);
 });
 

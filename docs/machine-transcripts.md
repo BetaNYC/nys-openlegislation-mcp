@@ -78,7 +78,9 @@ A folder handed to the importer is one **generation**: the export files and a `m
 (the exporter can do the same in Python). Two more keys are allowed: `"allow_mass_retract": true`,
 only when a mass retraction is meant (see Import), and `"retracted"`, a list of
 `{ "source_id", "generation" }`: what earlier generations and this one dropped (absent when nothing
-was; [transport, "Retraction"](machine-transcripts-transport.md#retraction-the-newest-manifest-is-the-published-set)). How a generation travels to a host is in
+was), with `"retracted_from"`, how many recordings the generation before held, when this one dropped
+any. An importer older than 4.2.0 refuses a manifest with these keys and keeps what it has, so run the
+import from 4.2.0 or later ([transport, "Retraction"](machine-transcripts-transport.md#retraction-the-newest-manifest-is-the-published-set)). How a generation travels to a host is in
 [machine-transcripts-transport.md](machine-transcripts-transport.md).
 
 ## Import
@@ -112,7 +114,8 @@ node scripts/import-machine-transcripts.js --db=<corpus.db> --dir=<generation fo
   manifest only when the operator meant it (`--allow-mass-retract`); then it is imported. One
   recording dropping never needs the flag. A drop that the manifest's `retracted` list puts in an
   earlier generation is not counted: the exporter's guard already passed it there, and this corpus
-  only missed that generation.
+  only missed that generation. What this generation itself dropped is measured against
+  `retracted_from`, not against what this corpus happens to hold.
 - Official tables (`floor_transcripts`, `hearing_transcripts`, `assembly_transcripts`) are never
   read or written.
 

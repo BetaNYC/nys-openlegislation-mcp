@@ -163,6 +163,13 @@ test("any accepted way of writing the number gives the same answer", { skip }, a
   }
 });
 
+test("get_bill reads any accepted way of writing the number, its memo too", { skip }, async () => {
+  for (const p of ["S.8646", "s-8646", "S 08646a", "S8646-A"]) {
+    const r = await callTool(null, "get_bill", { print_no: p, session_year: 2025 });
+    assert.equal(JSON.parse(r.content[0].text.split("\n\n---\n")[0]).basePrintNo, "S8646", p);
+  }
+});
+
 test("the calendars' own copy is named as a source", { skip }, async () => {
   const r = await callTool(null, "find_bill_video", { print_no: "S8646", session_year: 2025 });
   assert.match(r.content[0].text, /Local copy of floor calendars:/);

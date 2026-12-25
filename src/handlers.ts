@@ -175,7 +175,12 @@ const YEAR_RULE = "must be a whole four-digit year, such as 2025";
 const YEAR = z.number({ invalid_type_error: YEAR_RULE }).int(YEAR_RULE).min(1000, YEAR_RULE).max(9999, YEAR_RULE);
 const WHOLE_RULE = "must be a whole number, 0 or more";
 const WHOLE = z.number({ invalid_type_error: WHOLE_RULE }).int(WHOLE_RULE).min(0, WHOLE_RULE);
-const PRINT_NO = ID("a bill print number, such as S1234");
+/** "A.659", "s-659", "S 00659a" are ways to write a print number: one form, for every lookup. Anything
+ * else is passed on as given. */
+const PRINT_NO = ID("a bill print number, such as S1234").transform((v) => {
+  const m = /^([A-Z])[\s.-]*0*(\d{1,5})\s*-?\s*([A-Z]?)$/i.exec(v);
+  return m ? `${m[1]}${m[2]}${m[3]}`.toUpperCase() : v;
+});
 /** Where a page of long text starts (#76): characters from the start, 0 for the first page. */
 const TEXT_OFFSET_RULE = "must be a whole number, 0 or more (0 starts at the beginning of the text)";
 const TEXT_OFFSET = z.number({ invalid_type_error: TEXT_OFFSET_RULE }).int(TEXT_OFFSET_RULE).min(0, TEXT_OFFSET_RULE).optional();

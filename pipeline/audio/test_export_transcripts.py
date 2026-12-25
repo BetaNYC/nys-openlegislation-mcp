@@ -705,8 +705,9 @@ class Round2(unittest.TestCase):
         r = self.src.run(now="2027-01-29T04:15:00-05:00")
         self.assertFalse(r["refused"])
         man = load(os.path.join(self.src.latest(), "manifest.json"))
-        self.assertEqual(set(man), {"format", "kind", "generation", "created_at", "files", "counts", "retracted"})
+        self.assertEqual(set(man), {"format", "kind", "generation", "created_at", "files", "counts", "retracted", "retracted_from"})
         self.assertEqual(len(man["files"]), 7)
+        self.assertEqual(man["retracted_from"], 8)                # what the generation before held
 
     # MED: a transient state keeps the last published version
     def test_a_transient_pending_keeps_the_published_record(self):

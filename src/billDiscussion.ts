@@ -136,10 +136,12 @@ const PRESENT_AFTER = new RegExp(String.raw`${SKIP_AFTER}(?!was\b|this\b|its\b|u
 /** ", which we passed in June 2025", ", signed in 2025", " (passed in 2025)", " was vetoed in 2025": a past act on the
  * bill, with its year. [1]: who did it, after "which"; [2]: the words between the act and the year. */
 const RELATIVE_AFTER = new RegExp(
-  String.raw`^\s*[,(]?\s*(?:(?:which|that)\b([^.!?;]{0,40}?)|(?:(?:and|as)\s+)?(?:it|we|i)\s+)?\b(?:(?:was|were|been|had|has|also|first|originally)\s+){0,3}(?:${PAST_ACT}|died|failed|became law)\b([^.!?;]{0,45}?)\b(?:(?:in|during|from|of)\s+(?:the\s+)?(?:(?:early|late|spring|fall|summer|winter|session|year|${MONTH})\s+){0,2}|${MONTH}\s+(?:\d{1,2},?\s+)?|(?<=\b${PAST_ACT}\s+))${NOT_A_NUMBER}${YEAR}`, "i");
+  String.raw`^\s*[,(]?\s*(?:(?:which|that)\b([^.!?;]{0,40}?)|(?:(?:and|as)\s+)?(?:it|we|i)\s+|(?:the|a)\s+(?:same\s+)?(?:bill|one|measure|legislation)\s+(?:(?:that|which)\s+)?(?:(?:i|we|he|she|they|you|(?:senator|mr\.|ms\.|mrs\.)\s+\w+)\s+)?)?\b(?:(?:was|were|been|had|has|also|first|originally)\s+){0,3}(?:${PAST_ACT}|died|failed|became law)\b([^.!?;]{0,45}?)\b(?:(?:in|during|from|of)\s+(?:the\s+)?(?:(?:early|late|spring|fall|summer|winter|session|year|${MONTH})\s+){0,2}|${MONTH}\s+(?:\d{1,2},?\s+)?|(?<=\b${PAST_ACT}\s+))${NOT_A_NUMBER}${YEAR}`, "i");
 /** "which amends the tax credit enacted in 2019": the clause says what the bill does, so the act and
  * its year belong to the other law. A name right before the act ("WHICH RAMOS SPONSORED") is not such a verb. */
 const DOES_NOW = /^\s*(?:(?:also|now|would|will|could|may|can|is|are|does|to)\b|(?!was\b|this\b|its\b|his\b|us\b|has\b|senators\b|members\b|others\b|colleagues\b|democrats\b|republicans\b)(?:[a-z]{3,}s|[A-Z]{3,}S)\b(?=\s+\w))/;
+/** The same after a remark of its own: "which I support, amends a law enacted in 2019". */
+const DOES_LATER = /,\s+(?:(?:also|now)\s+)?(?:(?:would|will)\s+[a-z]+|(?!was\b|this\b|his\b|its\b|has\b)[a-z]{3,}s)\s+(?:a|an|the|our|this|that)\b/i;
 /** Between the act and the year, words that start what the bill does or name another law:
  * "introduced by Senator Lee, takes effect in 2029", "an act to amend the laws of 2019". */
 const ANOTHER_YEAR = /\b(?:takes?|taking|effect|effective|expires?|sunsets?|amend\w*|(?<!into )laws?|chapter|act|extend\w*|relat\w+|require\w*|fund(?:s|ing)|fiscal|budget|after|before|since|because|following|when|who)\b|,\s+(?!was\b|this\b|his\b|its\b)[a-z]{3,}s\b/i;
@@ -187,7 +189,7 @@ function datedAfter(tail: string, head = ""): Dated[] {
   const e = acted ? yearAfter(rest) : explicitYearAfter(rest);
   if (e !== null) out.push({ year: e, told: /^,?\s+(?:back\s+)?in\s/i.test(rest) });
   const r = RELATIVE_AFTER.exec(rest.slice(0, NEAR));
-  if (r && !DOES_NOW.test(r[1] ?? "") && !ANOTHER_YEAR.test(r[2])) out.push({ year: Number(r[3]), told: true });
+  if (r && !DOES_NOW.test(r[1] ?? "") && !DOES_LATER.test(r[1] ?? "") && !ANOTHER_YEAR.test(r[2])) out.push({ year: Number(r[3]), told: true });
   return out;
 }
 

@@ -1,0 +1,21 @@
+{
+  "chamber": "senate",
+  "session": "1997-1998",
+  "adopted_by": [],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "rules.html",
+      "description": "Rules of the Senate as posted on the old Senate site (raw HTML capture, Wayback id_ URL)",
+      "original_url": "http://www.senate.state.ny.us:80/Docs/text/rules.html",
+      "archive_url": "https://web.archive.org/web/19971210183502id_/http://www.senate.state.ny.us:80/Docs/text/rules.html",
+      "archive_capture": "19971210183502",
+      "retrieved": "2026-12-18",
+      "sha256": "b20389d058c1023c67cdab95342461dcd22715bf20cb99d5e89c06bc24c6c44e",
+      "bytes": 137110,
+      "how_found": "Internet Archive CDX API search (url senate.state.ny.us, matchType=domain, filter rules)"
+    }
+  ],
+  "notes": [],
+  "resolutions_named_in_document": "Senate Resolution 9, amended by Senate Resolution 81 of 1997"
+}

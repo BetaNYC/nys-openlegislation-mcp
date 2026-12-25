@@ -1,0 +1,487 @@
+{
+  "success" : true,
+  "message" : "Data for bill R2790-2009",
+  "responseType" : "bill",
+  "result" : {
+    "basePrintNo" : "R2790",
+    "session" : 2009,
+    "basePrintNoStr" : "R2790-2009",
+    "printNo" : "R2790",
+    "billType" : {
+      "chamber" : "SENATE",
+      "desc" : "Rules and Extraordinary Session",
+      "resolution" : true
+    },
+    "title" : "Relates to the Senate rules and appointment of certain positions",
+    "activeVersion" : "",
+    "year" : 0,
+    "publishedDateTime" : "2009-07-09T15:47:17",
+    "substitutedBy" : null,
+    "sponsor" : {
+      "member" : {
+        "memberId" : 369,
+        "chamber" : "SENATE",
+        "incumbent" : false,
+        "fullName" : "John L. Sampson",
+        "shortName" : "SAMPSON",
+        "imgName" : "369_john_l._sampson.jpg",
+        "sessionMemberId" : 1,
+        "sessionYear" : 2009,
+        "districtCode" : 19,
+        "alternate" : false
+      },
+      "budget" : false,
+      "rules" : false,
+      "redistricting" : false
+    },
+    "reprintOf" : null,
+    "summary" : "",
+    "signed" : false,
+    "adopted" : true,
+    "vetoed" : false,
+    "status" : {
+      "statusType" : "ADOPTED",
+      "statusDesc" : "Adopted",
+      "actionDate" : "2009-07-09",
+      "committeeName" : null,
+      "billCalNo" : null
+    },
+    "milestones" : {
+      "items" : [ {
+        "statusType" : "ADOPTED",
+        "statusDesc" : "Adopted",
+        "actionDate" : "2009-07-09",
+        "committeeName" : null,
+        "billCalNo" : null
+      } ],
+      "size" : 1
+    },
+    "actions" : {
+      "items" : [ {
+        "billId" : {
+          "basePrintNo" : "R2790",
+          "session" : 2009,
+          "basePrintNoStr" : "R2790-2009",
+          "printNo" : "R2790",
+          "version" : ""
+        },
+        "date" : "2009-07-09",
+        "chamber" : "SENATE",
+        "sequenceNo" : 1,
+        "text" : "REFERRED TO RULES"
+      }, {
+        "billId" : {
+          "basePrintNo" : "R2790",
+          "session" : 2009,
+          "basePrintNoStr" : "R2790-2009",
+          "printNo" : "R2790",
+          "version" : ""
+        },
+        "date" : "2009-07-09",
+        "chamber" : "SENATE",
+        "sequenceNo" : 2,
+        "text" : "REPORTED"
+      }, {
+        "billId" : {
+          "basePrintNo" : "R2790",
+          "session" : 2009,
+          "basePrintNoStr" : "R2790-2009",
+          "printNo" : "R2790",
+          "version" : ""
+        },
+        "date" : "2009-07-09",
+        "chamber" : "SENATE",
+        "sequenceNo" : 3,
+        "text" : "ADOPTED"
+      } ],
+      "size" : 3
+    },
+    "publishStatusMap" : {
+      "items" : {
+        "" : {
+          "version" : "",
+          "published" : true,
+          "effectDateTime" : "2009-07-09T17:47:18"
+        }
+      },
+      "size" : 1
+    },
+    "programInfo" : null,
+    "amendmentVersions" : {
+      "items" : [ "" ],
+      "size" : 1
+    },
+    "amendments" : {
+      "items" : {
+        "" : {
+          "basePrintNo" : "R2790",
+          "session" : 2009,
+          "basePrintNoStr" : "R2790-2009",
+          "printNo" : "R2790",
+          "version" : "",
+          "publishDate" : "2009-07-09",
+          "sameAs" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "memo" : "",
+          "lawSection" : "Resolutions, Senate",
+          "lawCode" : "",
+          "actClause" : "",
+          "fullTextFormats" : [ "PLAIN" ],
+          "fullText" : "\nSENATE  RESOLUTION  amending  Rules  II  and  IX of the Senate rules, in\nrelation to the authority of the Temporary President to appoint a Major-\nity Leader of the Senate\n\nRESOLVED, That section 1 of Rule II of the Senate rules  is  amended  to\nread as follows:\n  Section 1. The Senate shall choose a Temporary President [who shall be\nthe  majority  leader  and]  who  shall preside, or designate some other\nmember to preside, in case of the absence from the Chamber  or  impeach-\nment  of  the Lieutenant Governor, or when he or she shall refuse to act\nas President, or shall act as Governor.\n  RESOLVED, That section 2 of Rule II of the Senate rules is amended  to\nread as follows:\n  º  2.  He  or she shall appoint the MAJORITY LEADER OF THE SENATE, THE\nDeputy Majority Leader for Legislative Operations, the chair, vice-chair\nand members of all committees and sub-committees, except when the Senate\nshall otherwise order.\n  RESOLVED, That subdivision a of section 1 of Rule  IX  of  the  Senate\nrules is amended to read as follows:\n  a. Every Senator shall be present within the Senate Chamber during the\nsessions  of  the  Senate, unless duly excused or necessarily prevented,\nand shall vote on each question for which a vote is required stated from\nthe Chair unless excused by the Senate, or unless he or she has a direct\npersonal or pecuniary interest in the event of  such  question.  If  any\nSenator  refuses  to vote, unless he or she be excused by the Senate, or\nunless he or she be interested, such refusal shall be deemed a contempt.\nIn order to vote on a bill on the  controversial  calendar,  a  Senator,\nother than the [Majority Leader] TEMPORARY PRESIDENT or Minority Leader,\nmust be present in the Senate chamber and vote from his or her regularly\nassigned  seat,  except  that a Senator acting as the Presiding Officer,\n[Majority Leader] TEMPORARY PRESIDENT or Minority Leader may  vote  from\nthe  place  assigned to such officer. No Senator absent from a roll call\nvote shall be allowed to vote thereon; however, within the same  day,  a\nSenator required to attend a public hearing or other meeting of a stand-\ning or conference committee, which the [Majority Leader] TEMPORARY PRES-\nIDENT  has  designated  as  appropriate, may cast his or her vote at any\ntime prior to 5:00 P.M. or the  adjournment  of  the  Senate,  whichever\nshall be later.\n",
+          "fullTextHtml" : "",
+          "fullTextTemplate" : "",
+          "coSponsors" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "multiSponsors" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "uniBill" : false,
+          "relatedLaws" : {
+            "items" : { },
+            "size" : 0
+          },
+          "stricken" : false
+        }
+      },
+      "size" : 1
+    },
+    "votes" : {
+      "items" : [ {
+        "billId" : {
+          "basePrintNo" : "R2790",
+          "session" : 2009,
+          "basePrintNoStr" : "R2790-2009",
+          "printNo" : "R2790",
+          "version" : ""
+        },
+        "version" : "",
+        "voteType" : "COMMITTEE",
+        "voteDate" : "2009-07-09",
+        "sequenceNo" : 1,
+        "committee" : {
+          "chamber" : "SENATE",
+          "name" : "Rules"
+        },
+        "memberVotes" : {
+          "items" : {
+            "NAY" : {
+              "items" : [ {
+                "memberId" : 418,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "Hugh T. Farley",
+                "shortName" : "FARLEY",
+                "imgName" : "418_hugh_t._farley.jpg",
+                "sessionMemberId" : 48,
+                "sessionYear" : 2009,
+                "districtCode" : 44,
+                "alternate" : false
+              }, {
+                "memberId" : 424,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "Kemp Hannon",
+                "shortName" : "HANNON",
+                "imgName" : "424_kemp_hannon.jpg",
+                "sessionMemberId" : 54,
+                "sessionYear" : 2009,
+                "districtCode" : 6,
+                "alternate" : false
+              }, {
+                "memberId" : 386,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "Owen H. Johnson",
+                "shortName" : "JOHNSON O",
+                "imgName" : "Owen H. Johnson.jpg",
+                "sessionMemberId" : 61,
+                "sessionYear" : 2009,
+                "districtCode" : 4,
+                "alternate" : false
+              }, {
+                "memberId" : 374,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "William J. Larkin Jr.",
+                "shortName" : "LARKIN",
+                "imgName" : "374_william_j._larkin_jr.jpg",
+                "sessionMemberId" : 6,
+                "sessionYear" : 2009,
+                "districtCode" : 39,
+                "alternate" : false
+              }, {
+                "memberId" : 419,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "Kenneth P. LaValle",
+                "shortName" : "LAVALLE",
+                "imgName" : "419_kenneth_p._lavalle.jpg",
+                "sessionMemberId" : 49,
+                "sessionYear" : 2009,
+                "districtCode" : 1,
+                "alternate" : false
+              }, {
+                "memberId" : 445,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "Frank Padavan",
+                "shortName" : "PADAVAN",
+                "imgName" : "Frank Padavan.jpg",
+                "sessionMemberId" : 22,
+                "sessionYear" : 2009,
+                "districtCode" : 11,
+                "alternate" : false
+              }, {
+                "memberId" : 402,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "Stephen M. Saland",
+                "shortName" : "SALAND",
+                "imgName" : "Stephen M. Saland.jpg",
+                "sessionMemberId" : 32,
+                "sessionYear" : 2009,
+                "districtCode" : 41,
+                "alternate" : false
+              }, {
+                "memberId" : 371,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "James L. Seward",
+                "shortName" : "SEWARD",
+                "imgName" : "371_james_l._seward.jpg",
+                "sessionMemberId" : 3,
+                "sessionYear" : 2009,
+                "districtCode" : 51,
+                "alternate" : false
+              }, {
+                "memberId" : 430,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "Dean G. Skelos",
+                "shortName" : "SKELOS",
+                "imgName" : "430_dean_g._skelos.jpg",
+                "sessionMemberId" : 60,
+                "sessionYear" : 2009,
+                "districtCode" : 9,
+                "alternate" : false
+              }, {
+                "memberId" : 452,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "Dale M. Volker",
+                "shortName" : "VOLKER",
+                "imgName" : "Dale M. Volker.jpg",
+                "sessionMemberId" : 57,
+                "sessionYear" : 2009,
+                "districtCode" : 59,
+                "alternate" : false
+              } ],
+              "size" : 10
+            },
+            "AYE" : {
+              "items" : [ {
+                "memberId" : 426,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "Martin Malavé Dilan",
+                "shortName" : "DILAN",
+                "imgName" : "426_martin_malave_dilan.jpg",
+                "sessionMemberId" : 56,
+                "sessionYear" : 2009,
+                "districtCode" : 17,
+                "alternate" : false
+              }, {
+                "memberId" : 387,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "Thomas K. Duane",
+                "shortName" : "DUANE",
+                "imgName" : "Thomas K. Duane.jpg",
+                "sessionMemberId" : 18,
+                "sessionYear" : 2009,
+                "districtCode" : 29,
+                "alternate" : false
+              }, {
+                "memberId" : 442,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "Pedro Espada Jr.",
+                "shortName" : "ESPADA",
+                "imgName" : "Pedro Espada Jr.jpg",
+                "sessionMemberId" : 9,
+                "sessionYear" : 2009,
+                "districtCode" : 33,
+                "alternate" : false
+              }, {
+                "memberId" : 380,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "Ruth Hassell-Thompson",
+                "shortName" : "HASSELL-THOMPSON",
+                "imgName" : "380_ruth_hassell-thompson.jpg",
+                "sessionMemberId" : 12,
+                "sessionYear" : 2009,
+                "districtCode" : 36,
+                "alternate" : false
+              }, {
+                "memberId" : 390,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "Jeffrey D. Klein",
+                "shortName" : "KLEIN",
+                "imgName" : "390_jeffrey_d._klein.jpg",
+                "sessionMemberId" : 21,
+                "sessionYear" : 2009,
+                "districtCode" : 34,
+                "alternate" : false
+              }, {
+                "memberId" : 401,
+                "chamber" : "SENATE",
+                "incumbent" : true,
+                "fullName" : "Liz Krueger",
+                "shortName" : "KRUEGER",
+                "imgName" : "401_liz_krueger.jpg",
+                "sessionMemberId" : 31,
+                "sessionYear" : 2009,
+                "districtCode" : 26,
+                "alternate" : false
+              }, {
+                "memberId" : 454,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "Hiram Monserrate",
+                "shortName" : "MONSERRATE",
+                "imgName" : "no_image.jpg",
+                "sessionMemberId" : 188,
+                "sessionYear" : 2009,
+                "districtCode" : 13,
+                "alternate" : false
+              }, {
+                "memberId" : 381,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "Velmanette Montgomery",
+                "shortName" : "MONTGOMERY",
+                "imgName" : "381_velmanette_montgomery.jpg",
+                "sessionMemberId" : 13,
+                "sessionYear" : 2009,
+                "districtCode" : 18,
+                "alternate" : false
+              }, {
+                "memberId" : 416,
+                "chamber" : "SENATE",
+                "incumbent" : true,
+                "fullName" : "Kevin S. Parker",
+                "shortName" : "PARKER",
+                "imgName" : "416_kevin_s._parker.jpg",
+                "sessionMemberId" : 46,
+                "sessionYear" : 2009,
+                "districtCode" : 21,
+                "alternate" : false
+              }, {
+                "memberId" : 373,
+                "chamber" : "SENATE",
+                "incumbent" : true,
+                "fullName" : "José M. Serrano",
+                "shortName" : "SERRANO",
+                "imgName" : "373_jose_m._serrano.jpg",
+                "sessionMemberId" : 5,
+                "sessionYear" : 2009,
+                "districtCode" : 28,
+                "alternate" : false
+              }, {
+                "memberId" : 405,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "Malcolm A. Smith",
+                "shortName" : "SMITH",
+                "imgName" : "Malcolm A. Smith.jpg",
+                "sessionMemberId" : 35,
+                "sessionYear" : 2009,
+                "districtCode" : 14,
+                "alternate" : false
+              }, {
+                "memberId" : 453,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "William T. Stachowski",
+                "shortName" : "STACHOWSKI",
+                "imgName" : "William T. Stachowski.jpg",
+                "sessionMemberId" : 59,
+                "sessionYear" : 2009,
+                "districtCode" : 58,
+                "alternate" : false
+              }, {
+                "memberId" : 396,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "Andrea Stewart-Cousins",
+                "shortName" : "STEWART-COUSINS",
+                "imgName" : "396_andrea_stewart-cousins.jpg",
+                "sessionMemberId" : 27,
+                "sessionYear" : 2009,
+                "districtCode" : 35,
+                "alternate" : false
+              }, {
+                "memberId" : 395,
+                "chamber" : "SENATE",
+                "incumbent" : false,
+                "fullName" : "David J. Valesky",
+                "shortName" : "VALESKY",
+                "imgName" : "395_david_j._valesky.jpg",
+                "sessionMemberId" : 26,
+                "sessionYear" : 2009,
+                "districtCode" : 49,
+                "alternate" : false
+              } ],
+              "size" : 14
+            }
+          },
+          "size" : 2
+        },
+        "attendance" : {
+          "remote" : {
+            "items" : [ ],
+            "size" : 0
+          }
+        }
+      } ],
+      "size" : 1
+    },
+    "vetoMessages" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "approvalMessage" : null,
+    "additionalSponsors" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "pastCommittees" : {
+      "items" : [ {
+        "chamber" : "SENATE",
+        "name" : "Rules",
+        "sessionYear" : 2009,
+        "referenceDate" : "2009-07-09T00:00"
+      } ],
+      "size" : 1
+    },
+    "previousVersions" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "committeeAgendas" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "calendars" : {
+      "items" : [ ],
+      "size" : 0
+    }
+  }
+}

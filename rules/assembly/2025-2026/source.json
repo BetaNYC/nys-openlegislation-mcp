@@ -1,0 +1,119 @@
+{
+  "chamber": "assembly",
+  "session": "2025-2026",
+  "adopted_by": [
+    {
+      "printNo": "E6",
+      "session": 2025,
+      "title": "Provides for the adoption of the Rules of the Assembly for 2025-2026",
+      "status": "Adopted",
+      "action_date": "2025-01-08",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2025/E6?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2025/E6"
+    }
+  ],
+  "amended_by": [
+    {
+      "printNo": "E826",
+      "session": 2025,
+      "title": "Amends Rules I, III, V and VIII of the Assembly Rules, in relation to the powers and duties of the Speaker, the consideration of bills and resolutions and the disclosure of records",
+      "status": "Adopted",
+      "action_date": "2026-01-12",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2025/E826?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2025/E826"
+    }
+  ],
+  "files": [
+    {
+      "file": "openleg-law/CMA-2025-01-17.json",
+      "description": "Open Legislation law tree CMA (Assembly Rules) as published 2025-01-17, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMA?full=true&date=2025-01-17",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "cace8a28400e833f0a68c336f5939a3c8bac875225dbd16c10bcc29840e7c07d",
+      "bytes": 348500,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMA"
+    },
+    {
+      "file": "openleg-law/CMA-2026-01-16.json",
+      "description": "Open Legislation law tree CMA (Assembly Rules) as published 2026-01-16, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMA?full=true&date=2026-01-16",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "240e3f4e25116d0723f01b36dbb463ae36b25cd796779bab97af97d530035f01",
+      "bytes": 349125,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMA"
+    },
+    {
+      "file": "resolutions/2025-E6.json",
+      "description": "Open Legislation API record for resolution E6 of 2025 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2025/E6?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "e32c238823fd774121739a59580034a3d07784e16dd596e69d283a3793d68cd2",
+      "bytes": 4361,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2025/E6"
+    },
+    {
+      "file": "resolutions/2025-E826.json",
+      "description": "Open Legislation API record for resolution E826 of 2025 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2025/E826?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "5ec106e53eda73d5285f2cdc1b86fa0693b4a5509ee5a2b5f5593cbb4ef48fa5",
+      "bytes": 16577,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2025/E826"
+    },
+    {
+      "file": "resolutions/2025-E826.pdf",
+      "description": "Official PDF of resolution E826 of 2025, from the Open Legislation PDF endpoint",
+      "original_url": "https://legislation.nysenate.gov/pdf/bills/2025/E826",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "88dee55027c960cbf1aa52552c8168673130717db94541fd7507ee6101d1f196",
+      "bytes": 9011,
+      "how_found": "Open Legislation PDF endpoint (no key needed)",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2025/E826"
+    },
+    {
+      "file": "rules-index-2026-12-18.html",
+      "description": "Assembly Rules index page as served 2026-12-18; states the adopting and amending resolutions",
+      "original_url": "https://nyassembly.gov/Rules/",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "3702b7644b4dad7f7e069e5330fc79959e98b2dbeda3d0f2ddc85075bea90799",
+      "bytes": 10563,
+      "how_found": "Read live from nyassembly.gov once (4 s spacing, named user agent)"
+    },
+    {
+      "file": "rules_2025.pdf",
+      "description": "2025-2026, as adopted by E6 of 2025",
+      "original_url": "https://www.nyassembly.gov/Rules/rules_2025.pdf",
+      "archive_url": "https://web.archive.org/web/20250119125300id_/https://www.nyassembly.gov/Rules/rules_2025.pdf",
+      "archive_capture": "20250119125300",
+      "retrieved": "2026-12-18",
+      "sha256": "087e7cc38ed3ef39360eef6fd18a860010e96efc6d196e518e6e54c9ce6b7025",
+      "bytes": 327131,
+      "how_found": "Internet Archive CDX API search (prefix nyassembly.gov/Rules/ and assembly.state.ny.us/Rules/)"
+    },
+    {
+      "file": "rules_2026.pdf",
+      "description": "2025-2026, adopted by E6 of 2025, amended by E826 of 2026. Current rules; byte-identical to the live file read 2026-12-18.",
+      "original_url": "https://nyassembly.gov/Rules/rules_2026.pdf",
+      "archive_url": "https://web.archive.org/web/20260517030855id_/https://nyassembly.gov/Rules/rules_2026.pdf",
+      "archive_capture": "20260517030855",
+      "retrieved": "2026-12-18",
+      "sha256": "b8c216e01f194d4f97118ed92c287792921853b28da3cc19c4e0327fa531fce5",
+      "bytes": 654488,
+      "how_found": "Internet Archive CDX API search (prefix nyassembly.gov/Rules/ and assembly.state.ny.us/Rules/)"
+    }
+  ],
+  "notes": [
+    "Current. rules.md is a text conversion of rules_2026.pdf (E6 of 2025 as amended by E826 of 2026)."
+  ],
+  "resolutions_named_in_document": "Assembly Resolution 6 of 2025, amended by Assembly Resolution 826 of 2026"
+}

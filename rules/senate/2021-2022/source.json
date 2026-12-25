@@ -1,0 +1,54 @@
+{
+  "chamber": "senate",
+  "session": "2021-2022",
+  "adopted_by": [
+    {
+      "printNo": "R2",
+      "session": 2021,
+      "title": "Enacts the Rules of the Senate for the 2021-2022 legislative session",
+      "status": "Adopted",
+      "action_date": "2021-01-06",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2021/R2?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2021/R2"
+    }
+  ],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "openleg-law/CMS-2021-02-12.json",
+      "description": "Open Legislation law tree CMS (Senate Rules) as published 2021-02-12, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMS?full=true&date=2021-02-12",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "b5c23e6e45eb69e07f95350c3e8b96232203f8392286f1621186389b5f3c1fb4",
+      "bytes": 317245,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMS"
+    },
+    {
+      "file": "resolutions/2021-R2.json",
+      "description": "Open Legislation API record for resolution R2 of 2021 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2021/R2?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "f6aec57c45b8abf44a2c7c340be2a951dbed773335937a25a6a2ca604a2d695c",
+      "bytes": 95289,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2021/R2"
+    },
+    {
+      "file": "resolutions/2021-R2.pdf",
+      "description": "Official PDF of resolution R2 of 2021, from the Open Legislation PDF endpoint",
+      "original_url": "https://legislation.nysenate.gov/pdf/bills/2021/R2",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "c00ef5dfc45495a01b6c94831a4a163cc91bbe3100e5204620b3cfa70c98b608",
+      "bytes": 59803,
+      "how_found": "Open Legislation PDF endpoint (no key needed)",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2021/R2"
+    }
+  ],
+  "notes": [
+    "No published PDF capture found."
+  ]
+}

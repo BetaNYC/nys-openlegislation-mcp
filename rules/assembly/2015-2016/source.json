@@ -1,0 +1,118 @@
+{
+  "chamber": "assembly",
+  "session": "2015-2016",
+  "adopted_by": [
+    {
+      "printNo": "E6",
+      "session": 2015,
+      "title": "Providing for the adoption of the Rules of the Assembly for 2015-2016",
+      "status": "Adopted",
+      "action_date": "2015-01-07",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2015/E6?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2015/E6"
+    }
+  ],
+  "amended_by": [
+    {
+      "printNo": "E1086",
+      "session": 2015,
+      "title": "Amends the Assembly Rules",
+      "status": "Adopted",
+      "action_date": "2016-03-21",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2015/E1086?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2015/E1086"
+    }
+  ],
+  "files": [
+    {
+      "file": "2015rules.pdf",
+      "description": "2015-2016, as adopted by E6 of 2015",
+      "original_url": "http://assembly.state.ny.us/Rules/2015rules.pdf",
+      "archive_url": "https://web.archive.org/web/20150921211256id_/http://assembly.state.ny.us/Rules/2015rules.pdf",
+      "archive_capture": "20150921211256",
+      "retrieved": "2026-12-18",
+      "sha256": "fbe329c564639c7a244875996237a44adc881a75afeacf2b4c683afb98ca6a04",
+      "bytes": 3774559,
+      "how_found": "Internet Archive CDX API search (prefix nyassembly.gov/Rules/ and assembly.state.ny.us/Rules/)"
+    },
+    {
+      "file": "2016rules.pdf",
+      "description": "2015-2016, adopted by E6 of 2015, amended by E830 of 2016",
+      "original_url": "http://assembly.state.ny.us/Rules/2016rules.pdf",
+      "archive_url": "https://web.archive.org/web/20160622172408id_/http://assembly.state.ny.us/Rules/2016rules.pdf",
+      "archive_capture": "20160622172408",
+      "retrieved": "2026-12-18",
+      "sha256": "6950ea32ab4dc10594e389bf5d31ed1e4067648ff929d12e4157b9b1508df6c2",
+      "bytes": 279295,
+      "how_found": "Internet Archive CDX API search (prefix nyassembly.gov/Rules/ and assembly.state.ny.us/Rules/)"
+    },
+    {
+      "file": "openleg-law/CMA-2015-01-09.json",
+      "description": "Open Legislation law tree CMA (Assembly Rules) as published 2015-01-09, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMA?full=true&date=2015-01-09",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "929ccbbc3ee3d1527cf14ba66fbd83e0ce734d27bbc732a9a735e0009b33224b",
+      "bytes": 340692,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMA"
+    },
+    {
+      "file": "openleg-law/CMA-2016-01-08.json",
+      "description": "Open Legislation law tree CMA (Assembly Rules) as published 2016-01-08, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMA?full=true&date=2016-01-08",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "a51aca2e8a2a327c277c70aae46b5ee5815a67cde4ae55873d6c485da6c3a14c",
+      "bytes": 341083,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMA"
+    },
+    {
+      "file": "resolutions/2015-E1086.json",
+      "description": "Open Legislation API record for resolution E1086 of 2015 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2015/E1086?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "c0102e2e8c26419ddadb87ca7b13aa7576cac758903ffbcd6206ddd318c0eae2",
+      "bytes": 42960,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2015/E1086"
+    },
+    {
+      "file": "resolutions/2015-E1086.pdf",
+      "description": "Official PDF of resolution E1086 of 2015, from the Open Legislation PDF endpoint",
+      "original_url": "https://legislation.nysenate.gov/pdf/bills/2015/E1086",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "083f77d601a6239da450f2ec801cdcad7d8bd2657a07cc1f3da42863d206cdaa",
+      "bytes": 14201,
+      "how_found": "Open Legislation PDF endpoint (no key needed)",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2015/E1086"
+    },
+    {
+      "file": "resolutions/2015-E6.json",
+      "description": "Open Legislation API record for resolution E6 of 2015 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2015/E6?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "1d273f5a9038ab296b28c23875ff90abf8277571192594bec77222d79c2de352",
+      "bytes": 3948,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2015/E6"
+    },
+    {
+      "file": "rules_20161231.pdf",
+      "description": "2015-2016, adopted by E6 of 2015, amended by E830 and E1086 of 2016 (final)",
+      "original_url": "http://assembly.state.ny.us/Rules/rules_20161231.pdf",
+      "archive_url": "https://web.archive.org/web/20161220204500id_/http://assembly.state.ny.us/Rules/rules_20161231.pdf",
+      "archive_capture": "20161220204500",
+      "retrieved": "2026-12-18",
+      "sha256": "7b5c0bd307b2bc71b02a49bec9cac366e9b7d8d19abb665acf97c60dd7971cef",
+      "bytes": 324463,
+      "how_found": "Internet Archive CDX API search (prefix nyassembly.gov/Rules/ and assembly.state.ny.us/Rules/)"
+    }
+  ],
+  "notes": [],
+  "resolutions_named_in_document": "Assembly Resolution 6 of 2015, amended by Assembly Resolutions 830 and 1086 of 2016"
+}

@@ -1,0 +1,65 @@
+{
+  "chamber": "senate",
+  "session": "2017-2018",
+  "adopted_by": [
+    {
+      "printNo": "R4",
+      "session": 2017,
+      "title": "Enacts the Rules of the Senate for the 2017 - 2018 legislative session",
+      "status": "Adopted",
+      "action_date": "2017-01-04",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2017/R4?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2017/R4"
+    }
+  ],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "openleg-law/CMS-2017-01-06.json",
+      "description": "Open Legislation law tree CMS (Senate Rules) as published 2017-01-06, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMS?full=true&date=2017-01-06",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "49fb30bc35e40adcdf9e4e1c834b7550c0d8e8bfde55ea1d1bba802fb4b19d2c",
+      "bytes": 384190,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMS"
+    },
+    {
+      "file": "openleg-law/CMS-2017-02-24.json",
+      "description": "Open Legislation law tree CMS (Senate Rules) as published 2017-02-24, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMS?full=true&date=2017-02-24",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "4e4124f4b73aa551ad647d9033796823e0e92037cbea4f3acffb46c3ca33e9ce",
+      "bytes": 386567,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMS"
+    },
+    {
+      "file": "resolutions/2017-R4.json",
+      "description": "Open Legislation API record for resolution R4 of 2017 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2017/R4?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "afd2310bc88191009ee6ea3279785fbad800e9af39a7f03aab49695d1e2c3ee1",
+      "bytes": 96093,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2017/R4"
+    },
+    {
+      "file": "resolutions/2017-R4.pdf",
+      "description": "Official PDF of resolution R4 of 2017, from the Open Legislation PDF endpoint",
+      "original_url": "https://legislation.nysenate.gov/pdf/bills/2017/R4",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "faf671a3ac35fd6618c91db47f9146c78dd6aa1e475d916d0c0ecf0ecdef4564",
+      "bytes": 59627,
+      "how_found": "Open Legislation PDF endpoint (no key needed)",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2017/R4"
+    }
+  ],
+  "notes": [
+    "No published PDF capture found."
+  ]
+}

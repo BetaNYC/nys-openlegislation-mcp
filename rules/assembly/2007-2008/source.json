@@ -1,0 +1,21 @@
+{
+  "chamber": "assembly",
+  "session": "2007-2008",
+  "adopted_by": [],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "2007rules.pdf",
+      "description": "2007-2008, adopted by E7 of 2007, amended by E503 of 2007 (image-only scan, no text layer). The site still linked this file in 2010, during 2009-10.",
+      "original_url": "http://assembly.state.ny.us/Rules/2007rules.pdf",
+      "archive_url": "https://web.archive.org/web/20101223142902id_/http://assembly.state.ny.us/Rules/2007rules.pdf",
+      "archive_capture": "20101223142902",
+      "retrieved": "2026-12-18",
+      "sha256": "0eeb11dc40c041c029ae0555fcc4aed2c688f575ca78946a85f21d0ee370615a",
+      "bytes": 3716842,
+      "how_found": "Internet Archive CDX API search (prefix nyassembly.gov/Rules/ and assembly.state.ny.us/Rules/)"
+    }
+  ],
+  "notes": [],
+  "resolutions_named_in_document": "Assembly Resolution 7 of 2007, amended by Assembly Resolution 503 of 2007"
+}

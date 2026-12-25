@@ -1,0 +1,21 @@
+{
+  "chamber": "senate",
+  "session": "2001-2002",
+  "adopted_by": [],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "rules.html",
+      "description": "Rules of the Senate as posted on the old Senate site (raw HTML capture, Wayback id_ URL)",
+      "original_url": "http://www.senate.state.ny.us:80/rules.html",
+      "archive_url": "https://web.archive.org/web/20010914220848id_/http://www.senate.state.ny.us:80/rules.html",
+      "archive_capture": "20010914220848",
+      "retrieved": "2026-12-18",
+      "sha256": "b03d75a112cc23fcd561ff2e89850f70c4a36b4bf34e733c1363d06e18277bd7",
+      "bytes": 141664,
+      "how_found": "Internet Archive CDX API search (url senate.state.ny.us, matchType=domain, filter rules)"
+    }
+  ],
+  "notes": [],
+  "resolutions_named_in_document": "Senate Resolution 9, amended by Senate Resolution 316 of 2001"
+}

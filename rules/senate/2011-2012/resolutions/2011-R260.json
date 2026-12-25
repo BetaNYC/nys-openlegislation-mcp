@@ -1,0 +1,159 @@
+{
+  "success" : true,
+  "message" : "Data for bill R260-2011",
+  "responseType" : "bill",
+  "result" : {
+    "basePrintNo" : "R260",
+    "session" : 2011,
+    "basePrintNoStr" : "R260-2011",
+    "printNo" : "R260",
+    "billType" : {
+      "chamber" : "SENATE",
+      "desc" : "Rules and Extraordinary Session",
+      "resolution" : true
+    },
+    "title" : "Providing for the adoption of the Rules of the Senate for a certain period of time",
+    "activeVersion" : "",
+    "year" : 0,
+    "publishedDateTime" : "2011-01-18T16:41:57",
+    "substitutedBy" : null,
+    "sponsor" : {
+      "member" : {
+        "memberId" : 430,
+        "chamber" : "SENATE",
+        "incumbent" : false,
+        "fullName" : "Dean G. Skelos",
+        "shortName" : "SKELOS",
+        "imgName" : "430_dean_g._skelos.jpg",
+        "sessionMemberId" : 124,
+        "sessionYear" : 2011,
+        "districtCode" : 9,
+        "alternate" : false
+      },
+      "budget" : false,
+      "rules" : false,
+      "redistricting" : false
+    },
+    "reprintOf" : null,
+    "summary" : "",
+    "signed" : false,
+    "adopted" : true,
+    "vetoed" : false,
+    "status" : {
+      "statusType" : "ADOPTED",
+      "statusDesc" : "Adopted",
+      "actionDate" : "2011-01-18",
+      "committeeName" : null,
+      "billCalNo" : null
+    },
+    "milestones" : {
+      "items" : [ {
+        "statusType" : "ADOPTED",
+        "statusDesc" : "Adopted",
+        "actionDate" : "2011-01-18",
+        "committeeName" : null,
+        "billCalNo" : null
+      } ],
+      "size" : 1
+    },
+    "actions" : {
+      "items" : [ {
+        "billId" : {
+          "basePrintNo" : "R260",
+          "session" : 2011,
+          "basePrintNoStr" : "R260-2011",
+          "printNo" : "R260",
+          "version" : ""
+        },
+        "date" : "2011-01-18",
+        "chamber" : "SENATE",
+        "sequenceNo" : 1,
+        "text" : "ADOPTED"
+      } ],
+      "size" : 1
+    },
+    "publishStatusMap" : {
+      "items" : {
+        "" : {
+          "version" : "",
+          "published" : true,
+          "effectDateTime" : "2011-01-18T16:41:57"
+        }
+      },
+      "size" : 1
+    },
+    "programInfo" : null,
+    "amendmentVersions" : {
+      "items" : [ "" ],
+      "size" : 1
+    },
+    "amendments" : {
+      "items" : {
+        "" : {
+          "basePrintNo" : "R260",
+          "session" : 2011,
+          "basePrintNoStr" : "R260-2011",
+          "printNo" : "R260",
+          "version" : "",
+          "publishDate" : "2011-01-18",
+          "sameAs" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "memo" : "",
+          "lawSection" : "Resolutions, Senate",
+          "lawCode" : "",
+          "actClause" : "",
+          "fullTextFormats" : [ "PLAIN" ],
+          "fullText" : "\nSENATE  RESOLUTION providing for the adoption of the Rules of the Senate\nfor a certain period of time\n\nRESOLVED, That the Rules of the Senate, as adopted  pursuant  to  Senate\nResolution  7,  on January 5, 2011, are hereby adopted for the period of\nJanuary 5, 2011 through February 1, 2011.\n",
+          "fullTextHtml" : "",
+          "fullTextTemplate" : "",
+          "coSponsors" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "multiSponsors" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "uniBill" : false,
+          "relatedLaws" : {
+            "items" : { },
+            "size" : 0
+          },
+          "stricken" : false
+        }
+      },
+      "size" : 1
+    },
+    "votes" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "vetoMessages" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "approvalMessage" : null,
+    "additionalSponsors" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "pastCommittees" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "previousVersions" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "committeeAgendas" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "calendars" : {
+      "items" : [ ],
+      "size" : 0
+    }
+  }
+}

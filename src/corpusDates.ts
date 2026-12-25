@@ -208,6 +208,7 @@ const BUILT_WITH: Record<string, string> = {
   "assembly-transcripts": "Assembly floor transcripts are read into it with scripts/fetch-assembly-transcripts.js",
   "assembly-site": "the nyassembly.gov tables are filled with scripts/fetch-assembly-site.js",
   "machine-transcripts": "machine transcripts are imported with scripts/import-machine-transcripts.js",
+  "assembly-captions": "the Assembly's video captions are loaded with scripts/import-assembly-captions.js",
 };
 
 /**

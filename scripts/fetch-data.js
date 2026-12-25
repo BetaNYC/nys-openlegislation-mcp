@@ -55,6 +55,7 @@ import { ensureAssemblyTables } from "./lib/assembly-store.js";
 import { ensureAssemblyTranscriptTables } from "./assembly/store-transcripts.js";
 import { ensureAssemblySchema } from "./lib/assembly-site-store.js";
 import { ensureMachineTranscriptTables } from "./lib/machine-transcripts.js";
+import { ensureAssemblyCaptionTables } from "./lib/assembly-captions.js";
 
 let Database;
 try {
@@ -275,6 +276,7 @@ ensureAssemblyTables(db); // schema 3: filled by scripts/fetch-assembly-bills.js
 ensureAssemblyTranscriptTables(db); // schema 3: filled by scripts/fetch-assembly-transcripts.js (#97)
 ensureAssemblySchema(db); // schema 3: the nyassembly.gov tables, filled by fetch-assembly-site.js
 ensureMachineTranscriptTables(db); // schema 4: machine transcripts, filled only by import-machine-transcripts.js (#199)
+ensureAssemblyCaptionTables(db); // schema 5: the Assembly's video captions and index, filled only by import-assembly-captions.js (#183)
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

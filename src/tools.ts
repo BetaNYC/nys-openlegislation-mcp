@@ -15,6 +15,7 @@ import { createRequire } from "node:module";
 import { BETANYC_INSTRUCTIONS, FRESHNESS_NOT_FETCHED, annotateTools, createBetanycTools } from "./betanyc-tools.js";
 import { assemblyLastReadAt, getSyncState, hasLocalCorpus } from "./db.js";
 import { machineImportedAt } from "./machineTranscripts.js";
+import { captionsImportedAt } from "./assemblyCaptions.js";
 import { syncedAtWithZone } from "./syncTime.js";
 import { lobbyingDownloadedAt } from "./lobbying.js";
 import { ASSEMBLY_SITE_PARTS, fetchedAtKey as siteFetchedAtKey } from "./assemblySite.js";
@@ -87,6 +88,10 @@ export async function assemblyTranscriptsReadAt(): Promise<string | null> {
 export const MACHINE_TRANSCRIPTS_UNAVAILABLE_REASON =
   "no local copy on this server (machine transcripts are imported into one with scripts/import-machine-transcripts.js; see docs/machine-transcripts.md)";
 
+/** What about_data says for the Assembly's captions when there is no local copy (#183). */
+export const ASSEMBLY_CAPTIONS_UNAVAILABLE_REASON =
+  "no local copy on this server (the Assembly's video captions are loaded into one with scripts/import-assembly-captions.js; see docs/assembly-captions.md)";
+
 /** What about_data says for the copy of nyassembly.gov when there is no local copy at all. */
 export const ASSEMBLY_SITE_UNAVAILABLE_REASON =
   "no local copy on this server (the nyassembly.gov tables are filled by scripts/fetch-assembly-site.js; see the README)";
@@ -119,6 +124,7 @@ export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSou
       corpus: CORPUS_UNAVAILABLE_REASON, districts: DISTRICTS_UNAVAILABLE_REASON, lobbying: LOBBYING_UNAVAILABLE_REASON,
       nyassembly: ASSEMBLY_UNAVAILABLE_REASON, "assembly-transcripts": ASSEMBLY_TRANSCRIPTS_UNAVAILABLE_REASON,
       "assembly-site": ASSEMBLY_SITE_UNAVAILABLE_REASON, "machine-transcripts": MACHINE_TRANSCRIPTS_UNAVAILABLE_REASON,
+      "assembly-captions": ASSEMBLY_CAPTIONS_UNAVAILABLE_REASON,
     }),
   };
   return createBetanycTools({
@@ -136,6 +142,8 @@ export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSou
       assembly_site_read: assemblySiteReadAt,
       // When machine transcripts were last imported into the copy (#199); "not fetched" when never.
       machine_transcripts_imported: async () => (await machineImportedAt()) ?? FRESHNESS_NOT_FETCHED,
+      // When the Assembly's captions were last loaded into the copy (#183); "not fetched" when never.
+      assembly_captions_imported: async () => (await captionsImportedAt()) ?? FRESHNESS_NOT_FETCHED,
       // When the lobbying copy was downloaded; "not fetched" when it never was on this machine.
       lobbying_downloaded: async () => (await lobbyingDownloadedAt()) ?? FRESHNESS_NOT_FETCHED,
     },

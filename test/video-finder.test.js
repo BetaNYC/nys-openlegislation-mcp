@@ -186,7 +186,7 @@ test("a Senate bill: Senate committee meeting with time, room and agenda; Senate
   assert.equal(urls.filter((u) => u.pathname.includes("/agendas/meetings/")).length, 1);
   assert.ok(!urls.some((u) => u.pathname === "/api/3/transcripts/2025"), "2025 floor transcripts came from the local list");
   assert.match(footer(r), /Open Legislation API/);
-  assert.match(text(r), /never fetched or downloaded/);
+  assert.match(text(r), /this server never fetches it/);
 });
 
 test("floor moments (#155) with a key and no transcript text in the copy: each floor day's transcript is read from the API, a failed read is said, the key never shows", { skip }, async () => {

@@ -15,7 +15,8 @@ lines, only the names given in the config, so the text can be posted later as is
 
 Rules:
   * A job that did not run in its window is a FAILURE (the missing-run alarm). The window comes
-    from the job's "schedule": "daily HH:MM" (New York time) or "every 30m" / "every 2h".
+    from the job's "schedule": "daily HH:MM" (New York time) or "every 30m" / "every 2h". With
+    "red_after_missed": 2, one missed run is a WARNING and the second a FAILURE.
   * OK needs evidence. A missing, empty, unreadable, stale or future-dated record is a FAILURE
     line, never OK and never a traceback; a check that hangs past "read_timeout_seconds" is one.
   * A job that is still running but has written nothing for "stall_hours" is a FAILURE (stalled);
@@ -726,6 +727,68 @@ def granicus_archive(job, now, zone, start) -> Result:
     return r
 
 
+def red_from(job, start) -> dt.datetime:
+    """A job last seen before this is a FAILURE: `red_after_missed` runs of its schedule missed (default 1,
+    so any missed run). Between this and `start` it is a WARNING."""
+    extra = int(job.get("red_after_missed", 1)) - 1
+    kind, val = parse_schedule(job["schedule"])
+    if kind == "every":
+        return start - extra * val
+    return (start.astimezone(NY) - dt.timedelta(days=extra)).astimezone(UTC)     # whole New York days
+
+
+MEDIA_KINDS = {"mt": "machine transcripts", "cap": "Assembly captions"}
+MEDIA_GOOD = ("published", "unchanged")
+MEDIA_BAD = ("github", "failed", "refused")            # scripts/publish-media-data.js
+
+
+def media_publish(job, now, zone, start) -> Result:
+    """scripts/publish-media-data.js's status.json: {"started", "finished", "kinds": {"mt": {"result",
+    "note", "tag", "at", "last_ok"}, "cap": {...}}}. Each kind is judged by its last good night (published,
+    or nothing new): a night that failed is a WARNING until red_after_missed of them are missed.
+    "refused" needs a person (a big shrink, a secret, a failed check), so it is a FAILURE at once."""
+    r = Result(now, start)
+    label = "publish status"
+    d = read_json(job["path"])
+    if not isinstance(d, dict):
+        return r
+    if not isinstance(d.get("kinds"), dict) or not all(isinstance(v, dict) for v in d["kinds"].values()):
+        r.bad(label, "record(s) not understood")
+        return r
+    started = r.when(label, d.get("started"), zone)
+    finished = r.when(label, d["finished"], zone) if d.get("finished") is not None else None
+    if r.problems:
+        return r
+    r.last = max(t for t in (started, finished) if t)
+    if not finished or started > finished:
+        sign = r.stamp(label, job["path"]) or started
+        if not alive(r, "publishing", None, sign, now, quiet_of(job)):
+            return r
+        r.running, r.activity = True, sign
+        r.notes.append("still running")
+    red = red_from(job, start)
+    for kind, name in MEDIA_KINDS.items():
+        k = d["kinds"].get(kind)
+        if k is None:
+            r.flag("FAIL", f"{name}: never published by this job")
+            continue
+        res, note = k.get("result"), scrub(k["note"]) if isinstance(k.get("note"), str) else "no reason given"
+        if res in MEDIA_GOOD:
+            tag = plain(k.get("tag"), "no release named")
+            r.notes.append(f"{name} {tag}" if res == "published" else f"{name} nothing new since {tag}")
+        elif res in MEDIA_BAD:
+            r.flag("FAIL" if res == "refused" else "WARN", f"{name} {'GitHub trouble' if res == 'github' else res}: {note}")
+        else:
+            r.bad(label, "result(s) not understood")
+            continue
+        ok = r.when(label, k.get("last_ok"), zone) if k.get("last_ok") is not None else None
+        if ok is None or ok < red:
+            r.flag("FAIL", f"{name}: last good night {ny(ok)}" if ok else f"{name}: no good night yet")
+        elif ok < start and res in MEDIA_GOOD and r.last >= start and not r.running:
+            r.flag("WARN", f"{name}: not part of the last run")
+    return r
+
+
 RECORD_RESULTS = {"ok": "OK", "done": "OK", "warn": "WARN"}
 
 
@@ -779,9 +842,9 @@ def record(job, now, zone, start) -> Result:
 
 
 ADAPTERS = {"senate-nightly": senate_nightly, "audio-batch": audio_batch,
-            "granicus-archive": granicus_archive, "record": record}
+            "granicus-archive": granicus_archive, "media-publish": media_publish, "record": record}
 RECORD_LABEL = {"senate-nightly": "nightly log", "audio-batch": "unresolved.json",
-                "granicus-archive": "archive record", "record": "status record"}
+                "granicus-archive": "archive record", "media-publish": "publish status", "record": "status record"}
 
 
 # --- the checks ----------------------------------------------------------------------------------
@@ -799,7 +862,8 @@ def check_job(job, now, zone) -> tuple[str, str]:
         r.flag("FAIL", f"run record dated in the future ({ny(r.last)}): the clock or the record is wrong")
     elif r.last < start:                          # tonight's start is required, running or not
         old = r.text()                            # the counts are the last run's, not tonight's
-        return "FAIL", f"did not run: expected after {due_text}, last run {ny(r.last)}; last run's counts: {old}"
+        late = "FAIL" if r.last < red_from(job, start) or r.status == "FAIL" else "WARN"
+        return late, f"did not run: expected after {due_text}, last run {ny(r.last)}; last run's counts: {old}"
     elif r.running and now - (r.activity or r.last) > stall:
         r.flag("FAIL", f"stalled: nothing written since {ny(r.activity or r.last)}")
     return r.status, r.text()
@@ -1017,7 +1081,7 @@ def check_session_days(cfg, now) -> list[tuple[str, str]]:
 
 # --- the config's shape, checked before anything runs ----------------------------------------------
 JOB_TEXT = ("audio_root", "download_log", "batch_log", "download_lock", "batch_lock", "lock", "mount_point")
-JOB_NUMBERS = ("grace_minutes", "early_minutes", "stall_hours", "quiet_minutes")
+JOB_NUMBERS = ("grace_minutes", "early_minutes", "stall_hours", "quiet_minutes", "red_after_missed")
 
 
 def text_key(obj, key, where, required=False):
@@ -1065,6 +1129,8 @@ def check_config(cfg) -> tuple[ZoneInfo, float]:
             text_key(job, key, where)
         for key in JOB_NUMBERS:
             number_key(job, key, where)
+        if job.get("red_after_missed") is not None and (job["red_after_missed"] < 1 or job["red_after_missed"] % 1):
+            raise ConfigError(f"{where}: 'red_after_missed' must be a whole number from 1")
     disks = cfg.get("disks")
     if disks is not None and not isinstance(disks, list):
         raise ConfigError("'disks' must be a list")

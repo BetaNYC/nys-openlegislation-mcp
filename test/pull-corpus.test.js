@@ -210,7 +210,7 @@ const SITE = "https://data.beta.nyc/mcp/nys-corpus";
 const API = "https://api.github.com/repos/BetaNYC/nys-openlegislation-mcp";
 
 /** A pretend internet: `github` is a list of releases, `site` one release, or null when it is down. */
-function web(name, { github, site }) {
+function web(name, { github, site, page1 }) {
   const dir = join(tmp, "web", name);
   mkdirSync(join(dir, "bin"), { recursive: true });
   const map = {};
@@ -225,6 +225,10 @@ function web(name, { github, site }) {
         assets: ["manifest.json", zst].map((n) => ({ name: n, browser_download_url: `https://gh.test/${id}/${n}` })) };
     })));
     map[`${API}/releases?per_page=100`] = list;
+    if (page1) { // the real releases are on the second page
+      map[`${API}/releases?per_page=100&page=2`] = list;
+      writeFileSync((map[`${API}/releases?per_page=100`] = join(dir, "page1.json")), JSON.stringify(page1));
+    }
   }
   if (site) {
     const id = site.manifest.build_id;
@@ -267,6 +271,15 @@ test("two places: the big file comes from data.beta.nyc when it has the newest r
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.equal(corpusIn(w.data), a.manifest.build_id);
   assert.deepEqual(w.big(), ["site"]);
+});
+
+test("the newest corpus is found past the first page of releases", { skip: skipPull }, () => {
+  const a = release("page-a", "2027-01-06T15:10:00Z");
+  const others = Array.from({ length: 100 }, (_, i) => ({ tag_name: `asm-pages-${i}`, draft: false, prerelease: false, published_at: "2027-01-07T08:00:00Z", assets: [] }));
+  const w = web("paged", { github: [a], site: null, page1: others });
+  const r = w.pull("--source", "github");
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.equal(corpusIn(w.data), a.manifest.build_id);
 });
 
 test("two places: a site that is down, behind, half uploaded or wrong is passed over for GitHub", { skip: skipPull }, () => {

@@ -19,7 +19,10 @@
      "schedule": "daily 21:30", "stall_hours": 3},
     {"name": "Assembly archive", "type": "granicus-archive",
      "path": "ARCHIVE_STATE_DIR/last-run.json",
-     "schedule": "daily 21:00"}
+     "schedule": "daily 21:00"},
+    {"name": "Data releases", "type": "media-publish",
+     "path": "PUBLISH_STATE/status.json",
+     "schedule": "daily 03:05", "red_after_missed": 2}
   ],
   "disks": [
     {"name": "Senate audio", "path": "AUDIO_ROOT", "min_free_gb": 5},

@@ -698,14 +698,14 @@ class Round2(unittest.TestCase):
         self.assertTrue(r["refused"])
         self.assertIsNone(r["generation"])
 
-    def test_one_definite_drop_needs_no_flag_and_the_manifest_has_no_new_key(self):
+    def test_one_definite_drop_needs_no_flag_and_only_the_retracted_list_is_new(self):
         self.many(8)
         self.src.run()
         shutil.move(os.path.join(self.src.out, "manyVid0000.meta.json"), os.path.join(self.src.s.root, "m.json"))
         r = self.src.run(now="2027-01-29T04:15:00-05:00")
         self.assertFalse(r["refused"])
         man = load(os.path.join(self.src.latest(), "manifest.json"))
-        self.assertEqual(set(man), {"format", "kind", "generation", "created_at", "files", "counts"})
+        self.assertEqual(set(man), {"format", "kind", "generation", "created_at", "files", "counts", "retracted"})
         self.assertEqual(len(man["files"]), 7)
 
     # MED: a transient state keeps the last published version
@@ -1200,6 +1200,191 @@ class Round3(unittest.TestCase):
         self.assertEqual({f: slurp(os.path.join(self.src.export_dir, f), "rb") for f in state}, state)
         self.assertIn("refused", load(os.path.join(self.src.export_dir, "unexportable.json")))
         self.assertIn("unexportable.json", ex.__doc__.split("Exit codes")[1])
+
+
+class Leftovers(unittest.TestCase):
+    """#209: what three review rounds left open in the exporter."""
+
+    def setUp(self):
+        self.src = Source()
+
+    def tearDown(self):
+        self.src.close()
+
+    many, move_meta, lose_latest, review, gens = (Round3.many, Round3.move_meta, Round3.lose_latest, Round3.review, Round3.gens)
+
+    def manifest(self):
+        return load(os.path.join(self.src.latest(), "manifest.json"))
+
+    def cli(self, *more, **env):
+        e = self.src.s.env(**{"ASSEMBLY": self.src.archive, "PIPELINE_COMMIT": COMMIT, **env})
+        return subprocess.run(self.src.s.sandboxed([sys.executable, os.path.join(HERE, "export_transcripts.py"), "--out",
+                                                    self.src.export_dir, *more]), env=e, capture_output=True, text=True, timeout=60)
+
+    # MED: importer and exporter count a big drop on the same basis
+    def test_the_manifest_names_every_drop_and_its_generation(self):
+        self.many(4)
+        self.src.run()
+        self.assertNotIn("retracted", self.manifest())
+        self.move_meta("manyVid0000")
+        two = self.src.run(now="2027-01-29T04:15:00-05:00")["generation"]
+        self.move_meta("manyVid0001")
+        three = self.src.run(now="2027-01-30T04:15:00-05:00")["generation"]
+        self.assertEqual(self.manifest()["retracted"], [{"source_id": "yt:manyVid0000", "generation": two},
+                                                        {"source_id": "yt:manyVid0001", "generation": three}])
+        self.assertNotIn("allow_mass_retract", self.manifest())
+        # a recording that comes back leaves the list
+        shutil.move(os.path.join(self.src.s.root, "manyVid0000.moved"), os.path.join(self.src.out, "manyVid0000.meta.json"))
+        self.src.run(now="2027-01-31T04:15:00-05:00")
+        self.assertEqual([x["source_id"] for x in self.manifest()["retracted"]], ["yt:manyVid0001"])
+
+    # MED: the pipeline folder needs its marker too
+    def test_an_unmarked_or_wrongly_marked_pipeline_folder_is_exit_2(self):
+        self.many(2)
+        self.src.run()
+        before = self.gens()
+        self.move_meta("manyVid0000")       # a stale copy that lacks one video
+        marker = os.path.join(self.src.s.diar, ".pipeline-folder")
+        for body in (None, "audio\n"):
+            os.rename(marker, marker + ".aside") if body is None else write(marker, body)
+            r = self.cli(PIPELINE_FAKE_NOW="2027-01-29T04:15:00-05:00")
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertIn("the pipeline folder", r.stderr)
+        self.assertEqual(self.gens(), before)
+
+    # MED: a reviewed date is checked against the title and the upload time
+    def video(self, vid, title, published, date="2027-01-10", **more):
+        self.src.senate(vid, title, date, "floor", "senate", 600, [one_turn()], published=epoch(published) if published else None,
+                        year=2027, **more)
+
+    def held(self, r):
+        return {p["id"]: p["reason"] for p in r["pending"]}
+
+    def test_a_reviewed_date_nothing_agrees_with_is_held(self):
+        self.video("typoYear001", "Senate Session 01/10/2027", "2027-01-11T18:00:00-05:00")
+        self.review("typoYear001", event_date="2025-01-10")
+        r = self.src.run()
+        self.assertEqual(r["exported"], [])
+        self.assertIn("the title says 2027-01-10 and it was uploaded on 2027-01-11", self.held(r)["typoYear001"])
+        self.review("typoYear001", event_date="2025-01-10", evidence_checked=True)
+        self.assertEqual(self.src.run()["exported"], ["yt:typoYear001"])
+
+    def test_a_correction_the_title_or_the_upload_agrees_with_works(self):
+        self.video("wrongTitle1", "Senate Session 01/10/2025", "2027-01-11T18:00:00-05:00", date="2025-01-10")   # the title is wrong
+        self.review("wrongTitle1", event_date="2027-01-10")
+        self.video("oldVideo001", "Senate Session 01/10/2025", "2027-01-11T18:00:00-05:00", date="2025-01-10")   # uploaded years later
+        self.review("oldVideo001", event_date="2025-01-10")
+        self.video("noEvidence1", "Senator remarks", None)
+        self.review("noEvidence1", event_date="2027-01-09")
+        r = self.src.run()
+        self.assertEqual(sorted(r["exported"]), ["yt:noEvidence1", "yt:oldVideo001", "yt:wrongTitle1"], r["pending"])
+        self.assertEqual(self.src.exported("yt:oldVideo001")["data_key"]["session_year"], 2025)
+
+    def test_a_reviewed_date_after_the_upload_is_never_right(self):
+        self.video("afterUp0001", "Senate Session 01/20/2027", "2027-01-11T18:00:00-05:00")
+        self.review("afterUp0001", event_date="2027-01-20", evidence_checked=True)
+        r = self.src.run()
+        self.assertEqual(r["exported"], [])
+        self.assertIn("9 days earlier", self.held(r)["afterUp0001"])
+
+    def test_a_conflicting_review_keeps_a_published_video(self):
+        self.video("pubTypo0001", "Senate Session 01/10/2027", "2027-01-11T18:00:00-05:00")
+        self.src.run()
+        self.review("pubTypo0001", event_date="2025-01-10")
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertEqual([k["source_id"] for k in r["kept"]], ["yt:pubTypo0001"])
+        self.assertEqual(r["retracted"], [])
+
+    def test_a_clips_reviewed_date_is_checked_against_its_listing_and_title(self):
+        words = [{"s": 0, "e": 2, "w": "Good", "p": 1}, {"s": 2, "e": 4, "w": "morning.", "p": 1}]
+        self.src.assembly(970050, "1-12-27 Assembly Session", "2027-01-14", "sessions", 6, 600, words)
+        self.review("asm-970050", event_date="2025-01-12")
+        self.assertIn("the title says 2027-01-12 and the video host lists it on 2027-01-14", self.held(self.src.run())["asm-970050"])
+        self.review("asm-970050", event_date="2027-01-12")
+        self.assertEqual(self.src.run()["exported"], ["granicus:970050"])
+
+    def test_a_stream_announced_before_the_meeting_is_not_held(self):
+        self.video("liveStream1", "Senate Session 01/10/2027", "2027-01-04T09:00:00-05:00")
+        p = os.path.join(self.src.s.year_dir(2027), "liveStream1.info.json")
+        self.assertIn("after the upload", self.held(self.src.run())["liveStream1"])
+        write(p, {**load(p), "release_timestamp": epoch("2027-01-10T11:00:00-05:00")})
+        self.assertEqual(self.src.run()["exported"], ["yt:liveStream1"])
+
+    # LOWs
+    def test_a_lost_latest_is_written_again_when_nothing_changed(self):
+        self.many(2)
+        gen = self.src.run()["generation"]
+        self.lose_latest()
+        self.assertIsNone(self.src.run(now="2027-01-29T04:15:00-05:00")["generation"])
+        self.assertEqual(slurp(os.path.join(self.src.export_dir, "LATEST")).strip(), gen)
+        self.assertNotIn("LATEST", self.src.run(now="2027-01-30T04:15:00-05:00")["baseline"].replace("(LATEST)", ""))
+
+    def test_a_crash_around_the_first_generation_needs_no_rebuild(self):
+        self.many(2)
+        real, seen = os.rename, []
+
+        def crash(a, b):
+            if os.path.basename(b).startswith("mt-") and not seen:
+                seen.append(b)
+                self.assertTrue(os.path.exists(os.path.join(self.src.export_dir, "sittings.json")), "the ordinals are saved first")
+                raise KeyboardInterrupt
+            real(a, b)
+        os.rename = crash
+        try:
+            with self.assertRaises(KeyboardInterrupt):
+                self.src.run()
+        finally:
+            os.rename = real
+        self.assertEqual(self.gens(), [])
+        self.assertEqual(len(self.src.run()["exported"]), 2)
+
+    def test_an_unknown_baseline_with_the_flag_keeps_transient_records(self):
+        self.many(3)
+        self.src.run()
+        last = self.src.latest()
+        body = slurp(os.path.join(last, "yt_manyVid0000.machine-transcript.json"))
+        write(os.path.join(last, "manifest.json"), "{broken")
+        for v in ("manyVid0000", "manyVid0001"):
+            os.rename(os.path.join(self.src.out, "done", v), os.path.join(self.src.s.root, v + ".done"))
+        write(os.path.join(last, "yt_manyVid0001.machine-transcript.json"), body)     # not that recording: never kept
+        r = self.src.run(now="2027-01-29T04:15:00-05:00", allow_mass_retract=True)
+        self.assertEqual([k["source_id"] for k in r["kept"]], ["yt:manyVid0000"])
+        self.assertEqual(slurp(os.path.join(self.src.latest(), "yt_manyVid0000.machine-transcript.json")), body)
+        self.assertEqual([f["name"] for f in self.manifest()["files"]],
+                         [f"yt_manyVid000{k}.machine-transcript.json" for k in (0, 2)])
+
+    def test_an_unknown_baseline_never_brings_back_a_retracted_record(self):
+        self.many(3)
+        self.src.run()
+        self.move_meta("manyVid0000")
+        two = self.src.run(now="2027-01-29T04:15:00-05:00")["generation"]
+        shutil.move(os.path.join(self.src.s.root, "manyVid0000.moved"), os.path.join(self.src.out, "manyVid0000.meta.json"))
+        os.rename(os.path.join(self.src.out, "done", "manyVid0000"), os.path.join(self.src.s.root, "x.done"))
+        self.lose_latest()
+        write(os.path.join(self.src.export_dir, self.gens()[0], "manifest.json"), "{broken")
+        r = self.src.run(now="2027-01-30T04:15:00-05:00", allow_mass_retract=True)
+        self.assertEqual(r["kept"], [])
+        self.assertEqual(self.manifest()["retracted"], [{"source_id": "yt:manyVid0000", "generation": two}])
+
+    def test_all_kept_says_so(self):
+        self.many(2)
+        self.src.run()
+        for v in ("manyVid0000", "manyVid0001"):
+            os.rename(os.path.join(self.src.out, "done", v), os.path.join(self.src.s.root, v + ".done"))
+        r = self.cli()
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        self.assertIn("the last published version of 2 stays", r.stdout)
+        self.assertNotIn("nothing could be exported", r.stdout)
+
+    def test_editing_a_date_review_file_does_not_hold_the_video(self):
+        self.video("reviewed001", "Senator remarks", "2027-01-11T18:00:00-05:00", date_source="upload")
+        self.review("reviewed001", event_date="2027-01-10")
+        self.src.rewrite_meta("reviewed001")     # run_all.py lists the review file in the manifest
+        self.assertIn("reviewed001.date-review.json", slurp(os.path.join(self.src.out, "reviewed001.manifest.json")))
+        self.review("reviewed001", event_date="2027-01-09", note="a longer note than before, after a second look")
+        r = self.src.run()
+        self.assertEqual(r["exported"], ["yt:reviewed001"], r["pending"])
+        self.assertEqual(self.src.exported("yt:reviewed001")["data_key"]["event_date"], "2027-01-09")
 
 
 class PublicHygiene(unittest.TestCase):

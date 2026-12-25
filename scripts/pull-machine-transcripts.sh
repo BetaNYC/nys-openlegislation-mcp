@@ -4,7 +4,8 @@
 # Load BetaNYC's newest machine transcripts into a corpus being built (#192). They are published
 # as `mt-YYYY-MM-DD-<sha7>` data releases on this public repository, so this needs no API key.
 #
-#   1. Ask the GitHub API for the newest published, non-draft release with an mt-* tag.
+#   1. Ask the GitHub API for the newest published, non-draft release with an mt-* tag. Every page
+#      is read: corpus-* releases come several times a day, so the newest mt-* can be far down.
 #   2. Download machine-transcripts.tar.gz and machine-transcripts.tar.gz.sha256; check the SHA-256.
 #   3. Untar into a temporary folder: one folder, named as the tag (the generation).
 #   4. Run scripts/import-machine-transcripts.js on it. The importer checks every file against the
@@ -66,18 +67,25 @@ if [ -n "$FROM_DIR" ]; then
 else
   auth=()
   if [ -n "${GITHUB_TOKEN:-}" ]; then auth=(-H "Authorization: Bearer $GITHUB_TOKEN"); fi
-  curl -fsSL --connect-timeout 20 --max-time 300 --retry 3 --retry-delay 5 -H "Accept: application/vnd.github+json" \
-    -H "X-GitHub-Api-Version: 2022-11-28" -H "User-Agent: $AGENT" ${auth[@]+"${auth[@]}"} \
-    -o "$STAGE/releases.json" "https://api.github.com/repos/$REPO/releases?per_page=100" \
-    || die 6 "could not list the releases of github.com/$REPO"
+  pages=()
+  while :; do
+    pages+=("$STAGE/releases-$((${#pages[@]} + 1)).json")
+    curl -fsSL --connect-timeout 20 --max-time 300 --retry 3 --retry-delay 5 -H "Accept: application/vnd.github+json" \
+      -H "X-GitHub-Api-Version: 2022-11-28" -H "User-Agent: $AGENT" ${auth[@]+"${auth[@]}"} \
+      -o "${pages[${#pages[@]} - 1]}" "https://api.github.com/repos/$REPO/releases?per_page=100&page=${#pages[@]}" \
+      || die 6 "could not list the releases of github.com/$REPO"
+    n="$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).length' "${pages[${#pages[@]} - 1]}")" \
+      || die 6 "could not read the release list of github.com/$REPO"
+    if [ "$n" != 100 ]; then break; fi
+  done
   PICK="$(node -e '
-    const [file, name] = process.argv.slice(1);
-    const all = JSON.parse(require("fs").readFileSync(file, "utf8"));
+    const [name, ...files] = process.argv.slice(1);
+    const all = files.flatMap((f) => JSON.parse(require("fs").readFileSync(f, "utf8")));
     const url = (r, n) => (r.assets ?? []).find((a) => a.name === n)?.browser_download_url;
     const r = all.filter((x) => !x.draft && !x.prerelease && /^mt-\d{4}-\d{2}-\d{2}-[0-9a-f]{7}(-\d+)?$/.test(x.tag_name))
       .sort((a, b) => b.published_at.localeCompare(a.published_at))[0];
     if (r) console.log([r.tag_name, url(r, name) ?? "-", url(r, name + ".sha256") ?? "-"].join("\n"));
-  ' "$STAGE/releases.json" "$NAME")" || die 6 "could not read the release list of github.com/$REPO"
+  ' "$NAME" "${pages[@]}")" || die 6 "could not read the release list of github.com/$REPO"
   if [ -z "$PICK" ]; then log "no mt-* release in github.com/$REPO; nothing to import"; exit 0; fi
   { read -r TAG; read -r URL; read -r SHA_URL; } <<< "$PICK"
   if [ "$URL" = "-" ] || [ "$SHA_URL" = "-" ]; then die 3 "release $TAG has no $NAME with its .sha256"; fi

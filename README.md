@@ -416,6 +416,8 @@ The next `pull-corpus.sh` moves forward again to the newest release (it reuses t
 
 After an approved deploy, read the new release back and, on a mismatch, roll the server version and the corpus back together: [docs/runbooks/corpus-read-back-and-rollback.md](docs/runbooks/corpus-read-back-and-rollback.md). `npm run rehearse` runs the whole path offline first (see [Tests](#tests)).
 
+New machine transcripts and Assembly captions become `mt-*` and `cap-*` data releases with `scripts/publish-media-data.js`, a nightly job on the machine that holds the videos. It is a dry run until a person adds `--publish`: [docs/runbooks/publish-media-data.md](docs/runbooks/publish-media-data.md).
+
 Every January (the new Legislature on Jan 1 of an odd year, its second year on Jan 1 of an even year), follow [docs/runbooks/legislature-rollover.md](docs/runbooks/legislature-rollover.md): the Jan 1 check, two scheduled runs before relying on capture, the first-session-day morning check, the preflights and the revision check (`pipeline/common/revision_check.py`). `npm run rehearse:rollover` rehearses it offline first.
 
 ### Roster snapshots (reviewed by a person)

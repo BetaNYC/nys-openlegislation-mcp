@@ -164,9 +164,25 @@ export function billNumberQuery(chamberLetter: "S" | "A", number: string): strin
  * "3", "30" and "3rd" behind it are "third reading". The same after a bare letter: "s 46 49" is
  * S4649, "Senate Bill 12. 80B" is S1280B, "S-7-8-4-3" S7843 and "A1-98" A198 (never "S1-2025", a year).
  */
-const hideBroken = (text: string): string =>
+export const hideBroken = (text: string): string =>
   text.replace(/\b((?:Senate|Assembly)\s+(?:(?:Bill|Print)(?:\s+(?:Number|No\.?))?|Number|No\.?)\s+)(?=\d{1,2}(?:(?:,?\s+(?!3(?:0|rd)?\b)|\s*,|-(?!(?:19|20)\d\d))\d|\.\s+\d{2,3}(?:[A-Z]\b|\s+by\b)))/gi, "$1#")
     .replace(/(?<![\w'\u2019])([SA](?:\s*[.-]\s*|\s+)?)(?=\d{1,2}(?:\s+(?!3(?:0|rd)?\b)|-)\d{1,3}(?!\d|[.,]\d))/gi, "$1#");
+
+/**
+ * On the Assembly floor the clerk reads a resolution as "Assembly number 541, Ms. Rajkumar,
+ * legislative resolution memorializing Governor ...": resolution K541, never bill A541 (found on
+ * 700 of 2,395 matches in the 2025 and 2026 captions, #183). This hides such a number from the
+ * match. A bill is read with "an act", its Rules Report or its calendar number. `next`: the text
+ * after this segment, where the word can fall.
+ */
+export function hideResolutions(text: string, next = ""): string {
+  const all = `${text} ${next}`;
+  return text.replace(/\b((?:Senate|Assembly)\s+(?:(?:Number|No\.?)\s+)?)(\d{1,5})(?=[A-Z]?\b)/gi, (m, words, _number, at) => {
+    // What the clerk says of this number: up to the next one read, "an act", or a change of speaker.
+    const rest = all.slice(at + m.length, at + m.length + 260).split(/\ban act\b|\bRules Report\b|\bcalendar\b|\b(?:Senate|Assembly)\s+(?:Number\s+)?\d|>>/i)[0];
+    return /\bresolution|memoriali|\bproclaim|\bRules,? at the request\b/i.test(rest) ? `${words}#` : m;
+  });
+}
 
 export type BillName = { chamber: "S" | "A"; number: string };
 
@@ -212,8 +228,9 @@ export function machineBillMentions(chamberLetter: "S" | "A", number: string, se
       // Each segment is read by itself; a year in the segment before or after counts only when it
       // attaches right at the mention (#177 review, round 3).
       const read = (n: BillName) => {
-        const status = segmentMention(text(prev), hideBroken(text(s)), text(next), n.chamber, n.number, session);
-        return status ?? (segmentMention(text(prev), text(s), text(next), n.chamber, n.number, session) && "possible");
+        const own = h.source_id.startsWith("granicus:") ? hideResolutions(text(s), text(next)) : text(s);
+        const status = segmentMention(text(prev), hideBroken(own), text(next), n.chamber, n.number, session);
+        return status ?? (segmentMention(text(prev), own, text(next), n.chamber, n.number, session) && "possible");
       };
       let status = read(names[0]);
       const twin = status === "confirmed" ? undefined : twins.find((n) => read(n) === "confirmed");

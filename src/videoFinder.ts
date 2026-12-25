@@ -17,7 +17,8 @@
  *   day, the hearing search `date:YYYY-MM-DD` on /hearings/{year}/search (search_api.html).
  * - Assembly: BetaNYC's copy of nyassembly.gov (votes, agendas, hearings with Granicus links,
  *   floor calendars, session days) and the floor transcript links with time-stamped Granicus video
- *   links from bill pages (#97). Granicus disallows robots: links only, built from data we hold.
+ *   links from bill pages (#97), and the Assembly's index of its floor video (#183,
+ *   assemblyCaptions.ts). Links only, built from data we hold: this server never asks Granicus.
  * - Senate video: none in the API. Off-by-default YouTube candidates (senateVideo.ts).
  * - Senate floor moments (#155): each floor day's transcript text (the local copy's, else GET
  *   /transcripts/{dateTime} with a key, at most MOMENT_LIVE_READS a call), cut into the blocks
@@ -46,6 +47,7 @@ import { billNumber, findSenate, passagesIn, confirmedHighlights, usedLive, used
 import { senateVideoCandidates, senateVideoEnabled } from "./senateVideo.js";
 import { blocksFor, printsToFind, type FloorBlock } from "./floorBlocks.js";
 import { failure } from "./coverage.js";
+import { assemblyVideosOn, indexMoments } from "./assemblyCaptions.js";
 
 export type Chamber = "senate" | "assembly";
 export type EventKind = "floor_session" | "committee_meeting" | "public_hearing";
@@ -102,11 +104,11 @@ export const ASSEMBLY_COMMITTEE_VIDEO_WHERE =
   "This server keeps no link to a single committee meeting's video.";
 export const NO_COMMITTEE_TRANSCRIPT = "No transcript: neither chamber publishes transcripts of committee meetings.";
 export const ASSEMBLY_HEARINGS_NOTE =
-  "Assembly public hearings are matched to a bill only through a Senate transcript of a joint hearing: " +
-  "Assembly hearing transcripts are not published online. find_video_by_date lists a day's hearings with their video.";
+  "Assembly public hearings are matched to a bill only through a Senate transcript of a joint hearing or the Assembly's video " +
+  "captions (assembly_captions): Assembly hearing transcripts are not published online. find_video_by_date lists a day's hearings with their video.";
 export const VIDEO_RULES_NOTE =
-  "Video is linked, never fetched or downloaded. Assembly video is hosted on Granicus, which disallows robots, so " +
-  "its links come only from nyassembly.gov pages BetaNYC read. Senate Rule XV limits reuse of Senate footage.";
+  "Video is linked; this server never fetches it. Assembly links come from nyassembly.gov pages BetaNYC read and from the " +
+  "Assembly's index of its video (topic assembly-captions). Senate Rule XV limits reuse of Senate footage.";
 
 /** The bill's nyassembly.gov page with its Chamber Video/Transcript section (the URL form
  * scripts/assembly/parse/bill.js builds and BetaNYC's reader reads). */
@@ -128,6 +130,8 @@ export function wholeClip(url: string): string | null {
     return null;
   }
 }
+
+const clipId = (url: string) => /[?&]clip_id=(\d+)/.exec(url)?.[1];
 
 // ─── Actions ─────────────────────────────────────────────────────────────────
 
@@ -308,7 +312,7 @@ export type BillVideoAnswer = {
   twins: string[];
   events: VideoEvent[];
   notes: string[];
-  sources: { live: boolean; localCopy: boolean; localTypes: LocalType[]; assemblySite: string | null; assemblyTranscripts: string | null; youtube: boolean };
+  sources: { live: boolean; localCopy: boolean; localTypes: LocalType[]; assemblySite: string | null; assemblyTranscripts: string | null; youtube: boolean; assemblyIndex: boolean };
 };
 
 type Obj = Record<string, any>;
@@ -581,6 +585,16 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
     if (m.source === "bill-page" && m.videoUrl) add(e.video, { url: m.videoUrl, starts_at: m.videoOffset });
     if (m.source === "bill-page") add(e.what_happened, "Taken up on the floor (the bill's Chamber Video/Transcript list)");
   }
+  // The Assembly's own index of its floor video (#183): a link that opens where the bill is taken
+  // up, under its own print or the other house's. A bill page's link to the same point is not repeated.
+  const twins = [...new Set(printsToFind(b).map((p) => billNumber(p)).filter((p) => p && p.chamber !== bill.chamber).map((p) => p!.base))];
+  const points = (await indexMoments([bill, ...twins.map((t) => billNumber(t)!)], session)) ?? [];
+  const metaId = (url: string) => /[?&]meta_id=(\d+)/.exec(url)?.[1];
+  for (const m of points) {
+    const e = ev.get({ date: m.date, chamber: "assembly", kind: "floor_session" });
+    add(e.what_happened, `In the Assembly's index of its floor video as ${m.title}`);
+    add(e.video, { url: m.url, starts_at: m.offset, title: m.title }, (v) => metaId(v.url) === metaId(m.url));
+  }
   if (bill.chamber === "A" || asm?.read || mentions.length) notes.push(ASSEMBLY_HEARINGS_NOTE);
 
   const events = ev.all();
@@ -588,8 +602,7 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
   if (events.length === 0) notes.push("No committee meeting, floor session or hearing for this bill was found in any source this server has.");
   const siteAsOf = oldest([await partDate("agendas"), asm?.read?.read_at ?? null]);
   const asmTranscripts = mentions.length ? mentions.map((m) => m.date).sort().slice(-1)[0] : null;
-  const twins = [...new Set(printsToFind(b).map((p) => billNumber(p)).filter((p) => p && p.chamber !== bill.chamber).map((p) => p!.base))];
-  return { printNo, session, twins, events, notes, sources: { live, localCopy: localUsed.size > 0, localTypes: [...localUsed], assemblySite: siteAsOf, assemblyTranscripts: asmTranscripts, youtube: usedYoutube } };
+  return { printNo, session, twins, events, notes, sources: { live, localCopy: localUsed.size > 0, localTypes: [...localUsed], assemblySite: siteAsOf, assemblyTranscripts: asmTranscripts, youtube: usedYoutube, assemblyIndex: points.length > 0 } };
 }
 
 /** Senate floor transcripts for some days (#202): the local list's rows for the days it has,
@@ -788,6 +801,12 @@ export async function findVideoByDate(apiKey: ApiKey, date: string, chamber?: Ch
       const e = ev.get({ date, chamber: "assembly", kind: "floor_session" });
       add(e.what_happened, `Assembly floor calendar ${c.label ?? c.number ?? ""}`.trim());
       if (c.sourceUrl) add(e.record, { what: "floor calendar on nyassembly.gov", url: String(c.sourceUrl) });
+    }
+    // The day's floor video itself (#183), when no bill page gave a link to that clip.
+    for (const v of (await assemblyVideosOn(date, "assembly", "floor_session"))?.items ?? []) {
+      const e = ev.get({ date, chamber: "assembly", kind: "floor_session" });
+      add(e.what_happened, `Assembly floor video: ${v.title}`);
+      add(e.video, { url: v.url, title: v.title }, (x) => clipId(x.url) === clipId(v.url));
     }
   }
 

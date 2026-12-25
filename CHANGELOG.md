@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The Assembly's own video captions and video index, from 2025 on** (#183). `find_bill_video` gives
+  an Assembly floor session a link that opens where the bill is taken up, from the Assembly's index of
+  its video, and lists passages of the Assembly's captions that name the bill, hearings included, in a
+  new `assembly_captions` field. `find_video_by_date` lists the day's Assembly videos with the bills
+  taken up and their times. `scripts/export-assembly-captions.js` and `scripts/import-assembly-captions.js`
+  move them from the video archive to the corpus; `corpus-build.yml` loads the newest `cap-*` release.
+  New `about_data` topic `assembly-captions`; corpus schema version 5. See `docs/assembly-captions.md`.
 - **Corpus build: load Assembly bill pages read on another machine** (#227).
   `scripts/load-assembly-pages.js` puts saved nyassembly.gov bill pages into the corpus through the
   same parser and writer the nightly build uses, and `corpus-build.yml` takes them from an
@@ -27,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dates, is refused with one line on stderr, and the server goes on with the file it has.
 
 ### Fixed
+
+- **A resolution read on the Assembly floor is no longer taken for a bill** (#183). The clerk reads
+  resolution K541 as "Assembly number 541"; machine transcripts of Assembly video listed it under A541.
 
 - **about_data: machine transcripts start in 2025, not 2027** (#192). `about_data` and `data.json`
   said they start 2027-01-01. The first recording is from January 8, 2025.

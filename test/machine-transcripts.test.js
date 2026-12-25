@@ -211,7 +211,7 @@ function exportDir() {
 const cli = (argv) => spawnSync(process.execPath, [join(ROOT, "scripts", "import-machine-transcripts.js"), ...argv], { encoding: "utf8", env: { PATH: process.env.PATH, TZ: "UTC" } });
 
 test("the schema version is bumped once for the machine-transcript tables and lane D's quarantine table", () => {
-  assert.equal(SCHEMA_VERSION, 4);
+  assert.equal(SCHEMA_VERSION, 5);
   const text = readFileSync(join(ROOT, "scripts", "lib", "corpus-schema.js"), "utf8");
   assert.match(text, /4\s+.*machine_transcripts/s);
   assert.match(text, /assembly_transcript_link_quarantine/);

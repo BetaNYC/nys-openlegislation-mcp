@@ -139,6 +139,7 @@ import {
 } from "./billDiscussion.js";
 import { findBillVideo, findVideoByDate, NO_SENATE_VIDEO_LINK, SENATE_VIDEO_IN_MACHINE, SENATE_VIDEO_WHERE, VIDEO_RULES_NOTE, type VideoEvent, type LocalType } from "./videoFinder.js";
 import { FINDER_KIND, machineBillMentions, machineCountLine, machineImportedAt, machineNote, machinePossibleLine, machineSourceLine, machineTranscriptsOn, type MachineItem } from "./machineTranscripts.js";
+import { assemblyVideosOn, captionMentions, captionsCountLine, captionsImportedAt, captionsNote, captionsSourceLine, shrinkCaptions, type CaptionList } from "./assemblyCaptions.js";
 import { YOUTUBE_SOURCE_LINE } from "./senateVideo.js";
 import { findRemarks } from "./remarks.js";
 import { seatsIn, senateCommittees, billCounts, assemblyParts } from "./memberProfile.js";
@@ -1158,7 +1159,9 @@ async function callToolUncapped(
         }
         const r = await findBillVideo(apiKey, print_no, session_year ?? currentSessionYear());
         const b = billNumber(print_no)!;
-        const m = await machineBillMentions(b.chamber, b.number, r.session, r.twins.map((t) => billNumber(t)!));
+        const twins = r.twins.map((t) => billNumber(t)!);
+        const m = await machineBillMentions(b.chamber, b.number, r.session, twins);
+        const captions = (await captionMentions([b, ...twins], r.session)) ?? undefined;
         // A bill with more events than one answer holds is given in parts, each naming the offset
         // of the next, so no event is out of reach (S6995 had 23 events and showed 22).
         const from = offset ?? 0;
@@ -1171,7 +1174,7 @@ async function callToolUncapped(
               ? [`Showing events ${from + 1}–${last} of ${total}, oldest first.${last < total ? ` For the next ones, call find_bill_video again with offset ${last}.` : ""}`]
               : [];
           return videoAnswer({ printNo: r.printNo, session: r.session, events: r.events.slice(from, last), notes: [...paged, ...r.notes] }, r.sources, m?.items ?? [], m?.more ?? 0,
-            { kind: "bill", possible: m?.possible ?? [], possibleMore: m?.possibleMore ?? 0 });
+            { kind: "bill", possible: m?.possible ?? [], possibleMore: m?.possibleMore ?? 0, captions });
         };
         const textOf = (a: CallToolResult) => (a.content[0] as { text: string }).text;
         // Later events have a next page and recordings do not, so events give way first: a part fits
@@ -1202,7 +1205,8 @@ async function callToolUncapped(
         }, args);
         const r = await findVideoByDate(apiKey, date, chamber, kind);
         const machine = (await machineTranscriptsOn(r.date, chamber, kind)) ?? [];
-        return videoAnswer({ date: r.date, inSession: r.inSession, events: r.events, notes: r.notes }, r.sources, machine, 0, { kind: "date" });
+        const captions = (await assemblyVideosOn(r.date, chamber, kind)) ?? undefined;
+        return videoAnswer({ date: r.date, inSession: r.inSession, events: r.events, notes: r.notes }, r.sources, machine, 0, { kind: "date", captions });
       }
 
       // ── Updates ─────────────────────────────────────────────────────────────
@@ -1512,12 +1516,13 @@ const LOCAL_TYPE_LABEL: Record<LocalType, string> = {
  * link in the answer has its source named. */
 async function videoAnswer(
   payload: { events: VideoEvent[]; notes: string[] } & Record<string, unknown>,
-  src: { live: boolean; localCopy: boolean; localTypes?: LocalType[]; assemblySite: string | null; assemblyTranscripts?: string | null; youtube: boolean },
+  src: { live: boolean; localCopy: boolean; localTypes?: LocalType[]; assemblySite: string | null; assemblyTranscripts?: string | null; youtube: boolean; assemblyIndex?: boolean },
   machine: MachineItem[] = [],
   machineMore = 0,
-  opts: { kind: "bill" | "date"; possible?: MachineItem[]; possibleMore?: number } = { kind: "bill" }
+  opts: { kind: "bill" | "date"; possible?: MachineItem[]; possibleMore?: number; captions?: CaptionList } = { kind: "bill" }
 ): Promise<CallToolResult> {
   const kind = opts.kind;
+  const captions = opts.captions?.items.length ? opts.captions : null;
   const possible = opts.possible ?? [];
   const possibleMore = opts.possibleMore ?? 0;
   const lines: string[] = [];
@@ -1541,14 +1546,16 @@ async function videoAnswer(
   if (src.youtube) lines.push(YOUTUBE_SOURCE_LINE);
   // Machine transcripts (#199): their own field and their own source line, never inside the events.
   if (machine.length || possible.length) lines.push(machineSourceLine(await machineImportedAt()));
+  // The Assembly's captions and video index (#183): published by the Assembly, never called machine transcripts.
+  if (captions || src.assemblyIndex) lines.push(captionsSourceLine(await captionsImportedAt()));
   if (lines.length === 0) lines.push("Sources: none of this server's sources had anything for this question.");
-  if (!machine.length && !possible.length) {
+  if (!machine.length && !possible.length && !captions) {
     lines.push(CAVEAT);
     const body = { ...payload, betanyc: { video: VIDEO_RULES_NOTE } };
     return { content: [{ type: "text", text: `${JSON.stringify(body, null, 2)}${FOOTER_SEP}${lines.join("\n")}` }] };
   }
   // An absence sentence never sits beside machine-transcript matches (#177 review, round 2).
-  const notes = payload.notes.map((n) => machineAwareNote(n, machine.length > 0));
+  const notes = payload.notes.map((n) => (machine.length || possible.length ? machineAwareNote(n, machine.length > 0) : captionAwareNote(n)));
   // Over the size budget, passages are cut first, then recordings (counted as "more"), so the
   // "N more recordings" note always survives (#177 review, round 2); it is in the footer too.
   const shrink = (items: MachineItem[], chars: number, per: number): MachineItem[] => items.map((it) => it.passages
@@ -1556,8 +1563,10 @@ async function videoAnswer(
     : it);
   // The count lines are in the footer, which the size backstop (capAnswer) never cuts, so a cut
   // body still says how many recordings there are (#177 review, round 3).
+  let caps = captions;
   const build = (items: MachineItem[], more: number, maybe: MachineItem[], maybeMore: number): string => {
     const counts = [
+      ...(caps ? [captionsCountLine(caps, kind)] : []),
       ...(items.length + more > 0 ? [machineCountLine(items.length, more, kind)] : []),
       ...(maybe.length + maybeMore > 0 ? [machinePossibleLine(maybe.length, maybeMore)] : []),
     ];
@@ -1566,11 +1575,22 @@ async function videoAnswer(
       ...payload, events: payload.events.map((e) => withMachineVideo(e, items)), notes,
       ...(items.length || more ? { machine_transcripts: items } : {}),
       ...(maybe.length || maybeMore ? { machine_transcripts_possible: maybe } : {}),
-      betanyc: { video: VIDEO_RULES_NOTE, machine_transcripts: machineNote(items, more, kind) },
+      ...(caps ? { assembly_captions: caps.items } : {}),
+      betanyc: {
+        video: VIDEO_RULES_NOTE,
+        ...(items.length + more + maybe.length + maybeMore > 0 ? { machine_transcripts: machineNote(items, more, kind) } : {}),
+        ...(caps ? { assembly_captions: captionsNote(caps) } : {}),
+      },
     };
     return `${JSON.stringify(body, null, 2)}${FOOTER_SEP}${foot.join("\n")}`;
   };
   let text = build(machine, machineMore, possible, possibleMore);
+  // The captions give way first, one step at a time, so what the answer held before them stays whole.
+  for (const [videos, per, chars, bills] of [[8, 1, 300, 40], [8, 1, 160, 20], [5, 1, 120, 10], [3, 1, 120, 10], [1, 1, 120, 5]] as const) {
+    if (!captions || byteLength(text) <= ANSWER_BUDGET) break;
+    caps = shrinkCaptions(captions, videos, per, chars, bills);
+    text = build(machine, machineMore, possible, possibleMore);
+  }
   for (const [chars, per] of [[400, 3], [400, 1], [200, 1], [100, 1]] as const) {
     if (byteLength(text) <= ANSWER_BUDGET) break;
     text = build(shrink(machine, chars, per), machineMore, shrink(possible, chars, per), possibleMore);
@@ -1614,6 +1634,16 @@ function machineAwareNote(n: string, confirmed: boolean): string {
       .replace(/\.$/, "; machine transcripts (speech recognition from video, not official records) exist for it: see machine_transcripts.");
   }
   return n;
+}
+
+/** The same when only the Assembly's captions, or its list of a day's videos, had something. */
+function captionAwareNote(n: string): string {
+  if (/^No committee meeting, floor session or hearing for this bill was found in any source this server has\.$/.test(n)) {
+    return "No committee meeting, floor session or hearing for this bill was found in the official records this server has; the Assembly's video captions (not an official transcript) name it: see assembly_captions.";
+  }
+  return /^Nothing found for this day/.test(n)
+    ? n.replace(/^Nothing found for this day( in any source this server has)?/, "No official record of this day was found$1").replace(/\.$/, "; the Assembly has video of it: see assembly_captions.")
+    : n;
 }
 
 const API = "The Open Legislation API";

@@ -48,7 +48,7 @@ test("every tool says where its data comes from, so a new tool cannot ship unexp
 
 test("eight sources: the Senate's official records twice (shared module 1.4.0), the State's district shapes (#102), COELIG's lobbying registrations (#101), nyassembly.gov bill pages (#95, #96), the Assembly's floor transcripts (#97), BetaNYC's copy of nyassembly.gov's committee and schedule pages (#98) and BetaNYC's machine transcripts (#199)", async () => {
   const { body } = await ask({});
-  assert.deepEqual(body.topics, ["live", "corpus", "districts", "lobbying", "nyassembly", "assembly-transcripts", "assembly-site", "machine-transcripts"]);
+  assert.deepEqual(body.topics, ["live", "corpus", "districts", "lobbying", "nyassembly", "assembly-transcripts", "assembly-site", "assembly-captions", "machine-transcripts"]);
   // #199: made by BetaNYC, never official.
   const mt = one(body, "machine-transcripts");
   assert.equal(mt.publisher, "BetaNYC");
@@ -71,7 +71,7 @@ test("eight sources: the Senate's official records twice (shared module 1.4.0), 
   assert.equal(asm.official, true);
   assert.equal(asm.figures_official, false);
   assert.deepEqual(asm.changed_by_betanyc.steps, ["reshaped", "fields-removed"]);
-  for (const s of body.sources.filter((x) => !["districts", "lobbying", "nyassembly", "assembly-transcripts", "assembly-site", "machine-transcripts"].includes(x.topic))) {
+  for (const s of body.sources.filter((x) => !["districts", "lobbying", "nyassembly", "assembly-transcripts", "assembly-site", "assembly-captions", "machine-transcripts"].includes(x.topic))) {
     assert.equal(s.publisher, "New York State Senate", s.topic);
     assert.equal(s.source_url, "https://legislation.nysenate.gov/static/docs/html/index.html", s.topic);
     assert.equal(s.official, true, s.topic);

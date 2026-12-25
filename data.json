@@ -152,6 +152,39 @@
       ]
     },
     {
+      "@id": "https://nystateassembly.granicus.com/ViewPublisher.php?view_id=7",
+      "@type": "Dataset",
+      "title": "New York State Assembly video archive (Granicus)",
+      "description": "New York State Assembly video archive (Granicus), published by New York State Assembly.",
+      "identifier": "https://nystateassembly.granicus.com/ViewPublisher.php?view_id=7",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "New York State Assembly",
+        "hasEmail": "mailto:webmaster@nyassembly.gov"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "New York State Assembly",
+        "@id": "https://nyassembly.gov/"
+      },
+      "landingPage": {
+        "@type": "Document",
+        "title": "New York State Assembly video archive (Granicus)",
+        "accessURL": "https://nystateassembly.granicus.com/ViewPublisher.php?view_id=7"
+      },
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://nystateassembly.granicus.com/ViewPublisher.php?view_id=7"
+        }
+      ],
+      "accrualPeriodicity": "irregular",
+      "rights": [
+        "License: None stated by the publisher"
+      ]
+    },
+    {
       "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/main/docs/machine-transcripts.md",
       "@type": "Dataset",
       "title": "BetaNYC machine transcripts (speech recognition of the Legislature's video)",
@@ -831,6 +864,102 @@
         "Credit: Source: New York State Assembly, nyassembly.gov."
       ],
       "scopeNote": "Known gap: The site shows only what is current: today's committees and rosters, the agendas and floor calendars posted now, the hearings coming up. BetaNYC's copy has history only from the day it started reading, and only what was posted while it read. Known gap: Committee pages give a chair and members only: no party, vice chair or ranking member. Known gap: The joint public hearing calendar lists a Senate hearing only when the Senate puts it there; Senate-only hearings may be missing. Known gap: Subcommittee rosters are read monthly, and some list no chair; legislative commissions and task forces are listed without rosters. Known gap: The session calendar is the one the site shows (in December 2026, the 2027 session); earlier years are not on it. Caveat: Collected and reshaped by BetaNYC; nyassembly.gov is the official record. Check anything important there. Caveat: Each answer says when that part of the site was last read. Between reads the site may have changed. Caveat: For the Assembly, list_committees and get_committee answer from this copy only for the session it was read in; for an earlier session they say the API has no Assembly committees."
+    },
+    {
+      "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#assembly-captions",
+      "@type": "Dataset",
+      "title": "Assembly video captions and video index, local copy (NYS Open Legislation MCP server)",
+      "description": "The live captions the New York State Assembly publishes with its video of floor sessions, public hearings and joint meetings, and its index of each video: titled points, such as a bill's print number or a speaker's name, each with its second. find_bill_video gives the time-stamped link where the index lists a bill on the floor, and the passages of captions that name a bill; find_video_by_date lists a day's Assembly videos and the bills in their index. Captions are typed while people speak: they can mishear or miss words, numbers and names, and they are not an official transcript.",
+      "identifier": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#assembly-captions",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "BetaNYC (serves this dataset; report errors in the data to BetaNYC: https://github.com/BetaNYC/nys-openlegislation-mcp/issues; errors in the original records to New York State Assembly: https://nyassembly.gov/)",
+        "hasEmail": "mailto:lab@beta.nyc"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.beta.nyc/",
+        "name": "BetaNYC",
+        "subOrganizationOf": [
+          {
+            "@type": "Organization",
+            "name": "Fund for the City of New York"
+          }
+        ]
+      },
+      "source": [
+        {
+          "@id": "https://nystateassembly.granicus.com/ViewPublisher.php?view_id=7",
+          "@type": "Dataset",
+          "title": "New York State Assembly video archive (Granicus)",
+          "description": "New York State Assembly video archive (Granicus), published by New York State Assembly.",
+          "identifier": "https://nystateassembly.granicus.com/ViewPublisher.php?view_id=7",
+          "contactPoint": {
+            "@type": "Kind",
+            "fn": "New York State Assembly",
+            "hasEmail": "mailto:webmaster@nyassembly.gov"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "New York State Assembly",
+            "@id": "https://nyassembly.gov/"
+          },
+          "landingPage": {
+            "@type": "Document",
+            "title": "New York State Assembly video archive (Granicus)",
+            "accessURL": "https://nystateassembly.granicus.com/ViewPublisher.php?view_id=7"
+          },
+          "page": [
+            {
+              "@type": "Document",
+              "title": "Check a figure at the source",
+              "accessURL": "https://nystateassembly.granicus.com/ViewPublisher.php?view_id=7"
+            }
+          ],
+          "accrualPeriodicity": "irregular",
+          "rights": [
+            "License: None stated by the publisher"
+          ]
+        }
+      ],
+      "provenance": [
+        "BetaNYC modified this data: reshaped it and left some records out. This copy should not be considered the official record. Official record: New York State Assembly video archive (Granicus), https://nystateassembly.granicus.com/ViewPublisher.php?view_id=7",
+        "BetaNYC's video archive (pipeline/archive in this repository) opens each video's public page on the Assembly's video host in a web browser and saves its captions and index. scripts/export-assembly-captions.js puts them in one file, published as a cap-* data release of this repository, and scripts/import-assembly-captions.js checks the file and loads it into the local copy. The server reads that copy with no network call and never fetches video.",
+        "Modified by BetaNYC: The words are the captions' own, in passages of about half a minute instead of single caption lines, with a bill number split by a comma or a space joined (10,571 as 10571). The index points are as published, and BetaNYC reads the bill from a point whose title is a print number. The video host lists some videos by the day they were posted; BetaNYC dates a video by the day in its title when that is up to 30 days earlier. A number the clerk reads for a resolution is not taken for a bill. Answers give short passages and links, never all the captions of a video."
+      ],
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://nystateassembly.granicus.com/ViewPublisher.php?view_id=7"
+        }
+      ],
+      "temporal": [
+        {
+          "@type": "PeriodOfTime",
+          "startDate": "2025-01-08"
+        }
+      ],
+      "spatial": {
+        "@type": "Location",
+        "prefLabel": "New York State Legislature (Assembly, and joint hearings and meetings)"
+      },
+      "wasGeneratedBy": [
+        {
+          "@type": "Activity",
+          "label": "reshaped"
+        },
+        {
+          "@type": "Activity",
+          "label": "filtered"
+        }
+      ],
+      "accrualPeriodicity": "irregular",
+      "rights": [
+        "License: None stated by the publisher",
+        "Credit: Source: New York State Assembly, video captions and index."
+      ],
+      "scopeNote": "Known gap: Videos of 2025 and later only; the Assembly's older videos are not in it yet. Known gap: A few videos have no captions, and a few have captions for only part of the video; each item says which. Known gap: A caption passage is found only when the bill's chamber and number are both said (\"Assembly number 7442\", \"S1234\"). A bill called by its name or subject, or by a number the caption got wrong, is not found. Known gap: The Assembly's index names bills for floor sessions only, not for hearings. Known gap: Committee meetings are not in the Assembly's video archive. Caveat: Captions are not the official record. Quote the Assembly's floor transcript where there is one, and check any caption against the video."
     },
     {
       "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#machine-transcripts",

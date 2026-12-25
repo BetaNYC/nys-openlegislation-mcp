@@ -172,6 +172,8 @@ export const GROWS_BY_DESIGN = new Set([
   "assembly_transcripts", "assembly_transcript_bills", // #97: filled as the bill pages link them
   // #199: machine transcripts arrive in batches as the backlog is transcribed.
   "video_sittings", "video_recordings", "machine_transcripts", "machine_transcript_segments",
+  // #183: the Assembly's older years come after 2025 and 2026.
+  "assembly_clips", "assembly_caption_segments", "assembly_index_points",
 ]);
 
 /**
@@ -179,7 +181,7 @@ export const GROWS_BY_DESIGN = new Set([
  * count is noted, not failed: a re-transcribed recording can have fewer segments (#199). The table
  * they follow (machine_transcripts) is still judged.
  */
-export const MAY_SHRINK = new Set(["machine_transcript_segments"]);
+export const MAY_SHRINK = new Set(["machine_transcript_segments", "assembly_caption_segments", "assembly_index_points"]);
 
 /**
  * Recordings can be retracted, and the import has already refused a mass drop, so a small drop is
@@ -187,7 +189,7 @@ export const MAY_SHRINK = new Set(["machine_transcript_segments"]);
  * isMassRetract in machine-transcripts.js (a test keeps the two in step). A bigger drop still fails;
  * after an approved mass retraction, run the build by hand with allow_size_change.
  */
-export const RETRACTABLE = new Set(["machine_transcripts", "video_recordings", "video_sittings"]);
+export const RETRACTABLE = new Set(["machine_transcripts", "video_recordings", "video_sittings", "assembly_clips"]);
 const smallDrop = (before, after) => after > 0 && (before - after < 2 || (before - after <= 5 && (before - after) * 100 <= before * 20));
 
 /**

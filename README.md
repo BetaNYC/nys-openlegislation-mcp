@@ -581,7 +581,7 @@ What each event can link:
 
 | Event | Record | Video |
 |---|---|---|
-| Assembly floor | www2 transcript (anchor, PDF), from the local copy | Granicus link with a time stamp, from the bill's nyassembly.gov page (for one day: the whole session's clip) |
+| Assembly floor | www2 transcript (anchor, PDF), from the local copy | Granicus link with a time stamp, from the bill's nyassembly.gov page or the Assembly's index of the video (for one day: the whole session's clip) |
 | Assembly committee meeting | agenda and committee vote, from the copy of nyassembly.gov | not linked: the Assembly's video page, nyassembly.gov/av/ |
 | Assembly public hearing | notice on nyassembly.gov | Granicus link from the committee's hearings page, when it has one |
 | Joint hearing (both chambers) | one event, `chamber: "joint"`, `chambers: ["senate", "assembly"]`, found whether you ask for either chamber; notice on nyassembly.gov and the Senate's transcript when its title matches | Granicus link from the Assembly committee's hearings page, when it has one |
@@ -642,6 +642,17 @@ recordings have none. Machine transcripts are not official records; `about_data`
 their own source (`machine-transcripts`), published by BetaNYC. Format, import and rules:
 [docs/machine-transcripts.md](docs/machine-transcripts.md); how they reach a host:
 [docs/machine-transcripts-transport.md](docs/machine-transcripts-transport.md).
+
+#### The Assembly's video captions (#183)
+
+Where the local copy holds them, `find_bill_video` and `find_video_by_date` add an
+`assembly_captions` list: the Assembly's own live captions and its index of each video, from 2025 on.
+For a bill, each item is a video whose captions name it, with up to two passages; a passage's link
+opens the video at `opens_at`, a point in the Assembly's index, and the words are at `offset`. For a
+day, each item is an Assembly video with the bills its index lists and their times. The index also
+gives Assembly floor `events` their time-stamped links. Captions are not an official transcript.
+`about_data` lists them as `assembly-captions`, published by the Assembly. What was checked, the rules
+and how they reach the corpus: [docs/assembly-captions.md](docs/assembly-captions.md).
 
 ### Updates & Search
 

@@ -483,6 +483,20 @@ jobs:
             *) echo "::warning::Machine transcripts were not refreshed (exit $rc); this build keeps the ones it already had." ;;
           esac
 
+      # The Assembly's own video captions and video index (#183), from the newest cap-* data release on
+      # this repository. As with the machine transcripts, trouble is a warning: the corpus keeps the
+      # ones it already had.
+      - name: Assembly video captions (the newest cap-* release)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+        run: |
+          set -euo pipefail
+          rc=0
+          node scripts/import-assembly-captions.js --db="$NYS_CORPUS_DB" --latest --repo="$GITHUB_REPOSITORY" || rc=$?
+          if [ "$rc" -eq 0 ]; then echo "Assembly video captions: current" >> "$GITHUB_STEP_SUMMARY"
+          else echo "::warning::Assembly video captions were not refreshed (exit $rc); this build keeps the ones it already had."; fi
+
       # COELIG's lobbyist registrations that name a bill, from data.ny.gov, for get_bill_lobbying
       # (#101). No key. It reads the dataset's metadata (one request) and downloads only when
       # COELIG's dataset has changed or a period is missing: one grouped query per two-year period,

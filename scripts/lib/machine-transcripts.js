@@ -348,7 +348,8 @@ export function writeGenerationManifest(dir, { generation, now = new Date(), ove
  * src/machineTranscripts.ts has the same function for the query side (a test keeps them equal).
  * A thousands group is exactly 3 digits after the comma; a comma after it that does not start
  * another such group ends the number ("Senate Print 10,571, by Senator Smith" is S10571;
- * #177 review, round 3).
+ * #177 review, round 3), and the next number of a list may start there ("1,234,5,678" is 1234 and
+ * 5678). A count after "in" or "of" that would read as a year stays apart ("in 2,027 homes"; #208).
  * Speech recognition also breaks a number in two right after its bill words: "Senate Print 10,000
  * 167" is 10167, "Assembly number 10 325" is 10325 and "Assembly Bill Number 94 36" or "94-36" is 9436, also
  * before "3" or "30" ("third reading", as it is heard); "S-91-10" and "S10-210" are S9110 and
@@ -356,7 +357,7 @@ export function writeGenerationManifest(dir, { generation, now = new Date(), ove
  */
 export function normalizeBillNumbers(text) {
   return String(text)
-    .replace(/(?<![\d,])(\d{1,2}),(\d{3})(?!\d|,\d{3}(?!\d))/g, "$1$2")
+    .replace(/(?<=^|[^\d,]|\d{3},)(?<!\b(?:in|of|since|from|by|until|through|during)\s+(?=1,9|2,0))(\d{1,2}),(\d{3})(?!\d|,\d{3}(?!\d))/gi, "$1$2")
     .replace(/\b((?:Senate|Assembly)\s+(?:(?:Bill|Print)(?:\s+(?:Number|No\.?))?|Number|No\.?)\s+)(?:(\d{1,2})000 (\d{2,3})|(1\d|\d)(?:,? |-)(\d{3})|(\d{2})(?:,? |-)(?!30,?\s+(?:and|en|in|th))(\d{2}))(?!\d|[.,]\d|%|,?\s+(?!3(?:0|rd)?\b)\d)/gi,
       (_m, words, thousands, rest, a, b, c, d) => words + (thousands ? thousands + rest.padStart(3, "0") : a ? a + b : c + d))
     .replace(/(?<![\w-])([SA])-?(\d{1,2})-(\d{1,3})(?=[A-Z]?\b)(?!-)/g, "$1$2$3");

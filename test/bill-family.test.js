@@ -10,11 +10,17 @@ process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
 const CORPUS = join(tmp, "corpus.db");
 process.env.NYS_CORPUS_DB = CORPUS;
 
-import { test } from "node:test";
+import { test, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 let Database = null;
 try { ({ default: Database } = await import("better-sqlite3")); } catch { Database = null; }
 const skip = Database ? false : "better-sqlite3 unavailable";
+
+import { serveFixtures } from "./helpers/fixtures.js";
+import { timing } from "../dist/http.js";
+const realSleep = timing.sleep, realGap = timing.minGapMs;
+beforeEach(() => { mock.restoreAll(); timing.sleep = async () => {}; timing.minGapMs = 0; });
+afterEach(() => { mock.restoreAll(); timing.sleep = realSleep; timing.minGapMs = realGap; });
 
 const act = (date, chamber, text) => ({ date, chamber, text });
 const full = (no, sameAs, extra = {}) => {
@@ -59,6 +65,12 @@ if (Database) {
   floor("2025-05-13T15:43", "THE SECRETARY: Calendar Number 467, Senate Print 450, by Senator One, an act to amend the Real Property Law. Read the last section.");
   floor("2026-01-12T15:43", "THE SECRETARY: Calendar Number 7, Senate Print 8646A, by Senator Two, an act to amend the Election Law. Read the last section.");
   floor("2026-05-28T13:01", "Senator Three moves to discharge Assembly Bill Number 659 and substitute it for the identical Senate Bill 9650, Third Reading Calendar 723.");
+  // Four calendar days, two of them with two sittings; only March 5 at noon names it.
+  put(full("S90", [], { calendars: { items: [3, 4, 5, 6].map((n) => ({ year: 2025, calendarNumber: n })) } }), "full");
+  const cal25 = db.prepare("INSERT INTO calendars VALUES (2025, ?, ?, ?, 'summary')");
+  for (const n of [3, 4, 5, 6]) cal25.run(n, `2025-03-0${n}`, JSON.stringify({ year: 2025, calendarNumber: n }));
+  for (const dt of ["2025-03-05T10:00", "2025-03-06T10:00", "2025-03-06T15:00"]) floor(dt, "The Senate stands adjourned.");
+  floor("2025-03-05T12:00", "THE SECRETARY: Calendar Number 5, Senate Print 90, by Senator One, an act to amend the Tax Law.");
   db.close();
 }
 
@@ -132,6 +144,48 @@ test("find_bill_discussion: the passages of every number, each saying its own", 
   const s = await ask("find_bill_discussion", "S450");
   assert.deepEqual(s.senate.floor.map((f) => [f.dateTime.slice(0, 10), f.named_as]).sort(), [["2025-05-13", undefined], ["2026-05-28", "A659"], ["2026-05-28", "S9650"]]);
   assert.equal(s.senate.notes.filter((n) => /^floor: 2025/.test(n)).length, 1, "how it searched is said once");
+});
+
+test("a day with two sittings is quiet only when neither names the bill", { skip }, async () => {
+  const a = await ask("find_bill_video", "S90");
+  assert.deepEqual(a.calendar_only, ["2025-03-03", "2025-03-04", "2025-03-06"], "March 5's noon sitting names it; March 6 had two sittings and neither does, and is one day");
+  assert.ok(a.events.every((e) => e.date === "2025-03-05"));
+  assert.ok(a.events.some((e) => e.sitting?.date_time === "2025-03-05T12:00" && e.what_happened.includes("Named in the floor transcript")));
+});
+
+test("any accepted way of writing the number gives the same answer", { skip }, async () => {
+  const plain = await ask("find_bill_discussion", "S8646");
+  for (const p of ["S.8646", "S-8646", "s 8646", "S08646A"]) {
+    const x = await ask("find_bill_discussion", p);
+    assert.deepEqual(x.senate, plain.senate, p);
+    assert.deepEqual(x.assembly, plain.assembly, p);
+  }
+});
+
+test("the calendars' own copy is named as a source", { skip }, async () => {
+  const r = await callTool(null, "find_bill_video", { print_no: "S8646", session_year: 2025 });
+  assert.match(r.content[0].text, /Local copy of floor calendars:/);
+});
+
+test("the Senate's API failing for one number is said, never put down to a missing key; the answer is partial from either", { skip }, async () => {
+  const KEY = "secret-key";
+  // Only the searches for S8646 answer; everything else fails (serveFixtures throws).
+  const down = (u) => (/\/search$/.test(u.pathname) && /8646/.test(u.searchParams.get("term")) ? "transcripts-2026-search-empty" : null);
+  const both = [];
+  for (const p of ["S8646", "A10221"]) {
+    serveFixtures(down);
+    const v = (await callTool(KEY, "find_bill_video", { print_no: p, session_year: 2025 })).content[0].text;
+    assert.match(v, /did not return the full record of A10221 \(network\)/);
+    assert.doesNotMatch(v, /no API key/);
+    assert.ok(!v.includes(KEY));
+    const d = (await callTool(KEY, "find_bill_discussion", { print_no: p, session_year: 2025 })).content[0].text;
+    assert.ok(!d.includes(KEY));
+    const j = JSON.parse(d.split("\n\n---\n")[0]);
+    assert.match(j.betanyc.incomplete, /A10221 \(network\)/);
+    both.push(j.senate.answered_from);
+  }
+  assert.deepEqual(both[0], both[1], "the same coverage whichever number was asked for");
+  assert.match(both[0].hearings, /\(partial\)$/);
 });
 
 test("a summary with no twin says the other number may exist; a full record with none does not", { skip }, async () => {

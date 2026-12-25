@@ -42,7 +42,8 @@ import {
 } from "./db.js";
 import { siteAgendas, siteHearings, siteFloorCalendars, sessionDays, sessionWindow, normCommittee, apiPrintNo, partDate, oldest } from "./assemblySite.js";
 import { billNumber, findSenate, passagesIn, confirmedHighlights, usedLive, usedLocal } from "./billDiscussion.js";
-import { billFamily, sameBillNote, twinsUnknown, TWINS_UNKNOWN_NOTE, type FamilyMember } from "./billFamily.js";
+import { machineBillMentions, type MachineMentions } from "./machineTranscripts.js";
+import { billFamily, recordFailures, sameBillNote, twinsUnknown, TWINS_UNKNOWN_NOTE, type FamilyMember } from "./billFamily.js";
 import { senateVideoCandidates, senateVideoEnabled } from "./senateVideo.js";
 import { blocksFor, printsToFind, type FloorBlock } from "./floorBlocks.js";
 import { failure } from "./coverage.js";
@@ -83,6 +84,8 @@ export type FloorMoment = FloorBlock & { transcript?: string };
 
 /** Live transcript reads for moments in one call: a day's transcript is up to about 900,000 characters. */
 export const MOMENT_LIVE_READS = 4;
+const ON_CALENDAR = "On Senate floor calendar ";
+const ANOTHER_SITTING = "Another sitting that day (";
 const NAMED_FLOOR = "Named in the floor transcript";
 export const MOMENTS_NOTE =
   "moments: where the bill was read in the Senate floor transcript, as the transcript's page:line. A debated or voted " +
@@ -313,6 +316,8 @@ export type BillVideoAnswer = {
   events: VideoEvent[];
   /** Days the bill was on a Senate floor calendar and nothing shows it came up. */
   calendar_only: string[];
+  /** BetaNYC's machine transcripts that name the bill by any of its numbers; null when the copy has none. */
+  machine: MachineMentions | null;
   notes: string[];
   sources: { live: boolean; localCopy: boolean; localTypes: LocalType[]; assemblySite: string | null; assemblyTranscripts: string | null; youtube: boolean; assemblyIndex: boolean };
 };
@@ -325,11 +330,16 @@ export const CALENDAR_ONLY_NOTE =
   "calendar_only: days the bill was listed on the Senate floor calendar with no action, vote or transcript passage found that names it. " +
   "A bill waits on the calendar for days or weeks. find_video_by_date gives a day's record and video.";
 
-/** The Senate floor days whose only evidence is a calendar listing, when there are enough to gather. */
-function calendarOnly(events: VideoEvent[]): VideoEvent[] {
-  const quiet = events.filter((e) => e.date && e.chamber === "senate" && e.kind === "floor_session" && !e.moments && !e.video.length &&
-    e.what_happened.length > 0 && e.what_happened.every((w) => w.startsWith("On Senate floor calendar ")));
-  return quiet.length >= CALENDAR_ONLY_FROM ? quiet : [];
+/** The Senate floor events of days whose only evidence is a calendar listing, when there are enough such
+ * days to gather. A day with any sitting, vote, moment or recording (`named`) that shows the bill keeps
+ * all its events; a quiet day with two sittings goes as one day. */
+function calendarOnly(events: VideoEvent[], named: string[]): VideoEvent[] {
+  const days = new Map<string, VideoEvent[]>();
+  for (const e of events) if (e.date && e.chamber === "senate" && e.kind === "floor_session") days.set(e.date, [...(days.get(e.date) ?? []), e]);
+  const listed = (w: string) => w.startsWith(ON_CALENDAR);
+  const quiet = [...days].filter(([day, es]) => !named.includes(day) && es.some((e) => e.what_happened.some(listed)) &&
+    es.every((e) => !e.moments && !e.video.length && e.what_happened.every((w) => listed(w) || w.startsWith(ANOTHER_SITTING))));
+  return quiet.length >= CALENDAR_ONLY_FROM ? quiet.flatMap(([, es]) => es) : [];
 }
 
 /** The chamber of a vote's members (the API's votes carry no chamber of their own). */
@@ -365,6 +375,8 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
   };
   const namedAt = new Map<string, { type: string | null; as: Set<string> }>();
   let allMeetings: CommitteeMeeting[] | null = null;
+  notes.push(...recordFailures(family));
+  const machine = await machineBillMentions(asked0.chamber, asked0.number, session, family.slice(1));
 
   const searches = await Promise.all(family.map((m, i) => findSenate(apiKey, i === 0 ? printNo : m.base, session)));
   for (const [i, m] of family.entries()) {
@@ -378,8 +390,8 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
     if (m.how.startsWith("local")) localUsed.add("bills");
     const b = m.bill ?? {};
     // The notes on a missing record are about the number asked for.
-    if (asked && m.how === "none") notes.push("No record of this bill in the local copy, and no API key to ask the Senate's API: only the transcripts and the Assembly copy were searched.");
-    if (asked && m.how === "local summary") {
+    if (asked && m.how === "none" && !m.failed) notes.push("No record of this bill in the local copy, and no API key to ask the Senate's API: only the transcripts and the Assembly copy were searched.");
+    if (asked && m.how === "local summary" && !m.failed) {
       notes.push("Senate committee meetings come from the bill's actions only: the local copy holds a summary of this bill " +
         "(no votes or agendas) and there is no API key for the full record, so meeting times and rooms are not given.");
     }
@@ -451,9 +463,10 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
     // 3. Senate floor calendars (local dates only: no extra request).
     const cals = ((b.calendars?.items ?? []) as Array<{ year: number; calendarNumber: number }>);
     const calDates = cals.length ? (await localCalendarDates(cals)) ?? [] : [];
+    if (calDates.length) localUsed.add("calendars");
     for (const c of calDates) {
       const e = ev.get({ date: c.date, chamber: "senate", kind: "floor_session" });
-      say(e, `On Senate floor calendar ${c.calendarNumber}`);
+      say(e, `${ON_CALENDAR}${c.calendarNumber}`);
       add(e.record, { what: "floor calendar", tool: { name: "get_calendar", arguments: { year: c.year, calendar_no: c.calendarNumber } } });
     }
 
@@ -520,7 +533,7 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
       // A sitting with no evidence of its own says so, rather than standing as an empty event.
       for (const t of ts) {
         const e = ev.get({ date: day, chamber: "senate", kind: "floor_session", sitting: { date_time: t.dateTime, session_type: t.sessionType ?? null } });
-        if (!e.what_happened.length) add(e.what_happened, `Another sitting that day (${t.sessionType ?? "session type not given"}); this transcript is not known to name the bill`);
+        if (!e.what_happened.length) add(e.what_happened, `${ANOTHER_SITTING}${t.sessionType ?? "session type not given"}); this transcript is not known to name the bill`);
       }
       dayEvent.what_happened = dayEvent.what_happened.filter((w) => !w.startsWith(NAMED_FLOOR));
       if (!dayEvent.what_happened.length && !dayEvent.record.length) ev.drop(dayEvent);
@@ -535,7 +548,7 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
   const withTranscripts = senateFloor.filter((e) => e.date && dtsOf(e).length);
   if (withTranscripts.length) {
     const prints = [...new Set([...family.flatMap((m) => [...printsToFind(m.bill ?? {}), m.base]), printNo])].filter((p) => billNumber(p));
-    if (twinsUnknown(family)) {
+    if (twinsUnknown(family) && !family[0].failed) {
       notes.push(`Floor moments were looked for under ${asked0.base} and its amendments only: its same-as bill needs the full bill record (an API key, or a local copy with full records).`);
     }
     const numbers = [...new Set(prints.map((p) => billNumber(p)!.number))];
@@ -572,7 +585,7 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
     }
     if (unread.length) {
       // Days that were only on the calendar are named in calendar_only, not again here.
-      const quiet = new Set(calendarOnly(ev.all()).map((e) => e.date));
+      const quiet = new Set(calendarOnly(ev.all(), machine?.floorDays ?? []).map((e) => e.date));
       const named = unread.filter((dt) => !quiet.has(dt.slice(0, 10)));
       const others = unread.length - named.length;
       notes.push(`Floor moments: ${unread.length} transcript(s) not read, to keep to ${MOMENT_LIVE_READS} transcript requests (` +
@@ -633,16 +646,16 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
 
   // Days the bill was only listed on a calendar are one line, so they never bury the days it came up
   // (S450 and its twins: 64 events, 50 of them such days).
-  const quiet = calendarOnly(ev.all());
+  const quiet = calendarOnly(ev.all(), machine?.floorDays ?? []);
   for (const e of quiet) ev.drop(e);
-  const calendar_only = quiet.map((e) => e.date!);
+  const calendar_only = [...new Set(quiet.map((e) => e.date!))];
   if (quiet.length) notes.push(CALENDAR_ONLY_NOTE);
   const events = ev.all();
   const usedYoutube = await finishVideo(events, asked0.base, session);
   if (events.length === 0) notes.push("No committee meeting, floor session or hearing for this bill was found in any source this server has.");
   const siteAsOf = oldest([await partDate("agendas"), ...asmReads]);
   const asmTranscripts = mentions.length ? mentions.map((m) => m.date).sort().slice(-1)[0] : null;
-  return { printNo, session, twins, events, calendar_only, notes: [...new Set(notes)], sources: { live, localCopy: localUsed.size > 0, localTypes: [...localUsed], assemblySite: siteAsOf, assemblyTranscripts: asmTranscripts, youtube: usedYoutube, assemblyIndex: points.length > 0 } };
+  return { printNo, session, twins, events, calendar_only, machine, notes: [...new Set(notes)], sources: { live, localCopy: localUsed.size > 0, localTypes: [...localUsed], assemblySite: siteAsOf, assemblyTranscripts: asmTranscripts, youtube: usedYoutube, assemblyIndex: points.length > 0 } };
 }
 
 /** Senate floor transcripts for some days (#202): the local list's rows for the days it has,

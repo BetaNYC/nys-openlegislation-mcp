@@ -15,30 +15,32 @@
 import type { ApiKey } from "./api.js";
 import { getBillForVotes } from "./bills.js";
 import { localGetBill, queryCorpus, sessionOf } from "./db.js";
+import { failure } from "./coverage.js";
 import { isSummaryRecord } from "./detailLevel.js";
 import { billNumber } from "./billDiscussion.js";
 import { printsToFind } from "./floorBlocks.js";
 
 type Obj = Record<string, any>;
 export type RecordFrom = "local full" | "live" | "local summary" | "none";
-export type FamilyMember = { base: string; chamber: "S" | "A"; number: string; bill: Obj | null; how: RecordFrom };
+export type FamilyMember = { base: string; chamber: "S" | "A"; number: string; bill: Obj | null; how: RecordFrom; /** Why the Senate's API did not give the full record, when it was asked. */ failed?: string };
 
 /** The most numbers followed for one bill. The most any 2025-2026 bill has is three. */
 export const FAMILY_MAX = 5;
 
 /** The fullest bill record this server can get: the local copy's full row, else the live record
  * (no full text), else the local summary row (actions only). */
-export async function billRecord(apiKey: ApiKey, printNo: string, session: number): Promise<{ bill: Obj | null; how: RecordFrom }> {
+export async function billRecord(apiKey: ApiKey, printNo: string, session: number): Promise<Pick<FamilyMember, "bill" | "how" | "failed">> {
   const local = (await localGetBill(session, printNo)) as Obj | null;
   if (local && !isSummaryRecord(local)) return { bill: local, how: "local full" };
+  let failed: string | undefined;
   if (apiKey) {
     try {
       return { bill: (await getBillForVotes(apiKey, sessionOf(session), printNo)) as unknown as Obj, how: "live" };
-    } catch {
-      // fall through to the summary row
+    } catch (err) {
+      failed = failure(err); // and fall through to the summary row
     }
   }
-  return local ? { bill: local, how: "local summary" } : { bill: null, how: "none" };
+  return { bill: local, how: local ? "local summary" : "none", ...(failed ? { failed } : {}) };
 }
 
 /** Per open corpus and session: base print number -> the numbers the copy ties to it, both ways.
@@ -83,8 +85,9 @@ export async function billFamily(apiKey: ApiKey, printNo: string, sessionIn: num
   const members: FamilyMember[] = [];
   for (let i = 0; i < order.length; i++) {
     const n = billNumber(order[i])!;
-    const { bill, how } = await billRecord(apiKey, n.base, session);
-    members.push({ ...n, bill, how });
+    const rec = await billRecord(apiKey, n.base, session);
+    const bill = rec.bill;
+    members.push({ ...n, ...rec });
     const near = [...printsToFind(bill ?? {}).map((p) => billNumber(p)?.base), ...(await localTwins(n.base, session))];
     for (const b of near) if (b && !order.includes(b) && order.length < FAMILY_MAX) order.push(b);
   }
@@ -96,6 +99,12 @@ export const twinsUnknown = (members: FamilyMember[]) => members.length === 1 &&
 
 export const TWINS_UNKNOWN_NOTE =
   "Only this number was searched. The bill may have another number in the other house: this server has no full record of it here to say so.";
+
+/** A line for each number whose full record the Senate's API was asked for and did not give, so what is
+ * missing is never put down to the bill (or to a missing key). */
+export const recordFailures = (members: FamilyMember[]): string[] =>
+  members.filter((m) => m.failed).map((m) => m.failed === "HTTP 404" ? `The Senate's API has no bill ${m.base} in this session.` : `The Senate's API did not return the full record of ${m.base} (${m.failed}), so its votes, agendas and calendars` +
+    `${m.how === "local summary" ? " (only its actions are known here)" : ""}, and any other number of the bill, may be missing. Ask again later.`);
 
 /** What an answer that searched more than one number says about it. */
 export const sameBillNote = (asked: string, others: string[]) =>

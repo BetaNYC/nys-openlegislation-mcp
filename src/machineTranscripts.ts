@@ -195,6 +195,8 @@ export type MachineMentions = {
    * year said with it), never confirmed ones; listed as possible, never dropped. */
   possible: MachineItem[];
   possibleMore: number;
+  /** Every day a recording of the Senate floor names the bill (confirmed), listed here or not. */
+  floorDays: string[];
 };
 
 /**
@@ -250,7 +252,10 @@ export function machineBillMentions(chamberLetter: "S" | "A", number: string, se
     }
     // A recording with any confirmed passage is confirmed (only those passages shown); the rest
     // are possible. Hits come newest first, so recordings keep that order.
+    const floorDays = new Set<string>();
     for (const [sourceId, list] of found) {
+      const day = item(rec.get(sourceId) as Row).sitting;
+      if (list.some((x) => x.status === "confirmed") && day.kind === "floor" && day.chambers.includes("senate")) floorDays.add(day.event_date);
       const confirmed = list.filter((x) => x.status === "confirmed");
       const kind = confirmed.length ? "confirmed" : "possible";
       const { out, beyond } = lists[kind];
@@ -267,6 +272,7 @@ export function machineBillMentions(chamberLetter: "S" | "A", number: string, se
     return {
       items: [...lists.confirmed.out.values()], more: lists.confirmed.beyond.size,
       possible: [...lists.possible.out.values()], possibleMore: lists.possible.beyond.size,
+      floorDays: [...floorDays],
     };
   });
 }

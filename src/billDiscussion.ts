@@ -520,7 +520,9 @@ export function shareOut(counts: number[], lim: number): number[] {
 export function senateSides(all: Named[], lim: Limits): SenateSide {
   if (all.length === 1) return senateSide(all[0].found, all[0].printNo, lim);
   const every = all.map(({ found, printNo }) => senateSide(found, printNo, { ...lim, transcripts: Number.MAX_SAFE_INTEGER }));
-  const out: SenateSide = { answered_from: every[0].answered_from, floor: [], hearings: [], notes: [] };
+  // One number's failed search leaves the answer partial, whichever number was asked for.
+  const from = (kind: "floor" | "hearings") => overallSource(all.flatMap((n) => Object.values(n.found[kind].coverage)));
+  const out: SenateSide = { answered_from: { floor: from("floor"), hearings: from("hearings") }, floor: [], hearings: [], notes: [] };
   const unconfirmed: { floor?: string[]; hearings?: string[] } = {};
   for (const kind of ["floor", "hearings"] as const) {
     const part = shareOut(every.map((s) => s[kind].length), lim.transcripts);

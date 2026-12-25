@@ -138,9 +138,9 @@ import {
   type Limits,
   type Named,
 } from "./billDiscussion.js";
-import { billFamily, sameBillNote, twinsUnknown, TWINS_UNKNOWN_NOTE } from "./billFamily.js";
+import { billFamily, recordFailures, sameBillNote, twinsUnknown, TWINS_UNKNOWN_NOTE } from "./billFamily.js";
 import { findBillVideo, findVideoByDate, NO_SENATE_VIDEO_LINK, SENATE_VIDEO_IN_MACHINE, SENATE_VIDEO_WHERE, VIDEO_RULES_NOTE, type VideoEvent, type LocalType } from "./videoFinder.js";
-import { FINDER_KIND, machineBillMentions, machineCountLine, machineImportedAt, machineNote, machinePossibleLine, machineSourceLine, machineTranscriptsOn, type MachineItem } from "./machineTranscripts.js";
+import { FINDER_KIND, machineCountLine, machineImportedAt, machineNote, machinePossibleLine, machineSourceLine, machineTranscriptsOn, type MachineItem } from "./machineTranscripts.js";
 import { assemblyVideosOn, captionMentions, captionsCountLine, captionsImportedAt, captionsNote, captionsSourceLine, shrinkCaptions, type CaptionList } from "./assemblyCaptions.js";
 import { YOUTUBE_SOURCE_LINE } from "./senateVideo.js";
 import { findRemarks } from "./remarks.js";
@@ -1186,7 +1186,7 @@ async function callToolUncapped(
         const r = await findBillVideo(apiKey, print_no, session_year ?? currentSessionYear());
         const b = billNumber(print_no)!;
         const twins = r.twins.map((t) => billNumber(t)!);
-        const m = await machineBillMentions(b.chamber, b.number, r.session, twins);
+        const m = r.machine;
         const captions = (await captionMentions([b, ...twins], r.session)) ?? undefined;
         // A bill with more events than one answer holds is given in parts, each naming the offset
         // of the next, so no event is out of reach (S6995 had 23 events and showed 22).
@@ -1359,7 +1359,8 @@ export async function findBillDiscussion(apiKey: ApiKey, printNo: string, sessio
   const family = await billFamily(apiKey, printNo, session);
   const asked = printNo.replace(/\s+/g, "").toUpperCase();
   const others = family.slice(1).map((m) => m.base);
-  const all: Named[] = await Promise.all([printNo, ...others].map(async (p) => ({ printNo: p, found: await findSenate(apiKey, p, session) })));
+  const failures = recordFailures(family);
+  const all: Named[] = await Promise.all(family.map((m) => m.base).map(async (p) => ({ printNo: p, found: await findSenate(apiKey, p, session) })));
   const from = all.flatMap(({ found: f }) => [f.floor.from, f.hearings.from]);
   // The bill's other numbers are evidence too: where they were read is said with the rest.
   const senateLive = from.some(usedLive) || (others.length > 0 && family.some((m) => m.how === "live"));
@@ -1373,7 +1374,7 @@ export async function findBillDiscussion(apiKey: ApiKey, printNo: string, sessio
       ...(others.length ? { same_bill: others } : {}),
       senate,
       assembly,
-      betanyc: { video: VIDEO_LINKS_NOTE, ...(others.length ? { same_bill: sameBillNote(asked, others) } : twinsUnknown(family) ? { same_bill: TWINS_UNKNOWN_NOTE } : {}) },
+      betanyc: { video: VIDEO_LINKS_NOTE, ...(others.length ? { same_bill: sameBillNote(asked, others) } : twinsUnknown(family) ? { same_bill: TWINS_UNKNOWN_NOTE } : {}), ...(failures.length ? { incomplete: failures.join(" ") } : {}) },
     };
     const lines: string[] = [];
     if (senateLive) {

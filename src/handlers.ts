@@ -1123,7 +1123,7 @@ async function callToolUncapped(
         }, args);
         const page = pageOf(limit, offset, 50, 200);
         const ftYear = year ?? nyCalendarYear();
-        const hint = [LIST_OF_DAYS_NOTE, tryAnotherYear(ftYear, year !== undefined, "year")].filter(Boolean).join("\n");
+        const hint = tryAnotherYear(ftYear, year !== undefined, "year");
         if (chamber === "assembly") return listAssemblyTranscripts(ftYear, page, hint);
         const local = await localListFloorTranscripts(ftYear, page.limit, page.offset);
         const localResp = await localResponse(local, "floor_transcripts", page, localOrderLine("newest first"), hint);
@@ -1358,8 +1358,6 @@ export async function getAssemblyTranscript(dateTime: string, textOffset: number
 
 /** In every bill's answer: the tools that find it in transcripts and video by all its numbers. */
 const BILL_CAME_UP_NOTE = "find_bill_discussion gives what was said about this bill, and find_bill_video its video, on every day it came up in either house under any of its numbers.";
-/** Under a list of floor transcripts, which names no bills. */
-const LIST_OF_DAYS_NOTE = "This list does not say which bills came up. For one bill, find_bill_discussion finds its days and passages in both houses.";
 
 /** find_bill_discussion: the Senate's transcripts that mention a bill and the Assembly's floor
  * transcripts that take it up, as passages and links, cut until the answer fits (#76). */

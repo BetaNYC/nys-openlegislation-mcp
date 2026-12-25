@@ -40,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`find_bill_video` gathers days the bill was only on a Senate floor calendar** in a new `calendar_only` list
   when there are three or more. They hid the days it came up: S6995 had 23 events, 20 of them such days.
-- **`get_bill` and `list_floor_transcripts` point to `find_bill_discussion`** for what was said about a bill. In a test, a
+- **`get_bill` points to `find_bill_discussion` and `find_bill_video`** for what was said about a bill. In a test, a
   small assistant read transcripts one by one instead and missed the day S450 was read for A659.
 - **`search_bills` and `search` say to put a phrase in double quotes** (#50). A search of the Senate's service with
   two or more plain words now adds a line with the quoted form: `congestion pricing` matches every bill with either word.

@@ -133,12 +133,14 @@ export function readClip(folder, kindFolder) {
   const passages = m.captions === "yes" ? passagesFromCues(parseVtt(readFileSync(vttPath, "utf8"))) : [];
   const indexPath = join(folder, "index.json");
   if (m.index_points > 0 && !existsSync(indexPath)) throw new Error(`${folder}: media.json says there are ${m.index_points} index points, but index.json is not there`);
+  const points = existsSync(indexPath) ? JSON.parse(readFileSync(indexPath, "utf8")) : [];
+  if (m.index_points > points.length) throw new Error(`${folder}: media.json says there are ${m.index_points} index points, but index.json has ${points.length}`);
   const seen = new Set();
-  const index = (existsSync(indexPath) ? JSON.parse(readFileSync(indexPath, "utf8")) : [])
+  const index = points
     .filter((p) => Number.isFinite(p.time) && p.time >= 0 && /^\d{1,12}$/.test(String(p.id)) && String(p.title ?? "").trim() && !seen.has(String(p.id)) && seen.add(String(p.id)))
     .map((p) => [p.time, String(p.id), String(p.title).replace(/\s+/g, " ").trim().slice(0, 500)])
     .sort((a, b) => a[0] - b[0]);
-  if (m.index_points > 0 && !index.length) throw new Error(`${folder}: media.json says there are ${m.index_points} index points, but index.json has none`);
+  if (m.index_points > 0 && !index.length) throw new Error(`${folder}: none of the ${m.index_points} index points can be read`);
   const duration = m.files?.mp3?.seconds > 0 ? m.files.mp3.seconds : null;
   const words = passages.reduce((n, p) => n + p[2].split(" ").length, 0);
   const length = duration ?? passages.at(-1)?.[1] ?? 0;
@@ -252,9 +254,11 @@ export function decodeCaptions(bytes) {
 // ─── Tables and import ────────────────────────────────────────────────────────
 
 /** Bill numbers joined as in the machine transcripts, and one broken before its companion print:
- * "S 167 1-A 5355" is S1671 and A5355. */
+ * "S 167 1-A 5355" is "S 1671 / A5355". The companion's letter is set apart from the first number,
+ * or it reads as an amended print (S1671-A) and a bare 5355. */
 export const captionNumbers = (t) =>
-  normalizeBillNumbers(t).replace(/(?<!\w)([SA][ .-]?\d{2,4}) (\d{1,2})(?=\s?-\s?[SA]\s?\d{3,5}\b)/g, "$1$2");
+  normalizeBillNumbers(t).replace(/(?<!\w)([SA][ .-]?\d{2,4}) (\d{1,2})(?=\s?-\s?[SA]\s?\d{3,5}\b)/g, "$1$2")
+    .replace(/(?<!\w)(?:(S[ .-]?\d{2,5})\s?-\s?(A)|(A[ .-]?\d{2,5})\s?-\s?(S))\s?(\d{3,5})\b/g, (_, s, a, a2, s2, n) => `${s ?? a2} / ${a ?? s2}${n}`);
 
 /** Create the tables when missing (idempotent). Empty until an import. */
 export function ensureAssemblyCaptionTables(db) {
@@ -317,7 +321,13 @@ export function importCaptions(db, { header, clips }, { now = new Date() } = {})
     throw new Error(`${header.generation} would remove ${dropped} of ${stored.length} stored videos; export it with --allow-mass-retract if that is meant`);
   }
   // A half-read archive can keep every video and lose what is in them, so those are counted too.
-  for (const [table, what, next] of [["assembly_caption_segments", "caption passages", clips.reduce((n, c) => n + c.passages.length, 0)], ["assembly_index_points", "index points", clips.reduce((n, c) => n + c.index.length, 0)]]) {
+  // Bill points by themselves: they are a sixth of the index, so all of them can go within its limit.
+  const total = (of) => clips.reduce((n, c) => n + of(c), 0);
+  for (const [table, what, next] of [
+    ["assembly_caption_segments", "caption passages", total((c) => c.passages.length)],
+    ["assembly_index_points", "index points", total((c) => c.index.length)],
+    ["assembly_index_points WHERE bill IS NOT NULL", "index points that name a bill", total((c) => c.index.filter((p) => billOfPoint(p[2])).length)],
+  ]) {
     const had = db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
     if (header.allow_mass_retract !== true && (had - next) * 100 > had * MASS_RETRACT_PERCENT) {
       throw new Error(`${header.generation} would cut the ${what} from ${had} to ${next}; export it with --allow-mass-retract if that is meant`);

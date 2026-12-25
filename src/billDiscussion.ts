@@ -202,16 +202,20 @@ export function confirmedWithin(text: string, chamber: "S" | "A", number: string
  * All three texts plain.
  */
 export function segmentMention(prev: string, cur: string, next: string, chamber: "S" | "A", number: string, session: number): "confirmed" | "possible" | null {
-  const ms = mentionsIn(cur, chamber, number, session);
-  if (!ms.length) return null;
-  for (const m of ms) {
+  if (confirmedAt(prev, cur, next, chamber, number, session) !== null) return "confirmed";
+  return mentionsIn(cur, chamber, number, session).length ? "possible" : null;
+}
+
+/** Where in `cur` the first mention that confirms the bill starts (segmentMention's rule), or null. */
+export function confirmedAt(prev: string, cur: string, next: string, chamber: "S" | "A", number: string, session: number): number | null {
+  for (const m of mentionsIn(cur, chamber, number, session)) {
     if (!m.confirmed) continue;
     const years: number[] = [];
     if (!/[A-Za-z0-9]/.test(cur.slice(0, m.index))) years.push(...attachedYearsBefore(`${prev} `));
     if (!/[A-Za-z0-9]/.test(cur.slice(m.end))) years.push(...attachedYearsAfter(`${cur.slice(m.end)} ${next}`));
-    if (years.every((y) => sessionOf(y) === sessionOf(session))) return "confirmed";
+    if (years.every((y) => sessionOf(y) === sessionOf(session))) return m.index;
   }
-  return "possible";
+  return null;
 }
 
 /** Whether `text` mentions this bill's number at all, confirmed or not (a chamberless number, or

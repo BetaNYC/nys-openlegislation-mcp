@@ -56,7 +56,8 @@ clip(ARCHIVE, "hearings", {
   // Posted two days after it was held; the host's list gives the day it was posted.
   id: "9003", date: "2027-02-11", name: "2-9-27 Joint Legislative Budget Hearing - Housing", view: "8", seconds: 3600,
   cues: [[20, 25, ">> WE SUPPORT A-7442B BY MR. KIM. MY A29-YEAR-OLD SON WOULD BE HELPED."],
-    [100, 104, ">> 2023 WE SUPPORTED SENATE BILL 154 ON BATTERY SAFETY."], [140, 144, ">> D.O.T.'S 8400 PLUS EMPLOYEES."], [180, 184, ">> THE AGENDA FOR JUSTICE S 167 1-A 5355 WOULD HELP."], [220, 224, ">> PASS ASSEMBLY BILL 10140."]],
+    [100, 104, ">> 2023 WE SUPPORTED SENATE BILL 154 ON BATTERY SAFETY."], [140, 144, ">> D.O.T.'S 8400 PLUS EMPLOYEES."], [180, 184, ">> THE AGENDA FOR JUSTICE S 167 1-A 5355 WOULD HELP."], [220, 224, ">> PASS ASSEMBLY BILL 10140."],
+    [260, 264, ">> WE REPRESENT 8303 PEOPLE."], [264, 268, "THEY ALL CAME."], [280, 284, "WE SUPPORT ASSEMBLY BILL 8303, AND SENATE BILL 9999."]],
   index: [[2, "90", "Opening Statements"]],
 });
 clip(ARCHIVE, "events", { id: "9005", date: "2027-03-17", name: "3-17-27 Budget Conference Sub-Committee Meeting: Housing", view: "7", captions: "pending", index: [[1, "95", "Opening"]] });
@@ -79,7 +80,7 @@ if (Database) {
     CREATE TABLE hearing_transcripts (filename TEXT PRIMARY KEY, year INTEGER, has_text INTEGER DEFAULT 0, raw_json TEXT);
     CREATE TABLE calendars (year INTEGER, calendar_no INTEGER, cal_date TEXT, raw_json TEXT, detail_level TEXT, PRIMARY KEY (year, calendar_no));
   `);
-  for (const p of ["A541", "A45", "A7442", "S10571", "S22", "A29", "S154", "S8400", "S167", "S1671", "A10140"]) db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, raw_json, detail_level) VALUES (2027, ?, ?, ?, ?, 'summary')").run(p, p, p, bill(p));
+  for (const p of ["A541", "A45", "A7442", "S10571", "S22", "A29", "S154", "S8400", "S167", "S1671", "A5355", "A8303", "A10140"]) db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, raw_json, detail_level) VALUES (2027, ?, ?, ?, ?, 'summary')").run(p, p, p, bill(p));
   // A10140 of this session was put in a year after the hearing that names an older A10140.
   db.exec("UPDATE bills SET published_date = CASE print_no WHEN 'A10140' THEN '2028-02-08T23:08:40' ELSE '2027-01-06T10:00:00' END");
   db.close();
@@ -147,6 +148,9 @@ test("export: a missing folder, or captions that should be there and are not, wr
   writeFileSync(media, JSON.stringify({ ...JSON.parse(readFileSync(media, "utf8")), captions: "pending", index_points: 1 }));
   rmSync(join(media, "..", "index.json"));
   assert.match(exportTo(join(tmp, "o3"), "cap-x", [], half).stderr, /index\.json is not there/);
+  writeFileSync(join(media, "..", "index.json"), JSON.stringify([{ time: 1, id: "1", title: "Opening" }]));
+  writeFileSync(media, JSON.stringify({ ...JSON.parse(readFileSync(media, "utf8")), index_points: 2 }));
+  assert.match(exportTo(join(tmp, "o4"), "cap-x", [], half).stderr, /2 index points, but index\.json has 1/);
 });
 
 test("decodeCaptions refuses a changed file, a wrong count, and a bad clip", () => {
@@ -176,6 +180,8 @@ test("import: loads, then the same file changes nothing; an older one and a big 
     assert.throws(() => lib.importCaptions(db, file(clips, { created_at: "2026-12-01T00:00:00-05:00" })), /older/);
     assert.throws(() => lib.importCaptions(db, file(clips.slice(0, 1))), /would remove 3 of 4/);
     assert.throws(() => lib.importCaptions(db, file(clips.map((c) => ({ ...c, index: [] })))), /cut the index points from 8 to 0/, "every video there, its links gone");
+    const other = Array.from({ length: 4 }, (_, i) => [i, `9${i}`, "Roll call"]);
+    assert.throws(() => lib.importCaptions(db, file(clips.map((c) => ({ ...c, index: [...c.index.filter((p) => !lib.billOfPoint(p[2])), ...other] })))), /cut the index points that name a bill from 3 to 0/, "as many points, none a bill's");
     assert.equal(count(), 4, "nothing written");
     db.exec("BEGIN");
     lib.importCaptions(db, file(clips.slice(0, 1), { allow_mass_retract: true }));
@@ -248,6 +254,9 @@ test("find_bill_video: a resolution, a vote count and an age are never a bill", 
   assert.equal(payload(await ask("A7442", 2025)).assembly_captions, undefined, "another session's A7442");
   for (const no of ["S154", "S8400", "S167", "A10140"]) assert.equal(payload(await ask(no)).assembly_captions, undefined, no);
   assert.equal(payload(await ask("S1671")).assembly_captions[0].passages[0].offset, "00:03:00", "a number broken in two is joined");
+  assert.equal(payload(await ask("A5355")).assembly_captions[0].passages[0].offset, "00:03:00", "and so is its companion print");
+  assert.equal(payload(await ask("A8303")).assembly_captions[0].passages[0].offset, "00:04:40", "the bill's line, not the 8303 people's");
+  assert.equal(payload(await ask("S9999")).assembly_captions, undefined, "not in this copy, so its date is unknown, and no index lists it");
 });
 
 test("hideResolutions: only the number the clerk reads for a resolution, even when the word is in the next passage", () => {

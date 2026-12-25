@@ -11,7 +11,7 @@
  * link, and a caption passage gets the link of the last point before it and the time to go on to.
  */
 import { queryCorpus, sessionOf } from "./db.js";
-import { passagesIn, segmentMention, plainPassage } from "./billDiscussion.js";
+import { confirmedAt, passagesIn, plainPassage } from "./billDiscussion.js";
 import { billNumberQuery, FINDER_KIND, hideBroken, hideResolutions, offsetOf, type BillName } from "./machineTranscripts.js";
 
 type Row = Record<string, any>;
@@ -100,11 +100,12 @@ const hideLookalikes = (t: string, session: number) =>
     .replace(/\b(Part\s+[AS]|laws\s+of\s+A)-?(?=\d)/gi, "$1#")
     .replace(/\b([AS][-.]?)?(\d{1,5}[A-Z]?)(?=-year|\.[A-Z]{2}|\s+(?:nos|nays)\b|\s*--\s*\d|-\s\d|\s+is\s+\d)/gi, "#");
 
-/** The second a passage names the bill: its caption line's, not the passage's first. */
-function secondOf(row: Row, shown: string, number: string): number {
+/** The second a passage names the bill: its caption line's, not the passage's first. `mention`: where
+ * the confirmed mention starts in `shown`, so "7442 PEOPLE" said before it is not taken for the bill. */
+function secondOf(row: Row, shown: string, number: string, mention: number): number {
   const digits = new RegExp(`(?<!\\d)0*${number}(?!\\d)`, "g");
   // Where the number stands in the text as matched; hidden numbers and the mark moved it a little.
-  const at = unmark(shown.slice(0, shown.search(digits))).length;
+  const at = unmark(shown.slice(0, mention + Math.max(0, shown.slice(mention).search(digits)))).length;
   const places = [...String(row.text).matchAll(digits)].map((m) => m.index!);
   const place = places.length ? places.reduce((a, b) => (Math.abs(b - at) < Math.abs(a - at) ? b : a)) : 0;
   const lines = String(row.lines).split(",").map(Number);
@@ -121,7 +122,8 @@ const BEFORE_INTRODUCED_MS = 7 * 86_400_000;
  * more. Only a mention that says the chamber counts ("ASSEMBLY NUMBER 7442", "S1234"), read as the
  * machine transcripts' are, in the bill's own session.
  * A video from before the bill was introduced names an older bill with the same number, so it is left out
- * (no floor bill in the Assembly's index of 2025 and 2026 comes before its bill's date).
+ * (no floor bill in the Assembly's index of 2025 and 2026 comes before its bill's date). When the copy does
+ * not have the bill, so its date is not known, only a video whose index lists the bill counts.
  * `names`: the bill first, then its prints in the other house.
  */
 export function captionMentions(names: BillName[], session: number): Promise<CaptionList | null> {
@@ -142,19 +144,24 @@ export function captionMentions(names: BillName[], session: number): Promise<Cap
       .get(session, `${n.chamber}${Number(n.number)}`) as Row | undefined)?.d ?? "").slice(0, 10))]));
     // On the floor the index settles two doubts: a short number is mostly the start of a longer one
     // the caption broke off, and a number the index gives as a resolution (K00541) is that one.
-    const plausible = (id: string, n: BillName) => !(born.get(n)! - Date.parse((clip.get(id) as Row).event_date) > BEFORE_INTRODUCED_MS) && (!floor.get(id) || Boolean(listed.get(id, `${n.chamber}${Number(n.number)}`)) ||
-      (n.number.length > 2 && !(n.chamber === "A" && resolution.get(id, `K${n.number.padStart(5, "0")}`))));
+    const plausible = (id: string, n: BillName) => {
+      if (born.get(n)! - Date.parse((clip.get(id) as Row).event_date) > BEFORE_INTRODUCED_MS) return false;
+      if (listed.get(id, `${n.chamber}${Number(n.number)}`)) return true;
+      if (Number.isNaN(born.get(n)!)) return false;
+      return !floor.get(id) || (n.number.length > 2 && !(n.chamber === "A" && resolution.get(id, `K${n.number.padStart(5, "0")}`)));
+    };
     const text = (r: Row | undefined) => (r ? markFloorNumbers(plainPassage(r.text)) : "");
     const found = new Map<string, CaptionItem & { times: string[] }>();
     for (const h of hits) {
       const [prev, cur, next] = [h.i - 1, h.i, h.i + 1].map((i) => seg.get(h.source_id, i) as Row | undefined);
       const t = [text(prev), text(cur), text(next)];
       const shown = hideLookalikes(hideBroken(hideResolutions(t[1], t[2])), session);
-      const name = names.find((n) => segmentMention(t[0], shown, t[2], n.chamber, n.number, session) === "confirmed" && plausible(h.source_id, n));
+      const at = (n: BillName) => confirmedAt(t[0], shown, t[2], n.chamber, n.number, session);
+      const name = names.find((n) => at(n) !== null && plausible(h.source_id, n));
       if (!name) continue; // over-matched, a resolution, or the chamber was not said
       let it = found.get(h.source_id);
       if (!it) found.set(h.source_id, (it = { ...item(clip.get(h.source_id) as Row), passages: [], times: [] }));
-      const second = secondOf(cur!, shown, name.number);
+      const second = secondOf(cur!, shown, name.number, at(name)!);
       it.times.push(offsetOf(second));
       if (it.passages!.length >= CAPTIONS_MAX_PASSAGES) continue;
       const p = (own.get(h.source_id, `${name.chamber}${Number(name.number)}`, second - 60, second + 60) ??

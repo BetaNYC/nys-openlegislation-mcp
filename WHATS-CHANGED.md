@@ -7,6 +7,15 @@ This page lists the changes to nys-openlegislation-mcp that a reader would notic
 
 To report a bug in this server or ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/nys-openlegislation-mcp/issues).
 
+## 2026-12-25: Look up a bill by its Senate or Assembly number
+
+- **Tags:** MCP, Correction
+- **What changed:** The same bill has one number in the New York State Senate and another in the State Assembly. Your AI assistant can now start from either number and find where the bill came up in both houses. For example, asking about Assembly bill A10221 used to find no votes or floor sessions, because nothing happened under that number. It now finds that the Senate voted on the same bill, S8646, in two committees and on the floor on January 12, 2026. Each part of an answer says which number was used. Two bills are treated as the same only when the Legislature's own record says so. Days when a bill was only waiting on the Senate's calendar are now one short list, so they no longer hide the days it came up: an answer about S6995 went from 23 entries to 3. A bill with a very long list of sponsors now comes through whole, with its status and memo; before, the answer for A6453B was cut off partway. A year said near a bill's number no longer hides a real mention of the bill.
+- **If you used the old numbers:** If an answer said a bill never came up in one house, ask again. It may have come up there under its other number. If an answer about a big bill was cut off, or said the bill has no memo, ask again.
+- **Who it affects:** Anyone who looks up a New York State bill or searches for where one was discussed.
+- **MCP version:** [nys-openlegislation-mcp 4.2.0](CHANGELOG.md#420---2026-12-25)
+- **More detail:** [The issue](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/180) · [Release notes](CHANGELOG.md#420---2026-12-25)
+
 ## 2026-12-25: Find a bill in 288 State Assembly videos
 
 - **Tags:** MCP, Data

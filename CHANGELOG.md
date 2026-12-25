@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   taken up and their times. `scripts/export-assembly-captions.js` and `scripts/import-assembly-captions.js`
   move them from the video archive to the corpus; `corpus-build.yml` loads the newest `cap-*` release.
   New `about_data` topic `assembly-captions`; corpus schema version 5. See `docs/assembly-captions.md`.
+- **New machine transcripts and Assembly captions can publish themselves** (#192). `scripts/publish-media-data.js` exports,
+  compares with the newest release, packs, tries the import on a scratch database, uploads a draft, checks it, and only
+  then makes it public. A dry run is the default, and nothing is scheduled until a person sets it up
+  (`docs/runbooks/publish-media-data.md`). The pipeline's morning status has a line for it.
 - **More corpus builds on session days** (#232). On days the Legislature sits, `corpus-build.yml` also
   starts every 3 hours from 10:10 am to 10:10 pm New York time. A first step (`scripts/extra-build.js`)
   stops it on other days and when nothing changed. Old releases are now pruned by day (every build of
@@ -57,6 +61,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the credit enacted in 2019" is a mention again; "Back in 2023, Senator Smith's S1234 passed" is no longer this
   session's S1234. In 287,641 stored passages 38 more mentions are confirmed and none is lost; 37 of the 38 are right.
 - **Bill numbers in lists** (#208): "1,234,5,678" is read as 1234 and 5678, and "in 2,027 homes" is not a year.
+- **Machine transcripts: a copy that missed a generation is no longer stuck** (#209). The manifest lists what was
+  retracted and when, so importer and exporter count a big drop the same way. The exporter checks its work folder's
+  marker, and a date set by a person against the title and the upload date.
+- **Release lookups read every page**, not only the first 100 (`corpus-build.yml`, `pull-corpus.sh`,
+  `pull-machine-transcripts.sh`).
 - **A resolution read on the Assembly floor is no longer taken for a bill** (#183). The clerk reads
   resolution K541 as "Assembly number 541"; machine transcripts of Assembly video listed it under A541.
 

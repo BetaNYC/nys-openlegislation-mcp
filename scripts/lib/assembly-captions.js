@@ -254,11 +254,14 @@ export function decodeCaptions(bytes) {
 // ─── Tables and import ────────────────────────────────────────────────────────
 
 /** Bill numbers joined as in the machine transcripts, and one broken before its companion print:
- * "S 167 1-A 5355" is "S 1671 / A5355". The companion's letter is set apart from the first number,
+ * "S 167 1-A 5355" is "S1671 / A5355". The companion's letter is set apart from the first number,
  * or it reads as an amended print (S1671-A) and a bare 5355. */
 export const captionNumbers = (t) =>
   normalizeBillNumbers(t).replace(/(?<!\w)([SA][ .-]?\d{2,4}) (\d{1,2})(?=\s?-\s?[SA]\s?\d{3,5}\b)/g, "$1$2")
-    .replace(/(?<!\w)(?:(S[ .-]?\d{2,5})\s?-\s?(A)|(A[ .-]?\d{2,5})\s?-\s?(S))\s?(\d{3,5})\b/g, (_, s, a, a2, s2, n) => `${s ?? a2} / ${a ?? s2}${n}`);
+    .replace(/(?<!\w)(?:(S[ .-]?\d{2,5})\s?-\s?(A)|(A[ .-]?\d{2,5})\s?-\s?(S))\s?(\d{3,5})\b/g, (_, s, a, a2, s2, n) => `${(s ?? a2).replace(/[ .-]/, "")} / ${a ?? s2}${n}`);
+
+/** A passage's line starts, moved to where they are once captionNumbers has joined its numbers. */
+const movedLines = (t, lines) => lines.map((x, k) => (k % 2 ? x : captionNumbers(t.slice(0, x)).length));
 
 /** Create the tables when missing (idempotent). Empty until an import. */
 export function ensureAssemblyCaptionTables(db) {
@@ -340,7 +343,7 @@ export function importCaptions(db, { header, clips }, { now = new Date() } = {})
     const point = db.prepare("INSERT INTO assembly_index_points VALUES (?, ?, ?, ?, ?)");
     for (const c of clips) {
       clip.run(c.source_id, c.event_date, sessionYearForDate(c.event_date), c.listed_date ?? null, c.chamber, c.kind, c.title, c.url, c.duration_s, c.captions);
-      c.passages.forEach(([a, b, t, lines], i) => seg.run(c.source_id, i, a, b, captionNumbers(t), lines.join(",")));
+      c.passages.forEach(([a, b, t, lines], i) => seg.run(c.source_id, i, a, b, captionNumbers(t), movedLines(t, lines).join(",")));
       for (const [t, id, title] of c.index) point.run(c.source_id, t, id, title, billOfPoint(title));
     }
     db.exec("INSERT INTO assembly_caption_fts (assembly_caption_fts) VALUES ('rebuild')");

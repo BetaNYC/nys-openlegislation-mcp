@@ -57,7 +57,8 @@ clip(ARCHIVE, "hearings", {
   id: "9003", date: "2027-02-11", name: "2-9-27 Joint Legislative Budget Hearing - Housing", view: "8", seconds: 3600,
   cues: [[20, 25, ">> WE SUPPORT A-7442B BY MR. KIM. MY A29-YEAR-OLD SON WOULD BE HELPED."],
     [100, 104, ">> 2023 WE SUPPORTED SENATE BILL 154 ON BATTERY SAFETY."], [140, 144, ">> D.O.T.'S 8400 PLUS EMPLOYEES."], [180, 184, ">> THE AGENDA FOR JUSTICE S 167 1-A 5355 WOULD HELP."], [220, 224, ">> PASS ASSEMBLY BILL 10140."],
-    [260, 264, ">> WE REPRESENT 8303 PEOPLE."], [264, 268, "THEY ALL CAME."], [280, 284, "WE SUPPORT ASSEMBLY BILL 8303, AND SENATE BILL 9999."]],
+    [260, 264, ">> WE REPRESENT 8303 PEOPLE."], [264, 268, "THEY ALL CAME."], [280, 284, "WE SUPPORT ASSEMBLY BILL 8303, AND SENATE BILL 9999."],
+    [320, 324, ">> WE SERVE 10,000, 20,000 AND 30,000 PEOPLE. WE SUPPORT ASSEMBLY BILL"], [338, 340, "8304."], [380, 384, ">> WE SUPPORT A 5356-S 1672."]],
   index: [[2, "90", "Opening Statements"]],
 });
 clip(ARCHIVE, "events", { id: "9005", date: "2027-03-17", name: "3-17-27 Budget Conference Sub-Committee Meeting: Housing", view: "7", captions: "pending", index: [[1, "95", "Opening"]] });
@@ -80,7 +81,7 @@ if (Database) {
     CREATE TABLE hearing_transcripts (filename TEXT PRIMARY KEY, year INTEGER, has_text INTEGER DEFAULT 0, raw_json TEXT);
     CREATE TABLE calendars (year INTEGER, calendar_no INTEGER, cal_date TEXT, raw_json TEXT, detail_level TEXT, PRIMARY KEY (year, calendar_no));
   `);
-  for (const p of ["A541", "A45", "A7442", "S10571", "S22", "A29", "S154", "S8400", "S167", "S1671", "A5355", "A8303", "A10140"]) db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, raw_json, detail_level) VALUES (2027, ?, ?, ?, ?, 'summary')").run(p, p, p, bill(p));
+  for (const p of ["A541", "A45", "A7442", "S10571", "S22", "A29", "S154", "S8400", "S167", "S1671", "A5355", "A5356", "S1672", "A8303", "A8304", "A10140"]) db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, raw_json, detail_level) VALUES (2027, ?, ?, ?, ?, 'summary')").run(p, p, p, bill(p));
   // A10140 of this session was put in a year after the hearing that names an older A10140.
   db.exec("UPDATE bills SET published_date = CASE print_no WHEN 'A10140' THEN '2028-02-08T23:08:40' ELSE '2027-01-06T10:00:00' END");
   db.close();
@@ -203,6 +204,22 @@ test("import: a file that does not match its SHA-256 is refused; --db and one so
   assert.equal(spawnSync(process.execPath, [join(ROOT, "scripts/import-assembly-captions.js"), `--db=${CORPUS}`]).status, 2);
 });
 
+test("import --latest: finds a captions release past the first page of releases", { skip }, () => {
+  // The real script with GitHub's answers put in: 100 corpus releases, then the captions one.
+  const file = readFileSync(join(OUT, lib.CAPTIONS_FILE)).toString("base64");
+  const sum = readFileSync(join(OUT, `${lib.CAPTIONS_FILE}.sha256`), "utf8");
+  const release = (tag_name) => ({ tag_name, draft: false, prerelease: false, published_at: "2026-12-20T08:00:00Z", assets: [lib.CAPTIONS_FILE, `${lib.CAPTIONS_FILE}.sha256`].map((name) => ({ name, browser_download_url: `https://files.test/${name}` })) });
+  const pages = [Array.from({ length: 100 }, (_, i) => release(`corpus-${i}`)), [release("cap-2026-12-20-aaaaaaa")]];
+  const mockFetch = join(tmp, "mock-fetch.mjs");
+  writeFileSync(mockFetch, `const pages = ${JSON.stringify(pages)};
+globalThis.fetch = async (u) => new Response(u.includes("/releases?") ? JSON.stringify(pages[Number(new URL(u).searchParams.get("page") ?? 1) - 1] ?? []) : u.endsWith(".sha256") ? ${JSON.stringify(sum)} : Buffer.from("${file}", "base64"));`);
+  const db = join(tmp, "latest.db");
+  new Database(db).close();
+  const r = spawnSync(process.execPath, ["--import", mockFetch, join(ROOT, "scripts/import-assembly-captions.js"), `--db=${db}`, "--latest"], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /cap-2026-12-20-aaaaaaa: imported, 4 videos/);
+});
+
 test("fetch-data.js and sync.js create the tables, the nightly build loads them, and older years may be added", () => {
   for (const f of ["fetch-data.js", "sync.js"]) assert.match(readFileSync(join(ROOT, "scripts", f), "utf8"), /ensureAssemblyCaptionTables\(db\)/, f);
   assert.match(readFileSync(join(ROOT, ".github/workflows/corpus-build.yml"), "utf8"), /import-assembly-captions\.js --db="\$NYS_CORPUS_DB" --latest/);
@@ -256,6 +273,8 @@ test("find_bill_video: a resolution, a vote count and an age are never a bill", 
   assert.equal(payload(await ask("S1671")).assembly_captions[0].passages[0].offset, "00:03:00", "a number broken in two is joined");
   assert.equal(payload(await ask("A5355")).assembly_captions[0].passages[0].offset, "00:03:00", "and so is its companion print");
   assert.equal(payload(await ask("A8303")).assembly_captions[0].passages[0].offset, "00:04:40", "the bill's line, not the 8303 people's");
+  assert.equal(payload(await ask("A8304")).assembly_captions[0].passages[0].offset, "00:05:38", "commas taken out before it do not move its line");
+  for (const no of ["A5356", "S1672"]) assert.equal(payload(await ask(no)).assembly_captions[0].passages[0].offset, "00:06:20", `${no}: a pair with the Assembly's print first`);
   assert.equal(payload(await ask("S9999")).assembly_captions, undefined, "not in this copy, so its date is unknown, and no index lists it");
 });
 

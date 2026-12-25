@@ -54,7 +54,11 @@ if (dir) {
   sum = readFileSync(join(dir, `${CAPTIONS_FILE}.sha256`), "utf8");
 } else {
   const auth = process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {};
-  const all = JSON.parse(await get(`https://api.github.com/repos/${repo}/releases?per_page=100`, { Accept: "application/vnd.github+json", ...auth }));
+  // Every page: corpus-* releases come daily, so the newest cap-* one can be far down the list.
+  const all = [];
+  for (let page = 1; all.length === (page - 1) * 100; page++) {
+    all.push(...JSON.parse(await get(`https://api.github.com/repos/${repo}/releases?per_page=100&page=${page}`, { Accept: "application/vnd.github+json", ...auth })));
+  }
   const release = all.filter((r) => !r.draft && !r.prerelease && /^cap-\d{4}-\d{2}-\d{2}-[0-9a-f]{7}(-\d+)?$/.test(r.tag_name))
     .sort((a, b) => b.published_at.localeCompare(a.published_at))[0];
   if (!release) { log(`no cap-* release in ${repo}; nothing to import`); process.exit(0); }

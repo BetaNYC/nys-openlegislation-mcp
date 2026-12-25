@@ -197,6 +197,12 @@ test("a summary with no twin says the other number may exist; a full record with
   assert.doesNotMatch((await ask("find_bill_video", "S70")).notes.join(" "), /another number/);
 });
 
+test("a bill's answer and a list of transcript days point to the tools that find what was said", { skip }, async () => {
+  const b = JSON.parse((await callTool(null, "get_bill", { print_no: "S8646", session_year: 2025 })).content[0].text.split("\n\n---\n")[0]);
+  assert.match(b.betanyc.where_it_came_up, /find_bill_discussion .* find_bill_video/);
+  assert.match((await callTool(null, "list_floor_transcripts", { year: 2026 })).content[0].text, /For one bill, find_bill_discussion/);
+});
+
 test("shareOut: each number gets its part, and what one leaves goes to the others", () => {
   assert.deepEqual(shareOut([10, 10], 8), [4, 4]);
   assert.deepEqual(shareOut([10, 1], 8), [7, 1]);

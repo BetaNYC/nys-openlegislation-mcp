@@ -687,7 +687,11 @@ async function callToolUncapped(
         // one answer is shrunk by fitBill, never cut (#152); memo_offset reads a long memo on.
         const asm = await localAssemblyBill(year, print_no);
         const fit = (bill: Parameters<typeof withAssemblyNotes>[0], render: (p: unknown) => Promise<CallToolResult | null>) => {
-          const noted = withAssemblyNotes(bill, print_no, year, asm, full_text);
+          const noted0 = withAssemblyNotes(bill, print_no, year, asm, full_text);
+          // Where to go for what was said: assistants otherwise search transcripts one by one and miss the
+          // days another of the bill's numbers was read (4.2.0 test).
+          const noted = noted0 && billNumber(print_no)
+            ? { ...noted0, betanyc: { ...((noted0 as { betanyc?: object }).betanyc ?? {}), where_it_came_up: BILL_CAME_UP_NOTE } } : noted0;
           if (full_text) return fitText((size) => render(billRecord(noted, { fullText: true, textOffset: text_offset, size })));
           if (memo_offset !== undefined) return fitText((size) => render(memoView(noted, asm, print_no, memo_offset, size)));
           return fitBill(billRecord(noted), asm, print_no, render);
@@ -1119,7 +1123,7 @@ async function callToolUncapped(
         }, args);
         const page = pageOf(limit, offset, 50, 200);
         const ftYear = year ?? nyCalendarYear();
-        const hint = tryAnotherYear(ftYear, year !== undefined, "year");
+        const hint = [LIST_OF_DAYS_NOTE, tryAnotherYear(ftYear, year !== undefined, "year")].filter(Boolean).join("\n");
         if (chamber === "assembly") return listAssemblyTranscripts(ftYear, page, hint);
         const local = await localListFloorTranscripts(ftYear, page.limit, page.offset);
         const localResp = await localResponse(local, "floor_transcripts", page, localOrderLine("newest first"), hint);
@@ -1351,6 +1355,11 @@ export async function getAssemblyTranscript(dateTime: string, textOffset: number
   };
   return (await fitText(render))!;
 }
+
+/** In every bill's answer: the tools that find it in transcripts and video by all its numbers. */
+const BILL_CAME_UP_NOTE = "find_bill_discussion gives what was said about this bill, and find_bill_video its video, on every day it came up in either house under any of its numbers.";
+/** Under a list of floor transcripts, which names no bills. */
+const LIST_OF_DAYS_NOTE = "This list does not say which bills came up. For one bill, find_bill_discussion finds its days and passages in both houses.";
 
 /** find_bill_discussion: the Senate's transcripts that mention a bill and the Assembly's floor
  * transcripts that take it up, as passages and links, cut until the answer fits (#76). */

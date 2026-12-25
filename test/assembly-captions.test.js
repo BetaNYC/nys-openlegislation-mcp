@@ -55,9 +55,11 @@ clip(ARCHIVE, "sessions", { id: "9002", date: "2027-02-03", name: "2-3-27 Sessio
 clip(ARCHIVE, "hearings", {
   // Posted two days after it was held; the host's list gives the day it was posted.
   id: "9003", date: "2027-02-11", name: "2-9-27 Joint Legislative Budget Hearing - Housing", view: "8", seconds: 3600,
-  cues: [[20, 25, ">> WE SUPPORT A-7442B BY MR. KIM. MY A29-YEAR-OLD SON WOULD BE HELPED."]],
+  cues: [[20, 25, ">> WE SUPPORT A-7442B BY MR. KIM. MY A29-YEAR-OLD SON WOULD BE HELPED."],
+    [100, 104, ">> 2023 WE SUPPORTED SENATE BILL 154 ON BATTERY SAFETY."], [140, 144, ">> D.O.T.'S 8400 PLUS EMPLOYEES."], [180, 184, ">> THE AGENDA FOR JUSTICE S 167 1-A 5355 WOULD HELP."], [220, 224, ">> PASS ASSEMBLY BILL 10140."]],
   index: [[2, "90", "Opening Statements"]],
 });
+clip(ARCHIVE, "events", { id: "9005", date: "2027-03-17", name: "3-17-27 Budget Conference Sub-Committee Meeting: Housing", view: "7", captions: "pending", index: [[1, "95", "Opening"]] });
 clip(ARCHIVE, "events", { id: "9004", date: "2027-03-01", name: "3-1-27 Revenue Forecasting Conference", captions: "pending", view: "7" });
 
 const exportTo = (out, generation, extra = [], archive = ARCHIVE) =>
@@ -77,7 +79,9 @@ if (Database) {
     CREATE TABLE hearing_transcripts (filename TEXT PRIMARY KEY, year INTEGER, has_text INTEGER DEFAULT 0, raw_json TEXT);
     CREATE TABLE calendars (year INTEGER, calendar_no INTEGER, cal_date TEXT, raw_json TEXT, detail_level TEXT, PRIMARY KEY (year, calendar_no));
   `);
-  for (const p of ["A541", "A45", "A7442", "S10571", "S22", "A29"]) db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, raw_json, detail_level) VALUES (2027, ?, ?, ?, ?, 'summary')").run(p, p, p, bill(p));
+  for (const p of ["A541", "A45", "A7442", "S10571", "S22", "A29", "S154", "S8400", "S167", "S1671", "A10140"]) db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, raw_json, detail_level) VALUES (2027, ?, ?, ?, ?, 'summary')").run(p, p, p, bill(p));
+  // A10140 of this session was put in a year after the hearing that names an older A10140.
+  db.exec("UPDATE bills SET published_date = CASE print_no WHEN 'A10140' THEN '2028-02-08T23:08:40' ELSE '2027-01-06T10:00:00' END");
   db.close();
 }
 
@@ -104,6 +108,7 @@ test("clipDate: the title's date, when the video was posted up to 30 days later;
 test("passagesFromCues: lines are joined to a sentence's end, and never overlap or run backward", () => {
   const p = lib.passagesFromCues([[0, 2, "ONE"], [2, 1, "TWO."], [40, 45, "THREE"], [44, 46, "FOUR."], [80, 81, "FIVE"]]);
   assert.deepEqual(p.map((x) => x[2]), ["ONE TWO.", "THREE FOUR.", "FIVE"]);
+  assert.deepEqual(p[1][3], [0, 40, 6, 45], "where each line starts, and when");
   for (const [i, [a, b]] of p.entries()) assert.ok(b >= a && (i === 0 || a >= p[i - 1][1]), `passage ${i}`);
   const long = lib.passagesFromCues(Array.from({ length: 200 }, (_, i) => [i, i + 1, "NO FULL STOP HERE"]));
   assert.ok(long.every((x) => x[2].length < 1300), "text with no full stop is still cut");
@@ -122,8 +127,9 @@ test("export: every video with captions or an index, dated by its title, checked
     ["granicus:9001", "2027-02-03", "assembly", "floor", "yes"],
     ["granicus:9002", "2027-02-03", "assembly", "floor", "none"],
     ["granicus:9003", "2027-02-09", "joint", "hearing", "partial"],
+    ["granicus:9005", "2027-03-17", "joint", "committee", "none"],
   ]);
-  assert.equal(header.counts.clips, 3);
+  assert.equal(header.counts.clips, 4);
   assert.doesNotMatch(JSON.stringify(clips), new RegExp(tmp), "no path of the machine it ran on");
 });
 
@@ -137,6 +143,10 @@ test("export: a missing folder, or captions that should be there and are not, wr
   const r = exportTo(join(tmp, "o2"), "cap-x", [], half);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /captions\.vtt is not there/);
+  const media = join(half, "sessions", "2027", "2027-02-03-x-c1", "media.json");
+  writeFileSync(media, JSON.stringify({ ...JSON.parse(readFileSync(media, "utf8")), captions: "pending", index_points: 1 }));
+  rmSync(join(media, "..", "index.json"));
+  assert.match(exportTo(join(tmp, "o3"), "cap-x", [], half).stderr, /index\.json is not there/);
 });
 
 test("decodeCaptions refuses a changed file, a wrong count, and a bad clip", () => {
@@ -145,8 +155,8 @@ test("decodeCaptions refuses a changed file, a wrong count, and a bad clip", () 
   assert.throws(() => lib.decodeCaptions(Buffer.from("not gzip")), /not gzip/);
   for (const [bad, why] of [
     [{ ...clips[0], url: "https://example.com/" }, /public page/], [{ ...clips[0], event_date: "2027-02-30" }, /not a date/],
-    [{ ...clips[0], captions: "none" }, /does not agree/], [{ ...clips[0], title: "/Users/x/clip" }, /file path/],
-    [{ ...clips[0], passages: [[5, 9, "A"], [3, 4, "B"]] }, /out of order/],
+    [{ ...clips[0], captions: "none" }, /does not agree/], [{ ...clips[0], passages: [[5, 9, "A"]] }, /not \[start/], [{ ...clips[0], title: "/Users/x/clip" }, /file path/],
+    [{ ...clips[0], passages: [[5, 9, "A", [0, 5]], [3, 4, "B", [0, 3]]] }, /out of order/],
   ]) assert.throws(() => lib.decodeCaptions(lib.encodeCaptions([bad], opts)), why);
   assert.throws(() => lib.decodeCaptions(lib.encodeCaptions([clips[0], clips[0]], opts)), /twice/);
 });
@@ -156,7 +166,7 @@ test("decodeCaptions refuses a changed file, a wrong count, and a bad clip", () 
 test("import: loads, then the same file changes nothing; an older one and a big drop are refused", { skip }, () => {
   const first = importFrom(CORPUS, OUT);
   assert.equal(first.status, 0, first.stderr);
-  assert.match(first.stdout, /imported, 3 videos/);
+  assert.match(first.stdout, /imported, 4 videos/);
   assert.match(importFrom(CORPUS, OUT).stdout, /unchanged/);
   const db = new Database(CORPUS);
   try {
@@ -164,8 +174,9 @@ test("import: loads, then the same file changes nothing; an older one and a big 
     const count = () => db.prepare("SELECT COUNT(*) n FROM assembly_clips").get().n;
     const file = (list, over = {}) => ({ header: { ...header, content_sha256: "0".repeat(64), counts: {}, ...over }, clips: list });
     assert.throws(() => lib.importCaptions(db, file(clips, { created_at: "2026-12-01T00:00:00-05:00" })), /older/);
-    assert.throws(() => lib.importCaptions(db, file(clips.slice(0, 1))), /would remove 2 of 3/);
-    assert.equal(count(), 3, "nothing written");
+    assert.throws(() => lib.importCaptions(db, file(clips.slice(0, 1))), /would remove 3 of 4/);
+    assert.throws(() => lib.importCaptions(db, file(clips.map((c) => ({ ...c, index: [] })))), /cut the index points from 8 to 0/, "every video there, its links gone");
+    assert.equal(count(), 4, "nothing written");
     db.exec("BEGIN");
     lib.importCaptions(db, file(clips.slice(0, 1), { allow_mass_retract: true }));
     assert.equal(count(), 1, "meant, so done");
@@ -212,12 +223,12 @@ test("find_bill_video: caption passages, apart from the events and never called 
   assert.deepEqual(p.assembly_captions.map((c) => [c.date, c.source_id, c.captions]), [["2027-02-09", "granicus:9003", "partial"], ["2027-02-03", "granicus:9001", "yes"]], "newest first");
   const floor = p.assembly_captions[1];
   assert.equal(floor.label, "Assembly captions");
-  assert.deepEqual([floor.passages[0].opens_at, floor.passages[0].offset], ["00:01:42", "00:01:40"], "the bill's own point");
+  assert.deepEqual([floor.passages[0].opens_at, floor.passages[0].offset], ["00:01:42", "00:01:44"], "the bill's own point, and its own line's second");
   assert.match(floor.passages[0].url, /&meta_id=72$/);
   assert.match(floor.passages[0].text, /ASSEMBLY 7442, CALENDAR 97/, "the caption's own words, though split over two lines");
   assert.doesNotMatch(text(r), /nUmBeR/);
   assert.equal(floor.passages.length, 2);
-  assert.deepEqual(floor.named_at, ["00:01:40", "00:05:00", "00:06:40"]);
+  assert.deepEqual(floor.named_at, ["00:01:44", "00:05:00", "00:06:40"]);
   assert.equal(p.machine_transcripts, undefined);
   assert.equal(p.betanyc.machine_transcripts, undefined);
   assert.match(p.betanyc.assembly_captions, /not an official transcript/);
@@ -235,6 +246,8 @@ test("find_bill_video: a Senate print said on the Assembly floor is found, its c
 test("find_bill_video: a resolution, a vote count and an age are never a bill", { skip }, async () => {
   for (const no of ["A541", "A45", "A29"]) assert.equal(payload(await ask(no)).assembly_captions, undefined, no);
   assert.equal(payload(await ask("A7442", 2025)).assembly_captions, undefined, "another session's A7442");
+  for (const no of ["S154", "S8400", "S167", "A10140"]) assert.equal(payload(await ask(no)).assembly_captions, undefined, no);
+  assert.equal(payload(await ask("S1671")).assembly_captions[0].passages[0].offset, "00:03:00", "a number broken in two is joined");
 });
 
 test("hideResolutions: only the number the clerk reads for a resolution, even when the word is in the next passage", () => {
@@ -260,4 +273,9 @@ test("find_video_by_date: a joint hearing is found on the day it was held, from 
   }
   assert.equal(payload(await callTool(null, "find_video_by_date", { date: "2027-02-11" })).assembly_captions, undefined, "not on the day it was posted");
   assert.equal(payload(await callTool(null, "find_video_by_date", { date: "2027-02-09", kind: "floor_session" })).assembly_captions, undefined);
+});
+
+test("find_video_by_date: a budget conference committee is a committee meeting", { skip }, async () => {
+  const p = payload(await callTool(null, "find_video_by_date", { date: "2027-03-17", chamber: "assembly", kind: "committee_meeting" }));
+  assert.deepEqual(p.assembly_captions.map((c) => c.source_id), ["granicus:9005"]);
 });

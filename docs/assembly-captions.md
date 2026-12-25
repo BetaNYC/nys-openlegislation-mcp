@@ -48,7 +48,7 @@ The file is gzip, one JSON object a line: a header (`format`, `kind`, `generatio
 `counts`, `content_sha256`), then one line per video (`scripts/lib/assembly-captions.js` `readClip`).
 It is always the whole set. An import checks every video first, then replaces everything in one
 transaction, or changes nothing. It refuses a file older than the one imported, and one that drops
-many videos unless it was exported with `--allow-mass-retract` (the machine transcripts' rule).
+many videos, or more than 20% of the passages or index points, unless it was exported with `--allow-mass-retract` (the machine transcripts' rule).
 
 ## Rules
 
@@ -63,4 +63,8 @@ many videos unless it was exported with `--allow-mass-retract` (the machine tran
   K541, not bill A541. Without this rule about 600 of 2,395 floor matches were wrong.
 - **Short numbers on the floor** (one or two digits) count only when the index lists the bill too: most
   are the start of a longer number the caption broke off.
+- **Older bills.** Numbers start over every two years. A video from more than a week before a bill was
+  introduced names an older bill with its number, and is left out; so is "2023 we supported Senate Bill
+  154" in a 2025 video.
+- **Times.** `offset` is the second of the caption line that has the number, not the passage's first. Against the index (599 bills): 2 seconds after it, mostly within 7.
 - A few wrong matches remain, such as "A.165 decrease". Every answer says to check the video.

@@ -519,7 +519,7 @@
           "A few videos have no captions, and a few have captions for only part of the video; each item says which.",
           "A caption passage is found only when the bill's chamber and number are both said (\"Assembly number 7442\", \"S1234\"). A bill called by its name or subject, or by a number the caption got wrong, is not found.",
           "The Assembly's index names bills for floor sessions only, not for hearings.",
-          "Committee meetings are not in the Assembly's video archive."
+          "Standing committee meetings are not in the Assembly's video archive; budget conference committees are."
         ]
       },
       "terms": {

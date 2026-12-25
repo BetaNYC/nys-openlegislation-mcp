@@ -10,7 +10,7 @@
  * pages link with, which opens the video at that point. So a floor bill in the index gets an exact
  * link, and a caption passage gets the link of the last point before it and the time to go on to.
  */
-import { queryCorpus } from "./db.js";
+import { queryCorpus, sessionOf } from "./db.js";
 import { passagesIn, segmentMention, plainPassage } from "./billDiscussion.js";
 import { billNumberQuery, FINDER_KIND, hideBroken, hideResolutions, offsetOf, type BillName } from "./machineTranscripts.js";
 
@@ -89,17 +89,39 @@ const unmark = (t: string) => t.replaceAll(MARK, "");
 /**
  * Numbers in captions that only look like a print, hidden from the match (all seen in the 2025 and
  * 2026 captions): "A .275 HITTER", "A29-YEAR-OLD SON", "A23.FAVE MILLION", "PART A53", "AYES 1 A45
- * NOS 0", and a number the caption broke off or typed again ("S-1056- 8", "NUMBER 84 -- 8303"), or a year ("THE LAWS OF A2016").
+ * NOS 0", and a number the caption broke off or typed again ("S-1056- 8", "NUMBER 84 -- 8303"), a year ("THE LAWS OF A2016"), a possessive ("D.O.T.'S 8400 EMPLOYEES"), or a
+ * bill of the year said before it ("2023 WE SUPPORTED SENATE BILL 154"), when `session` is not that year's.
  */
-const hideLookalikes = (t: string) =>
+const hideLookalikes = (t: string, session: number) =>
   t.replace(/\bA\s+(?=\.\d)/g, "# ")
+    .replace(/(['\u2019])S(?=\s+\d)/gi, "$1#")
+    .replace(/\b((?:19|20)\d\d)(,? (?:we|i|they|you|the (?:senate|assembly|legislature|governor)) \w+ed (?:the )?(?:Senate|Assembly) (?:Bill )?(?:Number )?)\d+/gi,
+      (m, year, words) => (sessionOf(Number(year)) === session ? m : `${year}${words}#`))
     .replace(/\b(Part\s+[AS]|laws\s+of\s+A)-?(?=\d)/gi, "$1#")
     .replace(/\b([AS][-.]?)?(\d{1,5}[A-Z]?)(?=-year|\.[A-Z]{2}|\s+(?:nos|nays)\b|\s*--\s*\d|-\s\d|\s+is\s+\d)/gi, "#");
+
+/** The second a passage names the bill: its caption line's, not the passage's first. */
+function secondOf(row: Row, shown: string, number: string): number {
+  const digits = new RegExp(`(?<!\\d)0*${number}(?!\\d)`, "g");
+  // Where the number stands in the text as matched; hidden numbers and the mark moved it a little.
+  const at = unmark(shown.slice(0, shown.search(digits))).length;
+  const places = [...String(row.text).matchAll(digits)].map((m) => m.index!);
+  const place = places.length ? places.reduce((a, b) => (Math.abs(b - at) < Math.abs(a - at) ? b : a)) : 0;
+  const lines = String(row.lines).split(",").map(Number);
+  let second = lines[1];
+  for (let k = 0; k < lines.length; k += 2) if (lines[k] <= place + 2) second = lines[k + 1];
+  return second;
+}
+
+/** People speak of a bill they are about to put in, but not weeks ahead. */
+const BEFORE_INTRODUCED_MS = 7 * 86_400_000;
 
 /**
  * The videos whose captions name a bill, newest first: at most CAPTIONS_MAX_VIDEOS, with how many
  * more. Only a mention that says the chamber counts ("ASSEMBLY NUMBER 7442", "S1234"), read as the
  * machine transcripts' are, in the bill's own session.
+ * A video from before the bill was introduced names an older bill with the same number, so it is left out
+ * (no floor bill in the Assembly's index of 2025 and 2026 comes before its bill's date).
  * `names`: the bill first, then its prints in the other house.
  */
 export function captionMentions(names: BillName[], session: number): Promise<CaptionList | null> {
@@ -116,26 +138,29 @@ export function captionMentions(names: BillName[], session: number): Promise<Cap
     const floor = db.prepare("SELECT 1 FROM assembly_clips WHERE source_id = ? AND kind = 'floor'");
     const listed = db.prepare("SELECT 1 FROM assembly_index_points WHERE source_id = ? AND bill = ?");
     const resolution = db.prepare("SELECT 1 FROM assembly_index_points WHERE source_id = ? AND title = ?");
+    const born = new Map(names.map((n) => [n, Date.parse(String((db.prepare("SELECT MIN(published_date) AS d FROM bills WHERE session_year = ? AND base_print_no = ?")
+      .get(session, `${n.chamber}${Number(n.number)}`) as Row | undefined)?.d ?? "").slice(0, 10))]));
     // On the floor the index settles two doubts: a short number is mostly the start of a longer one
     // the caption broke off, and a number the index gives as a resolution (K00541) is that one.
-    const plausible = (id: string, n: BillName) => !floor.get(id) || Boolean(listed.get(id, `${n.chamber}${Number(n.number)}`)) ||
-      (n.number.length > 2 && !(n.chamber === "A" && resolution.get(id, `K${n.number.padStart(5, "0")}`)));
+    const plausible = (id: string, n: BillName) => !(born.get(n)! - Date.parse((clip.get(id) as Row).event_date) > BEFORE_INTRODUCED_MS) && (!floor.get(id) || Boolean(listed.get(id, `${n.chamber}${Number(n.number)}`)) ||
+      (n.number.length > 2 && !(n.chamber === "A" && resolution.get(id, `K${n.number.padStart(5, "0")}`))));
     const text = (r: Row | undefined) => (r ? markFloorNumbers(plainPassage(r.text)) : "");
     const found = new Map<string, CaptionItem & { times: string[] }>();
     for (const h of hits) {
       const [prev, cur, next] = [h.i - 1, h.i, h.i + 1].map((i) => seg.get(h.source_id, i) as Row | undefined);
       const t = [text(prev), text(cur), text(next)];
-      const shown = hideLookalikes(hideBroken(hideResolutions(t[1], t[2])));
+      const shown = hideLookalikes(hideBroken(hideResolutions(t[1], t[2])), session);
       const name = names.find((n) => segmentMention(t[0], shown, t[2], n.chamber, n.number, session) === "confirmed" && plausible(h.source_id, n));
       if (!name) continue; // over-matched, a resolution, or the chamber was not said
       let it = found.get(h.source_id);
       if (!it) found.set(h.source_id, (it = { ...item(clip.get(h.source_id) as Row), passages: [], times: [] }));
-      it.times.push(offsetOf(cur!.start_s));
+      const second = secondOf(cur!, shown, name.number);
+      it.times.push(offsetOf(second));
       if (it.passages!.length >= CAPTIONS_MAX_PASSAGES) continue;
-      const p = (own.get(h.source_id, `${name.chamber}${Number(name.number)}`, cur!.start_s - 60, cur!.end_s + 30) ??
-        before.get(h.source_id, cur!.start_s - POINT_WITHIN_S, cur!.start_s)) as Row | undefined;
+      const p = (own.get(h.source_id, `${name.chamber}${Number(name.number)}`, second - 60, second + 60) ??
+        before.get(h.source_id, second - POINT_WITHIN_S, second)) as Row | undefined;
       it.passages!.push({
-        url: p ? pointUrl(it.url, p.point_id) : it.url, opens_at: p ? offsetOf(p.time_s) : null, offset: offsetOf(cur!.start_s),
+        url: p ? pointUrl(it.url, p.point_id) : it.url, opens_at: p ? offsetOf(p.time_s) : null, offset: offsetOf(second),
         text: unmark(passagesIn(t[1], name.chamber, name.number, { session, max: 1, before: 150, after: 250 })[0] ?? t[1].slice(0, 400)),
         ...(name === names[0] ? {} : { named_as: `${name.chamber}${name.number}` }),
       });

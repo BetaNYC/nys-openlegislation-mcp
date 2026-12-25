@@ -25,7 +25,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { calendarYearOf, sessionYearForDate } from "./session-clock.js";
-import { isMassRetract, normalizeBillNumbers } from "./machine-transcripts.js";
+import { isMassRetract, MASS_RETRACT_PERCENT, normalizeBillNumbers } from "./machine-transcripts.js";
 import { nyStamp } from "./ny-time.js";
 import { SCHEMA_VERSION } from "./corpus-schema.js";
 
@@ -34,6 +34,9 @@ export const CAPTIONS_KIND = "assembly-captions";
 export const CAPTIONS_FILE = "assembly-captions.ndjson.gz";
 export const CAPTION_TABLES = ["assembly_clips", "assembly_caption_segments", "assembly_index_points"];
 export const KIND_OF_FOLDER = { sessions: "floor", hearings: "hearing", events: "event" };
+/** Budget conference committees meet on video the host files under events. */
+const kindOf = (folder, title) => (folder === "events" && /\b(?:sub-?)?committees?\b/i.test(title) ? "committee" : KIND_OF_FOLDER[folder]);
+const KINDS = [...Object.values(KIND_OF_FOLDER), "committee"];
 /** Fewer caption words than this per minute of video: only part of it is captioned (the same
  * limit as pipeline/audio/assembly.py THIN_WPM; a floor session runs about 100 to 130). */
 export const PARTIAL_WPM = 30;
@@ -90,7 +93,8 @@ const PASSAGE_CHARS = 1200;
 /**
  * Cues joined into passages of about half a minute that end where a sentence does, so "ASSEMBLY
  * NUMBER" and "7442" on two caption lines are read together. A live caption can end before it
- * starts or step back a moment; the passages never do.
+ * starts or step back a moment; the passages never do. Each keeps where its lines start, as
+ * [character, second, character, second, ...], so a bill's own second can be given.
  */
 export function passagesFromCues(cues) {
   const out = [];
@@ -105,11 +109,11 @@ export function passagesFromCues(cues) {
     }
     const from = Math.max(start, cur ? cur[1] : out.at(-1)?.[1] ?? 0);
     const to = Math.max(end, from);
-    if (cur) cur = [cur[0], to, `${cur[2]} ${text}`];
-    else cur = [from, to, text];
+    if (cur) cur = [cur[0], to, `${cur[2]} ${text}`, [...cur[3], cur[2].length + 1, Math.floor(from)]];
+    else cur = [from, to, text, [0, Math.floor(from)]];
   }
   if (cur) out.push(cur);
-  return out.map(([a, b, t]) => [Math.round(a * 1000) / 1000, Math.round(b * 1000) / 1000, t]);
+  return out.map(([a, b, t, lines]) => [Math.round(a * 1000) / 1000, Math.round(b * 1000) / 1000, t, lines]);
 }
 
 /** The bill an index point's title is ("A11570", "S09051B" → "S9051"), or null (resolutions, names, headings). */
@@ -128,11 +132,13 @@ export function readClip(folder, kindFolder) {
   if (m.captions === "yes" && !existsSync(vttPath)) throw new Error(`${folder}: media.json says there are captions, but captions.vtt is not there`);
   const passages = m.captions === "yes" ? passagesFromCues(parseVtt(readFileSync(vttPath, "utf8"))) : [];
   const indexPath = join(folder, "index.json");
+  if (m.index_points > 0 && !existsSync(indexPath)) throw new Error(`${folder}: media.json says there are ${m.index_points} index points, but index.json is not there`);
   const seen = new Set();
   const index = (existsSync(indexPath) ? JSON.parse(readFileSync(indexPath, "utf8")) : [])
     .filter((p) => Number.isFinite(p.time) && p.time >= 0 && /^\d{1,12}$/.test(String(p.id)) && String(p.title ?? "").trim() && !seen.has(String(p.id)) && seen.add(String(p.id)))
     .map((p) => [p.time, String(p.id), String(p.title).replace(/\s+/g, " ").trim().slice(0, 500)])
     .sort((a, b) => a[0] - b[0]);
+  if (m.index_points > 0 && !index.length) throw new Error(`${folder}: media.json says there are ${m.index_points} index points, but index.json has none`);
   const duration = m.files?.mp3?.seconds > 0 ? m.files.mp3.seconds : null;
   const words = passages.reduce((n, p) => n + p[2].split(" ").length, 0);
   const length = duration ?? passages.at(-1)?.[1] ?? 0;
@@ -141,7 +147,7 @@ export function readClip(folder, kindFolder) {
     event_date: clipDate(m.date, title),
     listed_date: m.date,
     chamber: /\bjoint\b|\bNYS Legislature\b|\bBudget Conference\b|\bRevenue Forecasting\b/i.test(title) ? "joint" : "assembly",
-    kind: KIND_OF_FOLDER[kindFolder],
+    kind: kindOf(kindFolder, title),
     title,
     url: `https://nystateassembly.granicus.com/MediaPlayer.php?view_id=${m.view_id}&clip_id=${m.clip_id}`,
     duration_s: duration,
@@ -199,7 +205,7 @@ export function clipError(c) {
     return `event_date ${JSON.stringify(c.event_date)} is not a date`;
   }
   if (!["assembly", "joint"].includes(c.chamber)) return "chamber is not assembly or joint";
-  if (!Object.values(KIND_OF_FOLDER).includes(c.kind)) return "kind is not floor, hearing or event";
+  if (!KINDS.includes(c.kind)) return `kind is not one of ${KINDS.join(", ")}`;
   if (typeof c.title !== "string" || !c.title || c.title.length > 300) return "title is empty or too long";
   if (PRIVATE.test(c.title)) return "title holds a file path or an email address";
   if (!new RegExp(`^https://nystateassembly\\.granicus\\.com/MediaPlayer\\.php\\?view_id=\\d{1,4}&clip_id=${id}$`).test(c.url)) return "url is not the clip's public page";
@@ -207,7 +213,8 @@ export function clipError(c) {
   if (!["yes", "partial", "none"].includes(c.captions) || (c.captions === "none") !== (c.passages?.length === 0)) return "captions does not agree with the passages";
   let end = 0;
   for (const p of c.passages) {
-    if (!Array.isArray(p) || p.length !== 3 || !isTime(p[0]) || !isTime(p[1]) || typeof p[2] !== "string" || !p[2].trim()) return "a passage is not [start, end, text]";
+    if (!Array.isArray(p) || p.length !== 4 || !isTime(p[0]) || !isTime(p[1]) || typeof p[2] !== "string" || !p[2].trim()) return "a passage is not [start, end, text, lines]";
+    if (!Array.isArray(p[3]) || p[3].length < 2 || p[3].length % 2 || !p[3].every((x) => Number.isInteger(x) && x >= 0)) return "a passage's lines are not pairs of whole numbers";
     if (p[0] < end || p[1] < p[0]) return `a passage at ${p[0]} s is out of order`;
     end = p[1];
   }
@@ -244,6 +251,11 @@ export function decodeCaptions(bytes) {
 
 // ─── Tables and import ────────────────────────────────────────────────────────
 
+/** Bill numbers joined as in the machine transcripts, and one broken before its companion print:
+ * "S 167 1-A 5355" is S1671 and A5355. */
+export const captionNumbers = (t) =>
+  normalizeBillNumbers(t).replace(/(?<!\w)([SA][ .-]?\d{2,4}) (\d{1,2})(?=\s?-\s?[SA]\s?\d{3,5}\b)/g, "$1$2");
+
 /** Create the tables when missing (idempotent). Empty until an import. */
 export function ensureAssemblyCaptionTables(db) {
   db.exec(`
@@ -253,7 +265,7 @@ export function ensureAssemblyCaptionTables(db) {
       session_year INTEGER NOT NULL,
       listed_date  TEXT,
       chamber      TEXT NOT NULL CHECK (chamber IN ('assembly', 'joint')),
-      kind         TEXT NOT NULL CHECK (kind IN ('floor', 'hearing', 'event')),
+      kind         TEXT NOT NULL CHECK (kind IN ('floor', 'hearing', 'event', 'committee')),
       title        TEXT NOT NULL,
       url          TEXT NOT NULL,
       duration_s   REAL,
@@ -267,6 +279,7 @@ export function ensureAssemblyCaptionTables(db) {
       start_s   REAL NOT NULL,
       end_s     REAL NOT NULL,
       text      TEXT NOT NULL,
+      lines     TEXT NOT NULL,
       UNIQUE (source_id, i)
     );
     CREATE VIRTUAL TABLE IF NOT EXISTS assembly_caption_fts USING fts5(
@@ -303,14 +316,21 @@ export function importCaptions(db, { header, clips }, { now = new Date() } = {})
   if (header.allow_mass_retract !== true && isMassRetract(dropped, stored.length, clips.length)) {
     throw new Error(`${header.generation} would remove ${dropped} of ${stored.length} stored videos; export it with --allow-mass-retract if that is meant`);
   }
+  // A half-read archive can keep every video and lose what is in them, so those are counted too.
+  for (const [table, what, next] of [["assembly_caption_segments", "caption passages", clips.reduce((n, c) => n + c.passages.length, 0)], ["assembly_index_points", "index points", clips.reduce((n, c) => n + c.index.length, 0)]]) {
+    const had = db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+    if (header.allow_mass_retract !== true && (had - next) * 100 > had * MASS_RETRACT_PERCENT) {
+      throw new Error(`${header.generation} would cut the ${what} from ${had} to ${next}; export it with --allow-mass-retract if that is meant`);
+    }
+  }
   db.transaction(() => {
     db.exec("INSERT INTO assembly_caption_fts (assembly_caption_fts) VALUES ('delete-all'); DELETE FROM assembly_caption_segments; DELETE FROM assembly_index_points; DELETE FROM assembly_clips;");
     const clip = db.prepare("INSERT INTO assembly_clips VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-    const seg = db.prepare("INSERT INTO assembly_caption_segments (source_id, i, start_s, end_s, text) VALUES (?, ?, ?, ?, ?)");
+    const seg = db.prepare("INSERT INTO assembly_caption_segments (source_id, i, start_s, end_s, text, lines) VALUES (?, ?, ?, ?, ?, ?)");
     const point = db.prepare("INSERT INTO assembly_index_points VALUES (?, ?, ?, ?, ?)");
     for (const c of clips) {
       clip.run(c.source_id, c.event_date, sessionYearForDate(c.event_date), c.listed_date ?? null, c.chamber, c.kind, c.title, c.url, c.duration_s, c.captions);
-      c.passages.forEach(([a, b, t], i) => seg.run(c.source_id, i, a, b, normalizeBillNumbers(t)));
+      c.passages.forEach(([a, b, t, lines], i) => seg.run(c.source_id, i, a, b, captionNumbers(t), lines.join(",")));
       for (const [t, id, title] of c.index) point.run(c.source_id, t, id, title, billOfPoint(title));
     }
     db.exec("INSERT INTO assembly_caption_fts (assembly_caption_fts) VALUES ('rebuild')");

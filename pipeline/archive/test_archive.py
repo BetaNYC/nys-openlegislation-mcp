@@ -13,6 +13,8 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -1112,6 +1114,81 @@ class Runner(unittest.TestCase):
 
     def test_low_disk_stops_at_once(self):
         self.assertEqual(self.run_with([4, 0]), (4, ["mp3"]))
+
+
+class Probe(Scratch):
+    """--probe: can this program list and write in ARCHIVE_ROOT?"""
+
+    def test_a_folder_it_can_use(self):
+        (self.root / "_index").mkdir(exist_ok=True)
+        self.assertTrue(ga.probe())
+
+    def test_a_missing_root_is_no_and_is_not_created(self):
+        gone = self.root / "gone"
+        with mock.patch.object(ga, "ROOT", gone):
+            self.assertFalse(ga.probe())
+        self.assertFalse(gone.exists())
+
+    def test_a_listing_that_hangs_is_no(self):
+        free = threading.Event()
+        self.addCleanup(free.set)
+        with mock.patch.object(ga.os, "listdir", side_effect=lambda p: free.wait(20)):
+            self.assertFalse(ga.probe(timeout=0.2))
+
+    def test_a_refusal_is_no(self):
+        with mock.patch.object(ga.os, "listdir", side_effect=PermissionError("no")):
+            self.assertFalse(ga.probe())
+
+    def test_command_line(self):
+        for root, want in ((self.root, 0), (self.root / "gone", 1)):
+            r = subprocess.run([sys.executable, str(HERE / "granicus_archive.py"), "--probe"], timeout=30,
+                               env={**os.environ, "ARCHIVE_ROOT": str(root), "STATE_DIR": str(self.state)})
+            self.assertEqual(r.returncode, want)
+
+
+class Scheduler(unittest.TestCase):
+    """start_archive.sh picks the folder by asking the archive program, not the shell."""
+
+    def start(self, probe, **env):
+        if not shutil.which("zsh"):
+            self.skipTest("zsh not installed")
+        tmp = Path(tempfile.mkdtemp(prefix="archive-scheduler-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        nas, hold, calls = tmp / "nas", tmp / "hold", tmp / "calls"
+        nas.mkdir()  # the shell can always write here
+        fake = tmp / "fake.sh"
+        fake.write_text('#!/bin/sh\nif [ "$1" = "--probe" ]; then\n  echo "probe $ARCHIVE_ROOT" >> "$CALLS"\n'
+                        f'  {probe}\nfi\necho "run $ARCHIVE_ROOT ${{LEDGER_ROOT:-none}}" >> "$CALLS"\n')
+        fake.chmod(0o755)
+        pgrep = tmp / "pgrep"  # "nothing running", so a real job on this machine does not stop the test
+        pgrep.write_text("#!/bin/sh\nexit 1\n")
+        pgrep.chmod(0o755)
+        subprocess.run(["/bin/zsh", "-f", str(HERE / "start_archive.sh")], capture_output=True, timeout=30, check=True,
+                       env={"PATH": f"{tmp}:/usr/bin:/bin", "HOME": str(tmp), "NAS_ROOT": str(nas), "HOLD_ROOT": str(hold),
+                            "STATE_DIR": str(tmp / "state"), "ARCHIVE_CMD": str(fake), "CALLS": str(calls),
+                            "PHASES": "mp3", **env})
+        return calls.read_text().splitlines(), nas, hold
+
+    def test_saves_to_the_main_archive_when_the_program_gets_in(self):
+        calls, nas, _ = self.start("exit 0")
+        self.assertEqual(calls, [f"probe {nas}", f"run {nas} none"])
+
+    def test_holds_when_only_the_shell_gets_in(self):
+        calls, nas, hold = self.start("exit 1")
+        self.assertEqual(calls, [f"probe {nas}", f"run {hold} {nas}"])
+
+    def test_holds_when_the_program_hangs(self):
+        calls, nas, hold = self.start('sleep 20 & echo $! >> "$CALLS"; wait', PROBE_WAIT="3")
+        self.assertEqual([calls[0], *calls[2:]], [f"probe {nas}", f"run {hold} {nas}"])
+        for _ in range(20):  # the hung child is killed too, not left behind
+            if subprocess.run(["ps", "-p", calls[1], "-o", "stat="], capture_output=True, text=True).stdout.strip()[:1] in ("", "Z"):
+                return
+            time.sleep(0.1)
+        self.fail("the hung child is still running")
+
+    def test_an_answer_in_the_last_second_counts(self):
+        calls, nas, _ = self.start("sleep 0.3; exit 0", PROBE_WAIT="1")
+        self.assertEqual(calls, [f"probe {nas}", f"run {nas} none"])
 
 
 if __name__ == "__main__":

@@ -4,21 +4,28 @@
 # skipping clips the ledger says are already saved. Copy HOLD_ROOT into NAS_ROOT later
 # (see README). Why: on macOS a launchd job may be refused a network share until the user
 # allows it under Privacy & Security, and the refusal shows up as a hang, not an error.
-#   NAS_ROOT, HOLD_ROOT  required
+#   NAS_ROOT, HOLD_ROOT  required; PROBE_WAIT seconds for the check (default 90)
 set -u
 : ${NAS_ROOT:?set NAS_ROOT} ${HOLD_ROOT:?set HOLD_ROOT}
 STATE=${STATE_DIR:-$HOME/.granicus-archive}
 mkdir -p "$STATE"
 # One at a time. Anchored so a shell or editor that merely mentions the scripts doesn't count.
 pgrep -f '^/bin/zsh [^ ]*(start|run)_archive\.sh$' | grep -qvx "$$" && exit 0
+CMD=${ARCHIVE_CMD:-uv run -q --python 3.12 granicus_archive.py}
+# Asks the archive program itself, started the way run_archive.sh starts it, to list and write in
+# NAS_ROOT. A check from this shell is not enough: macOS allows network drives per program, so the
+# shell can get in while the program hangs. The program gives up by itself after 60 seconds;
+# PROBE_WAIT covers a start-up that hangs before that.
 can_write() {
-  # Both the folder check and the write are inside the timed probe: either can hang on a share.
-  ( [[ -d "$NAS_ROOT" ]] && : > "$NAS_ROOT/.write-probe" ) 2>/dev/null &
+  ARCHIVE_ROOT=$NAS_ROOT ${=CMD} --probe >/dev/null 2>&1 &
   local pid=$! i
-  for i in {1..15}; do
+  for (( i = 0; i < ${PROBE_WAIT:-90}; i++ )); do
     kill -0 $pid 2>/dev/null || { wait $pid; return $?; }
     sleep 1
   done
+  kill -0 $pid 2>/dev/null || { wait $pid; return $?; }  # it may have answered in the last second
+  kill -STOP $pid 2>/dev/null  # so it cannot carry on when its child is killed
+  pkill -KILL -P $pid 2>/dev/null
   kill -9 $pid 2>/dev/null
   return 1
 }

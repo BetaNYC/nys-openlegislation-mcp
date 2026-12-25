@@ -726,6 +726,29 @@ def bounded(fn, timeout=None):
     return True, box["value"]
 
 
+PROBE_TIMEOUT = 60  # seconds for --probe; start_archive.sh allows 90 for the whole command
+
+
+def probe(timeout=None):
+    """True when this process can list ARCHIVE_ROOT and its _index folder and write there.
+    start_archive.sh asks before it picks a folder. It has to be asked of this program: macOS
+    allows network drives per program, so the scheduler's shell may get in where we hang."""
+    def look():
+        if ROOT is None or not ROOT.is_dir():  # never create the root (it may be unmounted)
+            return False
+        names = os.listdir(ROOT)
+        if "_index" in names:
+            os.listdir(ROOT / "_index")
+        (ROOT / ".write-probe").write_bytes(b"")
+        return True
+
+    try:
+        ok, can = bounded(look, PROBE_TIMEOUT if timeout is None else timeout)
+    except OSError:
+        return False
+    return bool(ok and can)
+
+
 LISTING_MIN_RATIO = 0.5  # a listing under half as long as the last good one is taken as partial
 
 
@@ -874,4 +897,6 @@ async def main(open_browser=None):
     return rc
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--probe"]:
+        os._exit(0 if probe() else 1)  # no clean-up: a thread stuck on the share must not hold us
     sys.exit(asyncio.run(main()))

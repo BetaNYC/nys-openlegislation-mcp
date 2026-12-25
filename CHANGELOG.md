@@ -16,7 +16,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   substituted for it, followed both ways (`src/billFamily.ts`). A10221 found nothing before; it now finds the
   Senate's votes on S8646A. New `same_bill` field; what comes from another number is marked. Asking by any of a bill's
   numbers gives the same events.
-
 - **The Assembly's own video captions and video index, from 2025 on** (#183). `find_bill_video` gives
   an Assembly floor session a link that opens where the bill is taken up, from the Assembly's index of
   its video, and lists passages of the Assembly's captions that name the bill, hearings included, in a
@@ -41,9 +40,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`find_bill_video` gathers days the bill was only on a Senate floor calendar** in a new `calendar_only` list
   when there are three or more. They hid the days it came up: S6995 had 23 events, 20 of them such days.
+- **`search_bills` and `search` say to put a phrase in double quotes** (#50). A search of the Senate's service with
+  two or more plain words now adds a line with the quoted form: `congestion pricing` matches every bill with either word.
 
 ### Fixed
 
+- **`get_bill`: a bill too big for one answer keeps its status, notes and memo** (#152). A6453B's answer was cut in the
+  middle of a sponsor list. Long sponsor lists and history are now shortened instead, only as far as needed, and
+  `betanyc.left_out` names each one (`src/billFit.ts`). New `memo_offset` reads a long sponsor's memo in parts.
+- **`about_data` says how far the copy of nyassembly.gov's bill pages has got** (#151): filled by the nightly build,
+  never when asked, with the bills read per session. A bill not read yet says so, with its link.
+- **One "Official record" link** (#49): `about_data` and the answers from the same source now give the same one.
+- **A year near a bill's number blocks the match only when it dates the bill** (#208). "Senate Print 1234, which amends
+  the credit enacted in 2019" is a mention again; "Back in 2023, Senator Smith's S1234 passed" is no longer this
+  session's S1234. In 287,641 stored passages 38 more mentions are confirmed and none is lost; 37 of the 38 are right.
+- **Bill numbers in lists** (#208): "1,234,5,678" is read as 1234 and 5678, and "in 2,027 homes" is not a year.
 - **A resolution read on the Assembly floor is no longer taken for a bill** (#183). The clerk reads
   resolution K541 as "Assembly number 541"; machine transcripts of Assembly video listed it under A541.
 

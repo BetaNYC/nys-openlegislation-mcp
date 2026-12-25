@@ -188,6 +188,9 @@ test("readClip: a clip still being saved, or with audio that did not work, is ju
   };
   assert.deepEqual(as({ files: {} }), [null, "yes"]);
   assert.deepEqual(as({ files: {}, listed_duration: "02h 00m" }), [null, "partial"]);
+  assert.deepEqual(as({ files: {}, listed_duration: "00h 00m" }), [null, "yes"]);
+  writeFileSync(join(folder, "captions.vtt"), vtt([[0, 360, ">> VERY FEW WORDS."]]));
+  assert.deepEqual(as({ files: {}, listed_duration: "00h 00m" }), [null, "partial"], "no listed length: the captions' own");
   assert.deepEqual(as({ files: { mp3: { seconds: null }, mp4: { seconds: 7200 } } }), [7200, "partial"]);
 });
 

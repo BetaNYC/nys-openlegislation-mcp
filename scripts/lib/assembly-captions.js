@@ -125,7 +125,7 @@ export function billOfPoint(title) {
 /** The length the host lists ("06h 22m") in seconds, or null. To the minute, so only for telling a partly captioned video. */
 function listedSeconds(text) {
   const m = /^\s*(?:(\d+)h)?\s*(\d+)m\s*$/.exec(text ?? "");
-  return m ? Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 : null;
+  return (m && Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60) || null; // "00h 00m": the host lists none
 }
 
 /**

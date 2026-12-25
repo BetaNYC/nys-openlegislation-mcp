@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { decodeCaptions } from "../scripts/lib/assembly-captions.js";
 import { nyStamp } from "../scripts/lib/ny-time.js";
-import { freeName, privateIn, tarProblem } from "../scripts/publish-media-data.js";
+import { freeName, privateIn, releaseName, tarProblem } from "../scripts/publish-media-data.js";
 
 const ROOT = join(import.meta.dirname, "..");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -412,6 +412,15 @@ test("tarProblem reads the headers Mac tar hides: ._ twins, extra entries, a log
   assert.match(tarProblem(tar(good[0], entry("g/a.json", { user: "someone" })), "g", ["a.json"]), /login/);
   assert.match(tarProblem(tar(good[0], entry("g/a.json", { uid: 501 })), "g", ["a.json"]), /login/);
   assert.match(tarProblem(tar(good[0]), "g", ["a.json"]), /0 files, not 1/);
+});
+
+test("a generation is never published under the name of an unpublished one that dropped something", () => {
+  const g = "mt-2027-01-07-abcdef0";
+  const retracted = [{ source_id: "yt:aaaaaaaaaaa", generation: `${g}-2` }, { source_id: "yt:bbbbbbbbbbb", generation: `${g}-3` }];
+  // -3 is taken on GitHub and -2 was made here only: -4, so the two drops stay in two generations.
+  assert.equal(releaseName(`${g}-3`, retracted, new Set([g, `${g}-3`])), `${g}-4`);
+  assert.equal(releaseName(`${g}-3`, retracted, new Set([g])), `${g}-3`, "its own drops never stop its own name");
+  assert.equal(releaseName(g, undefined, new Set()), g);
 });
 
 test("freeName and privateIn", () => {

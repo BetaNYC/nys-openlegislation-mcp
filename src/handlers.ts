@@ -178,7 +178,7 @@ const WHOLE = z.number({ invalid_type_error: WHOLE_RULE }).int(WHOLE_RULE).min(0
 /** "A.659", "s-659", "S 00659a" are ways to write a print number: one form, for every lookup. Anything
  * else is passed on as given. */
 const PRINT_NO = ID("a bill print number, such as S1234").transform((v) => {
-  const m = /^([A-Z])[\s.-]*0*(\d{1,5})\s*-?\s*([A-Z]?)$/i.exec(v);
+  const m = /^([A-Z])[.-]*0*(\d{1,5})-?([A-Z]?)$/i.exec(v.replace(/\s+/g, ""));
   return m ? `${m[1]}${m[2]}${m[3]}`.toUpperCase() : v;
 });
 /** Where a page of long text starts (#76): characters from the start, 0 for the first page. */
@@ -1364,13 +1364,15 @@ export async function getAssemblyTranscript(dateTime: string, textOffset: number
 /** A bill replaced by the other house's print stops there: A6453B reads "Assembly Floor Calendar" for good,
  * while S6953B, the same bill, was signed. Says which bill went on, and its status when the copy has it. */
 async function substitutedNote(bill: unknown, year: number): Promise<{ substituted?: string }> {
-  const rec = (bill ?? {}) as { basePrintNo?: string; substitutedBy?: { basePrintNo?: string; session?: number } | null; status?: { statusDesc?: string; actionDate?: string } | null };
+  const rec = (bill ?? {}) as { basePrintNo?: string; substitutedBy?: { basePrintNo?: string; session?: number } | null; status?: { statusDesc?: string } | null; actions?: { items?: Array<{ text?: string; sequenceNo?: number }> } };
   const by = rec.substitutedBy?.basePrintNo;
   if (!by || by === rec.basePrintNo) return {};
   const other = (await localGetBill(rec.substitutedBy?.session ?? year, by)) as { status?: { statusDesc?: string; actionDate?: string } } | null;
   const { statusDesc, actionDate } = other?.status ?? {};
   // A substitution can be undone: A659 was substituted by S450 in 2025, came back in 2026 and was vetoed itself.
-  if (/signed|vetoed|adopted|governor/i.test(rec.status?.statusDesc ?? "") || (actionDate ?? "9") < (rec.status?.actionDate ?? "")) return {};
+  // So the note is only for a bill whose own history ends at the substitution.
+  const last = [...(rec.actions?.items ?? [])].sort((a, b) => (a.sequenceNo ?? 0) - (b.sequenceNo ?? 0)).at(-1);
+  if (/signed|vetoed|adopted|governor/i.test(rec.status?.statusDesc ?? "") || (last && !/^SUBSTITUTED BY\b/i.test(last.text ?? ""))) return {};
   return {
     substituted: `${by} took this bill's place, so the status here stops at the substitution and is not the bill's outcome. ` +
       (statusDesc ? `${by}: ${statusDesc}${actionDate ? `, ${actionDate}` : ""}, in this server's copy; get_bill ${by} for its record.` : `Call get_bill for ${by} to see what became of it.`),

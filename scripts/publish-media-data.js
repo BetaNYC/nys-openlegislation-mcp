@@ -195,6 +195,11 @@ export function freeName(base, taken) {
   for (let n = 2; ; n++) if (!taken.has(`${stem}-${n}`)) return `${stem}-${n}`;
 }
 
+/** The name a generation is published under. Never the name of another generation in its retracted
+ * list, one made here and never published: its drops would then read as this one's. */
+export const releaseName = (generation, retracted, taken) =>
+  freeName(generation, new Set([...taken, ...(retracted ?? []).map((r) => r.generation).filter((g) => g !== generation)]));
+
 // ─── The two kinds ────────────────────────────────────────────────────────────
 // Each returns null when there is nothing new, else { tag, title, notes, dir, summary }: the release.
 
@@ -265,7 +270,7 @@ function transcripts(ctx, look) {
   }
 
   // Pack a copy: the name may be taken, and only what the manifest lists goes in.
-  const tag = freeName(generation, look.taken);
+  const tag = releaseName(generation, manifest.retracted, look.taken);
   const names = [...manifest.files.map((f) => f.name), "manifest.json"];
   mkdirSync(join(ctx.work, tag));
   for (const n of names.slice(0, -1)) copyFileSync(join(from, n), join(ctx.work, tag, n));

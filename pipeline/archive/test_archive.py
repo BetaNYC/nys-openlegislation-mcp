@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -1177,8 +1178,17 @@ class Scheduler(unittest.TestCase):
         self.assertEqual(calls, [f"probe {nas}", f"run {hold} {nas}"])
 
     def test_holds_when_the_program_hangs(self):
-        calls, nas, hold = self.start("sleep 20", PROBE_WAIT="1")
-        self.assertEqual(calls, [f"probe {nas}", f"run {hold} {nas}"])
+        calls, nas, hold = self.start('sleep 20 & echo $! >> "$CALLS"; wait', PROBE_WAIT="3")
+        self.assertEqual([calls[0], *calls[2:]], [f"probe {nas}", f"run {hold} {nas}"])
+        for _ in range(20):  # the hung child is killed too, not left behind
+            if subprocess.run(["ps", "-p", calls[1], "-o", "stat="], capture_output=True, text=True).stdout.strip()[:1] in ("", "Z"):
+                return
+            time.sleep(0.1)
+        self.fail("the hung child is still running")
+
+    def test_an_answer_in_the_last_second_counts(self):
+        calls, nas, _ = self.start("sleep 0.3; exit 0", PROBE_WAIT="1")
+        self.assertEqual(calls, [f"probe {nas}", f"run {nas} none"])
 
 
 if __name__ == "__main__":

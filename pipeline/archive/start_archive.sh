@@ -23,6 +23,7 @@ can_write() {
     kill -0 $pid 2>/dev/null || { wait $pid; return $?; }
     sleep 1
   done
+  kill -0 $pid 2>/dev/null || { wait $pid; return $?; }  # it may have answered in the last second
   kill -STOP $pid 2>/dev/null  # so it cannot carry on when its child is killed
   pkill -KILL -P $pid 2>/dev/null
   kill -9 $pid 2>/dev/null

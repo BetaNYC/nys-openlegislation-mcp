@@ -483,6 +483,76 @@ class Failures(Base):
         self.assertEqual(code, 2)
 
 
+class DataReleases(Base):
+    """media-publish: scripts/publish-media-data.js's status.json (#192). The report is at 05:00 on Jan 7."""
+
+    def status(self, mt=None, cap=None, day=7, started=None, finished=None, mtime=None, **job):
+        at = f"2027-01-{day:02d}T03:07:00-05:00"
+        good = {"result": "unchanged", "at": at, "tag": "mt-2027-01-05-abcdef0", "note": "nothing new", "last_ok": at}
+        path = self.write(os.path.join(self.s.root, "publish-status.json"), json.dumps(
+            {"format": 1, "started": started or f"2027-01-{day:02d}T03:05:00-05:00", "finished": finished or at, "exit": 0,
+             "kinds": {"mt": {**good, **(mt or {})}, "cap": {**good, "tag": "cap-2027-01-05-abcdef0", **(cap or {})}}}), mtime=mtime)
+        cfg = self.load_config()
+        cfg["jobs"].append({"name": "Data releases", "type": "media-publish", "path": path, "schedule": "daily 03:05",
+                            "red_after_missed": 2, **job})
+        code, lines = self.report(cfg)
+        return self.line(lines, "Data releases")
+
+    def test_a_good_night(self):
+        l = self.status(mt={"result": "published", "tag": "mt-2027-01-07-abcdef0"})
+        self.assertTrue(l.startswith("OK"), l)
+        self.assertIn("machine transcripts mt-2027-01-07-abcdef0", l)
+        self.assertIn("Assembly captions nothing new since cap-2027-01-05-abcdef0", l)
+
+    def test_one_missed_run_is_a_warning_and_two_are_red(self):
+        for day, want in ((6, "WARN"), (5, "FAIL"), (2, "FAIL")):
+            l = self.status(day=day)
+            self.assertTrue(l.startswith(want), l)
+            self.assertIn("did not run", l)
+        self.assertTrue(self.status(day=6, red_after_missed=None).startswith("FAIL"), "without the setting, one is enough")
+
+    def test_one_kind_failing_two_nights_is_red_while_the_other_is_fine(self):
+        bad = {"result": "github", "note": "could not upload the files: /some/where; HTTP 502", "last_ok": "2027-01-06T03:07:00-05:00"}
+        l = self.status(cap=bad)
+        self.assertTrue(l.startswith("WARN"), l)
+        self.assertIn("Assembly captions GitHub trouble: could not upload the files", l)
+        self.assertNotIn("/some", l)
+        l = self.status(cap={**bad, "last_ok": "2027-01-05T03:07:00-05:00"})
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("Assembly captions: last good night 2027-01-05 03:07", l)
+        self.assertTrue(self.status(cap={**bad, "last_ok": None}).startswith("FAIL"))
+
+    def test_a_refusal_needs_a_person_at_once(self):
+        l = self.status(mt={"result": "refused", "note": "it would remove 9 of the 21 recordings", "last_ok": "2027-01-06T03:07:00-05:00"})
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("would remove 9", l)
+
+    def test_a_run_that_never_ended_and_records_that_prove_nothing(self):
+        half = {"started": "2027-01-07T03:05:00-05:00", "finished": "2027-01-06T03:07:00-05:00"}
+        l = self.status(**half, mtime="2027-01-07T04:40:00-05:00")
+        self.assertIn("still running", l)
+        l = self.status(**half, mtime="2027-01-07T03:05:00-05:00")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("no end line", l)
+        for bad in ({"result": "great"}, {"last_ok": "soon"}, {"last_ok": "2027-01-08T03:00:00-05:00"}):
+            l = self.status(mt=bad)
+            self.assertTrue(l.startswith("FAIL"), l)
+        self.assertTrue(self.status(finished="2027-01-07T09:00:00-05:00").startswith("FAIL"))
+        cfg = self.load_config()
+        for body in (None, "{", '{"kinds": 5}', '{"kinds": {"mt": 1}}', '{"started": "2027-01-07T03:05:00-05:00", "kinds": {}}'):
+            path = os.path.join(self.s.root, "odd.json")
+            if body is not None:
+                self.write(path, body)
+            cfg["jobs"] = [{"name": "Data releases", "type": "media-publish", "path": path, "schedule": "daily 03:05"}]
+            self.assertTrue(self.line(self.report(cfg)[1], "Data releases").startswith("FAIL"), body)
+
+    def test_red_after_missed_must_be_a_whole_number(self):
+        cfg = self.load_config()
+        for v in (0, 1.5, "2"):
+            cfg["jobs"][0]["red_after_missed"] = v
+            self.assertEqual(self.report(cfg)[0], 2, v)
+
+
 class Stalled(Base):
     def running(self, batch_log_at):
         log = self.read_log()
@@ -652,7 +722,10 @@ class Example(Base):
             text = f.read()
         text = (text.replace("PIPELINE_HOME", self.s.diar).replace("AUDIO_ROOT", self.s.audio)
                 .replace("ARCHIVE_STATE_DIR", self.archive_state).replace("ARCHIVE_MOUNT", self.archive_root)
-                .replace("ARCHIVE_ROOT", self.archive_root))
+                .replace("ARCHIVE_ROOT", self.archive_root).replace("PUBLISH_STATE", self.s.root))
+        good = {"result": "unchanged", "tag": "mt-2027-01-05-abcdef0", "last_ok": "2027-01-07T03:07:00-05:00"}
+        self.write(os.path.join(self.s.root, "status.json"), json.dumps(
+            {"started": "2027-01-07T03:05:00-05:00", "finished": "2027-01-07T03:08:00-05:00", "kinds": {"mt": good, "cap": good}}))
         real = morning.is_mount
         morning.is_mount = lambda p: os.path.abspath(p) == os.path.abspath(self.archive_root)
         self.addCleanup(setattr, morning, "is_mount", real)
@@ -664,7 +737,7 @@ class Example(Base):
             d["min_free_gb"] = 0
         code, lines = self.report(cfg)
         self.assertEqual(code, 0, "\n".join(lines))
-        self.assertEqual(len(lines), 1 + 3 + 2)
+        self.assertEqual(len(lines), 1 + 4 + 2)
 
 
 class ReviewRound2(Base):

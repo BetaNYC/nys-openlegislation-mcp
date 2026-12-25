@@ -7,7 +7,9 @@
      and the next night's run, which is cumulative, catches up. Videos the batch is still working
      on are not exported (only finished, delivered ones are), so the batch may still be running.
      StartCalendarInterval uses this machine's own clock: the machine must be set to New York time.
-     Copy export_transcripts.py and pipeline/common/session_clock.py next to the other scripts,
+     Not needed where the nightly publisher runs (launchd/publish-media-data.plist.example): it runs
+     this export itself.
+     Copy export_transcripts.py, titles.py and pipeline/common/session_clock.py next to the other scripts,
      copy this file to the LaunchAgents folder under the name of its Label, and replace:
        org.example.machine-transcript-export  a label of your own (reverse-DNS form)
        PIPELINE_HOME     the pipeline folder (the batch job's SENATE_DIARIZE_HOME, with out/)
@@ -18,8 +20,9 @@
      then load it with launchctl bootstrap. It only writes a new generation folder under
      PIPELINE_HOME/machine-transcripts/; moving it to the server or the public corpus is the
      transport's job (#192), not this one's. Exit codes (see export_transcripts.py): 2 a folder
-     unset, missing or empty (an unmounted disk: nothing written); 4 a mass retraction refused;
-     3 records retracted or every video pending; each prints a WARN line in the job's log. -->
+     unset, missing, unmarked or empty (an unmounted disk: nothing written); 4 a mass retraction
+     refused; 1 some finished videos unexportable (the rest exported); 3 records retracted or every
+     video pending; 5 both 1 and 3's retraction; all but 2 print a WARN line in the job's log. -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>org.example.machine-transcript-export</string>

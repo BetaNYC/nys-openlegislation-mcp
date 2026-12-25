@@ -190,7 +190,14 @@ github_look() {
     if ! api "/releases/tags/$RELEASE" "$STAGE/one.json"; then WHY="could not read release $RELEASE from github.com/$REPO"; return 6; fi
     node -e 'const fs=require("fs");fs.writeFileSync(process.argv[2],JSON.stringify([JSON.parse(fs.readFileSync(process.argv[1],"utf8"))]))' "$STAGE/one.json" "$releases"
   else
+    # Every page: other data releases share the list. One page is the usual case.
     if ! api "/releases?per_page=100" "$releases"; then WHY="could not list the releases of github.com/$REPO"; return 6; fi
+    local page=1
+    while [ "$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).length' "$releases")" = $((page * 100)) ]; do
+      page=$((page + 1))
+      if ! api "/releases?per_page=100&page=$page" "$STAGE/page.json"; then WHY="could not list the releases of github.com/$REPO"; return 6; fi
+      node -e 'const fs=require("fs"),[a,b]=process.argv.slice(1).map((f)=>JSON.parse(fs.readFileSync(f,"utf8")));fs.writeFileSync(process.argv[1],JSON.stringify(a.concat(b)))' "$releases" "$STAGE/page.json"
+    done
   fi
   if ! pick="$(helper latest-release "$releases")"; then
     WHY="no published corpus-* release with a manifest.json and a .db.zst in github.com/$REPO${RELEASE:+ (tag $RELEASE)}"; return 3

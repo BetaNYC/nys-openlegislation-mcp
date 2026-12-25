@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The nightly publisher (scripts/publish-media-data.js, #192) at 3:05 am New York time, on the main
+     machine only, before the daily corpus build (3:41 am in winter, 4:41 in summer): new machine transcripts and Assembly captions, as public data releases. This example
+     is a DRY RUN and publishes nothing. docs/runbooks/publish-media-data.md says how to install it,
+     what to check first, and the one line that turns publishing on.
+     StartCalendarInterval uses this machine's own clock: the machine must be set to New York time.
+     It runs the transcript export itself, so the job machine-transcript-export is not needed beside it.
+     Copy this file to the LaunchAgents folder under the name of its Label, and replace:
+       org.example.publish-media-data  a label of your own (reverse-DNS form)
+       NODE            the full path of node
+       TOOLS_PATH      the folders that hold node, gh, python3 and tar, colon-separated
+       REPO_CLONE      a clean clone of this repository, on a reviewed commit, with npm install done
+       PUBLISH_STATE   a new folder of this job's own, on a local disk
+       PIPELINE_HOME   the pipeline folder (the batch job's SENATE_DIARIZE_HOME, with out/)
+       AUDIO_ROOT      the Senate audio folder (the batch job's SENATE_AUDIO_ROOT)
+       ASSEMBLY_ROOTS  the batch job's ASSEMBLY setting
+       ARCHIVE_ROOT    the Assembly archive's root, which holds sessions, hearings and events -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>org.example.publish-media-data</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>NODE</string>
+    <string>REPO_CLONE/scripts/publish-media-data.js</string>
+    <string>--state=PUBLISH_STATE</string>
+    <string>--archive=ARCHIVE_ROOT</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>TOOLS_PATH:/usr/bin:/bin</string>
+    <key>SENATE_DIARIZE_HOME</key><string>PIPELINE_HOME</string>
+    <key>SENATE_AUDIO_ROOT</key><string>AUDIO_ROOT</string>
+    <key>ASSEMBLY</key><string>ASSEMBLY_ROOTS</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>5</integer></dict>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>PUBLISH_STATE/launchd.log</string>
+  <key>StandardErrorPath</key><string>PUBLISH_STATE/launchd.log</string>
+</dict>
+</plist>

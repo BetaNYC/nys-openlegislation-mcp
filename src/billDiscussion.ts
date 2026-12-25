@@ -40,9 +40,6 @@ export const VIDEO_LINKS_NOTE =
   "Video is linked, never fetched: the Assembly's video host (Granicus) disallows robots, and Senate " +
   "Rule XV limits reuse of floor and committee footage.";
 
-export const OTHER_BILL_NOTE =
-  "Only this print number is searched; to find its same-as bill in the other chamber, call again with that print number.";
-
 /** A print number's chamber and number: S6953B -> { chamber: "S", number: "6953" }. Senate and
  * Assembly bills only (S, A); null otherwise. */
 export function billNumber(printNo: string): { chamber: "S" | "A"; number: string; base: string } | null {
@@ -266,7 +263,8 @@ export function confirmedHighlights(fragments: unknown, chamber: "S" | "A", numb
 }
 
 type Obj = Record<string, unknown>;
-export type SenateHit = Obj & { passages: string[] };
+/** `named_as`: the transcript names the bill by this other number of it (#180). */
+export type SenateHit = Obj & { passages: string[]; named_as?: string };
 /** "local copy", "Open Legislation API search", "local copy and Open Legislation API search",
  * any of those with " (partial)", or "not available" (coverage.ts's overallSource). */
 type From = string;
@@ -425,12 +423,74 @@ export function senateSide(found: SenateFound, printNo: string, lim: Limits): Se
   return side;
 }
 
+/** One searched number of the bill, and what its search found. */
+export type Named = { printNo: string; found: SenateFound };
+
+/** `lim` transcripts shared out between the numbers that have some (`counts`): each gets an equal
+ * part, and what one does not use goes to the others, the number asked for first. */
+export function shareOut(counts: number[], lim: number): number[] {
+  const out = counts.map(() => 0);
+  for (let left = lim, moved = true; left > 0 && moved; ) {
+    moved = false;
+    for (let i = 0; i < counts.length && left > 0; i++) if (out[i] < counts[i]) { out[i]++; left--; moved = true; }
+  }
+  return out;
+}
+
+/** The Senate side for every number the bill goes by (#180), the number asked for first: one list
+ * of each kind, where a transcript found by another number says so in `named_as`. */
+export function senateSides(all: Named[], lim: Limits): SenateSide {
+  if (all.length === 1) return senateSide(all[0].found, all[0].printNo, lim);
+  const every = all.map(({ found, printNo }) => senateSide(found, printNo, { ...lim, transcripts: Number.MAX_SAFE_INTEGER }));
+  const out: SenateSide = { answered_from: every[0].answered_from, floor: [], hearings: [], notes: [] };
+  const unconfirmed: { floor?: string[]; hearings?: string[] } = {};
+  for (const kind of ["floor", "hearings"] as const) {
+    const part = shareOut(every.map((s) => s[kind].length), lim.transcripts);
+    out[kind] = every.flatMap((s, i) => s[kind].slice(0, part[i]).map((h) => (i === 0 ? h : { ...h, named_as: all[i].printNo })));
+    // A transcript one number confirms is not doubtful because of another.
+    const sure = new Set(every.flatMap((s) => s[kind].map((h) => String(h[KINDS[kind].id] ?? ""))));
+    const missed = [...new Set(every.flatMap((s) => s.not_confirmed?.[kind] ?? []))].filter((id) => !sure.has(id)).sort();
+    const cap = lim.transcripts * 2;
+    if (missed.length) unconfirmed[kind] = missed.slice(0, cap);
+    // The same years were searched the same way for each number: said once, then only what differs.
+    const base = all[0].found[kind].note;
+    const said = new Set<string>();
+    every.forEach((s, i) => {
+      const note = s.notes[kind === "floor" ? 0 : 1];
+      const more = i > 0 && note.startsWith(base) ? note.slice(base.length).trim() : note;
+      if (!more || said.has(more)) return;
+      said.add(more);
+      if (i === 0) said.add(note.slice(base.length).trim());
+      out.notes.push(i === 0 ? note : `As ${all[i].printNo}: ${more}`);
+    });
+    const total = every.reduce((n, s) => n + s[kind].length, 0);
+    if (total > lim.transcripts) out.notes.push(`${KINDS[kind].words}: showing ${lim.transcripts} of ${total}, to keep the answer small.`);
+    if (missed.length > cap) out.notes.push(`${KINDS[kind].words}: not_confirmed lists ${cap} of ${missed.length}.`);
+  }
+  if (Object.keys(unconfirmed).length) out.not_confirmed = unconfirmed;
+  return out;
+}
+
 export type AssemblySide = {
   floor: Array<Obj>;
   hearings: string;
   note?: string;
   read_at?: string | null;
 };
+
+/** The Assembly side for every number the bill goes by (#180), as senateSides gives the Senate's. */
+export async function assemblySides(printNos: string[], session: number, lim: Limits): Promise<AssemblySide> {
+  const first = await assemblySide(printNos[0], session, lim);
+  if (printNos.length === 1 || first.read_at === undefined) return first;
+  const all = [first];
+  for (const p of printNos.slice(1)) all.push(await assemblySide(p, session, lim));
+  const part = shareOut(all.map((s) => s.floor.length), lim.transcripts);
+  const floor = all.flatMap((s, i) => s.floor.slice(0, part[i]).map((f) => (i === 0 ? f : { ...f, named_as: printNos[i] })));
+  const notes = floor.length ? all.filter((s) => s.floor.length).map((s) => s.note) : [first.note];
+  const note = [...new Set(notes.filter(Boolean))].join(" ");
+  const { note: _drop, ...rest } = first;
+  return { ...rest, floor, ...(note ? { note } : {}) };
+}
 
 /** The Assembly side, from the local copy (#97). */
 export async function assemblySide(printNo: string, session: number, lim: Limits): Promise<AssemblySide> {

@@ -72,8 +72,9 @@ test("Senate floor from the API's search: each day with its passages; the Assemb
   const urls = serveFixtures(route);
   const r = await callTool(KEY, "find_bill_discussion", { print_no: "S6953", session_year: 2025 });
   assert.equal(r.isError, undefined, text(r));
-  const asked = urls.map((u) => u.pathname);
-  assert.deepEqual(asked, ["/api/3/transcripts/2025/search", "/api/3/transcripts/2026/search", "/api/3/hearings/2025/search", "/api/3/hearings/2026/search"], "four searches, one per kind and calendar year");
+  assert.equal(urls.shift().pathname, "/api/3/bills/2025/S6953", "the bill's record first, for its other numbers");
+  const asked = urls.map((u) => u.pathname).sort();
+  assert.deepEqual(asked, ["/api/3/hearings/2025/search", "/api/3/hearings/2026/search", "/api/3/transcripts/2025/search", "/api/3/transcripts/2026/search"], "four searches, one per kind and calendar year");
   assert.equal(urls[0].searchParams.get("term"), senateSearchTerm("S", "6953"));
   const p = payload(r);
   assert.deepEqual(p.senate.answered_from, { floor: "Open Legislation API search", hearings: "Open Legislation API search" });

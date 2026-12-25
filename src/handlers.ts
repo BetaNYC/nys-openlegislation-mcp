@@ -128,15 +128,16 @@ import { assemblySourceLines, assemblyTranscriptKey, NO_ASSEMBLY_COPY } from "./
 import {
   billNumber,
   findSenate,
-  senateSide,
+  senateSides,
   usedLive,
   usedLocal,
-  assemblySide,
+  assemblySides,
   DEFAULT_LIMITS,
   VIDEO_LINKS_NOTE,
-  OTHER_BILL_NOTE,
   type Limits,
+  type Named,
 } from "./billDiscussion.js";
+import { billFamily, sameBillNote, twinsUnknown, TWINS_UNKNOWN_NOTE } from "./billFamily.js";
 import { findBillVideo, findVideoByDate, NO_SENATE_VIDEO_LINK, SENATE_VIDEO_IN_MACHINE, SENATE_VIDEO_WHERE, VIDEO_RULES_NOTE, type VideoEvent, type LocalType } from "./videoFinder.js";
 import { FINDER_KIND, machineBillMentions, machineCountLine, machineImportedAt, machineNote, machinePossibleLine, machineSourceLine, machineTranscriptsOn, type MachineItem } from "./machineTranscripts.js";
 import { assemblyVideosOn, captionMentions, captionsCountLine, captionsImportedAt, captionsNote, captionsSourceLine, shrinkCaptions, type CaptionList } from "./assemblyCaptions.js";
@@ -1173,7 +1174,7 @@ async function callToolUncapped(
             : from > 0 || last < total
               ? [`Showing events ${from + 1}–${last} of ${total}, oldest first.${last < total ? ` For the next ones, call find_bill_video again with offset ${last}.` : ""}`]
               : [];
-          return videoAnswer({ printNo: r.printNo, session: r.session, events: r.events.slice(from, last), notes: [...paged, ...r.notes] }, r.sources, m?.items ?? [], m?.more ?? 0,
+          return videoAnswer({ printNo: r.printNo, session: r.session, ...(r.twins.length ? { same_bill: r.twins } : {}), events: r.events.slice(from, last), ...(r.calendar_only.length ? { calendar_only: r.calendar_only } : {}), notes: [...paged, ...r.notes] }, r.sources, m?.items ?? [], m?.more ?? 0,
             { kind: "bill", possible: m?.possible ?? [], possibleMore: m?.possibleMore ?? 0, captions });
         };
         const textOf = (a: CallToolResult) => (a.content[0] as { text: string }).text;
@@ -1329,25 +1330,32 @@ export async function getAssemblyTranscript(dateTime: string, textOffset: number
 /** find_bill_discussion: the Senate's transcripts that mention a bill and the Assembly's floor
  * transcripts that take it up, as passages and links, cut until the answer fits (#76). */
 export async function findBillDiscussion(apiKey: ApiKey, printNo: string, session: number): Promise<CallToolResult> {
-  const found = await findSenate(apiKey, printNo, session);
-  const senateLive = usedLive(found.floor.from) || usedLive(found.hearings.from);
-  const senateLocal = usedLocal(found.floor.from) || usedLocal(found.hearings.from);
+  // Every number the bill goes by (#180): the Senate debated A11560 for S10642.
+  const family = await billFamily(apiKey, printNo, session);
+  const asked = printNo.replace(/\s+/g, "").toUpperCase();
+  const others = family.slice(1).map((m) => m.base);
+  const all: Named[] = await Promise.all([printNo, ...others].map(async (p) => ({ printNo: p, found: await findSenate(apiKey, p, session) })));
+  const from = all.flatMap(({ found: f }) => [f.floor.from, f.hearings.from]);
+  // The bill's other numbers are evidence too: where they were read is said with the rest.
+  const senateLive = from.some(usedLive) || (others.length > 0 && family.some((m) => m.how === "live"));
+  const senateLocal = from.some(usedLocal) || (others.length > 0 && family.some((m) => m.how.startsWith("local")));
   const render = async (lim: Limits) => {
-    const senate = senateSide(found, printNo, lim);
-    const assembly = await assemblySide(printNo, session, lim);
+    const senate = senateSides(all, lim);
+    const assembly = await assemblySides(all.map((n) => n.printNo), session, lim);
     const payload = {
-      printNo: printNo.replace(/\s+/g, "").toUpperCase(),
+      printNo: asked,
       session: sessionOf(session),
+      ...(others.length ? { same_bill: others } : {}),
       senate,
       assembly,
-      betanyc: { video: VIDEO_LINKS_NOTE, other_chamber: OTHER_BILL_NOTE },
+      betanyc: { video: VIDEO_LINKS_NOTE, ...(others.length ? { same_bill: sameBillNote(asked, others) } : twinsUnknown(family) ? { same_bill: TWINS_UNKNOWN_NOTE } : {}) },
     };
     const lines: string[] = [];
     if (senateLive) {
       lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: LIVE_CHANGES }).text);
     }
     if (senateLocal) {
-      const d = await corpusDateFor(usedLocal(found.floor.from) ? "floor_transcripts" : "hearing_transcripts");
+      const d = await corpusDateFor(all.some(({ found }) => usedLocal(found.floor.from)) ? "floor_transcripts" : all.some(({ found }) => usedLocal(found.hearings.from)) ? "hearing_transcripts" : "bills");
       lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: LOCAL_CHANGES }).text);
       if (d.note) lines.push(d.note);
     }

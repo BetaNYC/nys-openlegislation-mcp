@@ -51,7 +51,7 @@ export type MachineSitting = {
   session_type: string; fiscal_year: string | null;
 };
 export type MachineSpeaker = { label: string | null; name_guess: string; name_source: string; is_guess: true };
-/** `named_as`: the print the passage names, when it is the bill's twin in the other house. */
+/** `named_as`: the print the passage names, when it is another number of the same bill. */
 export type MachinePassage = TimedLink & { end_s: number; text: string; named_as?: string; speaker?: MachineSpeaker };
 export type MachineItem = {
   label: typeof MACHINE_LABEL;
@@ -203,7 +203,7 @@ export type MachineMentions = {
  * first, at most MACHINE_MAX_RECORDINGS, with how many more name it. Recordings whose mentions are
  * not confirmed are listed apart as possible (same limit). A mention split across two segments is
  * missed; a year in the segment before or after counts only when it attaches right at the
- * mention. `twins`: the same bill's prints in the other house (its same-as bill or substitute): the
+ * mention. `twins`: the same bill's other numbers (its same-as bills or substitute, billFamily.ts): the
  * Senate debated S10642 as A11560, so a passage that names a twin counts, marked `named_as`. Only a
  * confirmed mention of a twin does; a possible one is dropped. Null when the copy has no such tables.
  */
@@ -285,7 +285,7 @@ export function machineNote(items: MachineItem[], more = 0, kind: "bill" | "date
   const named = items.some((i) => i.passages?.some((p) => p.speaker));
   const s = more === 1 ? "" : "s";
   const twins = [...new Set(items.flatMap((i) => i.passages ?? []).map((p) => p.named_as).filter(Boolean))];
-  const twin = twins.length ? ` A passage marked named_as says the number of the same bill in the other house (${twins.join(", ")}).` : "";
+  const twin = twins.length ? ` A passage marked named_as says another number of the same bill (${twins.join(", ")}).` : "";
   const rest = more <= 0 ? ""
     : kind === "bill"
       ? ` These are the newest ${items.length}; ${more} more recording${s} name this bill and are not listed.`

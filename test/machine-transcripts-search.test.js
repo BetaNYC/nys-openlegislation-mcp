@@ -243,7 +243,7 @@ test("a passage that names the bill's twin in the other house is found, and says
   assert.deepEqual(idsOf(m), ["yt:mtTwin00001"], "the chamberless 'Bill Number 7777' of mtTwin00002 is not enough");
   assert.deepEqual(m.possible, []);
   assert.equal(m.items[0].passages[0].named_as, "A7777");
-  assert.match(machineNote(m.items), /named_as says the number of the same bill in the other house \(A7777\)/);
+  assert.match(machineNote(m.items), /named_as says another number of the same bill \(A7777\)/);
   const own = await machineBillMentions("A", "7777", 2027);
   assert.equal(own.items[0].passages[0].named_as, undefined, "asked for by its own number, nothing to explain");
 });

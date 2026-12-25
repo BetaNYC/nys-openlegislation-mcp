@@ -119,7 +119,7 @@ function copyOf(name) {
 
 function run(w, args = ["--publish"], { fail = "", commit = COMMIT, env = {} } = {}) {
   return new Promise((ok) => {
-    execFile(process.execPath, [join(ROOT, "scripts/publish-media-data.js"), `--state=${w.state}`, `--archive=${w.archive}`, `--commit=${commit}`, ...args], {
+    execFile(process.execPath, [join(ROOT, "scripts/publish-media-data.js"), `--state=${w.state}`, ...(args.some((a) => a.startsWith("--archive=")) ? [] : [`--archive=${w.archive}`]), `--commit=${commit}`, ...args], {
       env: { ...process.env, PATH: `${w.bin}:${process.env.PATH}`, FAKE_HUB: w.hub, FAKE_FAIL: fail, PUBLISH_MEDIA_RETRY_MS: "0", SENATE_DIARIZE_HOME: w.home, SENATE_AUDIO_ROOT: w.audio, ASSEMBLY: "", PYTHONDONTWRITEBYTECODE: "1", ...env },
     }, (err, stdout, stderr) => ok({ code: err ? err.code : 0, text: stdout + stderr }));
   });
@@ -193,6 +193,39 @@ describe("publish-media-data", { concurrency: 3, skip }, () => {
     assert.match(r.text, /Assembly captions unchanged: nothing new since/);
     assert.equal(hub(w).length, 2);
     assert.deepEqual([status(w).kinds.mt.tag, status(w).kinds.cap.tag], [MT, CAP]);
+  });
+
+  test("an archive on another machine: a fresh copy over ssh, and any trouble publishes nothing", async () => {
+    const w = copyOf("remote");
+    clip(w, 7);
+    const odd = join(w.archive, "sessions", "2025");
+    mkdirSync(join(odd, "@eaDir", "x"), { recursive: true }); // what a NAS adds beside its files
+    put(join(odd, "2025-03-10-x-c9000", "video.mp4"), "big");
+    mkdirSync(join(w.archive, "hearings", "2019", "2019-01-01-old-c1"), { recursive: true });
+    // ssh, pretend: the last argument runs here, as sshd would hand it to a shell.
+    put(join(w.bin, "ssh"), `#!/bin/bash
+echo "\${@: -2:1}" >> "$FAKE_HUB/ssh.txt"
+case "$FAKE_SSH" in down) echo "ssh: connect to host nas port 22: Operation timed out" >&2; exit 255;;
+half) bash -c "\${@: -1}" | head -c 9000; exit 255;; esac
+exec sh -c "\${@: -1}"
+`);
+    chmodSync(join(w.bin, "ssh"), 0o755);
+    const args = ["--publish", "--only=cap", `--archive=nas:${w.archive}`];
+    for (const FAKE_SSH of ["down", "half"]) {
+      const r = await run(w, args, { env: { FAKE_SSH } });
+      assert.equal(r.code, 1, r.text);
+      assert.match(r.text, /Assembly captions failed: the archive's captions could not be copied \(exit \d+\)/);
+      assert.ok(!r.text.includes(w.archive), "no folder names in the log");
+    }
+    renameSync(join(w.archive, "events"), join(w.dir, "events-gone")); // the wrong folder, or half a disk
+    assert.equal((await run(w, args)).code, 1);
+    renameSync(join(w.dir, "events-gone"), join(w.archive, "events"));
+    assert.equal((await run(w, [...args.slice(0, 2), `--archive=nas:${w.dir}/not-there`])).code, 1);
+    assert.deepEqual(publicTags(w), [MT, CAP], "nothing new is public");
+    const r = await run(w, args);
+    assert.equal(r.code, 0, r.text);
+    assert.match(r.text, new RegExp(`Assembly captions published: ${CAP}-2, 8 videos \\(1 added, 0 changed, 0 removed\\)`));
+    assert.ok(readFileSync(join(w.hub, "ssh.txt"), "utf8").trim().split("\n").every((h) => h === "nas"));
   });
 
   test("new content the same day gets the next free name; draft, upload, read back, then publish", async () => {

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The nightly publisher can read an archive on another machine** (#192): `--archive=HOST:/folder` copies the
+  captions and index over ssh first, so a scheduled job needs no access to a network drive. In the repository's
+  scripts only, not the package.
+
 ### Fixed
 
 - **A network drive that drops out can no longer make a video disappear from a captions release** (#192).

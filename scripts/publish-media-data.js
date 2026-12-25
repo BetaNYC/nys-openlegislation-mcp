@@ -16,7 +16,9 @@
  *   --state         this script's own folder on a local disk: the lock, status.json (read by
  *                   pipeline/status/morning.py), last-dry-run.json and publish.log
  *   --exports       the transcript exporter's folder (default $SENATE_DIARIZE_HOME/machine-transcripts)
- *   --archive       the Assembly archive root (pipeline/archive/), read only
+ *   --archive       the Assembly archive root (pipeline/archive/), read only: a folder, or HOST:/folder to
+ *                   copy its captions and index over ssh first (a scheduled job on macOS cannot read a
+ *                   network drive until a person allows it on the screen, and waits without a word)
  *   --allow-shrink  a person's word, for one run and one kind, that a set much smaller than the newest
  *                   release (or one with no release to compare with) is meant
  *   --commit        the commit these scripts are at, when this folder is not a git clone
@@ -318,11 +320,32 @@ This is a data release, not a new version of the server. How it is used: \`docs/
   };
 }
 
+const REMOTE = /^([A-Za-z0-9][\w.@-]*):(\/[\w./ -]+)$/;
+/** The small files of each clip from `year` on, with every folder, as a tar. Any trouble is a non-zero exit. */
+const PACK_CLIPS = (root, year) => `set -o pipefail; cd '${root}' || exit 9; d=(); for y in {sessions,hearings,events}/[0-9][0-9][0-9][0-9]; do if [ -d "$y" ] && [ "\${y#*/}" -ge ${year} ]; then d+=("$y"); fi; done; [ "\${#d[@]}" -gt 0 ] || exit 8; { printf '%s\\0' sessions hearings events; find "\${d[@]}" -name @eaDir -prune -o '(' -type d -o -name media.json -o -name captions.vtt -o -name index.json ')' -print0; } | tar --null --no-recursion -T - -cf -`;
+
+/** The archive root to read: the folder itself, or this run's own fresh copy of one on another machine. */
+function archiveRoot(ctx) {
+  const [, host, root] = REMOTE.exec(ctx.archive) ?? [];
+  if (!host) return ctx.archive;
+  let r;
+  for (let n = 1; n <= 3; n++) { // the archive job may be writing a file just then
+    const to = join(ctx.work, `archive-${n}`);
+    mkdirSync(to);
+    const pull = 'set -o pipefail; ssh -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 "$1" "$2" | tar -xf - -C "$3"';
+    r = run("bash", ["-c", pull, "pull", host, `bash -c ${quote(PACK_CLIPS(root, ctx.fromYear))}`, to], { minutes: 15 });
+    if (r.code === 0) return to;
+  }
+  throw new Stop("failed", `the archive's captions could not be copied (exit ${r.code}): ${short(r.err)}`);
+}
+const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
+
 function captions(ctx, look) {
   if (!ctx.archive) throw new Stop("failed", "no archive: give --archive (or --only=mt)");
+  const archive = archiveRoot(ctx);
   const tag = freeName(`cap-${nyStamp(new Date()).slice(0, 10)}-${ctx.commit.slice(0, 7)}`, look.taken);
   const dir = join(ctx.work, "cap-release");
-  const x = run(process.execPath, [join(ROOT, "scripts/export-assembly-captions.js"), `--archive=${ctx.archive}`, `--out=${dir}`, `--generation=${tag}`, `--from-year=${ctx.fromYear}`, ...(ctx.allowShrink ? ["--allow-mass-retract"] : [])], { minutes: 60 });
+  const x = run(process.execPath, [join(ROOT, "scripts/export-assembly-captions.js"), `--archive=${archive}`, `--out=${dir}`, `--generation=${tag}`, `--from-year=${ctx.fromYear}`, ...(ctx.allowShrink ? ["--allow-mass-retract"] : [])], { minutes: 60 });
   if (x.code !== 0) throw new Stop("failed", `the captions export failed (exit ${x.code}): ${short(x.err)}`);
   ctx.say(x.out.trimEnd());
   const bytes = readFileSync(join(dir, CAPTIONS_FILE));

@@ -36,15 +36,17 @@ maintainer's decision, made once, before step 5 below.
          node scripts/publish-media-data.js --state=PUBLISH_STATE --archive=ARCHIVE_ROOT
 
    Read every line. Each kind must say `would publish` or `unchanged`, and the counts must be
-   what you expect. A dry run writes a new generation folder under `PIPELINE_HOME/machine-transcripts`
+   what you expect. If the archive is on a network drive, give `ARCHIVE_ROOT` as `HOST:/folder` (the
+   folder's own path on that machine): each run then copies the captions and index over ssh, about 60 MB
+   for two years. A scheduled job on macOS cannot read a network drive until someone allows it on the
+   screen, once per version of node, and until then it waits without an error. A dry run writes a new generation folder under `PIPELINE_HOME/machine-transcripts`
    and nothing else outside `PUBLISH_STATE`.
 5. **Publish once by hand:** the same command with `--publish`. Do "Check" below.
 6. **The job.** Copy `pipeline/audio/launchd/publish-media-data.plist.example`, replace every
    placeholder (the file lists them) and load it with `launchctl bootstrap gui/$(id -u) <file>`. It
    is still a dry run. Start it once with `launchctl kickstart gui/$(id -u)/<label>` and read
    `PUBLISH_STATE/launchd.log`: a job can lack rights a terminal has (macOS asks separately for
-   access to network and removable disks). A job without that right does not fail, it hangs: if the log
-   stops after the transcripts, look for a question on the machine's screen. When that works, add `<string>--publish</string>` as the
+   access to network and removable disks). A job without that access hangs and logs nothing. When that works, add `<string>--publish</string>` as the
    last line of `ProgramArguments`, then `launchctl bootout` and `bootstrap` again.
 7. **Stop the old export job** if one is loaded (`machine-transcript-export`): this one runs it.
 8. **The morning status.** Add the `Data releases` job from `pipeline/status/morning.example.json` to

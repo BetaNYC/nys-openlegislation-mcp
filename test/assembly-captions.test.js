@@ -4,7 +4,7 @@
 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 
 const tmp = mkdtempSync(join(tmpdir(), "nys-cap-"));
 process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
@@ -152,6 +152,46 @@ test("export: a missing folder, or captions that should be there and are not, wr
   writeFileSync(join(media, "..", "index.json"), JSON.stringify([{ time: 1, id: "1", title: "Opening" }]));
   writeFileSync(media, JSON.stringify({ ...JSON.parse(readFileSync(media, "utf8")), index_points: 2 }));
   assert.match(exportTo(join(tmp, "o4"), "cap-x", [], half).stderr, /2 index points, but index\.json has 1/);
+});
+
+test("export: a clip folder that cannot be read stops the export; it is never left out", () => {
+  const drive = join(tmp, "drive");
+  for (const k of ["sessions", "hearings", "events"]) mkdirSync(join(drive, k, "2027"), { recursive: true });
+  for (const id of ["1", "2"]) clip(drive, "events", { id, date: "2027-02-03", name: `2-3-27 Event ${id}`, captions: "pending", index: [[1, id, "Opening"]] });
+  mkdirSync(join(drive, "events", "2027", "2027-02-04-x-c3")); // just started: no media.json yet
+  writeFileSync(join(drive, "events", "2027", "notes.txt"), "not a clip");
+  assert.equal(exportTo(join(tmp, "d1"), "cap-x", [], drive).status, 0);
+  assert.equal(read(join(tmp, "d1")).clips.length, 2);
+  // The drive went away after the year was listed: the folder's name is there and nothing is behind it.
+  symlinkSync(join(tmp, "nowhere"), join(drive, "events", "2027", "2027-02-05-x-c4"));
+  const gone = exportTo(join(tmp, "d2"), "cap-x", [], drive);
+  assert.equal(gone.status, 1, gone.stdout);
+  assert.match(gone.stderr, /could not be read whole, nothing written/);
+  rmSync(join(drive, "events", "2027", "2027-02-05-x-c4"));
+  if (process.getuid?.() === 0) return; // root reads everything
+  const locked = join(drive, "events", "2027", "2027-02-03-x-c2");
+  chmodSync(locked, 0o000);
+  const r = exportTo(join(tmp, "d3"), "cap-x", [], drive);
+  chmodSync(locked, 0o755);
+  assert.equal(r.status, 1, r.stdout);
+});
+
+test("readClip: a clip still being saved, or with audio that did not work, is judged by the length it has", () => {
+  const dir = join(tmp, "len");
+  clip(dir, "sessions", { id: "7", date: "2027-02-03", name: "2-3-27 Session", cues: [[0, 360, ">> A FEW WORDS ONLY, THOUGH ENOUGH FOR SIX MINUTES. " + "WORD ".repeat(400)]] });
+  const folder = join(dir, "sessions", "2027", "2027-02-03-x-c7");
+  const media = join(folder, "media.json");
+  const as = (over) => {
+    writeFileSync(media, JSON.stringify({ ...JSON.parse(readFileSync(media, "utf8")), ...over }));
+    const c = lib.readClip(folder, "sessions");
+    return [c.duration_s, c.captions];
+  };
+  assert.deepEqual(as({ files: {} }), [null, "yes"]);
+  assert.deepEqual(as({ files: {}, listed_duration: "02h 00m" }), [null, "partial"]);
+  assert.deepEqual(as({ files: {}, listed_duration: "00h 00m" }), [null, "yes"]);
+  writeFileSync(join(folder, "captions.vtt"), vtt([[0, 360, ">> VERY FEW WORDS."]]));
+  assert.deepEqual(as({ files: {}, listed_duration: "00h 00m" }), [null, "partial"], "no listed length: the captions' own");
+  assert.deepEqual(as({ files: { mp3: { seconds: null }, mp4: { seconds: 7200 } } }), [7200, "partial"]);
 });
 
 test("decodeCaptions refuses a changed file, a wrong count, and a bad clip", () => {

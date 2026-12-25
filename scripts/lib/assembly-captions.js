@@ -21,7 +21,7 @@
 //   assembly_index_points      the video index: second, point id, title, and the bill it names
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { calendarYearOf, sessionYearForDate } from "./session-clock.js";
@@ -122,18 +122,28 @@ export function billOfPoint(title) {
   return m ? `${m[1].toUpperCase()}${m[2]}` : null;
 }
 
-/** One clip folder as a record for the file. Throws when a file that should be there cannot be read. */
-export function readClip(folder, kindFolder) {
+/** The length the host lists ("06h 22m") in seconds, or null. To the minute, so only for telling a partly captioned video. */
+function listedSeconds(text) {
+  const m = /^\s*(?:(\d+)h)?\s*(\d+)m\s*$/.exec(text ?? "");
+  return (m && Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60) || null; // "00h 00m": the host lists none
+}
+
+/**
+ * One clip folder as a record for the file. Throws when a file that should be there cannot be read.
+ * `names` is the folder's own listing: a listing fails when a network drive drops out, where
+ * existsSync would only say "not there" and the video would go missing without a word.
+ */
+export function readClip(folder, kindFolder, names = readdirSync(folder)) {
   const m = JSON.parse(readFileSync(join(folder, "media.json"), "utf8"));
   const title = String(m.name ?? "").replace(/\s+/g, " ").trim();
   if (!/^\d{1,9}$/.test(String(m.clip_id)) || !/^\d{1,4}$/.test(String(m.view_id)) || !title) throw new Error(`${folder}: media.json has no clip id, view id or name`);
   const vttPath = join(folder, "captions.vtt");
   // "pending" with a file there is the host's empty answer; "yes" without one is a broken archive.
-  if (m.captions === "yes" && !existsSync(vttPath)) throw new Error(`${folder}: media.json says there are captions, but captions.vtt is not there`);
+  if (m.captions === "yes" && !names.includes("captions.vtt")) throw new Error(`${folder}: media.json says there are captions, but captions.vtt is not there`);
   const passages = m.captions === "yes" ? passagesFromCues(parseVtt(readFileSync(vttPath, "utf8"))) : [];
   const indexPath = join(folder, "index.json");
-  if (m.index_points > 0 && !existsSync(indexPath)) throw new Error(`${folder}: media.json says there are ${m.index_points} index points, but index.json is not there`);
-  const points = existsSync(indexPath) ? JSON.parse(readFileSync(indexPath, "utf8")) : [];
+  if (m.index_points > 0 && !names.includes("index.json")) throw new Error(`${folder}: media.json says there are ${m.index_points} index points, but index.json is not there`);
+  const points = names.includes("index.json") ? JSON.parse(readFileSync(indexPath, "utf8")) : [];
   if (m.index_points > points.length) throw new Error(`${folder}: media.json says there are ${m.index_points} index points, but index.json has ${points.length}`);
   const seen = new Set();
   const index = points
@@ -141,9 +151,10 @@ export function readClip(folder, kindFolder) {
     .map((p) => [p.time, String(p.id), String(p.title).replace(/\s+/g, " ").trim().slice(0, 500)])
     .sort((a, b) => a[0] - b[0]);
   if (m.index_points > 0 && !index.length) throw new Error(`${folder}: none of the ${m.index_points} index points can be read`);
-  const duration = m.files?.mp3?.seconds > 0 ? m.files.mp3.seconds : null;
+  const duration = [m.files?.mp3?.seconds, m.files?.mp4?.seconds].find((s) => s > 0) ?? null;
   const words = passages.reduce((n, p) => n + p[2].split(" ").length, 0);
-  const length = duration ?? passages.at(-1)?.[1] ?? 0;
+  // A clip still being saved has its captions before its media, so no length of its own yet.
+  const length = duration ?? listedSeconds(m.listed_duration) ?? passages.at(-1)?.[1] ?? 0;
   return {
     source_id: `granicus:${m.clip_id}`,
     event_date: clipDate(m.date, title),
@@ -165,9 +176,11 @@ export function readArchive(root, { fromYear }) {
   for (const kind of Object.keys(KIND_OF_FOLDER)) {
     // A missing folder is an unmounted drive or the wrong place, never "no videos".
     for (const year of readdirSync(join(root, kind)).filter((y) => /^\d{4}$/.test(y) && Number(y) >= fromYear).sort()) {
-      for (const clip of readdirSync(join(root, kind, year)).filter((c) => !c.startsWith(".")).sort()) {
+      const entries = readdirSync(join(root, kind, year), { withFileTypes: true });
+      for (const clip of entries.filter((e) => !e.name.startsWith(".") && !e.isFile()).map((e) => e.name).sort()) {
         const folder = join(root, kind, year, clip);
-        if (existsSync(join(folder, "media.json"))) clips.push(readClip(folder, kind));
+        const names = readdirSync(folder); // throws when the drive drops out, even for the last folder
+        if (names.includes("media.json")) clips.push(readClip(folder, kind, names));
       }
     }
   }

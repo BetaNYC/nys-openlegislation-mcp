@@ -15,6 +15,7 @@
  * shows the Assembly's votes on it), and `term` is the odd year a session starts. Both forms were
  * read on the site on 2026-12-12 (BetaNYC research notes).
  */
+import { textPage } from "./limits.js";
 import { localPrintNo, sessionOf, type AssemblyBillData, type AssemblyVoteRow } from "./db.js";
 
 /** The parts of a bill record these notes read (bills.html, "Get a single bill"). */
@@ -119,30 +120,48 @@ export function assemblyVotesNote(
     (url ? `: ${url}` : ".");
 }
 
-/** The note for an Assembly bill's sponsor memo (#84), or null for any other bill. */
-export function assemblyMemoNote(bill: BillLike | null | undefined, printNo: string, sessionYear: number): string | null {
+/** Said first in the notes of a bill whose nyassembly.gov page this server's copy has not read
+ * (#151), so a missing vote or memo reads as "not read yet", never as something asking will fetch. */
+export const ASSEMBLY_NOT_READ =
+  "This server has not read this bill's page on nyassembly.gov yet: the nightly build reads those pages, never when asked.";
+
+/** The note for an Assembly bill's sponsor memo (#84), or null for any other bill. `readAt`: when
+ * the copy read the bill's page and it showed no memo. */
+export function assemblyMemoNote(bill: BillLike | null | undefined, printNo: string, sessionYear: number, readAt?: string | null): string | null {
   if (!isAssemblyBill(bill, printNo)) return null;
   const url = nyassemblyBillUrl(bill?.basePrintNo ?? printNo, bill?.session ?? sessionYear, "memo");
+  if (readAt) {
+    return "The Senate's Open Legislation API has sponsor memos for Senate bills only. The bill's page on nyassembly.gov " +
+      `showed no sponsor's memo when BetaNYC read it on ${nyDate(readAt)}` + (url ? `: ${url}` : ".");
+  }
   return "The Senate's Open Legislation API has sponsor memos for Senate bills only (its documentation says " +
     "the memo is \"Only available for senate bills\"), so this Assembly bill has none here. " +
     "The Assembly publishes the sponsor's memo on nyassembly.gov" + (url ? `: ${url}` : ".");
 }
 
+/** With full_text, for a bill whose Assembly memo the copy holds. */
+const ASSEMBLY_MEMO_ELSEWHERE =
+  "The Senate's Open Legislation API has sponsor memos for Senate bills only; the Assembly sponsor's memo, from " +
+  "nyassembly.gov, is in get_bill without full_text.";
+
 /**
  * A bill with the notes that apply to it added as `betanyc.note` (get_bill), or as it was. With
  * the corpus's Assembly data for the bill (#95, #96): an Assembly memo from nyassembly.gov
  * replaces the memo note (withAssemblyMemo adds the memo itself), and Assembly votes from
- * nyassembly.gov replace the votes note with one pointing to get_bill_votes.
+ * nyassembly.gov replace the votes note with one pointing to get_bill_votes. A page never read is
+ * said first (ASSEMBLY_NOT_READ). `fullText`: the answer is the bill's text, which leaves the memo out.
  */
-export function withAssemblyNotes<T extends BillLike>(bill: T, printNo: string, sessionYear: number, assembly?: AssemblyBillData | null): T {
+export function withAssemblyNotes<T extends BillLike>(bill: T, printNo: string, sessionYear: number, assembly?: AssemblyBillData | null, fullText = false): T {
   const hasMemo = Boolean(assembly?.memo) && isAssemblyBill(bill, printNo);
   const hasVotes = (assembly?.votes.length ?? 0) > 0;
   const notes = [
-    hasMemo ? null : assemblyMemoNote(bill, printNo, sessionYear),
+    !hasMemo ? assemblyMemoNote(bill, printNo, sessionYear, assembly?.read?.read_at)
+      : fullText ? ASSEMBLY_MEMO_ELSEWHERE : null,
     hasVotes
       ? `The Assembly's committee and floor votes on this bill, from nyassembly.gov (read ${nyDate(assembly!.read?.read_at ?? assembly!.votes[0].read_at)}), are in get_bill_votes; the votes here are the Senate's.`
       : assemblyVotesNote(bill, bill.votes, printNo, sessionYear, assembly?.read),
   ].filter((n): n is string => Boolean(n));
+  if (notes.length && !assembly?.read && !hasMemo && !hasVotes) notes.unshift(ASSEMBLY_NOT_READ);
   return notes.length ? { ...bill, betanyc: { ...(bill.betanyc ?? {}), note: notes.join(" ") } } : bill;
 }
 
@@ -216,39 +235,39 @@ export const ASSEMBLY_MEMO_NOTE =
   "copy, so the memo is as current as its read date. BetaNYC modified this data: the text is taken out of the page " +
   "with its line breaks and headings; its words are unchanged.";
 
-/** The first part of a memo get_bill gives, before fitText shrinks it to fit. */
+/** The first part of a memo get_bill gives, before fitBill shrinks it to fit. */
 export const MEMO_CHARS = 8_000;
 /** The least of a memo get_bill gives, however big the rest of the record is. */
 export const MEMO_MIN_CHARS = 2_000;
 
+/** One part of an Assembly memo as betanyc.assembly_memo gives it: `size` characters from
+ * `offset`, how to get the next part (get_bill's memo_offset, #152), headings, and source. */
+export function assemblyMemoBlock(memo: NonNullable<AssemblyBillData["memo"]>, offset: number, size: number): Record<string, unknown> {
+  const { text, page } = textPage(memo.text, offset, size, "get_bill with memo_offset");
+  const whole = page.characters_shown === page.characters_total;
+  return {
+    text,
+    headings: memo.headings,
+    ...(whole ? {} : { memo_offset: page.text_offset, next_memo_offset: page.next_text_offset }),
+    characters_shown: page.characters_shown,
+    characters_total: page.characters_total,
+    ...(whole ? {} : { note: `${page.note} The whole memo is on the page linked in source_url.` }),
+    source: assemblySource(memo.read_at),
+    source_url: memo.source_url,
+  };
+}
+
 /**
  * A bill with the Assembly sponsor's memo from the corpus under `betanyc.assembly_memo` (#96):
- * the text (its first `size` characters, between MEMO_MIN_CHARS and MEMO_CHARS; the rest is on the
- * page linked), headings, and source. Only for an Assembly bill, and not with full_text (that view is the bill's text).
+ * its first `size` characters, between MEMO_MIN_CHARS and MEMO_CHARS. Only for an Assembly bill,
+ * and not with full_text (that view is the bill's text).
  */
 export function withAssemblyMemo<T>(bill: T, assembly: AssemblyBillData | null, printNo: string, size: number): T {
   const memo = assembly?.memo;
   if (!memo || !bill || typeof bill !== "object" || !isAssemblyBill(bill as BillLike, printNo)) return bill;
   const max = Math.min(MEMO_CHARS, Math.max(MEMO_MIN_CHARS, size));
-  const cut = memo.text.length > max;
   const { betanyc: prior, ...rest } = bill as Record<string, unknown>;
   const betanyc = (prior && typeof prior === "object" ? prior : {}) as Record<string, unknown>;
-  // betanyc first: a bill record too big for one answer (#76) is cut from its end, so the memo
-  // and the notes come before the record, and the record's last fields are what is cut.
-  return {
-    betanyc: {
-      ...betanyc,
-      assembly_memo: {
-        text: cut ? memo.text.slice(0, max) : memo.text,
-        headings: memo.headings,
-        characters_shown: cut ? max : memo.text.length,
-        characters_total: memo.text.length,
-        ...(cut ? { note: `The first ${max} of ${memo.text.length} characters; the whole memo is on the page linked in source_url.` } : {}),
-        source: assemblySource(memo.read_at),
-        source_url: memo.source_url,
-      },
-      assembly: ASSEMBLY_MEMO_NOTE,
-    },
-    ...rest,
-  } as T;
+  // betanyc first: the memo and the notes are what a reader needs before the long record.
+  return { betanyc: { ...betanyc, assembly_memo: assemblyMemoBlock(memo, 0, max), assembly: ASSEMBLY_MEMO_NOTE }, ...rest } as T;
 }

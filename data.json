@@ -17,11 +17,11 @@
   },
   "dataset": [
     {
-      "@id": "https://legislation.nysenate.gov/static/docs/html/index.html",
+      "@id": "https://legislation.nysenate.gov/",
       "@type": "Dataset",
       "title": "Open Legislation API",
       "description": "Open Legislation API, published by New York State Senate.",
-      "identifier": "https://legislation.nysenate.gov/static/docs/html/index.html",
+      "identifier": "https://legislation.nysenate.gov/",
       "contactPoint": {
         "@type": "Kind",
         "fn": "BetaNYC (lists this dataset; report errors in the data to New York State Senate: https://github.com/nysenate/OpenLegislation/issues)",
@@ -35,7 +35,7 @@
       "landingPage": {
         "@type": "Document",
         "title": "Open Legislation API",
-        "accessURL": "https://legislation.nysenate.gov/static/docs/html/index.html"
+        "accessURL": "https://legislation.nysenate.gov/"
       },
       "page": [
         {
@@ -241,11 +241,11 @@
       },
       "source": [
         {
-          "@id": "https://legislation.nysenate.gov/static/docs/html/index.html",
+          "@id": "https://legislation.nysenate.gov/",
           "@type": "Dataset",
           "title": "Open Legislation API",
           "description": "Open Legislation API, published by New York State Senate.",
-          "identifier": "https://legislation.nysenate.gov/static/docs/html/index.html",
+          "identifier": "https://legislation.nysenate.gov/",
           "contactPoint": {
             "@type": "Kind",
             "fn": "BetaNYC (lists this dataset; report errors in the data to New York State Senate: https://github.com/nysenate/OpenLegislation/issues)",
@@ -259,7 +259,7 @@
           "landingPage": {
             "@type": "Document",
             "title": "Open Legislation API",
-            "accessURL": "https://legislation.nysenate.gov/static/docs/html/index.html"
+            "accessURL": "https://legislation.nysenate.gov/"
           },
           "page": [
             {
@@ -276,9 +276,9 @@
         }
       ],
       "provenance": [
-        "BetaNYC modified this data: reshaped it and left some fields out. This copy should not be considered the official record. Official record: Open Legislation API (New York State Senate), https://legislation.nysenate.gov/static/docs/html/index.html",
+        "BetaNYC modified this data: reshaped it and left some fields out. This copy should not be considered the official record. Official record: Open Legislation API (New York State Senate), https://legislation.nysenate.gov/",
         "Read-only requests to the Senate's Open Legislation API at the moment you ask. The Senate receives the legislative data from the Legislative Bill Drafting Commission (LBDC) in a raw file format, and Open Legislation cleans it up before publishing it through the API. Needs NYS_LEGISLATION_API_KEY (a free key from the Senate); a server without one cannot reach this source.",
-        "Modified by BetaNYC: Passed on as the API returns it, with additions that change no value: the paging totals the API puts beside a list of results are copied in with the results, each bill gets a link to its page on nysenate.gov, each law document gets a link to the law on nysenate.gov, get_bill_votes gives an empty vote list (items: [], size: 0) for a bill whose answer has no votes, where the API leaves the field out, and get_bill and get_bill_votes add a note (betanyc.note) with a link to nyassembly.gov when the API lacks a bill's Assembly votes or Assembly sponsor memo and the local copy has not read them from nyassembly.gov (topic nyassembly), whose votes and memos the answer then adds, each labeled with its source and read date. search_bills sends a word with a hyphen inside, such as e-commerce, to the API in double quotes, so the API searches it as a phrase, and the answer says so. The API gives a member's latest session record whatever session is asked, so member answers are read as of the session asked: the session, district, short name and session member ID come from that session's entry in the record's sessionShortNameMap, the incumbent flag (whether the member serves now) is left out of a past session's record, and a note (betanyc.note) says when the record is from another session. list_members cuts each record to a summary (ID, names, chamber, district, sessions served, incumbent) and, with a district, keeps the members who held that seat, oldest first, with a note when it changed hands mid-session. To keep each answer small enough for a chat client (about 25,000 bytes at most), some fields are left out and long text comes in parts: list_bills and search_bills give each bill's summary fields (identity, sponsor, summary, current status) without actions, milestones, text or votes; get_bill asks the API for its no_fulltext view and gives the active version's memo only and the count for each vote code, and gives the active version's text only when asked for it with full_text, one part at a time; get_bill_votes gives each member's memberId, shortName, fullName and districtCode; transcripts and law sections give their text one part at a time (text_offset); get_law_tree gives as many levels as fit, and only each document's location, title, type, level, section range and repealed flag when the full documents do not fit; and an answer still too large is cut, saying so. Each answer's betanyc notes say what was left out and how to get it. Each answer says BetaNYC modified the data, as here, and links to the official record."
+        "Modified by BetaNYC: Passed on as the API returns it, with additions that change no value: the paging totals the API puts beside a list of results are copied in with the results, each bill gets a link to its page on nysenate.gov, each law document gets a link to the law on nysenate.gov, get_bill_votes gives an empty vote list (items: [], size: 0) for a bill whose answer has no votes, where the API leaves the field out, and get_bill and get_bill_votes add a note (betanyc.note) with a link to nyassembly.gov when the API lacks a bill's Assembly votes or Assembly sponsor memo and the local copy has not read them from nyassembly.gov (topic nyassembly), whose votes and memos the answer then adds, each labeled with its source and read date. search_bills sends a word with a hyphen inside, such as e-commerce, to the API in double quotes, so the API searches it as a phrase, and the answer says so. When a term has two or more plain words with no quotes, which the API matches one by one, search_bills and search add a line suggesting the phrase in double quotes. The API gives a member's latest session record whatever session is asked, so member answers are read as of the session asked: the session, district, short name and session member ID come from that session's entry in the record's sessionShortNameMap, the incumbent flag (whether the member serves now) is left out of a past session's record, and a note (betanyc.note) says when the record is from another session. list_members cuts each record to a summary (ID, names, chamber, district, sessions served, incumbent) and, with a district, keeps the members who held that seat, oldest first, with a note when it changed hands mid-session. To keep each answer small enough for a chat client (about 25,000 bytes at most), some fields are left out and long text comes in parts: list_bills and search_bills give each bill's summary fields (identity, sponsor, summary, current status) without actions, milestones, text or votes; get_bill asks the API for its no_fulltext view and gives the active version's memo only and the count for each vote code, and gives the active version's text only when asked for it with full_text, one part at a time; get_bill_votes gives each member's memberId, shortName, fullName and districtCode; transcripts and law sections give their text one part at a time (text_offset); get_law_tree gives as many levels as fit, and only each document's location, title, type, level, section range and repealed flag when the full documents do not fit; and an answer still too large is cut, saying so. Each answer's betanyc notes say what was left out and how to get it. Each answer says BetaNYC modified the data, as here, and links to the official record."
       ],
       "page": [
         {
@@ -333,11 +333,11 @@
       },
       "source": [
         {
-          "@id": "https://legislation.nysenate.gov/static/docs/html/index.html",
+          "@id": "https://legislation.nysenate.gov/",
           "@type": "Dataset",
           "title": "Open Legislation API",
           "description": "Open Legislation API, published by New York State Senate.",
-          "identifier": "https://legislation.nysenate.gov/static/docs/html/index.html",
+          "identifier": "https://legislation.nysenate.gov/",
           "contactPoint": {
             "@type": "Kind",
             "fn": "BetaNYC (lists this dataset; report errors in the data to New York State Senate: https://github.com/nysenate/OpenLegislation/issues)",
@@ -351,7 +351,7 @@
           "landingPage": {
             "@type": "Document",
             "title": "Open Legislation API",
-            "accessURL": "https://legislation.nysenate.gov/static/docs/html/index.html"
+            "accessURL": "https://legislation.nysenate.gov/"
           },
           "page": [
             {
@@ -368,7 +368,7 @@
         }
       ],
       "provenance": [
-        "BetaNYC modified this data: reshaped it and left some fields out. This copy should not be considered the official record. Official record: Open Legislation API (New York State Senate), https://legislation.nysenate.gov/static/docs/html/index.html",
+        "BetaNYC modified this data: reshaped it and left some fields out. This copy should not be considered the official record. Official record: Open Legislation API (New York State Senate), https://legislation.nysenate.gov/",
         "Built on your own machine, not shipped in the package: this repository's scripts download the data from the Open Legislation API (scripts/fetch-data.js once, then scripts/sync.js to pick up changes, both with an API key) and save each item's JSON as the API returned it. Each sync reads the API's update lists for bills, agendas, calendars, laws, floor transcripts and hearing transcripts, asks for the changes since the last one ended, in New York time as the API expects, and records, per kind of data, when it ended. The server then reads that copy with no network call.",
         "Modified by BetaNYC: Each item is the API's own JSON, saved and read back unchanged (except members, below), with a note on each answer giving how current that kind of data is: for bills, agendas, calendars, laws and transcripts the end of the last sync that brought them up to date (or, if later, their last download), for members and committees the time they were last downloaded, or that this was not recorded. BetaNYC indexes the copy and chooses its order: lists are sorted by BetaNYC (bills newest published first, members and committees by name, agendas and calendars highest number first, transcripts newest first), so a page can differ from the Senate's page with the same offset, and each list answer says so. search_bills answers from BetaNYC's own search over bill titles, summaries and sponsor names (not full text), reading the term in the Senate's search syntax, and says how it read a term with syntax in it; its order and its score (betanyc.search_score) are BetaNYC's, not the Senate's search or rank. Members are saved one row per session the member's full record lists, read as of that session (its sessionShortNameMap entry gives the session, district and short name; the incumbent flag is kept only for the current session), and BetaNYC records when each fetch saw a member and the first fetch that saw them marked as no longer serving (an observation, not an official end date). list_members and search_members answer with summaries: ID, names, chamber, district, sessions served and incumbent. Only when the record lacks a chamber or full name does BetaNYC fill it (the full name from the member's most recent sponsored bill, used for every session) and name the field in betanyc.filled. Answers from the copy leave out the same fields and give long text in parts the same way as live answers, to keep each answer small: a synced bill in the copy is the whole record with every version's text, but list and search rows give only its summary fields, and get_bill gives its text only when asked. Each answer says BetaNYC modified the data and links to the official record."
       ],
@@ -655,7 +655,7 @@
       "provenance": [
         "BetaNYC modified this data: reshaped it and left some records out. This copy should not be considered the official record. Official record: New York State Assembly website (nyassembly.gov), https://nyassembly.gov/leg/",
         "At build time only, never when you ask: scripts/fetch-assembly-bills.js reads one page per bill on nyassembly.gov (the Summary, Actions, Committee Votes, Floor Votes and, for an Assembly bill, Memo sections) for bills the nightly sync saw change with action in the Assembly, plus, a part each night, the session's bills that passed the Assembly. Requests go one at a time, at least 4 seconds apart, with an honest User-Agent, obeying robots.txt, and stop at once on a block, a rate limit or a robot check. A page that does not look as expected is not stored. The server reads the copy with no network call.",
-        "Modified by BetaNYC: BetaNYC collected this from the Assembly's web pages and modified it: each vote is reshaped from the page into a record in the shape of the API's votes (chamber ASSEMBLY, the caption's totals, members grouped by vote code), and each memo is its text taken out of the page with its line breaks and headings, words unchanged. Values are kept as the site prints them: names are short names cut at 15 characters, floor vote codes are Yes, No and ER (ER is not defined on the site and is not mapped to any API code), committee codes are Aye, Nay, Excused and others, and the site's mark for voting by videoconference is given as remote: true. BetaNYC adds memberId where exactly one Assembly member of the session in the Senate's API has that short name. Only bills the build has read are here (filtered). get_bill gives a memo's first part (at most 8,000 characters) and links the page for the rest. Each item says it is from nyassembly.gov, the date it was read, and that BetaNYC collected it."
+        "Modified by BetaNYC: BetaNYC collected this from the Assembly's web pages and modified it: each vote is reshaped from the page into a record in the shape of the API's votes (chamber ASSEMBLY, the caption's totals, members grouped by vote code), and each memo is its text taken out of the page with its line breaks and headings, words unchanged. Values are kept as the site prints them: names are short names cut at 15 characters, floor vote codes are Yes, No and ER (ER is not defined on the site and is not mapped to any API code), committee codes are Aye, Nay, Excused and others, and the site's mark for voting by videoconference is given as remote: true. BetaNYC adds memberId where exactly one Assembly member of the session in the Senate's API has that short name. Only bills the build has read are here (filtered). get_bill gives a memo's first part (at most 8,000 characters), the rest with memo_offset, and links the page. Each item says it is from nyassembly.gov, the date it was read, and that BetaNYC collected it."
       ],
       "page": [
         {

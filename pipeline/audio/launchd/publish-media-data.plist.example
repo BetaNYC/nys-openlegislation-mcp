@@ -21,6 +21,9 @@
   <key>Label</key><string>org.example.publish-media-data</string>
   <key>ProgramArguments</key>
   <array>
+    <!-- Started through zsh, which waits for it: macOS then checks the shell's own leave to read a network
+         drive. Started directly, node needs leave of its own, and loses it at every node update. -->
+    <string>/bin/zsh</string><string>-c</string><string>"$@"; rc=$?; exit $rc</string><string>publish-media-data</string>
     <string>NODE</string>
     <string>REPO_CLONE/scripts/publish-media-data.js</string>
     <string>--state=PUBLISH_STATE</string>

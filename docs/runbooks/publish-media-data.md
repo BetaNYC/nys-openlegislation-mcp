@@ -43,7 +43,8 @@ maintainer's decision, made once, before step 5 below.
    placeholder (the file lists them) and load it with `launchctl bootstrap gui/$(id -u) <file>`. It
    is still a dry run. Start it once with `launchctl kickstart gui/$(id -u)/<label>` and read
    `PUBLISH_STATE/launchd.log`: a job can lack rights a terminal has (macOS asks separately for
-   access to network and removable disks). When that works, add `<string>--publish</string>` as the
+   access to network and removable disks). A job without that right does not fail, it hangs: if the log
+   stops after the transcripts, look for a question on the machine's screen. When that works, add `<string>--publish</string>` as the
    last line of `ProgramArguments`, then `launchctl bootout` and `bootstrap` again.
 7. **Stop the old export job** if one is loaded (`machine-transcript-export`): this one runs it.
 8. **The morning status.** Add the `Data releases` job from `pipeline/status/morning.example.json` to

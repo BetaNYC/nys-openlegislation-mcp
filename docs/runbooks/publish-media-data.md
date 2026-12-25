@@ -75,7 +75,8 @@ and waits for you.
 mounted or a folder that was moved. If the smaller set is right, run it once by hand with
 `--publish --allow-shrink=mt` (or `cap`). For a drop the transcript exporter refused itself (exit 4), run
 `pipeline/audio/export_transcripts.py --out PIPELINE_HOME/machine-transcripts --allow-mass-retract`
-first. Never put either flag in the job.
+first. Never put either flag in the job. The next corpus build then stops at "row floor", since the
+corpus got smaller: run "Corpus build" once by hand with `allow_size_change` ticked.
 
 ## Roll back
 

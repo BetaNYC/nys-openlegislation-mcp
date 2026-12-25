@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A network drive that drops out can no longer make a video disappear from a captions release** (#192).
+  `scripts/export-assembly-captions.js` read "cannot be reached" as "not there" and left the video out; now the
+  export stops and nothing is written. A video with no usable audio file gets its length from the video file, and
+  one still being saved is judged by the length the Assembly lists. In the repository's scripts only, not the package.
+
 ## [4.2.0] - 2026-12-25
 
 ### Added

@@ -221,8 +221,21 @@ exec sh -c "\${@: -1}"
     assert.equal((await run(w, args)).code, 1);
     renameSync(join(w.dir, "events-gone"), join(w.archive, "events"));
     assert.equal((await run(w, [...args.slice(0, 2), `--archive=nas:${w.dir}/not-there`])).code, 1);
+    if (process.getuid?.() !== 0) { // root reads everything
+      for (const locked of ["events", join("sessions", "2025"), join("sessions", "2025", "2025-03-10-x-c9000")]) {
+        chmodSync(join(w.archive, locked), 0o000);
+        const no = await run(w, args);
+        chmodSync(join(w.archive, locked), 0o755);
+        assert.equal(no.code, 1, `${locked}: ${no.text}`);
+      }
+      chmodSync(join(w.archive, "sessions", "2025", "2025-03-11-x-c9001"), 0o555); // read-only: copied, and cleaned up after
+    }
     assert.deepEqual(publicTags(w), [MT, CAP], "nothing new is public");
-    const r = await run(w, args);
+    const temp = join(w.dir, "temp");
+    mkdirSync(temp);
+    const r = await run(w, args, { env: { TMPDIR: temp } });
+    chmodSync(join(w.archive, "sessions", "2025", "2025-03-11-x-c9001"), 0o755);
+    assert.deepEqual(readdirSync(temp).filter((f) => f.startsWith("publish-media-")), []);
     assert.equal(r.code, 0, r.text);
     assert.match(r.text, new RegExp(`Assembly captions published: ${CAP}-2, 8 videos \\(1 added, 0 changed, 0 removed\\)`));
     assert.ok(readFileSync(join(w.hub, "ssh.txt"), "utf8").trim().split("\n").every((h) => h === "nas"));

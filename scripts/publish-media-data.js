@@ -321,8 +321,12 @@ This is a data release, not a new version of the server. How it is used: \`docs/
 }
 
 const REMOTE = /^([A-Za-z0-9][\w.@-]*):(\/[\w./ -]+)$/;
-/** The small files of each clip from `year` on, with every folder, as a tar. Any trouble is a non-zero exit. */
-const PACK_CLIPS = (root, year) => `set -o pipefail; cd '${root}' || exit 9; d=(); for y in {sessions,hearings,events}/[0-9][0-9][0-9][0-9]; do if [ -d "$y" ] && [ "\${y#*/}" -ge ${year} ]; then d+=("$y"); fi; done; [ "\${#d[@]}" -gt 0 ] || exit 8; { printf '%s\\0' sessions hearings events; find "\${d[@]}" -name @eaDir -prune -o '(' -type d -o -name media.json -o -name captions.vtt -o -name index.json ')' -print0; } | tar --null --no-recursion -T - -cf -`;
+/**
+ * The small files of each clip from `year` on, as a tar. Any trouble is a non-zero exit: find reports a
+ * folder it cannot read, where a shell pattern would only match nothing. Files only: a folder in the tar
+ * would bring its permissions along, and one that cannot be written could not be cleaned up here.
+ */
+const PACK_CLIPS = (root, year) => `set -o pipefail; cd '${root}' || exit 9; y=$(find sessions hearings events -mindepth 1 -maxdepth 1 -type d -name '[0-9][0-9][0-9][0-9]') || exit 8; d=(); for f in $y; do if [ "\${f#*/}" -ge ${year} ]; then d+=("$f"); fi; done; [ "\${#d[@]}" -gt 0 ] || exit 7; find "\${d[@]}" -name @eaDir -prune -o -type f '(' -name media.json -o -name captions.vtt -o -name index.json ')' -print0 | tar --null -T - -cf -`;
 
 /** The archive root to read: the folder itself, or this run's own fresh copy of one on another machine. */
 function archiveRoot(ctx) {
@@ -331,7 +335,7 @@ function archiveRoot(ctx) {
   let r;
   for (let n = 1; n <= 3; n++) { // the archive job may be writing a file just then
     const to = join(ctx.work, `archive-${n}`);
-    mkdirSync(to);
+    for (const kind of ["sessions", "hearings", "events"]) mkdirSync(join(to, kind), { recursive: true });
     const pull = 'set -o pipefail; ssh -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 "$1" "$2" | tar -xf - -C "$3"';
     r = run("bash", ["-c", pull, "pull", host, `bash -c ${quote(PACK_CLIPS(root, ctx.fromYear))}`, to], { minutes: 15 });
     if (r.code === 0) return to;

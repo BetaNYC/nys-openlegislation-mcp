@@ -1346,6 +1346,8 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
         gone = [{"source_id": sid, "generation": g or gen} for sid, g in sorted(dropped.items()) if file_name(sid) not in staged]
         if gone:
             manifest["retracted"] = gone
+            if retracted and not base["unknown"]:
+                manifest["retracted_from"] = len(prev_files)
         write_atomic(os.path.join(stage, "manifest.json"), (json.dumps(manifest, indent=2) + "\n").encode("utf-8"))
         # The ordinals first: a crash after this leaves only sittings nobody has seen, which the next
         # run gives again; the other way round, a generation whose ordinals are lost stops every run.

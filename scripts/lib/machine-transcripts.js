@@ -277,7 +277,7 @@ function retractedErrors(list, listed) {
   const errors = [];
   const seen = new Set();
   for (const x of list) {
-    if (!x || !/^(yt:[A-Za-z0-9_-]{11}|granicus:\d{1,9})$/.test(x.source_id) || !GENERATION.test(x.generation) || Object.keys(x).length !== 2) {
+    if (!x || typeof x.source_id !== "string" || typeof x.generation !== "string" || !/^(yt:[A-Za-z0-9_-]{11}|granicus:\d{1,9})$/.test(x.source_id) || !GENERATION.test(x.generation) || Object.keys(x).length !== 2) {
       errors.push(`manifest.retracted holds ${JSON.stringify(x)}, not a source_id and the generation that dropped it`);
     } else if (seen.has(x.source_id)) errors.push(`manifest.retracted names ${x.source_id} twice`);
     else if (listed.includes(exportFileName(x.source_id))) errors.push(`manifest.retracted names ${x.source_id}, which the manifest also lists`);
@@ -305,7 +305,7 @@ export function verifyGeneration(dir) {
     return { errors: [`manifest.json does not parse: ${err.message}`], manifest: null };
   }
   if (!m || typeof m !== "object") return { errors: ["manifest.json is not an object"], manifest: null };
-  for (const k of Object.keys(m)) if (!["format", "kind", "generation", "created_at", "files", "counts", "allow_mass_retract", "retracted"].includes(k)) errors.push(`manifest.${k} is not a manifest field`);
+  for (const k of Object.keys(m)) if (!["format", "kind", "generation", "created_at", "files", "counts", "allow_mass_retract", "retracted", "retracted_from"].includes(k)) errors.push(`manifest.${k} is not a manifest field`);
   if ("allow_mass_retract" in m && typeof m.allow_mass_retract !== "boolean") errors.push("manifest.allow_mass_retract must be true or false");
   if (m.format !== MANIFEST_FORMAT) errors.push(`manifest.format is ${JSON.stringify(m.format)}, not ${MANIFEST_FORMAT}`);
   if (m.kind !== MANIFEST_KIND) errors.push(`manifest.kind is not "${MANIFEST_KIND}"`);
@@ -328,6 +328,13 @@ export function verifyGeneration(dir) {
   }
   if (new Set(listed).size !== listed.length) errors.push("the manifest lists a file twice");
   if ("retracted" in m) errors.push(...retractedErrors(m.retracted, listed));
+  if ("retracted_from" in m) {
+    // The generation before held what this one dropped, and at most that and everything listed now.
+    const own = Array.isArray(m.retracted) ? m.retracted.filter((x) => x?.generation === m.generation).length : 0;
+    if (!Number.isInteger(m.retracted_from) || own === 0 || m.retracted_from < own || m.retracted_from > own + m.files.length) {
+      errors.push(`manifest.retracted_from is ${JSON.stringify(m.retracted_from)}, not how many recordings the generation before held`);
+    }
+  }
   if (!m.counts || m.counts.files !== m.files.length || m.counts.segments !== segments) errors.push(`manifest.counts does not add up (files ${m.files.length}, segments ${segments})`);
   return { errors, manifest: m };
 }
@@ -633,12 +640,21 @@ export function importDirectory(db, dir, { now = new Date() } = {}) {
   // some, so a drop the manifest's "retracted" list puts in an earlier generation (it passed the
   // exporter's guard there) is not counted again (#209). Any other drop counts, and an empty
   // generation is always refused.
-  const earlier = new Set((gen.manifest.retracted ?? []).filter((x) => x.generation !== gen.manifest.generation).map((x) => x.source_id));
+  // What this generation itself dropped is measured against the set it was dropped from
+  // ("retracted_from"), which can be bigger than what this corpus holds.
+  const list = gen.manifest.retracted ?? [];
+  const from = gen.manifest.retracted_from;
+  const own = from === undefined ? [] : list.filter((x) => x.generation === gen.manifest.generation).map((x) => x.source_id);
+  const earlier = new Set(list.filter((x) => x.generation !== gen.manifest.generation).map((x) => x.source_id).concat(own));
   const counted = toRemove.filter((id) => !earlier.has(id));
+  if (gen.manifest.allow_mass_retract !== true && own.length && isMassRetract(own.length, from, gen.manifest.files.length)) {
+    out.refused = [`generation ${gen.manifest.generation} drops ${own.length} of the ${from} recordings of the generation before it (2 or more, and more than ${MASS_RETRACT_MAX} or more than ${MASS_RETRACT_PERCENT}%). The exporter sets "allow_mass_retract": true in the manifest when this is meant`];
+    return out;
+  }
   if (gen.manifest.allow_mass_retract !== true && isMassRetract(counted.length, stored.length, gen.manifest.files.length)) {
     out.refused = [gen.manifest.files.length === 0
       ? `generation ${gen.manifest.generation} is an empty generation (no files); it would remove all ${stored.length} stored recordings. The exporter sets "allow_mass_retract": true in the manifest when this is meant`
-      : `generation ${gen.manifest.generation} would remove ${counted.length} of ${stored.length} stored recordings${counted.length < toRemove.length ? ` (besides ${toRemove.length - counted.length} dropped by an earlier generation)` : ""} (2 or more, and more than ${MASS_RETRACT_MAX} or more than ${MASS_RETRACT_PERCENT}%). The exporter sets "allow_mass_retract": true in the manifest when this is meant`];
+      : `generation ${gen.manifest.generation} would remove ${counted.length} of ${stored.length} stored recordings${counted.length < toRemove.length ? ` (besides ${toRemove.length - counted.length} the manifest accounts for)` : ""} (2 or more, and more than ${MASS_RETRACT_MAX} or more than ${MASS_RETRACT_PERCENT}%). The exporter sets "allow_mass_retract": true in the manifest when this is meant`];
     return out;
   }
   out.generation = gen.manifest.generation;

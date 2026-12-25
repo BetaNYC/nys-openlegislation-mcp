@@ -282,7 +282,8 @@ export function prunePlan(releases, newTag, { keepAllDays = 8, keepDaily = 14, m
   // the tag does not show. A tag with no time (this run's) is the newest of its day.
   const at = new Map();
   for (const r of Array.isArray(releases) ? releases : []) {
-    if (r && r.draft === false && isCorpusTag(r.tag_name)) at.set(r.tag_name, instant(r.published_at));
+    // A prerelease is never downloaded, so it never stands in for a day; a person made it, and removes it.
+    if (r && r.draft === false && r.prerelease !== true && isCorpusTag(r.tag_name)) at.set(r.tag_name, instant(r.published_at));
   }
   if (isCorpusTag(newTag)) at.set(newTag, Infinity);
   const dated = [...at.keys()]

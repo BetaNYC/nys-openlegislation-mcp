@@ -15,7 +15,8 @@
        PIPELINE_HOME   the pipeline folder (the batch job's SENATE_DIARIZE_HOME, with out/)
        AUDIO_ROOT      the Senate audio folder (the batch job's SENATE_AUDIO_ROOT)
        ASSEMBLY_ROOTS  the batch job's ASSEMBLY setting
-       ARCHIVE_ROOT    the Assembly archive's root, which holds sessions, hearings and events -->
+       ARCHIVE_ROOT    the Assembly archive's root, which holds sessions, hearings and events. On a
+                       network drive, give HOST:/folder/on/that/host (an ssh login without a password) -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>org.example.publish-media-data</string>

@@ -424,25 +424,21 @@ test("get_bill_votes says when BetaNYC read the page and it showed no Assembly v
 });
 
 // The recorded A6453 record alone is about 33 KB (three versions' cosponsor lists), over the
-// 25,000-byte answer budget (#76): the answer is cut from its end. The memo and notes come first,
-// so they are what survives; the memo gives at least MEMO_MIN_CHARS and links the rest.
-const betanycOf = (r) => {
-  const t = text(r);
-  const m = /^\{\s*"betanyc":/.exec(t);
-  assert.ok(m, `the answer starts with betanyc: ${t.slice(0, 200)}`);
-  return JSON.parse(t.slice(m[0].length, t.indexOf('"basePrintNo"')).trim().replace(/,$/, ""));
-};
-
+// 25,000-byte answer budget (#76): the sponsor lists shrink (#152), and the memo comes whole.
 test("get_bill A6453-2025 from the copy: the sponsor's memo from nyassembly.gov, labeled, in place of the note", { skip }, async () => {
   await corpusWithPages();
   const r = await callTool("test-key", "get_bill", { print_no: "A6453", session_year: 2025 });
-  const b = betanycOf(r);
+  const bill = payload(r); // valid JSON, not cut
+  const b = bill.betanyc;
   const m = b.assembly_memo;
   assert.ok(m.headings.includes("JUSTIFICATION"));
   assert.equal(m.source, `from nyassembly.gov, read ${today()}; BetaNYC collected this`);
   assert.equal(m.characters_total, 6899);
-  assert.ok(m.text.length >= asmTs.MEMO_MIN_CHARS && m.text.length === m.characters_shown);
-  assert.match(m.note, /whole memo is on the page linked in source_url/);
+  assert.equal(m.text.length, 6899, "the whole memo");
+  assert.equal(m.note, undefined);
+  assert.equal(b.cut, undefined, "the size backstop had nothing to cut");
+  assert.equal(bill.printNo, "A6453B");
+  assert.ok(bill.status && bill.actions.items.length > 0);
   assert.match(m.source_url, /^https:\/\/nyassembly\.gov\/leg\/\?.*bn=A06453&term=2025.*Memo=Y/);
   const p = { betanyc: b };
   assert.doesNotMatch(p.betanyc.note ?? "", /sponsor memos for Senate bills only/);
@@ -455,12 +451,12 @@ test("get_bill caps a long memo and says where the rest is", { skip }, () => {
   const memo = { text: "x".repeat(20_000), headings: [], read_at: "2026-12-13T06:00:00Z", source_url: "https://nyassembly.gov/leg/?bn=A00001&term=2025&Memo=Y" };
   const out = asmTs.withAssemblyMemo({ basePrintNo: "A1", billType: { chamber: "ASSEMBLY" } }, { read: null, votes: [], memo }, "A1", 20_000);
   assert.equal(out.betanyc.assembly_memo.text.length, asmTs.MEMO_CHARS);
-  assert.match(out.betanyc.assembly_memo.note, /whole memo is on the page linked/);
+  assert.match(out.betanyc.assembly_memo.note, /call get_bill with memo_offset 8000\. The whole memo is on the page linked/);
   const mid = asmTs.withAssemblyMemo({ basePrintNo: "A1", billType: { chamber: "ASSEMBLY" } }, { read: null, votes: [], memo }, "A1", 3000);
-  assert.equal(mid.betanyc.assembly_memo.text.length, 3000, "fitText's smaller size shrinks it");
+  assert.equal(mid.betanyc.assembly_memo.text.length, 3000, "a smaller size shrinks it");
   const small = asmTs.withAssemblyMemo({ basePrintNo: "A1", billType: { chamber: "ASSEMBLY" } }, { read: null, votes: [], memo }, "A1", 100);
   assert.equal(small.betanyc.assembly_memo.text.length, asmTs.MEMO_MIN_CHARS, "never less than the minimum");
-  assert.equal(Object.keys(small)[0], "betanyc", "the memo comes before the record, which is cut from its end when too big");
+  assert.equal(Object.keys(small)[0], "betanyc", "the memo comes before the record");
   const senate = asmTs.withAssemblyMemo({ basePrintNo: "S1", billType: { chamber: "SENATE" } }, { read: null, votes: [], memo }, "S1", 20_000);
   assert.equal(senate.betanyc, undefined, "never on a Senate bill");
 });

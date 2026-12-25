@@ -62,8 +62,8 @@ export async function districtsFetchedAt(): Promise<string | typeof FRESHNESS_NO
 
 /** What about_data says for the nyassembly.gov source when there is no local copy to hold it. */
 export const ASSEMBLY_UNAVAILABLE_REASON =
-  "no local copy on this server; Assembly votes and memos are read into a local copy at build time " +
-  "(scripts/fetch-assembly-bills.js), never fetched when asked";
+  "no local copy on this server; the nightly build reads Assembly votes and memos into one " +
+  "(scripts/fetch-assembly-bills.js), never when asked";
 
 /**
  * When the local copy last read a bill page on nyassembly.gov, for about_data's `nyassembly`
@@ -94,7 +94,7 @@ export const ASSEMBLY_CAPTIONS_UNAVAILABLE_REASON =
 
 /** What about_data says for the copy of nyassembly.gov when there is no local copy at all. */
 export const ASSEMBLY_SITE_UNAVAILABLE_REASON =
-  "no local copy on this server (the nyassembly.gov tables are filled by scripts/fetch-assembly-site.js; see the README)";
+  "no local copy on this server (the nightly build fills the nyassembly.gov tables with scripts/fetch-assembly-site.js, never when asked; see the README)";
 
 /**
  * How current the copy of nyassembly.gov is, for about_data's `assembly-site` source (#98, #99,
@@ -179,15 +179,15 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "search_bills",
     description:
-      "Search NYS bills and resolutions by keyword (ElasticSearch syntax), optionally in one session year. " +
-      "A phrase goes in double quotes; a hyphenated word such as e-commerce is one phrase; a leading - means NOT. " +
-      "A local copy, when present, answers first, searching titles, summaries and sponsor names only, and says " +
+      "Search NYS bills and resolutions by keyword (ElasticSearch syntax). " +
+      "The Senate's search matches any unquoted word, so put a phrase in double quotes; a hyphenated word such as e-commerce is one phrase; a leading - means NOT. " +
+      "A local copy, if any, answers first, searching titles, summaries and sponsor names only, and says " +
       "how it read the term; otherwise the Senate's search covers whole bills, full text included.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
       properties: {
-        term: { type: "string", description: "Search term or ElasticSearch query string" },
+        term: { type: "string", description: "Search term, phrases in double quotes: \"congestion pricing\"" },
         session_year: {
           type: "number",
           description: "Session year (odd year, e.g. 2025). Omit to search all sessions (all sessions in the local corpus, when it answers).",
@@ -202,8 +202,7 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "get_bill",
     description:
       "Get a specific NYS bill by print number and session year. " +
-      "Returns status, sponsor, summary, actions, amendments with the active version's memo, Senate vote counts. " +
-      "Text only with full_text. An Assembly bill's memo is from nyassembly.gov if the local copy has it, else betanyc.note links it.",
+      "Gives status, sponsor, summary, actions, amendments, the active version's memo, Senate vote counts; text only with full_text. An Assembly bill's memo is from nyassembly.gov if the local copy has it, else betanyc.note links it.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -224,6 +223,7 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "number",
           description: "With full_text: where the text part starts (default 0)",
         },
+        memo_offset: { type: "number", description: "Gives only the sponsor's memo, from this character" },
       },
       required: ["print_no"],
     },
@@ -871,7 +871,6 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "search",
     description:
       "Full-text search within one NYS Open Legislation content type. " +
-      "The API searches one type per call (default bills). " +
       "Supported types: bills, laws, agendas, calendars, transcripts, hearings. " +
       "Resolutions are under type 'bills'. " +
       "Results of type laws carry nysenate_url (SECTION and ARTICLE only, otherwise null).",
@@ -881,7 +880,7 @@ const DOMAIN_TOOLS: Tool[] = [
       properties: {
         term: {
           type: "string",
-          description: "Search query (e.g. 'minimum wage', 'climate AND emissions', 'title:\"housing\"')",
+          description: "Unquoted words match any of them; quote a phrase (e.g. '\"minimum wage\"', 'climate AND emissions', 'title:\"housing\"')",
         },
         type: {
           type: "string",

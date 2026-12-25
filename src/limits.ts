@@ -143,12 +143,13 @@ export const TEXT_PAGE_CHARS = 20_000;
  */
 export function textPage(text: string, offset: number, size: number, again: string): { text: string; page: TextPage } {
   const total = text.length;
+  const param = again.split(" ").at(-1); // the argument `again` ends with
   if (offset >= total && total > 0) {
     return {
       text: "",
       page: {
         text_offset: offset, characters_shown: 0, characters_total: total, next_text_offset: null,
-        note: `text_offset ${offset} is past the end: the text has ${total} characters. Use a text_offset below ${total}.`,
+        note: `${param} ${offset} is past the end: the text has ${total} characters. Use a ${param} below ${total}.`,
       },
     };
   }

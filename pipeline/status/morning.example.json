@@ -18,7 +18,7 @@
      "audio_root": "AUDIO_ROOT",
      "schedule": "daily 21:30", "stall_hours": 3},
     {"name": "Assembly archive", "type": "granicus-archive",
-     "path": "ARCHIVE_STATE_DIR/last-run.json",
+     "path": "ARCHIVE_STATE_DIR/last-run.json", "run_log": "ARCHIVE_STATE_DIR/archive.log",
      "schedule": "daily 21:00"},
     {"name": "Data releases", "type": "media-publish",
      "path": "PUBLISH_STATE/status.json",

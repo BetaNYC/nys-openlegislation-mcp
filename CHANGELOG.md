@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The morning status no longer calls a long Assembly archive run dead** (#178). A backlog run takes days and writes
+  its record only at the end, so the 5 am check reported "did not run" while it was saving videos. With `run_log`, a
+  run still saving clips is OK; one that is stuck, or restarts without saving, still fails. In the repository's
+  scripts only, not the package.
 - **Assembly archive: a blocked network drive sends it to the holding folder** (#178). The scheduler
   tested the drive from its shell, but macOS allows network drives per program, so the test passed while the
   archive program hung and every run stopped with exit 7. The program now does the test (`--probe`). In the

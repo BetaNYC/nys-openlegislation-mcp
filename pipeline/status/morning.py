@@ -691,14 +691,70 @@ def audio_batch(job, now, zone, start) -> Result:
     return r
 
 
+ARCHIVE_LINE = re.compile(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (.*)")
+ARCHIVE_SAVED = re.compile(r"ok c\d+ (\w+) ")
+ARCHIVE_FAILED = re.compile(r"FAIL c\d+ ")
+# How a run ends in archive.log. A "runner:" or "scheduler:" line also means the program itself is gone.
+ARCHIVE_END = re.compile(r"all done|finished with errors|stopped \(|BLOCKED|LOW DISK|SHARE NOT RESPONDING|STALLED|"
+                         r"runner:|scheduler:")
+
+
+def archive_running(job, r, now, zone, start) -> bool:
+    """A backlog run takes days and writes last-run.json only when it ends. With the job's "run_log"
+    (STATE_DIR/archive.log), a run that began after that record, has no end line, wrote its log within
+    quiet_minutes AND saved a clip in the window is running. The saved clip is required: a run that hangs
+    and restarts all night also keeps its log fresh. False leaves the missing-run alarm to fire."""
+    try:
+        text = read_text(job["run_log"])
+    except (OSError, UnicodeDecodeError):
+        r.flag("FAIL", "run_log could not be read")
+        return False
+    began = ended = last = None
+    saved, failed = {}, 0
+    for line in text.splitlines():
+        m = ARCHIVE_LINE.match(line)
+        t = m and parse_time(m[1], zone, after=last)
+        if not t or t > now:                     # the run may log a line while this report is being made
+            continue
+        last, what = t, m[2]
+        if what.startswith("start views="):
+            began, ended = t, None
+        elif ARCHIVE_END.match(what):
+            ended = t
+        elif t >= start:
+            ok = ARCHIVE_SAVED.match(what)
+            if ok:
+                saved[ok[1]] = saved.get(ok[1], 0) + 1
+            elif ARCHIVE_FAILED.match(what):
+                failed += 1
+    if not began or ended or began < r.last:
+        return False
+    if not alive(r, "the run", None, last, now, quiet_of(job)):
+        return False
+    if not saved:
+        r.flag("FAIL", "a run is going but has saved nothing in the window")
+        return False
+    r.last = r.activity = last
+    r.running = True
+    r.counts.update(downloaded=sum(saved.values()), failed=failed)
+    r.breakdown["downloaded"] = ", ".join(f"{k} {n}" for k, n in sorted(saved.items()))
+    r.notes.append(f"still running since {ny(began)}")
+    if failed:
+        r.flag("FAIL" if failed > sum(saved.values()) else "WARN", f"{failed} clips failed so far")
+    return True
+
+
 def granicus_archive(job, now, zone, start) -> Result:
-    """The Assembly archive's STATE_DIR/last-run.json: finished (UTC), result, views, failed_clips."""
+    """The Assembly archive's STATE_DIR/last-run.json: finished (UTC), result, views, failed_clips. When
+    that is older than the window, a long run still going is judged by its log (archive_running)."""
     r = Result(now, start)
     d = read_json(job["path"])
     if not isinstance(d, dict):
         return r
     r.last = r.when("archive record", d.get("finished"), zone)
     if r.last is None:
+        return r
+    if job.get("run_log") and r.last < start and archive_running(job, r, now, zone, start):
         return r
     views = d.get("views")
 
@@ -1080,7 +1136,7 @@ def check_session_days(cfg, now) -> list[tuple[str, str]]:
 
 
 # --- the config's shape, checked before anything runs ----------------------------------------------
-JOB_TEXT = ("audio_root", "download_log", "batch_log", "download_lock", "batch_lock", "lock", "mount_point")
+JOB_TEXT = ("audio_root", "download_log", "batch_log", "download_lock", "batch_lock", "lock", "mount_point", "run_log")
 JOB_NUMBERS = ("grace_minutes", "early_minutes", "stall_hours", "quiet_minutes", "red_after_missed")
 
 

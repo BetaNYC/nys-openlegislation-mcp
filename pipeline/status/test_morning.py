@@ -483,6 +483,80 @@ class Failures(Base):
         self.assertEqual(code, 2)
 
 
+class ArchiveLongRun(Base):
+    """A backlog run lasts days and writes last-run.json only at its end. The report is at 05:00 on Jan 7,
+    the window opened at 20:00 on Jan 6, and the last finished run is from 18:39 that evening."""
+
+    START = "2027-01-06 18:40:00 start views=6,8,7 media=mp3,mp4 root=/archive"
+
+    def archive(self, *log, finished="2027-01-06T18:39:55-05:00", run_log=True, **job):
+        self.write(os.path.join(self.archive_state, "last-run.json"), json.dumps(
+            {"finished": finished, "result": "done", "failed_clips": [],
+             "views": {"8": {"listed": 958, "saved": 0, "skipped": 958, "failed": 0}}}))
+        path = os.path.join(self.archive_state, "archive.log")
+        self.write(path, "\n".join(log) + "\n")
+        cfg = self.job("Assembly archive", **({"run_log": path if run_log is True else run_log} if run_log else {}), **job)
+        return self.line(self.report(cfg)[1], "Assembly archive")
+
+    @staticmethod
+    def ok(at, clip=1):
+        return f"2027-01-{at} ok c{clip} hearings 2016-05-23 A hearing [mp3,mp4; captions yes; 0 index pts]"
+
+    def test_a_long_run_still_saving_is_ok(self):
+        l = self.archive(self.START, self.ok("06 18:50:00"), self.ok("07 02:00:00", 2), self.ok("07 04:55:00", 3))
+        self.assertTrue(l.startswith("OK"), l)
+        self.assertIn("downloaded 2 (hearings 2)", l)          # the one before the window is not tonight's
+        self.assertIn("still running since 2027-01-06 18:40", l)
+
+    def test_a_line_written_while_the_report_runs_is_not_a_failure(self):
+        l = self.archive(self.START, self.ok("07 04:55:00"), self.ok("07 05:00:02", 2))
+        self.assertTrue(l.startswith("OK"), l)
+        self.assertIn("downloaded 1 ", l)
+
+    def test_without_run_log_nothing_changes(self):
+        l = self.archive(self.START, self.ok("07 04:55:00"), run_log=False)
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("did not run", l)
+
+    def test_a_run_gone_quiet_is_a_failure(self):
+        l = self.archive(self.START, self.ok("07 03:30:00"))
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("nothing written for 60 min", l)
+
+    def test_a_run_that_ended_without_a_record_is_a_failure(self):
+        for end in ("SHARE NOT RESPONDING: /archive did not answer within 300 s. Stopping.",
+                    "STALLED: nothing happened for 900 s", "BLOCKED: 403 on 3 files in a row. Stopping; try again later.",
+                    "runner: stopped by the STOP file (exit 0)"):
+            with self.subTest(end=end):
+                l = self.archive(self.START, self.ok("07 04:50:00"), "2027-01-07 04:55:00 " + end)
+                self.assertTrue(l.startswith("FAIL"), l)
+                self.assertIn("did not run", l)
+
+    def test_restarting_all_night_without_saving_is_a_failure(self):
+        l = self.archive(self.START, self.ok("06 18:50:00"), "2027-01-07 04:20:00 SHARE NOT RESPONDING: /archive",
+                         "2027-01-07 04:50:00 start views=6,8,7 media=mp3,mp4 root=/archive",
+                         "2027-01-07 04:51:00 view 6: 1702 clips listed")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("saved nothing in the window", l)
+
+    def test_failed_clips_warn_then_fail(self):
+        bad = "2027-01-07 04:5{}:00 FAIL c{} A hearing: [Errno 60] Operation timed out"
+        l = self.archive(self.START, self.ok("07 04:40:00"), bad.format(0, 7))
+        self.assertTrue(l.startswith("WARN"), l)
+        l = self.archive(self.START, self.ok("07 04:40:00"), bad.format(0, 7), bad.format(1, 8))
+        self.assertTrue(l.startswith("FAIL"), l)
+
+    def test_a_record_from_tonight_is_still_the_judge(self):
+        l = self.archive(self.START, self.ok("07 04:55:00"), finished="2027-01-07T03:00:00-05:00")
+        self.assertTrue(l.startswith("OK"), l)
+        self.assertNotIn("still running", l)
+
+    def test_an_unreadable_log_is_a_failure(self):
+        l = self.archive(self.START, run_log=os.path.join(self.archive_state, "gone.log"))
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("run_log could not be read", l)
+
+
 class DataReleases(Base):
     """media-publish: scripts/publish-media-data.js's status.json (#192). The report is at 05:00 on Jan 7."""
 

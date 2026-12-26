@@ -194,6 +194,22 @@ class Fetch(unittest.TestCase):
         self.assertEqual(self.here(), ["asm-1"])
         self.assertEqual([c["id"] for c in assembly.clips([self.copy])], ["asm-1"])
 
+    def test_a_renamed_folder_with_sound_leaves_the_queue(self):
+        d = self.clip(1)
+        self.clip(2)
+        self.put(os.path.join(self.copy, "sessions/2025/2025-01-08-x-c9/media.json"), "{}")   # gone from the archive: stays
+        self.go()
+        os.rename(d, d.replace("-x-c1", "-y-c1"))
+        self.clip(1, captions="yes")                                       # makes the old name again
+        os.rename(d, d + ".old")
+        for f in ("media.json", "captions.vtt"):
+            shutil.copy(os.path.join(d + ".old", f), d.replace("-x-c1", "-y-c1"))
+        shutil.rmtree(d + ".old")
+        self.assertEqual(self.go()[0], 0)
+        self.assertEqual([c["id"] for c in assembly.clips([self.copy])], ["asm-2"])      # captioned now
+        self.assertEqual(len(os.listdir(os.path.join(self.copy, ".renamed"))), 1)
+        self.assertTrue(os.path.exists(os.path.join(self.copy, "sessions/2025/2025-01-08-x-c9")))
+
     def test_clips_this_machine_never_takes_use_no_room(self):
         self.clip(1, hours=9)
         self.clip(2, date="2026-01-06")

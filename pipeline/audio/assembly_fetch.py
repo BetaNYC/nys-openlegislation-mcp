@@ -14,7 +14,8 @@ nightly.sh runs this before the batch. Over ssh, from the archive on another mac
 
 A sound file counts only when the archive says it is whole (media.json gives its size), and the copy is
 checked against media.json's sha256 before it gets its name. Each file is written next to its place
-and renamed. Nothing is ever deleted, here or in the archive.
+and renamed. Nothing is ever deleted, here or in the archive: when the archive renames a clip's folder,
+the old one here moves to .renamed/, so the batch reads only the new one.
 
 Settings (environment):
   ASSEMBLY_ARCHIVE      host:/folder (over ssh) or a folder: the archive root, holding sessions/,
@@ -37,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import glob
 import hashlib
 import json
 import os
@@ -166,6 +168,19 @@ def copy_small(archive, copy, files, work):
     return got
 
 
+def set_aside_renamed(copy, there):
+    """Move clip folders the archive no longer has to .renamed/, when it has the clip in another folder."""
+    ids = {re.search(r"-c(\d+)$", d)[1] for d in there if re.search(r"-c(\d+)$", d)}
+    for f in glob.glob(os.path.join(glob.escape(copy), "*", "[12][0-9][0-9][0-9]", "*", "media.json")):
+        d = os.path.dirname(f)
+        m = re.search(r"-c(\d+)$", d)
+        if d in there or not m or m[1] not in ids:
+            continue
+        os.makedirs(os.path.join(copy, ".renamed"), exist_ok=True)
+        os.rename(d, os.path.join(copy, ".renamed", f"{time.strftime('%Y%m%d%H%M%S')}-{os.path.basename(d)}"))
+        log(f"  the archive renamed the folder of clip {m[1]}; the old copy is in .renamed")
+
+
 def finished(home, shared, vid, max_attempts=3):
     """The batch has nothing left to do for this clip (run_all.py's queue rules)."""
     def out(ext):
@@ -235,6 +250,7 @@ def fetch(env, dry_run=False):
     years = {p.split("/")[1] for p in files}
     # Only folders the archive has now: one it renamed or dropped must not hide the clip's new folder.
     there = {os.path.join(copy, os.path.dirname(p)) for p in files if p.endswith("/media.json")}
+    set_aside_renamed(copy, there)
     todo = [c for c in assembly.clips([copy], years, need_audio=False, only=there)
             if not finished(home, shared, c["id"], tries) and not pieces.over_cap(c["hours"], longest)]
     waiting, need, no_sound, short = 0.0, [], 0, 0

@@ -46,7 +46,7 @@ sys.path.insert(0, HERE)
 from testkit import SANDBOXED, Scratch
 
 REAL = ["nightly.sh", "discover.py", "download.py", "download_retry_v2.sh", "run_all.py", "youtube_lock.py",
-        "dictionary_pr.sh", "titles.py", "datakey.py", "assembly.py", "shared_state.py", "export_transcripts.py",
+        "dictionary_pr.sh", "titles.py", "datakey.py", "assembly.py", "assembly_fetch.py", "shared_state.py", "export_transcripts.py",
         "folders.py", "folders.sh", "pieces.py"]
 COMMON = ["session_clock.py", "revision_check.py"]   # pipeline/common, copied next to the scripts the same way
 

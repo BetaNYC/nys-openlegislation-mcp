@@ -6,6 +6,7 @@
 # Keep it in step with what is copied (pipeline/audio/README.md, "Running it every night").
 pipeline/audio/asr.py
 pipeline/audio/assembly.py
+pipeline/audio/assembly_fetch.py
 pipeline/audio/caption_offset.py
 pipeline/audio/datakey.py
 pipeline/audio/diarize.py

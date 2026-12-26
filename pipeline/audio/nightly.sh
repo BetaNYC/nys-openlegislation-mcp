@@ -5,6 +5,8 @@
 #      and put each new video on its calendar year's urls.txt (the date in its title decides).
 #   2. download.py: download what is waiting in every year folder, paced, one YouTube job at a time
 #      (shared lock and cooldown, youtube_lock.py). Skipped after a bot check while listing.
+#      Then assembly_fetch.py, when ASSEMBLY_ARCHIVE is set: copy the Assembly clips the batch needs
+#      from the archive on another machine to this one, over ssh.
 #   3. run_all.py: the batch (words, voices, names, guest-name check, dictionary candidates).
 #   4. dictionary_pr.sh: new civic dictionary candidates to a pull request on hearings-transcripts.
 # Steps 2 and 3 run in the background and can outlast this script; each logs its own exit code to
@@ -17,7 +19,8 @@
 # nightly.log when that folder is usable), PIPELINE_PYTHON (default .venv/bin/python in SENATE_DIARIZE_HOME),
 # plus each script's own (YTDLP, COOKIES, CHANNEL_URL, YOUTUBE_LOCK, ...).
 # Log: <SENATE_DIARIZE_HOME>/nightly.log. Exit code: 0, or the first failure (1 discovery failed,
-# 2 a folder is missing, 3 bot check, 5 the dictionary step failed).
+# 2 a folder is missing, 3 bot check, 5 the dictionary step failed, 6 the
+# Assembly copy failed; the batch runs all the same, on what is here).
 set -u
 if [[ ! -r ${0:A:h}/folders.sh ]]; then   # copied without its helper: say so, never die on set -u
   print -r -- "$(date '+%F %T') nightly: FAIL folders.sh is missing next to nightly.sh (${0:A:h}); copy it with the other scripts; nothing run" >&2
@@ -83,6 +86,17 @@ if (( d != 3 )); then
     kill -0 $dlpid 2>/dev/null || break
     sleep 0.2
   done
+fi
+
+# 2b. Assembly clips the batch needs, from the archive (assembly_fetch.py logs its own result line)
+if [[ -n ${ASSEMBLY_ARCHIVE:-} ]]; then
+  "$PY" "$DIAR/assembly_fetch.py" >> $LOG 2>&1
+  c=$?
+  case $c in
+    0|10) ;;
+    1|2) fail 6 ;;
+    *) log "assembly copy: FAILED: exit $c"; fail 6 ;;
+  esac
 fi
 
 # 3. batch

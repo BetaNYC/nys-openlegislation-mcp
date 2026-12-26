@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **New Assembly videos with no usable captions are transcribed without help** (#242). The nightly job copies
+  their sound from the archive on another machine over ssh first (`pipeline/audio/assembly_fetch.py`), so a
+  scheduled job needs no access to a network drive. In the repository's scripts only, not the package.
 - **The nightly publisher can read an archive on another machine** (#192): `--archive=HOST:/folder` copies the
   captions and index over ssh first, so a scheduled job needs no access to a network drive. In the repository's
   scripts only, not the package.

@@ -69,6 +69,8 @@ class Base(unittest.TestCase):
             "2027-01-05 23:10:00 batch: finished (see the unresolved line in run_all.log)",
             f"{NIGHT} 21:00:01 nightly start",
             f"{NIGHT} 21:00:40 discovery: ok, listed 62 videos in 2 page(s); new: 2027: 2, 2026: 1; undated: 0",
+            f"{NIGHT} 21:00:40 assembly copy: ok, 288 clips from 2025 on; small files new or changed: 4; sound copied: 0 (0.0 h);"
+            " left for later: 0; no sound yet: 0; too short: 0",
             f"{NIGHT} 21:00:41 nightly: steps started",
             f"{NIGHT} 22:40:00 download: some videos still pending or unresolved",
             "2027-01-07 02:10:00 batch: finished (see the unresolved line in run_all.log)",
@@ -555,6 +557,40 @@ class ArchiveLongRun(Base):
         l = self.archive(self.START, run_log=os.path.join(self.archive_state, "gone.log"))
         self.assertTrue(l.startswith("FAIL"), l)
         self.assertIn("run_log could not be read", l)
+
+
+class AssemblyCopy(Base):
+    """nightly.log's "assembly copy:" line (assembly_fetch.py, #242)."""
+    OK = ("assembly copy: ok, 288 clips from 2025 on; small files new or changed: 4; sound copied: 2 (3.0 h);"
+          " left for later: {}; no sound yet: 1; too short: 0")
+
+    def night(self, line, required=True):
+        log = [l for l in self.read_log() if "assembly copy:" not in l]
+        i = max(n for n, l in enumerate(log) if l.endswith("nightly: steps started"))
+        if line:
+            log.insert(i, f"{NIGHT} 21:00:40 {line}")
+        self.nightly_log(log)
+        _, lines = self.report(self.job("Senate nightly", assembly_copy=required))
+        return self.line(lines, "Senate nightly")
+
+    def test_a_good_copy_is_ok(self):
+        l = self.night(self.OK.format(0))
+        self.assertTrue(l.startswith("OK"), l)
+        self.assertNotIn("later night", l)
+        self.assertIn("waiting for a later night 7", self.night(self.OK.format(7)))
+
+    def test_trouble_is_not(self):
+        for line, status, words in (
+                ("assembly copy: FAILED: the archive could not be read (exit 255): /a b/c", "FAIL", "could not be read"),
+                ("assembly copy: another copy is running; not started", "WARN", "another copy"),
+                (self.OK.format(0)[:60], "FAIL", "not understood"), (None, "FAIL", "no Assembly copy result")):
+            l = self.night(line)
+            self.assertTrue(l.startswith(status), l)
+            self.assertIn(words, l)
+            self.assertNotIn("/a b", l)
+
+    def test_not_asked_for(self):
+        self.assertTrue(self.night(None, required=False).startswith("OK"))
 
 
 class DataReleases(Base):

@@ -9,7 +9,7 @@
      "download_log": "AUDIO_ROOT/download.log",
      "batch_log": "PIPELINE_HOME/run_all.log",
      "download_lock": "AUDIO_ROOT/.youtube.lock",
-     "batch_lock": "PIPELINE_HOME/run_all.lock",
+     "batch_lock": "PIPELINE_HOME/run_all.lock", "assembly_copy": true,
      "schedule": "daily 21:30", "stall_hours": 3},
     {"name": "Transcription", "type": "audio-batch",
      "path": "PIPELINE_HOME/out",

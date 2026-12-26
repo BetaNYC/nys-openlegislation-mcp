@@ -68,7 +68,8 @@ nothing except the revision record when asked to write it.
 1. **Audio jobs**: `python3 pipeline/audio/preflight.py --transcribe-job <batch job> --jobs-dir
    <scheduled job folder> --archive-job <archive job>` (see its header; `--role helper` on the
    helper machine). Every line PASS, except `mirror_year`, which fails from Jan 1 until the first
-   session day of the new calendar year is archived. That one is expected.
+   session day of the new calendar year is archived. That one is expected. With `ASSEMBLY_ARCHIVE`
+   set, the nightly job adds that folder by itself the night after.
 2. **Assembly archive job**: `python3 pipeline/archive/preflight.py --job <archive job>
    --mirror <helper's copy>` (`hearing_view`, `mirror_year`, `free_space`), once the 2027 archive
    work (#196) is merged.

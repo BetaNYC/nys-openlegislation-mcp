@@ -55,11 +55,12 @@ def hours(listed: str) -> float:
     return int(m[1]) + int(m[2]) / 60 if m else 0.0
 
 
-def clips(roots, years=None, captions="missing"):
+def clips(roots, years=None, captions="missing", need_audio=True):
     """Work items from one or more archive roots.
 
     captions: "missing" = only clips without usable Granicus captions (none, pending or thin);
             "all" = every clip.
+    need_audio: False also returns clips whose audio.mp3 is not in the folder (assembly_fetch.py).
     Returns dicts: id, kind (queue order), kind_name (floor, hearing, event), year, date, title, audio,
     captions, hours, dir, caption_status.
     A clip id seen under two roots is returned once (the first root wins).
@@ -80,7 +81,7 @@ def clips(roots, years=None, captions="missing"):
             if vid == PREFIX or vid in seen:
                 continue
             audio = os.path.join(d, "audio.mp3")
-            if not os.path.exists(audio):
+            if need_audio and not os.path.exists(audio):
                 continue
             status = m.get("captions", "")
             h = hours(m.get("listed_duration", ""))

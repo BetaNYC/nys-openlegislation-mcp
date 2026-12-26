@@ -473,6 +473,12 @@ BATCH = (
     (re.compile(r"already running; not started"), "FAIL"),    # tonight's batch was skipped
     (re.compile(r"FAILED \(exit \d+\)"), "FAIL"),
 )
+COPY = (        # assembly_fetch.py's result line
+    (re.compile(r"ok, \d+ clips from \d{4} on; small files new or changed: \d+; sound copied: \d+ \(\d+\.\d h\);"
+                r" left for later: \d+; no sound yet: \d+; too short: \d+"), "OK"),
+    (re.compile(r"another copy is running; not started"), "WARN"),
+    (re.compile(r"FAILED: .+"), "FAIL"),
+)
 START, STEPS, DUP = ("nightly start", "nightly: steps started",
                      "nightly: another nightly run is in discovery; this one stops (nothing started)")
 
@@ -538,6 +544,18 @@ def senate_nightly(job, now, zone, start) -> Result:
         r.flag("FAIL", f"started {ny(r.last)} but never logged 'steps started' (hung or killed)")
     elif started and not discovered:
         r.flag("FAIL", "no discovery result in the log (found unknown)")
+    copy = next((m[len("assembly copy:"):].strip() for m in own if m.startswith("assembly copy:")), None)
+    status = classify(copy, COPY) if copy else None
+    if copy and status is None:
+        r.flag("FAIL", "assembly copy: result line not understood (cut short?)")
+    elif copy and status != "OK":
+        r.flag(status, f"assembly copy: {scrub(copy.split(';')[0])}")
+    elif copy:
+        left = int(re.search(r"left for later: (\d+)", copy)[1])
+        if left:
+            r.notes.append(f"Assembly clips waiting for a later night {left}")
+    elif job.get("assembly_copy") and started:
+        r.flag("FAIL", "no Assembly copy result in the log")
     ends = {}
     for step, table in (("download", DOWNLOAD), ("batch", BATCH)):
         line = next((m for m in own if m.startswith(f"{step}:")), None)

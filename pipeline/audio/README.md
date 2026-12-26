@@ -39,6 +39,7 @@ meetings have no transcript at all. Local transcription gives both.
 | 1. Download | `download.py` (old name `download_retry_v2.sh`), `youtube_lock.py` | yt-dlp, audio only (`m4a`), one video at a time, random 5-10 min gap, every year folder with pending videos; stops at the first "confirm you're not a bot" and sets a shared cooldown; one YouTube job per login at a time. `get_2025.sh` is the historical 2025 backfill, not scheduled |
 | 2. Words | `asr.py` | mlx-whisper `whisper-large-v3-turbo` on the Apple GPU, word timestamps; long audio in pieces with `LONG_AUDIO=pieces` (`pieces.py`) |
 | 2a. Assembly clips | `assembly.py`, `caption_offset.py` | Granicus archive audio instead of YouTube; queues clips with no usable captions; measures caption-to-audio offset (see "Assembly clips") |
+| 2b. Assembly copy | `assembly_fetch.py` | each night, over ssh: copies new and changed `media.json` and captions from the archive on another machine, and the sound of clips with no usable captions (see "Assembly clips") |
 | 3. Voiceprints | `embed_sentences.py` | one TitaNet voiceprint per spoken sentence (sherpa-onnx) |
 | 4. Names | `name.py` | groups voices, then names them from (a) cues like "Thank you, Senator X", (b) the official floor transcript, aligned word by word, (c) a voiceprint library |
 | 5. Guest names | `verify_guests.py` | checks each guest name (nominee, witness) against official lists; keeps the official spelling and its page and line, or marks the name unverified |
@@ -138,6 +139,21 @@ reads a network share (the NAS): macOS waits for someone at the screen to allow 
 now tries each `ASSEMBLY` folder for 20 seconds at start and logs it if it cannot read it. Until
 the permission is granted on that machine, point `ASSEMBLY` at a local copy of the clips (only
 `audio.mp3`, `media.json` and `captions.vtt` are needed).
+
+**Keeping the local copy current (#242).** With `ASSEMBLY_ARCHIVE=HOST:/folder` in the nightly job,
+`nightly.sh` runs `assembly_fetch.py` before the batch. ssh needs no click on the screen. It fills
+the first `ASSEMBLY` folder:
+
+- `media.json` and `captions.vtt` of every clip from `ASSEMBLY_FROM_YEAR` (default 2025) on, when
+  new or changed. A clip whose captions arrive later leaves the queue.
+- `audio.mp3` only for clips with no usable captions that are not finished. Newest first, until
+  `ASSEMBLY_FETCH_HOURS` (default 60) hours of audio wait in the copy. A lower first year adds a
+  backlog, and this spreads it over several nights.
+
+Each sound file is checked against the checksum the archive saved. Nothing is deleted. Setup: make the folder,
+`echo assembly > <folder>/.pipeline-folder`, and give the job's user a key for the archive's
+machine, which needs `python3`, `tar` and `cat`. To look without copying sound:
+`python3 assembly_fetch.py --dry-run`, with the job's settings.
 
 ### Captions versus audio: the offset
 

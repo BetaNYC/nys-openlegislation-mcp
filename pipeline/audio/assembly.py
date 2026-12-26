@@ -55,12 +55,13 @@ def hours(listed: str) -> float:
     return int(m[1]) + int(m[2]) / 60 if m else 0.0
 
 
-def clips(roots, years=None, captions="missing", need_audio=True):
+def clips(roots, years=None, captions="missing", need_audio=True, only=None):
     """Work items from one or more archive roots.
 
     captions: "missing" = only clips without usable Granicus captions (none, pending or thin);
             "all" = every clip.
     need_audio: False also returns clips whose audio.mp3 is not in the folder (assembly_fetch.py).
+    only: a set of clip folders to look at; any other is as if it were not there.
     Returns dicts: id, kind (queue order), kind_name (floor, hearing, event), year, date, title, audio,
     captions, hours, dir, caption_status.
     A clip id seen under two roots is returned once (the first root wins).
@@ -68,6 +69,8 @@ def clips(roots, years=None, captions="missing", need_audio=True):
     seen, items = set(), []
     for root in roots:
         for f in sorted(glob.glob(os.path.join(root, "*", "[12][0-9][0-9][0-9]", "*", "media.json"))):
+            if only is not None and os.path.dirname(f) not in only:
+                continue
             try:
                 with open(f) as fh:
                     m = json.load(fh)

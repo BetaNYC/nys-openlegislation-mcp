@@ -150,7 +150,8 @@ the first `ASSEMBLY` folder:
   `ASSEMBLY_FETCH_HOURS` (default 60) hours of audio wait in the copy. A lower first year adds a
   backlog, and this spreads it over several nights.
 
-Each sound file is checked against the checksum the archive saved. Nothing is deleted. Setup: make the folder,
+The whole copy stops after `ASSEMBLY_FETCH_MINUTES` (default 45), so a slow network cannot hold up the
+batch. Each sound file is checked against the checksum the archive saved. Nothing is deleted. Setup: make the folder,
 `echo assembly > <folder>/.pipeline-folder`, and give the job's user a key for the archive's
 machine, which needs `python3`, `tar` and `cat`. To look without copying sound:
 `python3 assembly_fetch.py --dry-run`, with the job's settings.

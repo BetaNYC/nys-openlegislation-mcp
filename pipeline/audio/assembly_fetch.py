@@ -12,7 +12,7 @@ nightly.sh runs this before the batch. Over ssh, from the archive on another mac
     thin) and not finished yet. Newest first, up to ASSEMBLY_FETCH_HOURS of audio waiting in the
     copy, so a backlog is spread over several nights and tonight's clips always come first.
 
-A sound file counts only when the archive has all of it (its size in media.json), and the copy is
+A sound file counts only when the archive says it is whole (media.json gives its size), and the copy is
 checked against media.json's sha256 before it gets its name. Each file is written next to its place
 and renamed. Nothing is ever deleted, here or in the archive.
 
@@ -24,7 +24,10 @@ Settings (environment):
   ASSEMBLY_FROM_YEAR    first calendar year to look at (default 2025)
   ASSEMBLY_FETCH_HOURS  audio waiting in the copy after a run, in hours (default 60)
   ASSEMBLY_MIN_FREE_GB  stop copying sound when the disk would go under this (default 60)
-  SENATE_DIARIZE_HOME, SHARED  as for run_all.py: which clips are already finished
+  ASSEMBLY_FETCH_MINUTES  the whole run's time limit (default 45), so a slow network cannot hold up
+                        the batch. What is not copied by then waits for the next night.
+  SENATE_DIARIZE_HOME, SHARED, MAX_ATTEMPTS, MAX_HOURS, LONG_AUDIO  as for run_all.py: which clips
+                        are finished, and which this machine never takes
 The archive's machine needs python3, tar and cat.
 
 Prints one "assembly copy:" line with the result. Exit code: 0; 1 something failed (what was copied
@@ -48,11 +51,11 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import assembly
 import folders
+import pieces
 import shared_state
 
 BUSY = 10
 MIN_SECONDS = 30        # shorter than this there is nothing to transcribe
-MAX_ATTEMPTS = 3        # run_all.py's default
 REMOTE = re.compile(r"([A-Za-z0-9][\w.@-]*):(/.+)")
 PLACE = re.compile(r"(?:sessions|hearings|events)/([12]\d{3})/[^/]+/(?:media\.json|captions\.vtt|audio\.mp3)")
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "-o", "ServerAliveInterval=15"]
@@ -88,18 +91,24 @@ def log(m):
 class Archive:
     """The archive, here or on another machine. Every command is a shell line run where it is."""
 
-    def __init__(self, where):
+    def __init__(self, where, minutes=45):
+        self.ends = time.monotonic() + minutes * 60
         m = REMOTE.fullmatch(where)
         self.host, self.root = (m[1], m[2]) if m else ("", where)
 
     def cmd(self, line):
         return SSH + [self.host, line] if self.host else ["/bin/sh", "-c", line]
 
+    def left(self):
+        """Seconds until the run's time limit."""
+        return self.ends - time.monotonic()
+
     def run(self, line, stdin, minutes, stdout=subprocess.PIPE):
+        seconds = max(1, min(minutes * 60, self.left()))
         try:
-            r = subprocess.run(self.cmd(line), input=stdin, stdout=stdout, stderr=subprocess.PIPE, timeout=minutes * 60)
+            r = subprocess.run(self.cmd(line), input=stdin, stdout=stdout, stderr=subprocess.PIPE, timeout=seconds)
         except subprocess.TimeoutExpired:
-            raise Stop(f"the archive did not answer within {minutes} minutes")
+            raise Stop(f"the archive took longer than {seconds / 60:.0f} minutes")
         if r.returncode:
             err = r.stderr.decode(errors="replace").strip().splitlines()
             raise Stop(f"the archive could not be read (exit {r.returncode}): {err[-1][-160:] if err else 'no reason given'}")
@@ -157,7 +166,7 @@ def copy_small(archive, copy, files, work):
     return got
 
 
-def finished(home, shared, vid):
+def finished(home, shared, vid, max_attempts=3):
     """The batch has nothing left to do for this clip (run_all.py's queue rules)."""
     def out(ext):
         return os.path.join(home, "out", vid + ext)
@@ -168,7 +177,15 @@ def finished(home, shared, vid):
         tries = 0
     except (ValueError, AttributeError):
         tries = 1
-    return shared.is_done(vid) or os.path.exists(out(".meta.json")) or os.path.exists(out(".toobig")) or tries >= MAX_ATTEMPTS
+    try:
+        with open(out(".meta.json")) as f:
+            json.load(f)
+        return True
+    except (OSError, ValueError):                # none, or cut short: the batch does it again
+        pass
+    # marked done with half the outputs here: the batch queues it again (run_all.py, queue)
+    done = shared.is_done(vid) and not os.path.exists(out(".asr.json"))
+    return done or os.path.exists(out(".toobig")) or tries >= max_attempts
 
 
 def media(clip):
@@ -205,7 +222,8 @@ def fetch(env, dry_run=False):
     floor = float(env.get("ASSEMBLY_MIN_FREE_GB") or 60) * 1e9
     work = os.path.join(copy, ".incoming")
     os.makedirs(work, exist_ok=True)
-    archive = Archive(env["ASSEMBLY_ARCHIVE"])
+    archive = Archive(env["ASSEMBLY_ARCHIVE"], float(env.get("ASSEMBLY_FETCH_MINUTES") or 45))
+    tries, longest = int(env.get("MAX_ATTEMPTS") or 3), float(env.get("MAX_HOURS") or 0)
     files = archive.listing(first)
     total = sum(p.endswith("/media.json") for p in files)
     if not total:
@@ -215,15 +233,18 @@ def fetch(env, dry_run=False):
     shared = shared_state.Shared(env.get("SHARED", ""), os.path.join(home, "out", "done"), log)
     shared.sync()
     years = {p.split("/")[1] for p in files}
-    todo = [c for c in assembly.clips([copy], years, need_audio=False) if not finished(home, shared, c["id"])]
+    # Only folders the archive has now: one it renamed or dropped must not hide the clip's new folder.
+    there = {os.path.join(copy, os.path.dirname(p)) for p in files if p.endswith("/media.json")}
+    todo = [c for c in assembly.clips([copy], years, need_audio=False, only=there)
+            if not finished(home, shared, c["id"], tries) and not pieces.over_cap(c["hours"], longest)]
     waiting, need, no_sound, short = 0.0, [], 0, 0
     for c in todo:
         path = os.path.relpath(c["audio"], copy)
         size, sha, seconds = media(c)
         length = seconds / 3600 if seconds else c["hours"]
-        if os.path.exists(c["audio"]):
+        if os.path.exists(c["audio"]) and size in (None, os.path.getsize(c["audio"])):
             waiting += length
-        elif path not in files or not files[path][0] or (size and size != files[path][0]):
+        elif not size or path not in files or size != files[path][0]:
             no_sound += 1                      # none in the archive, or still being saved
         elif seconds is not None and seconds < MIN_SECONDS:
             short += 1
@@ -234,6 +255,8 @@ def fetch(env, dry_run=False):
     for _, vid, path, to, size, sha, length in need:
         if waiting and waiting + length > cap:
             break                              # strictly newest first: no skipping ahead
+        if archive.left() <= 0:
+            break
         if shutil.disk_usage(copy).free - size < floor:
             low = True
             break
@@ -241,6 +264,8 @@ def fetch(env, dry_run=False):
             try:
                 copy_audio(archive, path, to, size, sha, work)
             except Stop as e:                  # one bad file does not hold up the others
+                if got and archive.left() <= 0:
+                    break                      # out of time, not a bad file
                 bad.append(f"{vid}: {e}")
                 log(f"  {vid}: {e}")
                 if len(bad) >= 3:

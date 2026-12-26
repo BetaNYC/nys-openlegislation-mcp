@@ -165,6 +165,77 @@ class Fetch(unittest.TestCase):
         self.assertEqual(self.go()[0], 1)
         self.assertEqual(self.here(), [])
 
+    def test_no_recorded_size_means_not_whole(self):
+        # review: the archive drops a bad file's record before it fetches it again
+        d = self.clip(1, sound=SOUND[:50])
+        p = os.path.join(d, "media.json")
+        with open(p) as f:
+            m = json.load(f)
+        del m["files"]["mp3"]
+        self.put(p, json.dumps(m))
+        code, out = self.go()
+        self.assertEqual((code, self.here()), (0, []))
+        self.assertIn("no sound yet: 1", out)
+
+    def test_a_copy_that_is_not_the_archives_file_is_replaced(self):
+        self.clip(1)
+        self.go()
+        to = os.path.join(self.copy, "sessions", "2027", "2027-01-06-x-c1", "audio.mp3")
+        self.put(to, SOUND[:50])
+        self.go()
+        self.assertEqual(os.path.getsize(to), len(SOUND))
+
+    def test_a_renamed_folder_does_not_hide_the_clip(self):
+        d = self.clip(1, sound=None)
+        self.go()
+        os.rename(d, d.replace("-x-c1", "-y-c1"))                          # sorts after the old name
+        self.put(os.path.join(d.replace("-x-c1", "-y-c1"), "audio.mp3"), SOUND)
+        self.assertEqual(self.go()[0], 0)
+        self.assertEqual(self.here(), ["asm-1"])
+        self.assertEqual([c["id"] for c in assembly.clips([self.copy])], ["asm-1"])
+
+    def test_clips_this_machine_never_takes_use_no_room(self):
+        self.clip(1, hours=9)
+        self.clip(2, date="2026-01-06")
+        self.put(os.path.join(self.arc, "sessions/2027/2027-01-06-x-c1/media.json"), json.dumps({
+            "kind": "sessions", "clip_id": "1", "date": "2027-01-06", "name": "x", "listed_duration": "09h 00m",
+            "captions": "pending", "files": {"mp3": {"bytes": len(SOUND), "seconds": 32400}}}))
+        self.go(MAX_HOURS="8", ASSEMBLY_FETCH_HOURS="8")
+        self.assertEqual(self.here(), ["asm-2"])
+
+    def test_same_rules_as_the_batch_for_what_is_finished(self):
+        for n in (1, 2, 3):
+            self.clip(n)
+        out = os.path.join(self.home, "out")
+        self.put(os.path.join(out, "asm-1.meta.json"), '{"cut sh')
+        self.put(os.path.join(out, "asm-2.failed"), '{"attempts": 3}')
+        self.put(os.path.join(out, "done", "asm-3"), "")
+        self.put(os.path.join(out, "asm-3.asr.json"), "{}")                # done mark, no metadata
+        self.go(MAX_ATTEMPTS="5")
+        self.assertEqual(self.here(), ["asm-1", "asm-2", "asm-3"])
+
+    def test_time_limit_leaves_the_rest_for_the_next_night(self):
+        for n in (1, 2, 3):
+            self.clip(n)
+        real = af.Archive.audio
+
+        def slow(a, path, to):
+            real(a, path, to)
+            a.ends = 0                                                     # the limit passes during this one
+        with mock.patch.object(af.Archive, "audio", slow):
+            code, out = self.go()
+        self.assertEqual((code, len(self.here())), (0, 1))
+        self.assertIn("left for later: 2", out)
+
+    def test_an_archive_that_hangs_is_cut_off(self):
+        self.clip(1)
+        with mock.patch.object(af, "LISTER", "import time; time.sleep(30)"):
+            t = time.monotonic()
+            code, out = self.go(ASSEMBLY_FETCH_MINUTES="0.01")
+        self.assertEqual(code, 1)
+        self.assertLess(time.monotonic() - t, 10)
+        self.assertIn("took longer", out)
+
     def test_settings_and_marker(self):
         for env in ({"ASSEMBLY_ARCHIVE": ""}, {"ASSEMBLY": ""}, {"SENATE_DIARIZE_HOME": ""}, {"ASSEMBLY": self.home}):
             code, out = self.go(**env)

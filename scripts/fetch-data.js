@@ -553,7 +553,8 @@ function memberSessionYears(now = new Date()) {
 // does not change; an empty next session is one empty list (#177 review).
 function withNextSessionInEvenYear(years, now = new Date()) {
   const next = sessionAt(now) + 2;
-  if (nyCalendarYear(now) % 2 === 0 && !years.includes(next)) years.push(next);
+  // Never below the requested start: --start-year=2031 asks for nothing before 2031.
+  if (nyCalendarYear(now) % 2 === 0 && next >= sessionYearOf(START_YEAR) && !years.includes(next)) years.push(next);
   return years;
 }
 

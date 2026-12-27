@@ -147,6 +147,11 @@ function fetchData({ types, startYear, frozen, tz }) {
   return readFileSync(log, "utf8").split("\n").filter(Boolean);
 }
 
+test("a future --start-year asks for nothing before it, even in an even year's prefile window", { skip }, () => {
+  const asked = fetchData({ types: "bills", startYear: 2031, frozen: "2026-12-10T12:00:00-05:00", tz: "UTC" });
+  assert.deepEqual(asked.filter((p) => p.startsWith("/bills/")), []);
+});
+
 for (const tz of HOSTS) {
   test(`even_start: --start-year=2026 fetches sessions 2025 and 2027, and calendar years from 2026 (${tz} host)`, { skip }, () => {
     const asked = fetchData({ types: "bills,agendas", startYear: 2026, frozen: "2027-01-06T12:00:00-05:00", tz });

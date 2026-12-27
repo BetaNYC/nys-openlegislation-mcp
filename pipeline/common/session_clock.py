@@ -151,7 +151,8 @@ def source_id_of(raw: str) -> str:
 def fiscal_year_of(title: str | None) -> str | None:
     """'SFY 2027-2028', 'FY 2027-28', '2027-28' in a title -> '2027-28'."""
     # Every candidate in turn: a date such as 2027-02-03 earlier in the title is not a fiscal year.
-    text = re.sub(r"\s+", " ", title or "")
+    # Whole ISO dates (2009-10-05) are taken out first, so their year and month never read as one.
+    text = re.sub(r"(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])", " ", re.sub(r"\s+", " ", title or ""))
     for m in _FISCAL.finditer(text):
         start = int(m[1])
         end = int(m[2]) if len(m[2]) == 4 else start // 100 * 100 + int(m[2])

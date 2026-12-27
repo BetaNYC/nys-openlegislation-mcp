@@ -215,7 +215,8 @@ export function sourceIdOf(raw: string): string {
 /** "SFY 2027-2028", "FY 2027-28", "2027-28" in a title → "2027-28". Null when absent. */
 export function fiscalYearOf(title: string | null | undefined): string | null {
   // Every candidate in turn: a date such as 2027-02-03 earlier in the title is not a fiscal year.
-  const text = (title ?? "").replace(/\s+/gu, " ");
+  // Whole ISO dates (2009-10-05) are taken out first, so their year and month never read as one.
+  const text = (title ?? "").replace(/\s+/gu, " ").replace(/(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])/g, " ");
   for (const m of text.matchAll(/(?<![0-9])(20[0-9]{2}) ?[-–] ?(20[0-9]{2}|[0-9]{2})(?![0-9])/g)) {
     const start = Number(m[1]);
     const end = m[2].length === 4 ? Number(m[2]) : Math.floor(start / 100) * 100 + Number(m[2]);

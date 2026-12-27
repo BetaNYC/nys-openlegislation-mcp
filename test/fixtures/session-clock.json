@@ -547,6 +547,31 @@
         "term_year": null,
         "fiscal_year": null
       }
+    },
+    {
+      "about": "a leading ISO date's year and month are not a fiscal year",
+      "input": {
+        "event_date": "2009-10-05",
+        "chamber": "joint",
+        "kind": "hearing",
+        "source_id": "granicus:557",
+        "title": "2009-10-05 Budget Hearing FY 2010-11"
+      },
+      "expect": {
+        "session_year": 2009,
+        "event_date": "2009-10-05",
+        "calendar_year": 2009,
+        "chamber": "joint",
+        "chambers": [
+          "senate",
+          "assembly"
+        ],
+        "kind": "hearing",
+        "session_type": "regular",
+        "source_id": "granicus:557",
+        "term_year": 1,
+        "fiscal_year": "2010-11"
+      }
     }
   ],
   "invalid_data_keys": [

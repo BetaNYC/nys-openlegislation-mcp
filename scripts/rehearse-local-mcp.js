@@ -167,7 +167,7 @@ const NEW_TITLE = "Rehearsal bill (synthetic): the 2027 S11 is a different bill 
 const NEW_BILL = synthBill(2027, "S11", NEW_TITLE, [["2027-01-06", "REFERRED TO HEALTH"], ["2028-01-10", "ADVANCED TO THIRD READING CAL.1"]]);
 const NEW_DATES = ["2027-01-06", "2028-01-10"];
 const BILL_2029_TITLE = "Rehearsal bill (synthetic): the 2029 S11, first day of the 2029-2030 Legislature";
-const BILL_2029 = synthBill(2029, "S11", BILL_2029_TITLE, [["2029-01-01", "REFERRED TO RULES"]]);
+const BILL_2029 = synthBill(2029, "S11", BILL_2029_TITLE, [["2029-01-01", "REFERRED TO RULES"], ["2029-01-09", "ADVANCED TO THIRD READING CAL.2"]]);
 const B_ONLY_TITLE = "Rehearsal bill (synthetic): only generation B has S12";
 const B_ONLY = synthBill(2027, "S12", B_ONLY_TITLE, [["2027-01-07", "REFERRED TO FINANCE"]]);
 const FAKE_API = scratchPath("preload", "fake-api.mjs");
@@ -322,10 +322,24 @@ const watermark = () => {
   }
 };
 const watermark1 = watermark();
+const syncState = () => {
+  const db = new Database(scratchPath("build-a", "corpus.db"), { readonly: true });
+  try {
+    return Object.fromEntries(db.prepare("SELECT key, value FROM sync_state").all().map((x) => [x.key, x.value]));
+  } finally {
+    db.close();
+  }
+};
+const state1 = syncState();
 // An hour later: a repeat import must not move the watermark (that would skip updates in between).
+// The only rows allowed to change are the per-type download stamps and detail_level_inferred.
 r = importInto("build-a/corpus.db", "2029-01-02T13:00:00-05:00");
-check("import: a repeat import an hour later is a no-op (same rows, same sync watermark)",
-  r.status === 0 && watermark1 !== null && watermark() === watermark1 && tableDigest(scratchPath("build-a", "corpus.db")) === digest1, `${watermark1} -> ${watermark()}`);
+const state2 = syncState();
+const changedKeys = [...new Set([...Object.keys(state1), ...Object.keys(state2)])].filter((k) => state1[k] !== state2[k]).sort();
+const allowedChange = (k) => /^fetched_at_/.test(k) || k === "detail_level_inferred";
+check("import: a repeat import an hour later changes no data row and no sync watermark; only download stamps move",
+  r.status === 0 && watermark1 !== null && watermark() === watermark1 && changedKeys.every(allowedChange) &&
+  tableDigest(scratchPath("build-a", "corpus.db")) === digest1, `changed: ${changedKeys.join(", ")}; watermark ${watermark1} -> ${watermark()}`);
 {
   const db = new Database(scratchPath("build-a", "corpus.db"), { readonly: true });
   const s11 = db.prepare("SELECT session_year, title FROM bills WHERE print_no='S11' ORDER BY session_year").all();
@@ -359,7 +373,10 @@ const CLOCKS = QUICK
       ["2028-12-31T23:59:00-05:00", 2027], ["2029-01-01T00:01:00-05:00", 2029],
     ];
 const TITLE_OF = { 2025: OLD_BILL.title, 2027: NEW_TITLE, 2029: BILL_2029_TITLE };
-const VIDEO_DATES_OF = { 2025: OLD_DATES, 2027: NEW_DATES, 2029: ["2029-01-01"] };
+// The finder's events come from floor and committee actions; a referral alone makes none. 2027 and
+// 2029 each have exactly one qualifying action, so their event days are known exactly.
+const VIDEO_DATES_OF = { 2025: OLD_DATES, 2027: NEW_DATES, 2029: ["2029-01-01", "2029-01-09"] };
+const VIDEO_EXACT = { 2027: ["2028-01-10"], 2029: ["2029-01-09"] };
 
 for (const tz of ZONES) {
   for (const [frozen, session] of CLOCKS) {
@@ -373,7 +390,8 @@ for (const tz of ZONES) {
       const vd = (body(video)?.events ?? []).map((e) => e.date);
       const own = VIDEO_DATES_OF[session];
       check(`clock ${at}: find_bill_video S11 with no year answers for session ${session}, with only that bill's events`,
-        !video.isError && body(video)?.session === session && vd.every((d) => own.includes(d)) && (session === 2029 || vd.length > 0), `${body(video)?.session} ${vd.join(",")}`);
+        !video.isError && body(video)?.session === session && vd.length > 0 && vd.every((d) => own.includes(d)) &&
+        (!VIDEO_EXACT[session] || JSON.stringify([...vd].sort()) === JSON.stringify(VIDEO_EXACT[session])), `${body(video)?.session} ${vd.join(",")}`);
       const day = await s.call("find_video_by_date", { date: "2027-01-06", chamber: "senate", kind: "floor_session" });
       check(`clock ${at}: find_video_by_date 2027-01-06 gives the one Senate floor session`, !day.isError && body(day)?.events?.length === 1, day.text.slice(0, 300));
       const about = await s.call("about_data");
@@ -497,7 +515,8 @@ check("promote: a good generation B installs", r.status === 0 && GEN_B !== GEN_A
 }
 // The runbook's own command. A doubled prefix (corpus-corpus-…) is refused and changes nothing.
 const swap = (target) => run(process.execPath, [join(ROOT, "scripts", "lib", "corpus-release.js"), "swap", scratchPath("data", "corpus.db"), target], childEnv({ frozen: BUILD_DAY_B }), "swap");
-for (const [what, target] of [["a file that is not there", `corpus-${GEN_A}.db`], ["the link itself", "corpus.db"], ["a folder outside the data folder", "../release-a"]]) {
+for (const [what, target] of [["a file that is not there", `corpus-${GEN_A}.db`], ["the link itself", "corpus.db"], ["a folder outside the data folder", "../release-a"],
+  ["a path with a folder part", `missing/../${GEN_A}.db`], ["the manifest beside the database", `${GEN_A}.manifest.json`]]) {
   r = swap(target);
   check(`rollback: ${what} is refused, corpus.db unchanged`, r.status === 1 && linkTarget() === `${GEN_B}.db`, r.out.slice(-200));
 }

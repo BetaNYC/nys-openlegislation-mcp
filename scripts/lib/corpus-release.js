@@ -38,7 +38,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync, lstatSync, readFileSync, renameSync, symlinkSync, unlinkSync } from "node:fs";
+import { closeSync, createReadStream, existsSync, lstatSync, openSync, readFileSync, readSync, renameSync, symlinkSync, unlinkSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { isMain } from "./is-main.js";
 
@@ -371,20 +371,34 @@ async function main(argv) {
       return problems.length ? 1 : 0;
     }
     case "swap": {
-      // The target must be a regular database file beside the link, not the link itself, another
-      // link or a folder: anything else leaves corpus.db dangling or looping, with no copy to serve.
-      const target = resolve(dirname(pos[0] ?? "."), pos[1] ?? "");
-      let regular = false;
-      try {
-        regular = lstatSync(target).isFile();
-      } catch {
-        regular = false;
+      // The target must be a plain file name (no folder part) of a regular SQLite database beside
+      // the link, not the link itself, another link, a folder or a manifest: anything else leaves
+      // corpus.db dangling or looping, with no copy to serve. The name checked is the name installed.
+      const [link, name] = pos;
+      const plain = typeof name === "string" && /^[A-Za-z0-9._-]+\.db$/.test(name) && name !== basename(link ?? "");
+      const target = plain ? join(dirname(link), name) : null;
+      let database = false;
+      if (target) {
+        try {
+          if (lstatSync(target).isFile()) {
+            const head = Buffer.alloc(16);
+            const fd = openSync(target, "r");
+            try {
+              readSync(fd, head, 0, 16, 0);
+            } finally {
+              closeSync(fd);
+            }
+            database = head.toString("latin1") === "SQLite format 3\0";
+          }
+        } catch {
+          database = false;
+        }
       }
-      if (!pos[0] || !pos[1] || resolve(pos[0]) === target || dirname(target) !== resolve(dirname(pos[0])) || !regular) {
-        console.error(`corpus-release: swap: ${pos[1]} is not a corpus file beside ${pos[0]}; nothing changed`);
+      if (!link || !database) {
+        console.error(`corpus-release: swap: ${name} is not a corpus database beside ${link}; nothing changed`);
         return 1;
       }
-      swapSymlink(pos[0], pos[1]);
+      swapSymlink(link, name);
       return 0;
     }
     case "prune-plan": {

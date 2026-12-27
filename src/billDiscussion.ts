@@ -229,9 +229,10 @@ type Mention = { index: number; end: number; named: boolean; year: number | null
  * What follows a bill read with only its chamber and number (#248): "Assembly 9361, calendar number
  * 716", "Assembly 197, Rules Report Number 6", "Senate 4867A by Senator Fahey", "Assembly 954, Ms.
  * Wallace, an act to". Without one of these, "Senate 63" or "Assembly 150 members" is no bill.
- * The same words are in normalizeBillNumbers (machineTranscripts.ts, scripts/lib/machine-transcripts.js).
+ * Never a resolution ("Senate 541 by Senator Fahey, a legislative resolution memorializing"), unless
+ * "an act" or another number read comes first.
  */
-export const READ_AS_BILL = String.raw`,?\s+(?:calendar\s+(?:(?:number|no\.?)\s+)?\d|rules\s+report\b|an\s+act\b|(?:also\s+)?by\s+(?:Senator|Assembly\s?(?:member|man|woman)|M[rs]s?\b|myself)|(?:M[rs]s?\b|Senator|Committee\s+on)[^;!?]{1,40}?\ban\s+act\b)`;
+const READ_AS_BILL = String.raw`(?!(?:(?!\ban\s+act\b|\b(?:Senate|Assembly)\s+\d)[^;!?]){0,160}?\b(?:legislative\s+resolution|resolution\s+(?:memoriali|honoring|commending|congratulating|proclaiming|celebrating|recognizing|mourning)|memoriali[sz]ing)),?\s+(?:calendar\s+(?:(?:number|no\.?)\s+)?\d|rules\s+report\b|an\s+act\b|(?:also\s+)?by\s+(?:Senator|Assembly\s?(?:member|man|woman)|M[rs]s?\b|myself)|(?:M[rs]s?\b|Senator|Committee\s+on)[^;!?]{1,40}?\ban\s+act\b)`;
 
 /**
  * Every place in `text` (already plain) that names this bill's number, never the other chamber's
@@ -239,16 +240,19 @@ export const READ_AS_BILL = String.raw`,?\s+(?:calendar\s+(?:(?:number|no\.?)\s+
  * 1", "S1", "s-8583") and, when it gives a year, that year is in `session`'s Legislature. A
  * chamberless "Bill Number 1" could be S1 or A1, and "S1-2025" in a 2027 transcript is the 2025
  * bill: both are kept here unconfirmed, never as a hit. With no `session`, a mention giving a
- * year is not confirmed.
+ * year is not confirmed. `next`: the text after this segment, read only for the words that make a
+ * bare number a bill ("Senate 10134" + "by Senator Weber", #248); no mention starts or ends in it.
  */
-function mentionsIn(text: string, chamber: "S" | "A", number: string, session?: number): Mention[] {
+function mentionsIn(text: string, chamber: "S" | "A", number: string, session?: number, next = ""): Mention[] {
   const re = new RegExp(
     String.raw`(?:\b(Senate|Assembly)\s+(?:(?:Budget\s+)?(?:Bill|Print)(?:\s+\d{1,2}(?=\s+(?:Number|No)))?(?:\s+(?:Number|No\.?))?|Number|No\.?)\s*|\b(Senate|Assembly)\s+(?=0*${number}(?:-?[A-Z])?${READ_AS_BILL})|(?<!\w)(?<!\w['\u2019])(?<!\bU\.\s?)(?<!\b[A-Za-z]\.)(?<!\b[IA]-)(?<!\s\.\s?)(?<!\bI-\d{1,2},?\s+(?:and\s+)?)(?<!\bin-)\b([SA])(?:\s*[.-]\s*|(\s+))?|(?<!Calendar\s)\b(?:Bill|Print|Number|No\.?)\s+)0*${number}[A-Z]?\b`,
     "gi"
   );
   const out: Mention[] = [];
   let m: RegExpExecArray | null;
-  while ((m = re.exec(text))) {
+  const all = next ? `${text} ${next}` : text;
+  while ((m = re.exec(all))) {
+    if (m.index + m[0].length > text.length) break;
     // "A 1" (a letter, a space, a number) is as likely English ("a 1 percent increase") as a bill:
     // never confirmation on its own, and never the other chamber's bill either. An S or A right
     // after a letter's apostrophe ("it's 5", "Senator's 1") or after "U." ("U.S. 1", a highway) or glued to a dotted abbreviation ("P.S. 234", a school;
@@ -288,12 +292,12 @@ export function confirmedWithin(text: string, chamber: "S" | "A", number: string
  */
 export function segmentMention(prev: string, cur: string, next: string, chamber: "S" | "A", number: string, session: number): "confirmed" | "possible" | null {
   if (confirmedAt(prev, cur, next, chamber, number, session) !== null) return "confirmed";
-  return mentionsIn(cur, chamber, number, session).length ? "possible" : null;
+  return mentionsIn(cur, chamber, number, session, next).length ? "possible" : null;
 }
 
 /** Where in `cur` the first mention that confirms the bill starts (segmentMention's rule), or null. */
 export function confirmedAt(prev: string, cur: string, next: string, chamber: "S" | "A", number: string, session: number): number | null {
-  for (const m of mentionsIn(cur, chamber, number, session)) {
+  for (const m of mentionsIn(cur, chamber, number, session, next)) {
     if (!m.named) continue;
     // Where the mention opens or closes the segment, its years are read with the text on that side.
     const opens = !/[A-Za-z0-9]/.test(cur.slice(0, m.index));

@@ -344,11 +344,23 @@ test("bare numbers: what names a bill, and what does not", async () => {
     ["Assembly 2027, Mr. Speaker, was a good year.", "A", "2027"],
     ["Senate 43, 46, rules report 546, Senator Little, an act to amend the tax law.", "S", "43"],
     ["Senate 48671 by Senator Fahey.", "S", "4867"],
+    ["Senate 541 by Senator Fahey, a legislative resolution memorializing the Governor.", "S", "541"],
+    ["Assembly 541, calendar number 716, legislative resolution memorializing the Governor.", "A", "541"],
+    ["The bill passed the Senate 42-19, by Senator Smith's count.", "S", "4219"],
   ]) assert.equal(at(t, c, n), null, t);
+  // A later number's resolution does not hide this bill, and the words may be in the next segment.
+  assert.equal(at("Senate 541 by Senator Fahey. Assembly 77, legislative resolution memorializing.", "S", "541"), "confirmed");
+  assert.equal(at("Senate 541 by Senator Fahey, an act to repeal the legislative resolution law.", "S", "541"), "confirmed");
+  const cut = (cur, next, n = "10134") => segmentMention("", cur, next, "S", n, 2027);
+  assert.equal(cut("in the town law Senate 10134", "by Senator Weber an act authorizing"), "confirmed");
+  assert.equal(cut("Senate 10134", "members spoke."), null);
+  assert.equal(cut("Senate 10134", "by Senator Weber, a legislative resolution memorializing"), null);
+  assert.equal(cut("The Senate", "10134 by Senator Weber"), null, "the next segment's own mention is its own");
+  assert.equal(cut("Senate 10134", "by Senator Weber. Senate 77 by Senator May", "77"), null);
   assert.equal(at("Senate 4867 of 2025, by Senator Fahey.", "S", "4867"), null);
   for (const f of [ts, js]) {
     assert.equal(f("Assembly 94-51, calendar number 735"), "Assembly 9451, calendar number 735");
-    assert.equal(f("Senate 4-867A by Senator Fahey"), "Senate 4867A by Senator Fahey");
-    for (const same of ["Assembly 94-51 was the vote", "Senate 349-17, by Senator Scott", "Senate 4-5, 4-8 by Senator Stavisky"]) assert.equal(f(same), same);
+    assert.equal(f("Senate 4-867A, rules report 12"), "Senate 4867A, rules report 12");
+    for (const same of ["The bill passed the Senate 42-19, by Senator Smith's count.", "Assembly 94-51 was the vote", "Senate 349-17, by Senator Scott", "Senate 4-5, 4-8 by Senator Stavisky"]) assert.equal(f(same), same);
   }
 });

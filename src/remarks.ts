@@ -193,6 +193,7 @@ export async function findRemarks(apiKey: ApiKey, o: {
 
     const failed = new Map<number, string>();
     const readFailed = new Set<number>();
+    const leftUnread: number[] = [];
     const liveYears = plan.filter((p) => p.live).map((p) => p.year);
     if (liveYears.length) {
       out.live = true;
@@ -205,16 +206,20 @@ export async function findRemarks(apiKey: ApiKey, o: {
           for (let pageNo = 0; pageNo < 3; pageNo++) {
             const res = await search(apiKey, term, kind === "floor" ? "transcripts" : "hearings", year, 25, offset);
             const items = (res.items ?? []) as Array<{ result?: Obj }>;
-            let dropped = 0;
+            // Skipped: matches the copy already holds, and matches after `until` (#177 review,
+            // round 3): a page full of either must not hide an eligible match on the next page.
+            let skipped = 0;
             for (const it of items) {
               if (!it.result) continue;
-              if (seen.has(String(kind === "floor" ? it.result.dateTime : it.result.filename ?? it.result.id))) { dropped++; continue; }
+              if (seen.has(String(kind === "floor" ? it.result.dateTime : it.result.filename ?? it.result.id))) { skipped++; continue; }
+              if (!before(String((kind === "floor" ? it.result.dateTime : it.result.date) ?? "") || null)) skipped++;
               cands.push(it.result);
             }
             offset += items.length;
             const more = typeof res.total === "number" && res.total > offset;
             if (more) out.more = true;
-            if (!dropped || !more || !items.length) break;
+            if (!skipped || !more || !items.length) break;
+            if (pageNo === 2) leftUnread.push(year);
           }
         } catch (err) {
           failed.set(year, failure(err));
@@ -231,8 +236,10 @@ export async function findRemarks(apiKey: ApiKey, o: {
         let full: Obj;
         try {
           full = (kind === "floor" ? await getFloorTranscript(apiKey, String(c.r.dateTime)) : await getHearingTranscript(apiKey, String(c.r.id ?? c.r.filename))) as unknown as Obj;
+          // An answer with no text is a transcript not read, never one without the member's turns.
+          if (typeof full?.text !== "string" || !full.text.trim()) throw new Error("no text");
         } catch (err) {
-          unread.push(`${c.date || String(c.r.filename ?? c.r.id ?? "")} (${failure(err)})`);
+          unread.push(`${c.date || String(c.r.filename ?? c.r.id ?? "")} (${err instanceof Error && err.message === "no text" ? "no text in the answer" : failure(err)})`);
           const y = Number((c.date || "").slice(0, 4));
           readFailed.add(liveYears.includes(y) ? y : liveYears[liveYears.length - 1]);
           continue;
@@ -242,6 +249,7 @@ export async function findRemarks(apiKey: ApiKey, o: {
           : { kind: "senate_hearing", date: c.date || null, title: full.title ?? c.r.title, text: String(full.text ?? ""), record: { tool: { name: "get_hearing_transcript", arguments: { filename: String(c.r.filename ?? c.r.id) } } } };
         keep(remarksIn([src], matcher, terms));
       }
+      if (leftUnread.length) out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: more matches for ${leftUnread.join(" and ")} were left unread after three pages of the Senate's search.`);
       if (unread.length) out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: the Senate's API did not return ${unread.length} matching transcript(s): ${unread.join(", ")}; they were not read.`);
       if (dated.length && out.remarks.length === had && unread.length < Math.min(dated.length, LIVE_TRANSCRIPTS)) {
         out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: the transcripts read mention this member and the topic, but none has a turn by the member holding every topic word.`);

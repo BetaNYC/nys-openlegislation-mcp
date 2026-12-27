@@ -485,3 +485,20 @@ test("M4 in find_bill_video: a sitting that does not name the bill says so", { s
   assert.ok(day[0].what_happened.includes("Named in the floor transcript"));
   assert.match(day[1].what_happened.join(" "), /not known to name the bill/);
 });
+
+// ── Review round 3 ────────────────────────────────────────────────────────────
+
+test("H6: a hyphenated amendment letter does not hide another session's year", async () => {
+  assert.deepEqual(passagesIn("We take up Senate Print 1-A of 2025 today.", "S", "1", { session: 2027 }), []);
+  assert.equal(passagesIn("We take up Senate Print 1-A today.", "S", "1", { session: 2027 }).length, 1);
+  const { blocksFor } = await import("../dist/floorBlocks.js");
+  const t = (item) => ` 1                 THE SECRETARY:   Calendar Number 12, ${item}, by Senator Krueger.\n 2                 ACTING PRESIDENT MAYER:   Read the last section.`;
+  assert.equal(blocksFor(t("Senate Print 1-A of 2025"), ["S1"], 2027).length, 0);
+});
+
+test("floor moments: a chamberless item never borrows the next item's sponsor", async () => {
+  const { blocksFor } = await import("../dist/floorBlocks.js");
+  const t = " 1                 THE SECRETARY:   Calendar Number 12, Bill Number 1, an act; Calendar Number 13, Senate Print 5, by Senator Krueger.\n 2                 ACTING PRESIDENT MAYER:   Read the last section.";
+  assert.deepEqual(blocksFor(t, ["S1"], 2027), []);
+  assert.equal(blocksFor(t, ["S5"], 2027).length, 1);
+});

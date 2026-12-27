@@ -288,6 +288,9 @@ function parseTranscriptLinks(body) {
     const ls = links(row);
     const pdf = ls.find((l) => /\/transcripts\/.+\.pdf/i.test(l.href));
     const html = ls.find((l) => /\/transcripts\/.+\.html?/i.test(l.href));
+    // A transcript link that is neither .html nor .pdf is kept as otherUrl, so the store can
+    // quarantine it instead of reading the row as having no links (#177 review, round 3).
+    const other = !html && !pdf ? ls.find((l) => /\/transcripts\//i.test(l.href)) : null;
     const file = html ?? pdf;
     const f = file ? transcriptFileInfo(file.href) : null;
     out.push({
@@ -297,6 +300,7 @@ function parseTranscriptLinks(body) {
       anchor: html && html.href.includes("#") ? html.href.split("#")[1] : null,
       htmlUrl: html ? html.href : null,
       pdfUrl: pdf ? pdf.href : null,
+      ...(other ? { otherUrl: other.href } : {}),
       videoUrl: video ? video[1] : null,
       videoOffset: offset ? offset[1] : null,
     });

@@ -380,3 +380,35 @@ test("bill video: local floor and hearing evidence each carry their own copy's d
     d2.close();
   }
 });
+
+test("remarks with until: a page of matches after the cutoff does not hide an eligible one on the next page", { skip }, async () => {
+  const pages = [];
+  serve((u) => {
+    if (u.pathname === "/api/3/transcripts/2028/search") {
+      const off = u.searchParams.get("offset") ?? "1";
+      pages.push(off);
+      return off === "1"
+        ? searchBody([["2028-03-10T11:00", "SENATOR KRUEGER"], ["2028-03-11T11:00", "SENATOR KRUEGER"]], 3)
+        : searchBody([["2028-01-12T11:00", "SENATOR KRUEGER"]], 3);
+    }
+    if (decodeURIComponent(u.pathname).startsWith("/api/3/transcripts/2028-01-12T11:00")) return transcriptBody("2028-01-12T11:00", "1  SENATOR KRUEGER:  On the budget, in January.");
+    if (decodeURIComponent(u.pathname).startsWith("/api/3/transcripts/2027-02-01T11:00")) return transcriptBody("2027-02-01T11:00", "");
+    if (/\/search$/.test(u.pathname)) return "transcripts-2026-search-empty";
+    return failed();
+  });
+  const found = await findRemarks(KEY, { chamber: "senate", shortName: "KRUEGER", session: 2027, kinds: ["floor"], until: "2028-02-28" });
+  assert.ok(pages.length >= 2, `pages: ${pages.join(",")}`);
+  assert.ok(found.remarks.some((r) => r.date === "2028-01-12T11:00"));
+});
+
+test("remarks: a transcript answer with no text is unread, not a transcript without the member's turns", { skip }, async () => {
+  serve((u) => {
+    if (u.pathname === "/api/3/transcripts/2028/search") return searchBody([["2028-01-20T11:00", "SENATOR KRUEGER"]], 1);
+    if (decodeURIComponent(u.pathname).startsWith("/api/3/transcripts/2028-01-20T11:00")) return transcriptBody("2028-01-20T11:00", null);
+    if (/\/search$/.test(u.pathname)) return "transcripts-2026-search-empty";
+    return failed();
+  });
+  const found = await findRemarks(KEY, { chamber: "senate", shortName: "KRUEGER", session: 2027, kinds: ["floor"] });
+  assert.match(found.notes.join(" "), /2028-01-20T11:00 \(no text in the answer\)/);
+  assert.match(found.answered_from.senate_floor, /\(partial\)$/);
+});

@@ -95,7 +95,7 @@ const READ = /THE SECRETARY:\s+Calendar\s+Number\s+(\d+)/gi;
 // "Assembly Budget Bill 2400A", "Print 4574B" (no chamber: the sponsor says which).
 // The Secretary may read several bills in one turn ("Calendar Number 147, Senate Print 7328A, ...
 // Calendar Number 289, Senate Print 2280B, ..." to reconsider their votes, 2026-05-04, 3965:16).
-const ITEM = /Calendar\s+Number\s+(\d+),?\s+(?:(Senate|Assembly)\s+)?(?:Budget\s+)?(?:(Bill|Print)\s+)?(?:(Number|No\.?)\s+)?(\d{1,5}[A-Z]?)\b/gi;
+const ITEM = /Calendar\s+Number\s+(\d+),?\s+(?:(Senate|Assembly)\s+)?(?:Budget\s+)?(?:(Bill|Print)\s+)?(?:(Number|No\.?)\s+)?(\d{1,5}(?:-?[A-Z])?)\b/gi;
 // The next speaker's label ("ACTING PRESIDENT PERSAUD:", "SENATOR LANZA:") ends the Secretary's turn.
 const LABEL = /\s[A-Z][A-Z'.\-]+(?:\s[A-Z][A-Z'.\-]+){0,3}:\s/g;
 const SUBSTITUTION = /(Senate|Assembly)\s+(?:Bill|Print)\s+(?:(?:Number|No\.?)\s+)?(\d{1,5}[A-Z]?)\s+and\s+substitute\s+it\s+for\s+the\s+identical\s+(Senate|Assembly)\s+(?:Bill|Print)\s+(?:(?:Number|No\.?)\s+)?(\d{1,5}[A-Z]?),?\s+Third\s+Reading\s+Calendar\s+(\d+)/gi;
@@ -118,7 +118,11 @@ function readsIn(body: string, session?: number): Read[] {
   const out: Read[] = [];
   for (const m of turn.matchAll(ITEM)) {
     if (!(m[2] || m[3] || m[4])) continue; // "Calendar Number 1224 is high": no print
-    const rest = turn.slice(m.index! + m[0].length);
+    // This item's own words only: up to the next "Calendar Number" in the same turn (#177 review,
+    // round 3), so a chamberless item never borrows the next item's sponsor.
+    const after = turn.slice(m.index! + m[0].length);
+    const next = after.search(/Calendar\s+Number\s+\d/i);
+    const rest = next >= 0 ? after.slice(0, next) : after;
     // "Senate Print 1-2025": a print number with a year is a citation of another session's bill,
     // never this day's reading (#200, H6).
     // "Senate Print 1-2025", "Senate Bill 1 of 2025": a print number with a year is a citation; it
@@ -129,7 +133,7 @@ function readsIn(body: string, session?: number): Read[] {
     const sponsor = /^[^.]*?\bby\s+(Assembly\s*(?:member|woman|man)|Senators?\b|the\s+Committee\b)/i.exec(rest);
     if (!m[2] && !sponsor) continue;
     const chamber = m[2] ? m[2][0].toUpperCase() : /^Assembly/i.test(sponsor![1]) ? "A" : "S";
-    out.push({ calendar_no: Number(m[1]), print_no: `${chamber}${m[5].toUpperCase().replace(/^0+/, "")}` });
+    out.push({ calendar_no: Number(m[1]), print_no: `${chamber}${m[5].toUpperCase().replace("-", "").replace(/^0+/, "")}` });
   }
   return out;
 }

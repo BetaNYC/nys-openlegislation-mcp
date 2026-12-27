@@ -6,7 +6,8 @@
  *   (scripts/fetch-data.js --include-transcript-text); otherwise, with an API key, from the API's
  *   year-scoped transcript searches, /transcripts/{year}/search and /hearings/{year}/search
  *   (migration.html lists both; search_api.html documents `highlights`, the matching text with
- *   matches in <em>). One search per kind per year: four requests at most.
+ *   matches in <em>). One search per kind per year, up to three pages when the first are
+ *   transcripts the copy already holds: twelve requests at most.
  * - Assembly floor transcripts: the links from the local copy (#97), with the bill's anchor and
  *   the Assembly's video link and time stamp, as links only, and a passage when the copy keeps
  *   the file's text.
@@ -157,7 +158,7 @@ type Mention = { index: number; end: number; named: boolean; year: number | null
  */
 function mentionsIn(text: string, chamber: "S" | "A", number: string, session?: number): Mention[] {
   const re = new RegExp(
-    String.raw`(?:\b(Senate|Assembly)\s+(?:Budget\s+)?(?:Bill|Print)(?:\s+\d{1,2}(?=\s+(?:Number|No)))?(?:\s+(?:Number|No\.?))?\s*|(?<!\w)(?<!\w['\u2019])(?<!\bU\.\s?)(?<!\b[A-Za-z]\.)\b([SA])(?:\s*[.-]\s*|(\s+))?|(?<!Calendar\s)\b(?:Bill|Print|Number|No\.?)\s+)0*${number}[A-Z]?\b`,
+    String.raw`(?:\b(Senate|Assembly)\s+(?:Budget\s+)?(?:Bill|Print)(?:\s+\d{1,2}(?=\s+(?:Number|No)))?(?:\s+(?:Number|No\.?))?\s*|(?<!\w)(?<!\w['\u2019])(?<!\bU\.\s?)(?<!\b[A-Za-z]\.)\b([SA])(?:\s*[.-]\s*|(\s+))?|(?<!Calendar\s)\b(?:Bill|Print|Number|No\.?)\s+)0*${number}(?:-?[A-Z])?\b`,
     "gi"
   );
   const out: Mention[] = [];

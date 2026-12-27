@@ -29,7 +29,7 @@ import {
   sessionOf,
   type AssemblyBillMention,
 } from "./db.js";
-import { planYears, yearSource, overallSource, failure, copyDate, type YearSource } from "./coverage.js";
+import { planYears, yearSource, overallSource, partlyAnswered, failure, copyDate, type YearSource } from "./coverage.js";
 
 /** The plain line for Assembly hearings (issue #103's wording). */
 export const ASSEMBLY_HEARINGS_LINE =
@@ -108,6 +108,8 @@ const RELATIVE_AFTER = new RegExp(String.raw`^\s*,?\s*(?:(?:which|that)\b[^.!?;]
 /** A clause boundary: a sentence or clause end followed by a space. */
 const CLAUSE_END = /[.!?;]\s/g;
 const NEAR = 80;
+/** Any bill named in a clause ("S2", "Senate Bill 4", "A.100"), to keep a year with its own bill. */
+const OTHER_BILL = /(?:\b(?:Senate|Assembly)\s+(?:Budget\s+)?(?:Bill|Print)(?:\s+(?:Number|No\.?))?\s*|(?<![\w'\u2019.])[SA]\s*[.-]?\s*)\d{1,5}(?:-?[A-Z])?\b/g;
 
 /** Years attached to a mention that `head` ends right at (its own clause only): said right
  * before it, or a time said with a past act on the bill ("Back in 2025 Senator Smith carried").
@@ -117,6 +119,11 @@ export function attachedYearsBefore(head: string): number[] {
   let cut = 0;
   for (const c of text.matchAll(CLAUSE_END)) cut = (c.index ?? 0) + c[0].length;
   text = text.slice(cut);
+  // A year dates the bill it is said with: one before another bill named in between ("In 2025,
+  // we passed S2, and today we are debating S1") is that bill's (#177 review, round 3).
+  let other = 0;
+  for (const o of text.matchAll(OTHER_BILL)) other = (o.index ?? 0) + o[0].length;
+  text = text.slice(other);
   const out: number[] = [];
   const b = ATTACHED_BEFORE.exec(text);
   if (b) out.push(Number(b[1]));
@@ -311,6 +318,7 @@ export async function findSenate(apiKey: ApiKey, printNo: string, session: numbe
     const leftOver: number[] = [];
     for (const p of plan) {
       let failed: string | null = null;
+      let pagesOk = 0;
       if (p.live) {
         try {
           // When matches the copy already holds fill a page, ask the next one (at most three pages),
@@ -319,6 +327,7 @@ export async function findSenate(apiKey: ApiKey, printNo: string, session: numbe
           for (let pageNo = 0; pageNo < 3; pageNo++) {
             const res = await search(apiKey, senateSearchTerm(bill.chamber, bill.number), k.api, p.year, 10, offset);
             const items = (res.items ?? []) as Array<{ result?: Obj; highlights?: Record<string, unknown> }>;
+            pagesOk++;
             let dropped = 0;
             for (const it of items) {
               const rec = it.result ?? {};
@@ -334,7 +343,7 @@ export async function findSenate(apiKey: ApiKey, printNo: string, session: numbe
           failed = failure(err);
         }
       }
-      coverage[p.year] = yearSource(p, failed !== null);
+      coverage[p.year] = failed !== null && pagesOk > 0 ? partlyAnswered(yearSource(p, true)) : yearSource(p, failed !== null);
       const c = local?.coverage?.[p.year];
       const bits: string[] = [];
       if (p.local) bits.push(`searched the text of the ${c?.withText ?? local?.perYear?.[p.year] ?? 0} ${k.words} transcript(s) in the local copy`);

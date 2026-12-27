@@ -33,7 +33,7 @@
  * - Five-digit numbers written with a comma ("10,571", seen in machine transcripts) are read
  *   without it, and page numbers may have five digits.
  */
-import { explicitYearAfter } from "./billDiscussion.js";
+import { attachedYearsAfter } from "./billDiscussion.js";
 import { sessionOf } from "./db.js";
 
 export type BlockStatus = "laid aside" | "debated" | "voted" | "read" | "substituted";
@@ -127,8 +127,9 @@ function readsIn(body: string, session?: number): Read[] {
     // never this day's reading (#200, H6).
     // "Senate Print 1-2025", "Senate Bill 1 of 2025": a print number with a year is a citation; it
     // is this day's reading only when the year is in the transcript's session (#200, H6).
-    const year = explicitYearAfter(rest);
-    if (year !== null && (session === undefined || sessionOf(year) !== sessionOf(session))) continue;
+    // ", which we passed in June 2025": a past act with a year dates the bill too (as find_bill_discussion reads it).
+    const years = attachedYearsAfter(rest);
+    if (years.some((y) => session === undefined || sessionOf(y) !== sessionOf(session))) continue;
     // No chamber word ("Print 4574B"): the sponsor says which; with no sponsor, it is not read as a bill.
     const sponsor = /^[^.]*?\bby\s+(Assembly\s*(?:member|woman|man)|Senators?\b|the\s+Committee\b)/i.exec(rest);
     if (!m[2] && !sponsor) continue;

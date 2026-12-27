@@ -18,7 +18,7 @@ import { search } from "./search.js";
 import { getFloorTranscript, getHearingTranscript } from "./transcripts.js";
 import { localTranscriptTexts, localAssemblyTranscriptTexts, sessionOf } from "./db.js";
 import { plainPassage } from "./billDiscussion.js";
-import { planYears, yearSource, overallSource, failure, copyDate } from "./coverage.js";
+import { planYears, yearSource, overallSource, partlyAnswered, failure, copyDate } from "./coverage.js";
 
 const LIVE_SOURCE = "Open Legislation API (search, then the newest matching transcripts read whole)";
 
@@ -194,6 +194,7 @@ export async function findRemarks(apiKey: ApiKey, o: {
     const failed = new Map<number, string>();
     const readFailed = new Set<number>();
     const leftUnread: number[] = [];
+    const pagesOk = new Set<number>();
     const liveYears = plan.filter((p) => p.live).map((p) => p.year);
     if (liveYears.length) {
       out.live = true;
@@ -206,6 +207,7 @@ export async function findRemarks(apiKey: ApiKey, o: {
           for (let pageNo = 0; pageNo < 3; pageNo++) {
             const res = await search(apiKey, term, kind === "floor" ? "transcripts" : "hearings", year, 25, offset);
             const items = (res.items ?? []) as Array<{ result?: Obj }>;
+            pagesOk.add(year);
             // Skipped: matches the copy already holds, and matches after `until` (#177 review,
             // round 3): a page full of either must not hide an eligible match on the next page.
             let skipped = 0;
@@ -262,7 +264,7 @@ export async function findRemarks(apiKey: ApiKey, o: {
     }
 
     const sources = plan.map((p) => {
-      const src = yearSource(p, failed.has(p.year));
+      const src = failed.has(p.year) && pagesOk.has(p.year) ? partlyAnswered(yearSource(p, true)) : yearSource(p, failed.has(p.year));
       // A matching transcript that could not be read leaves its year partial.
       if (!readFailed.has(p.year)) return src;
       return src === "Open Legislation API search" ? "Open Legislation API search (partial)"

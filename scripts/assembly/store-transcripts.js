@@ -139,7 +139,8 @@ const insertFile = (db) => db.prepare(`
  * years, the HTML and PDF links must name the same file, and a link naming no file is unreadable. A
  * link that fails is not stored; it goes to assembly_transcript_link_quarantine with the reason,
  * for a person to look at. When the page has links and none passes, the bill's earlier links are
- * kept, never wiped by a bad page. A page with no links still clears them.
+ * kept, never wiped by a bad page; so are they when the page has rows but no link it recognizes. A
+ * page with no rows still clears them.
  *
  * @param {import("better-sqlite3").Database} db
  * @param {string} printNo   the bill's print number as the page gives it (A11560, A06453, S06953)
@@ -185,8 +186,10 @@ export function storeAssemblyTranscriptLinks(db, printNo, session, transcripts, 
         quarantined++;
       } else good.push({ t, info });
     }
-    // A page whose links all mismatch keeps the earlier links (never wiped by a bad page).
-    if (good.length === 0 && quarantined > 0) return { files: 0, links: 0, quarantined };
+    // A page whose links all mismatch keeps the earlier links (never wiped by a bad page), and so
+    // does a page with rows but no transcript link it can recognize (a changed link format;
+    // #177 review, round 3). Only a page with no rows at all clears them.
+    if (good.length === 0 && (quarantined > 0 || (transcripts ?? []).length > 0)) return { files: 0, links: 0, quarantined };
     del.run(pn, sess, SOURCE_BILL_PAGE);
     const files = new Set();
     const seqs = new Map();

@@ -412,3 +412,37 @@ test("remarks: a transcript answer with no text is unread, not a transcript with
   assert.match(found.notes.join(" "), /2028-01-20T11:00 \(no text in the answer\)/);
   assert.match(found.answered_from.senate_floor, /\(partial\)$/);
 });
+
+test("bill video floor rows: the Senate's year list fills every asked day, not only the missing one", { skip }, async () => {
+  const { findBillVideoFloorRows } = await import("../dist/videoFinder.js");
+  serve((u) => {
+    if (u.pathname !== "/api/3/transcripts/2027") return null;
+    const body = structuredClone(fixture("transcripts-2025-list").body);
+    body.result.items = [{ dateTime: "2027-01-06T12:00", sessionType: "Regular Session" }, { dateTime: "2027-01-05T18:00", sessionType: "Extraordinary Session" }];
+    body.total = 2;
+    return ok(body);
+  });
+  const r = await findBillVideoFloorRows(KEY, ["2027-01-05", "2027-01-06"]);
+  assert.deepEqual(r.rows.map((x) => x.dateTime).sort(), ["2027-01-05T15:00", "2027-01-05T18:00", "2027-01-06T12:00"]);
+});
+
+test("bill video with a key: a failed bill lookup is not called a missing key", { skip }, async () => {
+  serve((u) => (/\/search$/.test(u.pathname) ? "transcripts-2026-search-empty" : failed()));
+  const p = payload(await callTool(KEY, "find_bill_video", { print_no: "S1", session_year: 2027 }));
+  const notes = p.notes.join(" ");
+  assert.doesNotMatch(notes, /no API key to ask the Senate's API/);
+  assert.match(notes, /bill record did not answer \(HTTP 500\)/);
+});
+
+test("discussion: a search that answers its first page and fails its second keeps both sources named", { skip }, async () => {
+  const f = fixture("hearings-2025-search-s8583");
+  const page1 = structuredClone(f.body);
+  page1.result.items = [{ ...page1.result.items[0], result: { ...page1.result.items[0].result, filename: "h-2027-a.txt", date: "2027-01-20" }, highlights: { text: ["Senate Bill <em>1</em>"] } }];
+  page1.total = 5;
+  serve((u) => {
+    if (u.pathname === "/api/3/hearings/2027/search") return (u.searchParams.get("offset") ?? "1") === "1" ? ok(page1) : failed();
+    return emptySearch(u);
+  });
+  const found = await findSenate(KEY, "S1", 2027);
+  assert.equal(found.hearings.coverage[2027], "local copy and Open Legislation API search (partial)");
+});

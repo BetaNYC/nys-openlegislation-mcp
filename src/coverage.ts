@@ -64,6 +64,14 @@ export function yearSource(p: YearPlan, liveFailed: boolean): YearSource {
   return "not searched";
 }
 
+/** A year's source when its live search answered at least one page and then failed: the live
+ * search is named (its results are in the answer) and the year is partial. */
+export function partlyAnswered(src: YearSource): YearSource {
+  if (src === "local copy (partial)") return "local copy and Open Legislation API search (partial)";
+  if (src === "search failed") return "Open Legislation API search (partial)";
+  return src;
+}
+
 /** One answer's source over all its years: "local copy", "Open Legislation API search", both
  * ("local copy and Open Legislation API search"), any of them with " (partial)" when a year or
  * part of one is missing, or "not available" when nothing answered. */

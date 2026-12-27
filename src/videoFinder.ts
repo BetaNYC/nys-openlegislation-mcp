@@ -307,17 +307,18 @@ type Obj = Record<string, any>;
 
 /** The fullest bill record this server can get: the local copy's full row, else the live record
  * (no full text), else the local summary row (actions only). */
-async function billRecord(apiKey: ApiKey, printNo: string, session: number): Promise<{ bill: Obj | null; how: "local full" | "live" | "local summary" | "none" }> {
+async function billRecord(apiKey: ApiKey, printNo: string, session: number): Promise<{ bill: Obj | null; how: "local full" | "live" | "local summary" | "none"; failed?: string }> {
   const local = (await localGetBill(session, printNo)) as Obj | null;
   if (local && !isSummaryRecord(local)) return { bill: local, how: "local full" };
+  let failed: string | undefined;
   if (apiKey) {
     try {
       return { bill: (await getBillForVotes(apiKey, sessionOf(session), printNo)) as unknown as Obj, how: "live" };
-    } catch {
-      // fall through to the summary row
+    } catch (err) {
+      failed = failure(err); // fall through to the summary row, and say why
     }
   }
-  return local ? { bill: local, how: "local summary" } : { bill: null, how: "none" };
+  return local ? { bill: local, how: "local summary", ...(failed ? { failed } : {}) } : { bill: null, how: "none", ...(failed ? { failed } : {}) };
 }
 
 /** The chamber of a vote's members (the API's votes carry no chamber of their own). */
@@ -345,8 +346,11 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
   if (rec.how === "live") live = true;
   if (rec.how.startsWith("local")) localUsed.add("bills");
   const b = (rec.bill ?? {}) as Obj;
-  if (rec.how === "none") notes.push("No record of this bill in the local copy, and no API key to ask the Senate's API: only the transcripts and the Assembly copy were searched.");
-  if (rec.how === "local summary") {
+  if (rec.how === "none" && rec.failed) notes.push(`No record of this bill in the local copy, and the Senate's bill record did not answer (${rec.failed}): only the transcripts and the Assembly copy were searched.`);
+  else if (rec.how === "none") notes.push("No record of this bill in the local copy, and no API key to ask the Senate's API: only the transcripts and the Assembly copy were searched.");
+  if (rec.how === "local summary" && rec.failed) {
+    notes.push(`Senate committee meetings come from the bill's actions only: the local copy holds a summary of this bill and the Senate's bill record did not answer (${rec.failed}), so meeting times and rooms are not given.`);
+  } else if (rec.how === "local summary") {
     notes.push("Senate committee meetings come from the bill's actions only: the local copy holds a summary of this bill " +
       "(no votes or agendas) and there is no API key for the full record, so meeting times and rooms are not given.");
   }
@@ -533,7 +537,12 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
         if (!text || !numbers.some((n) => text!.includes(n))) continue;
         for (const m of blocksFor(text, prints, session)) moments.push(dts.length > 1 ? { ...m, transcript: dt } : m);
       }
-      if (moments.length) e.moments = moments;
+      if (moments.length) {
+        e.moments = moments;
+        // The transcript was read and reads the bill: the sitting is no longer "not known".
+        const i = e.what_happened.findIndex((w) => w.startsWith("Another sitting that day"));
+        if (i >= 0) e.what_happened[i] = "Read on the floor in this sitting (see moments)";
+      }
     }
     if (unread.length) {
       notes.push(`Floor moments: ${unread.length} transcript(s) not read, to keep to ${MOMENT_LIVE_READS} transcript requests (${unread.join(", ")}); get_floor_transcript reads them.`);
@@ -605,7 +614,8 @@ export async function findBillVideoFloorRows(apiKey: ApiKey, days: string[]): Pr
         live = true;
         for (const t of (list.items ?? []) as Obj[]) {
           const dt = String(t.dateTime);
-          if (lacking.includes(dt.slice(0, 10)) && !rows.some((r) => r.dateTime === dt)) rows.push({ dateTime: dt, sessionType: t.sessionType ?? null });
+          // Every asked day, not only the missing ones: a day the copy lists may have a second sitting.
+          if (want.includes(dt.slice(0, 10)) && !rows.some((r) => r.dateTime === dt)) rows.push({ dateTime: dt, sessionType: t.sessionType ?? null });
         }
       } catch (err) {
         notes.push(`Senate floor: the Senate's transcript list for ${y} did not answer (${failure(err)}), so floor transcripts for ${lacking.filter((d) => d.startsWith(String(y))).join(", ")} are not known.`);

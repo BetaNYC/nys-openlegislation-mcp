@@ -502,3 +502,26 @@ test("floor moments: a chamberless item never borrows the next item's sponsor", 
   assert.deepEqual(blocksFor(t, ["S1"], 2027), []);
   assert.equal(blocksFor(t, ["S5"], 2027).length, 1);
 });
+
+// ── Review round 3, second pass ───────────────────────────────────────────────
+
+test("H6: a year dates the bill it is said with, not a later bill in the sentence", async () => {
+  assert.equal(passagesIn("In 2025, we passed S2, and today we are debating S1.", "S", "1", { session: 2027 }).length, 1);
+  assert.deepEqual(passagesIn("In 2025, we passed S2, and today we are debating S1.", "S", "2", { session: 2027 }), []);
+  const { blocksFor } = await import("../dist/floorBlocks.js");
+  const t = " 1                 THE SECRETARY:   Calendar Number 12, Senate Print 1, which we passed in June 2025, by Senator Krueger.\n 2                 ACTING PRESIDENT MAYER:   Read the last section.";
+  assert.deepEqual(blocksFor(t, ["S1"], 2027), []);
+});
+
+test("M4: a sitting whose transcript reads the bill (floor moments) is not called 'not known to name the bill'", { skip }, async () => {
+  const db = new Database(CORPUS);
+  const ins = db.prepare("INSERT INTO floor_transcripts VALUES (?, 2027, 1, ?)");
+  ins.run("2027-05-03T10:00", JSON.stringify({ dateTime: "2027-05-03T10:00", sessionType: "Regular Session", text: "THE SECRETARY: Calendar Number 50, Senate Print 1, by Senator Krueger." }));
+  ins.run("2027-05-03T18:00", JSON.stringify({ dateTime: "2027-05-03T18:00", sessionType: "Extraordinary Session", text: " 1                 THE SECRETARY:   Calendar Number 51, Print 1, by Senator Krueger.\n 2                 ACTING PRESIDENT MAYER:   Read the last section." }));
+  db.close();
+  noNetwork();
+  const p = payload(await callTool(null, "find_bill_video", { print_no: "S1", session_year: 2027 }));
+  const evening = p.events.find((e) => e.sitting?.date_time === "2027-05-03T18:00");
+  assert.ok(evening?.moments?.length, JSON.stringify(evening));
+  assert.doesNotMatch(evening.what_happened.join(" "), /not known to name the bill/);
+});

@@ -223,6 +223,9 @@ function tableDigest(dbPath) {
   try {
     const tables = db.prepare("SELECT name FROM pragma_table_list WHERE schema='main' AND type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%_fts%' ORDER BY name").all().map((r) => r.name);
     const h = createHash("sha256");
+    // Row counts of every table, full-text index storage included, then the rows of the ordinary ones.
+    const all = db.prepare("SELECT name FROM pragma_table_list WHERE schema='main' AND type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => r.name);
+    for (const t of all) h.update(`${t}=${db.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).get().n}\n`);
     for (const t of tables) {
       // Only the per-run download stamps are left out; the sync watermark (last_synced_at) counts.
       const rows = t === "sync_state"
@@ -356,6 +359,7 @@ const CLOCKS = QUICK
       ["2028-12-31T23:59:00-05:00", 2027], ["2029-01-01T00:01:00-05:00", 2029],
     ];
 const TITLE_OF = { 2025: OLD_BILL.title, 2027: NEW_TITLE, 2029: BILL_2029_TITLE };
+const VIDEO_DATES_OF = { 2025: OLD_DATES, 2027: NEW_DATES, 2029: ["2029-01-01"] };
 
 for (const tz of ZONES) {
   for (const [frozen, session] of CLOCKS) {
@@ -365,7 +369,11 @@ for (const tz of ZONES) {
       const bill = await s.call("get_bill", { print_no: "S11" });
       check(`clock ${at}: get_bill S11 with no year is the session ${session} bill`, isBill(bill, session, TITLE_OF[session]), bill.text.slice(0, 300));
       const video = await s.call("find_bill_video", { print_no: "S11" });
-      check(`clock ${at}: find_bill_video S11 with no year answers for session ${session}`, !video.isError && body(video)?.session === session, video.text.slice(0, 300));
+      // The right label is not enough: the events must be that session's bill's own action days.
+      const vd = (body(video)?.events ?? []).map((e) => e.date);
+      const own = VIDEO_DATES_OF[session];
+      check(`clock ${at}: find_bill_video S11 with no year answers for session ${session}, with only that bill's events`,
+        !video.isError && body(video)?.session === session && vd.every((d) => own.includes(d)) && (session === 2029 || vd.length > 0), `${body(video)?.session} ${vd.join(",")}`);
       const day = await s.call("find_video_by_date", { date: "2027-01-06", chamber: "senate", kind: "floor_session" });
       check(`clock ${at}: find_video_by_date 2027-01-06 gives the one Senate floor session`, !day.isError && body(day)?.events?.length === 1, day.text.slice(0, 300));
       const about = await s.call("about_data");

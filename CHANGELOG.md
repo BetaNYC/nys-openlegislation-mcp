@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A bill read with only its chamber and number is found in the machine transcripts** (#248). "Assembly 9361,
+  calendar number 716" (the Assembly floor, 2011 to 2016) and "Senate 4867A by Senator Fahey" (many Senate
+  committees, 2025 and 2026) have no "Bill" or "Number", so `find_bill_video` and `find_bill_discussion` missed
+  them. They count now when a calendar number, a Rules Report, a sponsor or "an act" comes right after. "Assembly
+  94-51, calendar number 735" is read as A9451.
 - **The morning status no longer calls a long Assembly archive run dead** (#178). A backlog run takes days and writes
   its record only at the end, so the 5 am check reported "did not run" while it was saving videos. With `run_log`, a
   run still saving clips is OK; one that is stuck, or restarts without saving, still fails. In the repository's

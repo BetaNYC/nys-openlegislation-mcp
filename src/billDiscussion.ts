@@ -226,6 +226,14 @@ const inSession = (years: Dated[], session?: number): boolean =>
 type Mention = { index: number; end: number; named: boolean; year: number | null; confirmed: boolean };
 
 /**
+ * What follows a bill read with only its chamber and number (#248): "Assembly 9361, calendar number
+ * 716", "Assembly 197, Rules Report Number 6", "Senate 4867A by Senator Fahey", "Assembly 954, Ms.
+ * Wallace, an act to". Without one of these, "Senate 63" or "Assembly 150 members" is no bill.
+ * The same words are in normalizeBillNumbers (machineTranscripts.ts, scripts/lib/machine-transcripts.js).
+ */
+export const READ_AS_BILL = String.raw`,?\s+(?:calendar\s+(?:(?:number|no\.?)\s+)?\d|rules\s+report\b|an\s+act\b|(?:also\s+)?by\s+(?:Senator|Assembly\s?(?:member|man|woman)|M[rs]s?\b|myself)|(?:M[rs]s?\b|Senator|Committee\s+on)[^;!?]{1,40}?\ban\s+act\b)`;
+
+/**
  * Every place in `text` (already plain) that names this bill's number, never the other chamber's
  * bill of the same number. `confirmed` (#200, H6): the mention names this chamber ("Senate Print
  * 1", "S1", "s-8583") and, when it gives a year, that year is in `session`'s Legislature. A
@@ -235,7 +243,7 @@ type Mention = { index: number; end: number; named: boolean; year: number | null
  */
 function mentionsIn(text: string, chamber: "S" | "A", number: string, session?: number): Mention[] {
   const re = new RegExp(
-    String.raw`(?:\b(Senate|Assembly)\s+(?:(?:Budget\s+)?(?:Bill|Print)(?:\s+\d{1,2}(?=\s+(?:Number|No)))?(?:\s+(?:Number|No\.?))?|Number|No\.?)\s*|(?<!\w)(?<!\w['\u2019])(?<!\bU\.\s?)(?<!\b[A-Za-z]\.)(?<!\b[IA]-)(?<!\s\.\s?)(?<!\bI-\d{1,2},?\s+(?:and\s+)?)(?<!\bin-)\b([SA])(?:\s*[.-]\s*|(\s+))?|(?<!Calendar\s)\b(?:Bill|Print|Number|No\.?)\s+)0*${number}[A-Z]?\b`,
+    String.raw`(?:\b(Senate|Assembly)\s+(?:(?:Budget\s+)?(?:Bill|Print)(?:\s+\d{1,2}(?=\s+(?:Number|No)))?(?:\s+(?:Number|No\.?))?|Number|No\.?)\s*|\b(Senate|Assembly)\s+(?=0*${number}(?:-?[A-Z])?${READ_AS_BILL})|(?<!\w)(?<!\w['\u2019])(?<!\bU\.\s?)(?<!\b[A-Za-z]\.)(?<!\b[IA]-)(?<!\s\.\s?)(?<!\bI-\d{1,2},?\s+(?:and\s+)?)(?<!\bin-)\b([SA])(?:\s*[.-]\s*|(\s+))?|(?<!Calendar\s)\b(?:Bill|Print|Number|No\.?)\s+)0*${number}[A-Z]?\b`,
     "gi"
   );
   const out: Mention[] = [];
@@ -248,8 +256,8 @@ function mentionsIn(text: string, chamber: "S" | "A", number: string, session?: 
     // quote ('S1') is (the look-behinds above; #177 review, rounds 1 to 3). "I-S-57, A-S-1" is
     // speech recognition's "ayes 57, nays 1", never S57; so are "I .s. 39, Ne .s. 23", "59, a .s. 1"
     // and "I-36 and A-16" (4.1.0 test: S1 was "found" in a vote count). "once-in-a-40-year" is no A40.
-    const spaced = m[2] !== undefined && m[3] !== undefined && m[2].toUpperCase() === "A";
-    const word = spaced ? undefined : m[1] ?? m[2];
+    const spaced = m[3] !== undefined && m[4] !== undefined && m[3].toUpperCase() === "A";
+    const word = spaced ? undefined : m[1] ?? m[2] ?? m[3];
     const named = word ? word[0].toUpperCase() : null;
     if (named && named !== chamber) continue; // the other chamber's bill with the same number
     // A year attached to the mention (#177 review, round 3; #208): one outside the bill's

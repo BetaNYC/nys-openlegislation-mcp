@@ -49,6 +49,9 @@ recordings.push(
   ["mtTally0001", "2027-02-18", "Voting in the negative, Senator Walczyk. I ask 59, a .s. 1. The bill is passed. I .s. 39, Ne .s. 23. Ayes 41, a .s 14. I-36 and A-16. I-37, A-22. It is a once-in-a-40-year dynamic."],
   ["mtBroke0002", "2027-02-19", "Next bill s 46 49 a by Chair Kavanagh. Bill number S-7-8-4-3. A1-98-Brisport. Then S 47 3rd reading, S48-2027 and Bill S .49 by Senator Skoufis. Senate Bill 52. 80B by Senator Krueger. Senate Bill 53. 10 members spoke."],
   ["mtMany00001", "2027-02-16", "Senate Print 9999 is taken up.", undefined, ["Senate Print 9999 is debated.", "Senate Print 9999 again.", "Read Senate Print 9999.", "Senate Print 9999 is passed."]],
+  // #248: a bill read with only its chamber and number.
+  ["mtBare00001", "2027-02-20", "Assembly 9361, calendar number 716, Mr. Otis, an act to amend the tax law. Assembly 94-51, calendar number 735. The Assembly 150 members strong."],
+  ["mtBare00002", "2027-02-21", "Next bill on the agenda, Senate 4867A by Senator Fahey, an act to amend the insurance law."],
   ["mtTwin00002", "2027-02-14", "Bill Number 7777 was read."],
 );
 // Many recordings on one day: a by-date answer over the size budget (#177 review, round 3).
@@ -304,4 +307,48 @@ test("the first piece of a number broken up after a bare S or A never confirms a
   }
   assert.deepEqual(idsOf(await machineBillMentions("S", "52", 2027)), [], "Senate Bill 52. 80B is S5280B");
   for (const n of ["47", "48", "49", "53"]) assert.deepEqual(idsOf(await machineBillMentions("S", n, 2027)), ["yt:mtBroke0002"], n);
+});
+
+// #248: the clerk of 2011 to 2016 says no "Number", and neither do many Senate committee chairs.
+test("a bill read with only its chamber and number is found when the words after it are a bill's", { skip }, async () => {
+  assert.deepEqual(idsOf(await machineBillMentions("A", "9361", 2027)), ["yt:mtBare00001"]);
+  assert.deepEqual(idsOf(await machineBillMentions("A", "9451", 2027)), ["yt:mtBare00001"], "94-51 is 9451, in the index too");
+  assert.deepEqual(idsOf(await machineBillMentions("S", "4867", 2027)), ["yt:mtBare00002"]);
+  for (const [c, n] of [["A", "150"], ["A", "716"], ["S", "9361"], ["A", "4867"]]) {
+    const m = await machineBillMentions(c, n, 2027);
+    assert.deepEqual([...m.items, ...m.possible], [], c + n);
+  }
+});
+
+test("bare numbers: what names a bill, and what does not", async () => {
+  const { segmentMention } = await import("../dist/billDiscussion.js");
+  const { normalizeBillNumbers: ts } = await import("../dist/machineTranscripts.js");
+  const { normalizeBillNumbers: js } = await import("../scripts/lib/machine-transcripts.js");
+  const at = (t, c, n) => segmentMention("", ts(t), "", c, n, 2027);
+  for (const [t, c, n] of [
+    ["Assembly 409B, calendar 29, Mr. Dinowitz, an act to amend the civil service law.", "A", "409"],
+    ["Assembly 197, rules report number 6, Mr. Braunstein, an act to amend the law.", "A", "197"],
+    ["Senate 4697, rules report 663, Committee on Rules, an act to amend the tax law.", "S", "4697"],
+    ["Assembly 954, Ms. Wallace, an act to amend the state technology law.", "A", "954"],
+    ["Calendar number 878, Senate 10,103 by Senator Serrano, an act making appropriations.", "S", "10103"],
+    ["Today is Senate 2157 by myself.", "S", "2157"],
+    ["Calendar 87, Assembly 914 by Assemblymember Clark, an act.", "A", "914"],
+    ["The next bill is Senate 5048 also by Senator Bailey.", "S", "5048"],
+    ["ASSEMBLY 9361, CALENDAR NUMBER 716.", "A", "9361"],
+    ["Senate 4867-A by Senator Fahey.", "S", "4867"],
+  ]) assert.equal(at(t, c, n), "confirmed", t);
+  for (const [t, c, n] of [
+    ["The Assembly 150 members strong.", "A", "150"],
+    ["In the Senate 63 senators voted.", "S", "63"],
+    ["The Senate 2027 calendar is long.", "S", "2027"],
+    ["Assembly 2027, Mr. Speaker, was a good year.", "A", "2027"],
+    ["Senate 43, 46, rules report 546, Senator Little, an act to amend the tax law.", "S", "43"],
+    ["Senate 48671 by Senator Fahey.", "S", "4867"],
+  ]) assert.equal(at(t, c, n), null, t);
+  assert.equal(at("Senate 4867 of 2025, by Senator Fahey.", "S", "4867"), null);
+  for (const f of [ts, js]) {
+    assert.equal(f("Assembly 94-51, calendar number 735"), "Assembly 9451, calendar number 735");
+    assert.equal(f("Senate 4-867A by Senator Fahey"), "Senate 4867A by Senator Fahey");
+    for (const same of ["Assembly 94-51 was the vote", "Senate 349-17, by Senator Scott", "Senate 4-5, 4-8 by Senator Stavisky"]) assert.equal(f(same), same);
+  }
 });

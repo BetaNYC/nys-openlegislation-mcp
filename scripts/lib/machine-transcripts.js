@@ -385,6 +385,7 @@ export function normalizeBillNumbers(text) {
     .replace(/(?<=^|[^\d,]|\d{3},)(?<!\b(?:in|of|since|from|by|until|through|during)\s+(?=1,9|2,0))(\d{1,2}),(\d{3})(?!\d|,\d{3}(?!\d))/gi, "$1$2")
     .replace(/\b((?:Senate|Assembly)\s+(?:(?:Bill|Print)(?:\s+(?:Number|No\.?))?|Number|No\.?)\s+)(?:(\d{1,2})000 (\d{2,3})|(1\d|\d)(?:,? |-)(\d{3})|(\d{2})(?:,? |-)(?!30,?\s+(?:and|en|in|th))(\d{2}))(?!\d|[.,]\d|%|,?\s+(?!3(?:0|rd)?\b)\d)/gi,
       (_m, words, thousands, rest, a, b, c, d) => words + (thousands ? thousands + rest.padStart(3, "0") : a ? a + b : c + d))
+    .replace(/\b((?:Senate|Assembly)\s+)(?:(1\d|\d)-(\d{3})|(\d{2})-(\d{2}))(?=(?:-?[A-Z])?,?\s+(?:calendar\s+(?:(?:number|no\.?)\s+)?\d|rules\s+report\b|an\s+act\b|(?:also\s+)?by\s+(?:Senator|Assembly\s?(?:member|man|woman)|M[rs]s?\b|myself)|(?:M[rs]s?\b|Senator|Committee\s+on)[^;!?]{1,40}?\ban\s+act\b))/gi, (_m, words, a, b, c, d) => words + (a ? a + b : c + d))
     .replace(/(?<![\w-])([SA])-?(\d{1,2})-(\d{1,3})(?=[A-Z]?\b)(?!-)/g, "$1$2$3");
 }
 

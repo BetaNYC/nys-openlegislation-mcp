@@ -122,7 +122,7 @@ function serverEnv({ key, corpus }) {
  */
 function listToolsOverStdio(env, timeoutMs = 15000) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [ENTRYPOINT], { env, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [ENTRYPOINT], { env: { ...env, BETANYC_NOTICES: "off" }, stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     const timer = setTimeout(() => {
@@ -172,7 +172,7 @@ function listToolsOverStdio(env, timeoutMs = 15000) {
 /** Run the entrypoint to completion and report how it exited. */
 function runToExit(env, timeoutMs = 15000) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [ENTRYPOINT], { env, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [ENTRYPOINT], { env: { ...env, BETANYC_NOTICES: "off" }, stdio: ["pipe", "pipe", "pipe"] });
     let stderr = "";
     const timer = setTimeout(() => {
       child.kill();

@@ -74,7 +74,7 @@ test("#19: get_bill_updates routes to /bills/updates/{from}/{to}", async () => {
 test("serverInfo version matches package.json", async () => {
   const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url)));
   const child = spawn(process.execPath, [new URL("../dist/index.js", import.meta.url).pathname], {
-    env: { ...process.env, NYS_LEGISLATION_API_KEY: "test-key", NYS_CORPUS_DB: "/nonexistent/corpus.db" },
+    env: { ...process.env, NYS_LEGISLATION_API_KEY: "test-key", NYS_CORPUS_DB: "/nonexistent/corpus.db", BETANYC_NOTICES: "off" },
   });
   const reply = new Promise((resolve, reject) => {
     let buf = "";

@@ -225,6 +225,7 @@ function childEnv({ frozen, tz = "America/New_York", preloads = [NO_NETWORK], ex
     TMPDIR: scratchPath("tmp"),
     TZ: tz,
     FROZEN_NOW: frozen,
+    BETANYC_NOTICES: "off", // the rehearsal is offline; test/notices.test.js covers the notes
     NODE_OPTIONS: [CLOCK, ...preloads].map(importFlag).join(" "),
     ...extra,
   };

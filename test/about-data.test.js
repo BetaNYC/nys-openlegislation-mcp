@@ -176,7 +176,7 @@ test("about_data over stdio, with no key: live is not available, the copy gives 
   const env = { ...process.env, NYS_CORPUS_DB: CORPUS };
   delete env.NYS_LEGISLATION_API_KEY;
   const client = new Client({ name: "about-data-test", version: "0" });
-  await client.connect(new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"], env, stderr: "ignore" }));
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"], env: { ...env, BETANYC_NOTICES: "off" }, stderr: "ignore" }));
   try {
     const { tools } = await client.listTools();
     assert.equal(tools.length, 36); // + get_member_bills (#124), get_member_profile (#125), search_remarks (#126); with find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103), get_legislature_schedule (#99, #100), find_bill_video and find_video_by_date (#123)

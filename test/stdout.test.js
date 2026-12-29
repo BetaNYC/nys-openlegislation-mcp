@@ -8,7 +8,7 @@ import { readFileSync, readdirSync } from "node:fs";
 
 test("server mode writes nothing but JSON-RPC messages to stdout", async () => {
   const child = spawn(process.execPath, ["dist/index.js"], {
-    env: { ...process.env, NYS_LEGISLATION_API_KEY: "stdout-test-key", NYS_CORPUS_DB: "/nonexistent/corpus.db" },
+    env: { BETANYC_NOTICES: "off", ...process.env, NYS_LEGISLATION_API_KEY: "stdout-test-key", NYS_CORPUS_DB: "/nonexistent/corpus.db" },
     stdio: ["pipe", "pipe", "pipe"],
   });
   let stdout = "";

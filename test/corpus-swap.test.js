@@ -239,7 +239,7 @@ test("the look at corpus.db is at most every checkEveryMs", opts, async () => {
 
 test("the real server: a swap by the release helper is served by the next tool call", opts, async () => {
   const child = spawn(process.execPath, [join(ROOT, "dist", "index.js")], {
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, NYS_CORPUS_DB: LINK },
+    env: { BETANYC_NOTICES: "off", PATH: process.env.PATH, HOME: process.env.HOME, NYS_CORPUS_DB: LINK },
     stdio: ["pipe", "pipe", "pipe"],
   });
   let out = "";

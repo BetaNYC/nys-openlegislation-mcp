@@ -5,6 +5,7 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
+import { connectNotices } from "./betanyc-tools.js";
 import { TOOLS, SERVER_INSTRUCTIONS } from "./tools.js";
 import { callTool } from "./handlers.js";
 import { hasLocalCorpus, getDbPath } from "./db.js";
@@ -66,5 +67,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) =>
 
 // ─── Start ────────────────────────────────────────────────────────────────────
 
-const transport = new StdioServerTransport();
+// Short notes from BetaNYC (mcp-server#158): read in the background, never part of the data. BETANYC_NOTICES
+// turns them down or off; off makes no request. The words about it go to stderr: stdout is the protocol's.
+const transport = connectNotices(new StdioServerTransport(), { serverName: "nys-openlegislation-mcp", version: version, repoUrl: "https://github.com/BetaNYC/nys-openlegislation-mcp" });
 await server.connect(transport);

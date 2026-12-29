@@ -55,7 +55,7 @@ async function withServer(fn) {
   const env = { ...process.env, NYS_CORPUS_DB: CORPUS };
   for (const k of ["NYS_LEGISLATION_API_KEY", "NYS_SENATE_VIDEO", "YOUTUBE_API_KEY", "NYS_SENATE_YOUTUBE_CHANNEL_ID"]) delete env[k];
   const client = new Client({ name: "moments-stdio-test", version: "0" });
-  await client.connect(new StdioClientTransport({ command: process.execPath, args: [join(ROOT, "dist", "index.js")], env, stderr: "ignore" }));
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [join(ROOT, "dist", "index.js")], env: { ...env, BETANYC_NOTICES: "off" }, stderr: "ignore" }));
   try {
     return await fn(client);
   } finally {

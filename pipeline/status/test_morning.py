@@ -4,6 +4,7 @@ Run: python3 -m unittest discover -s pipeline/status -p 'test_*.py'
 Uses the audio pipeline's test kit (pipeline/audio/testkit.py): a scratch home, no inherited
 credentials, no network, and the real reporter run inside the macOS sandbox."""
 import datetime as dt
+import fcntl
 import json
 import os
 import subprocess
@@ -1058,6 +1059,52 @@ class ReviewRound3(Base):
         l = self.line(lines, "Senate nightly")
         self.assertTrue(l.startswith("FAIL"), l)
         self.assertIn("batch", l)
+
+    # An earlier batch held the lock (a daytime run still going at the nightly's start) ----------
+    SKIP = "2027-01-06 21:05:00 batch: already running; not started"
+
+    def shared_night(self, *after):
+        log = self.read_log()
+        self.assertIn(" batch: ", log[-1])
+        self.nightly_log(log[:-1] + [self.SKIP] + list(after))
+
+    def test_earlier_batch_that_took_the_videos_and_finished_is_ok(self):
+        self.shared_night("2027-01-07 04:54:47 batch: finished (see the unresolved line in run_all.log)")
+        code, lines = self.report()
+        l = self.line(lines, "Senate nightly")
+        self.assertTrue(l.startswith("OK"), l)
+        self.assertIn("an earlier batch took tonight's videos", l)
+
+    def test_earlier_batch_that_failed_or_is_cut_short_is_a_failure(self):
+        for end in ("2027-01-07 04:54:47 batch: FAILED (exit 1)", "2027-01-07 04:54:47 batch: fini"):
+            self.shared_night(end)
+            code, lines = self.report()
+            l = self.line(lines, "Senate nightly")
+            self.assertTrue(l.startswith("FAIL"), (end, l))
+            self.good_night()
+
+    def test_earlier_batch_with_no_end_line_needs_its_lock(self):
+        self.shared_night()
+        lock = self.write(os.path.join(self.s.diar, "run_all.lock"), "")
+        cfg = self.job("Senate nightly", batch_lock=lock)
+        code, lines = self.report(cfg)
+        l = self.line(lines, "Senate nightly")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("its lock is free", l)
+        with open(lock) as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            code, lines = self.report(cfg)
+            l = self.line(lines, "Senate nightly")
+            self.assertFalse(l.startswith("FAIL"), l)
+            self.assertIn("batch still running", l)
+
+    def test_batch_end_before_the_skip_line_does_not_count(self):
+        log = self.read_log()
+        self.nightly_log(log[:-1] + ["2027-01-06 21:04:00 batch: finished (see the unresolved line in run_all.log)",
+                                     self.SKIP])
+        lock = self.write(os.path.join(self.s.diar, "run_all.lock"), "")
+        code, lines = self.report(self.job("Senate nightly", batch_lock=lock))
+        self.assertTrue(self.line(lines, "Senate nightly").startswith("FAIL"), lines)
 
     # :380 tonight's start is required ---------------------------------------------------------
     def test_yesterdays_unfinished_run_and_a_busy_batch_log_is_did_not_run(self):

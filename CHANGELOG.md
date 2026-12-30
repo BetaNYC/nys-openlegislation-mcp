@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The morning check no longer calls a night failed when an earlier transcription batch did the work.** A batch
+  still running at the nightly's start takes the new videos too. The check now looks at how that batch ended: OK if
+  it finished, still running if it holds its lock, a failure if it failed or stopped with no end line. In the
+  repository's scripts only, not the package.
+
 ## [4.3.0] - 2026-12-29
 
 Moves to BetaNYC's shared module 1.8.0.

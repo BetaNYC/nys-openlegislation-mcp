@@ -470,7 +470,6 @@ DOWNLOAD = (    # nightly.sh's meaning() of download.py's exit code
 )
 BATCH = (
     (re.compile(r"finished \(see the unresolved line in run_all\.log\)"), "OK"),
-    (re.compile(r"already running; not started"), "FAIL"),    # tonight's batch was skipped
     (re.compile(r"FAILED \(exit \d+\)"), "FAIL"),
 )
 COPY = (        # assembly_fetch.py's result line
@@ -479,6 +478,9 @@ COPY = (        # assembly_fetch.py's result line
     (re.compile(r"another copy is running; not started"), "WARN"),
     (re.compile(r"FAILED: .+"), "FAIL"),
 )
+# An earlier batch still held the lock. It looks for new videos before each one it starts, so it takes
+# tonight's too. What counts is how THAT batch ends: its line comes after this one.
+BATCH_SHARED = "batch: already running; not started"
 START, STEPS, DUP = ("nightly start", "nightly: steps started",
                      "nightly: another nightly run is in discovery; this one stops (nothing started)")
 
@@ -558,17 +560,19 @@ def senate_nightly(job, now, zone, start) -> Result:
         r.flag("FAIL", "no Assembly copy result in the log")
     ends = {}
     for step, table in (("download", DOWNLOAD), ("batch", BATCH)):
-        line = next((m for m in own if m.startswith(f"{step}:")), None)
-        if line is None:
+        lines = [m for m in own if m.startswith(f"{step}:")]
+        if BATCH_SHARED in lines:
+            r.notes.append("an earlier batch took tonight's videos")
+            lines = lines[lines.index(BATCH_SHARED) + 1:]     # none yet: still running, or gone (below)
+        if not lines:
             continue
+        line = lines[0]
         ends[step] = line
         status = classify(line[len(step) + 1:].strip(), table)
         if status is None:
             r.flag("FAIL", f"{step} end line not understood (cut short?)")
         elif status != "OK":
-            r.flag(status, line if status == "WARN" else
-                   (f"{step}: skipped tonight, another batch held the lock" if "already running" in line
-                    else line))
+            r.flag(status, line)
     pending = []
 
     def sign_of_life(step, log):

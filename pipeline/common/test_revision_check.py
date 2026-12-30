@@ -178,6 +178,25 @@ class RecordAndStamp(Scratch):
         self.assertEqual(lines[0], "revision: nightly runs UNCHECKED (no revision record; run revision_check.py check --record)")
         self.assertIn("not in the record", lines[1])
 
+    def test_stamp_with_no_record_and_no_names_hashes_every_script_in_the_folder(self):
+        with open(os.path.join(self.install, "notes.txt"), "w") as f:
+            f.write("not a script\n")
+        lines = rc.stamp(self.install, job="nightly")
+        self.assertTrue(lines[0].startswith("revision: nightly runs UNCHECKED"), lines)
+        self.assertEqual([l.split()[1] for l in lines[1:]], ["nightly.sh", "run_all.py", "session_clock.py"])
+        self.assertTrue(all(l.endswith("not in the record") for l in lines[1:]), lines)
+
+    def test_log_stamp_writes_through_the_jobs_own_log(self):
+        got = []
+        rc.log_stamp("export", got.append, install=self.install, names=["run_all.py"])
+        self.assertEqual(got[0], "revision: export runs UNCHECKED (no revision record; run revision_check.py check --record)")
+        self.assertIn(sha(self.files["pipeline/audio/run_all.py"]), got[1])
+
+    def test_log_stamp_never_raises(self):
+        got = []
+        rc.log_stamp("export", got.append, install=os.path.join(self.root, "no-such-folder"))
+        self.assertTrue(got and got[0].startswith("revision: export runs UNCHECKED"), got)
+
     def test_stamp_never_raises_on_a_missing_file(self):
         lines = rc.stamp(self.install, ["gone.py"], job="nightly")
         self.assertIn("gone.py missing", lines[1])

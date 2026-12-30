@@ -27,7 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   working tree), prints the full revision and PASS or FAIL per file, and with `--record` writes
   `REVISION.json` when all pass. `stamp` gives a job's first log lines: the recorded revision (or
   `UNCHECKED`) and each file's hash, flagged when changed since the check; it never fails the job.
-  `nightly.sh` logs it at start. `pipeline/audio/installed-files.txt` lists the audio jobs' files.
+  `nightly.sh`, `run_all.py` (the batch, also started directly by the transcribe and helper jobs)
+  and `export_transcripts.py` each log it first; with no record the lines list every script's
+  hash, and a missing `revision_check.py` is logged as a FAIL line. `pipeline/audio/installed-files.txt`
+  lists the audio jobs' files.
 - **`pipeline/audio/export_transcripts.py`: the machine-transcript exporter** (#199). Each
   finished, delivered video (done marker, a manifest whose files are all there, whole outputs)
   becomes one export-format-1 file, checked the way the Node importer checks it; finished videos
@@ -186,6 +189,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`preflight.py --role helper` demanded a nightly job** (#198 review). A helper runs only its
+  on-demand batch job and never `nightly.sh` (which downloads from YouTube): with `--role helper`,
+  `nightly_installed` now passes only when no job runs `nightly.sh` and the batch job exists.
+- **The rollover rehearsal passed with failed night jobs** (#198 review). Each night of the first
+  session day must now log `download: finished` and `batch: finished`, and the morning export must
+  exit 0, on a machine whose earlier years are settled; the MCP rehearsal's clock loop also checks
+  that the Jan 6, 2027 answer keeps its machine transcript (session year 2027) at every clock, and
+  the clocks check `term_year` (2 on Jan 1, 2028).
 - **The batch rewrote every finished video's manifest on the next night** (#198). The guest-name
   check (and dictionary candidates) run after a video is finished, so the first night's manifest
   left their files out and the next run's reconcile rewrote it. The manifest is now refreshed when

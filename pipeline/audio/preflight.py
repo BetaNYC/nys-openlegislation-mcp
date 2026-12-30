@@ -20,7 +20,9 @@ Checks (PASS or FAIL, one line each; exit 1 if any FAIL):
   long_session       MAX_HOURS does not hide long videos: unset, or set together with LONG_BACKLOG,
                      the named list the helper machine takes them from
   nightly_installed  a job runs nightly.sh on a schedule, the script exists, and AbandonProcessGroup
-                     is true (else launchd stops the downloader and batch when nightly.sh exits)
+                     is true (else launchd stops the downloader and batch when nightly.sh exits).
+                     With --role helper the reverse: no job runs nightly.sh (a helper never
+                     downloads from YouTube) and the on-demand batch job (--transcribe-job) exists
   mirror_year        each Assembly root has the folder sessions/<this calendar year>. It fails from
                      Jan 1 until the first session day of the year is archived; that is expected
   hearing_view       the archive job's VIEWS includes 8 (hearings); unset means the default 6,8,7
@@ -101,8 +103,17 @@ def run(a, now=datakey.now_ny) -> int:
     if a.transcribe_job and os.path.exists(a.transcribe_job):
         envs.append((f"batch job {os.path.basename(a.transcribe_job)}", job_env(a.transcribe_job)))
 
-    # nightly_installed
-    if not a.jobs_dir or not os.path.isdir(a.jobs_dir):
+    # nightly_installed (on a helper: no nightly job at all, and the on-demand batch job is there)
+    if a.role == "helper":
+        if nightly:
+            c.add("nightly_installed", False, f"{nightly[0][0]} runs nightly.sh on a helper: a helper never downloads "
+                                              "from YouTube (the login stays on the main machine); remove that job")
+        elif not a.transcribe_job or not os.path.exists(a.transcribe_job):
+            c.add("nightly_installed", False, "helper machine: its on-demand batch job is not found (--transcribe-job)")
+        else:
+            c.add("nightly_installed", True, f"helper machine: no nightly job, by design; on-demand batch job "
+                                             f"{os.path.basename(a.transcribe_job)}")
+    elif not a.jobs_dir or not os.path.isdir(a.jobs_dir):
         c.add("nightly_installed", False, "jobs folder not given or not found (--jobs-dir)")
     elif not nightly:
         c.add("nightly_installed", False, "no job runs nightly.sh")

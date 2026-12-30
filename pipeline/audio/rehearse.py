@@ -192,6 +192,8 @@ def first_night(r: Report, keep=False):
             == ("joint", "hearing", 2027), json.dumps(m.meta("janHear")))
     r.check("first_night", "the night log names the revision it runs (UNCHECKED: no revision record in scratch)",
             "revision: nightly runs UNCHECKED" in lg, lg)
+    r.check("first_night", "the batch log names the revision it runs too (the transcribe job starts it directly)",
+            "revision: run_all runs UNCHECKED" in open(os.path.join(m.s.diar, "run_all.log")).read())
     r.check("first_night", "unresolved line logged", "unresolved:" in open(os.path.join(m.s.diar, "run_all.log")).read())
     r.check("first_night", "dictionary step ran against stubs", any(c["tool"] == "gh" for c in m.s.calls()))
     try:
@@ -289,6 +291,7 @@ def export_import(r: Report):
 
     code, text = export()
     r.check("export_import", "export runs (exit 1: some finished videos are unexportable, listed)", code in (0, 1), text)
+    r.check("export_import", "the export job names the revision it runs, first", text.startswith("revision: export runs"), text[:300])
     try:
         with open(os.path.join(exports, "LATEST")) as f:
             gen = os.path.join(exports, f.read().strip())

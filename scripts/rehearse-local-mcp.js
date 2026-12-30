@@ -584,7 +584,11 @@ for (const tz of ZONES) {
       const video = await s.call("find_bill_video", { print_no: "S11" });
       check(`clock ${at}: find_bill_video S11 with no year answers for session ${session}`, !video.isError && body(video)?.session === session, video.text.slice(0, 300));
       const day = await s.call("find_video_by_date", { date: "2027-01-06", chamber: "senate", kind: "floor_session" });
-      check(`clock ${at}: find_video_by_date 2027-01-06 gives the one Senate floor session`, !day.isError && body(day)?.events?.length === 1, day.text.slice(0, 300));
+      // The tool path for machine transcripts at every rollover clock (#198 review): the answer keeps
+      // the imported machine transcript, labeled, of session year 2027, beside the official event.
+      check(`clock ${at}: find_video_by_date 2027-01-06 gives the one Senate floor session and its machine transcript (session year 2027)`,
+        !day.isError && body(day)?.events?.length === 1 && machineIds(day) === "yt:fixtureSen1" && labeled(day) &&
+        body(day)?.machine_transcripts?.[0]?.sitting?.session_year === 2027, day.text.slice(0, 300));
       const about = await s.call("about_data");
       check(`clock ${at}: about_data names generation A; the server reports version ${PKG_VERSION}`, buildIdIn(about.text) === GEN_A && s.version === PKG_VERSION, `${buildIdIn(about.text)} ${s.version}`);
       // search_bills with no year searches every session (its documented contract), whatever the clock.

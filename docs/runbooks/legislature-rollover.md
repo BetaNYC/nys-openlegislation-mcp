@@ -66,9 +66,13 @@ On each machine that runs a night job, by hand. These read settings and files; t
 nothing except the revision record when asked to write it.
 
 1. **Audio jobs**: `python3 pipeline/audio/preflight.py --transcribe-job <batch job> --jobs-dir
-   <scheduled job folder> --archive-job <archive job>` (see its header; `--role helper` on the
-   helper machine). Every line PASS, except `mirror_year`, which fails from Jan 1 until the first
-   session day of the new calendar year is archived. That one is expected.
+   <scheduled job folder> --archive-job <archive job>` (see its header). On the helper machine add
+   `--role helper`: there `nightly_installed` passes only when no job runs `nightly.sh` (a helper
+   never downloads from YouTube) and the on-demand batch job exists. Every line PASS, with one
+   expected exception: from Jan 1 until the first session day of the new calendar year is
+   archived, `mirror_year` fails with "needs <new calendar year> (expected to fail until ...)".
+   A `mirror_year` that says "cannot read" is a real failure (the share is not mounted, or the
+   job has no permission), never the January gap.
 2. **Assembly archive job**: `python3 pipeline/archive/preflight.py --job <archive job>
    --mirror <helper's copy>` (`hearing_view`, `mirror_year`, `free_space`), once the 2027 archive
    work (#196) is merged.
@@ -78,10 +82,14 @@ nothing except the revision record when asked to write it.
            --install <the jobs' script folder> --files pipeline/audio/installed-files.txt --record
 
    It prints the full revision, then PASS or FAIL per file, and exits 1 on any FAIL. `--record`
-   writes `REVISION.json` in the script folder only when every file passes. From then on each
-   night's `nightly.log` starts with `revision: nightly runs <revision>` and one line per file,
-   marked `CHANGED since the revision check` if someone edits a copy by hand. `UNCHECKED` means
-   no record was written yet. The archive job gets its own file list when #196 is merged.
+   writes `REVISION.json` in the script folder only when every file passes. Every scheduled entry
+   point then starts its own log with `revision: <job> runs <revision>` and one line per file with
+   its hash, marked `CHANGED since the revision check` if someone edits a copy by hand:
+   `nightly.log` (the nightly job), `run_all.log` (the batch, also when the transcribe or helper
+   job starts it directly) and the export job's log (`export`). `UNCHECKED` means no record was
+   written yet; the lines then list the hash of every script in the folder. `revision: FAIL
+   revision_check.py is missing` means it was not copied next to the scripts. The archive job gets
+   its own file list when #196 is merged.
 
 ## Jan 1: the rollover check (read-only)
 
@@ -119,8 +127,14 @@ year's rollover issue.
 ## Before relying on capture: two scheduled runs
 
 Capture is relied on only after **two consecutive scheduled night runs**, the second with nothing
-new, both exit 0 in `nightly.log`, and the second changed nothing (no new list entries, no new
-downloads, the 04:15 export says `nothing new`, the import says `imported 0`). The rehearsal
+new, both finished, and the second changed nothing. `nightly.sh` exits once its steps are started
+(`nightly: steps started`), so its exit code is not the night's result: the downloader and the
+batch run on in the background and each logs its own result in `nightly.log` when it ends. For
+each night, look for `download: finished` and `batch: finished` (anything else, such as "some
+videos still pending or unresolved" or "FAILED", is not a finished night), no `FAIL` line, no new
+list entries or downloads on the second night, the morning export (03:45 New York time in
+`launchd/machine-transcript-export.plist.example`; check the installed job's own time) exiting 0
+with `nothing new`, and the import saying `imported 0`. The rehearsal
 proves this offline; the real nights prove it on the machine. Over the holidays the second run is
 usually the quiet one.
 
@@ -138,7 +152,7 @@ usually the quiet one.
    link: the Senate one opens YouTube at the second the speech starts; the Assembly one gives the
    Granicus clip and its offset.
 3. **The night's records agree.** The night's `unresolved:` line in `run_all.log` lists nothing
-   failed; `unexportable.json` from the 04:15 export lists no first-session-day recording; the
+   failed; `unexportable.json` from the morning export lists no first-session-day recording; the
    import line says `rejected 0`.
 4. Joint budget hearings come later (February); they are checked the same way when they happen,
    from both chambers.
@@ -148,9 +162,13 @@ usually the quiet one.
 1. **Stop making it worse.** Do not start another import or corpus install. To pause a scheduled
    job, ask the operator: loading and unloading jobs needs their approval.
 2. **Keep the pending ids.** Nothing in this runbook deletes them. They are: each calendar year's
-   `urls.txt` (found, not yet downloaded), `discovery.json`'s `unconfirmed` list, the batch's
-   `out/unresolved.json`, and the export's `unexportable.json` and `pending` list. Copy them to a
-   dated folder outside the job folders before changing anything.
+   `urls.txt` (found, not yet downloaded), `attempts.json` (retry counts) and `unresolved.txt`
+   (left for a person), `discovery.json`'s `unconfirmed` list, the batch's `out/unresolved.json`,
+   and the export's `unexportable.json` and `pending` list. Copy them to a dated folder outside
+   the job folders before changing anything. For the bills, write down the corpus's
+   `sync_state.last_synced_at` (the nightly sync's watermark) before and after a rollback: the
+   sync reads every update after the watermark of the corpus it runs against, so after a rollback
+   the updates since the restored generation's watermark are read again.
 3. **Roll back the code/data pair** per
    [corpus-read-back-and-rollback.md](corpus-read-back-and-rollback.md): point `corpus.db` back
    at the previous generation and the previous server version together, restart, read back.
@@ -168,5 +186,7 @@ days live in `pipeline/audio/rehearse_rollover.py` (`CLOCKS`, `TERMS`) and
 `scripts/rehearse-local-mcp.js` (`CLOCKS`); add the next term there. Adding clocks or checks changes
 how many PASS lines each child rehearsal prints: update `EXPECTED_CHECKS` in
 `rehearse_rollover.py` in the same change (a child that passes with fewer checks fails on purpose).
-Missing node, better-sqlite3 or zstd fails the rehearsals and their tests; `ALLOW_MISSING_TOOLS=1`
-makes those a skip on a laptop only.
+Missing node, better-sqlite3 or zstd fails the rehearsals and their tests. `ALLOW_MISSING_TOOLS=1`
+turns those into a skip, on a laptop only, when running `python3 pipeline/audio/rehearse.py`, the
+Python tests or `npm test` on their own. `npm run rehearse:rollover` ignores it: the full rehearsal always needs
+every tool.

@@ -56,6 +56,8 @@ log "nightly start"
 # (revision_check.py, #193). "UNCHECKED" until the install is checked with --record. Never stops the job.
 if [[ -f $DIAR/revision_check.py ]]; then
   "$PY" "$DIAR/revision_check.py" stamp --install "$DIAR" --job nightly >> $LOG 2>&1 || log "revision: stamp failed"
+else
+  log "revision: FAIL revision_check.py is missing next to the scripts; the revision is unknown"
 fi
 if [[ ! -d $AUDIO ]]; then
   log "FAIL audio folder $AUDIO is missing (not mounted?); nothing run"

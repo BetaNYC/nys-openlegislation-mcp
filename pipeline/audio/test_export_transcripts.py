@@ -1251,5 +1251,20 @@ class DataKeyAgrees(unittest.TestCase):
             self.assertEqual(datakey.source_id(vid), session_clock.source_id_of(vid))
 
 
+
+class Revision(unittest.TestCase):
+    """#193: the export job (scheduled on its own) names the revision it runs, first."""
+
+    def test_main_logs_its_revision_before_anything_else(self):
+        import io
+        from contextlib import redirect_stdout
+        with Scratch() as s:
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                ex.main(["--out", os.path.join(s.root, "exports"), "--home", s.diar, "--audio", s.audio])
+        lines = buf.getvalue().splitlines()
+        self.assertTrue(lines and lines[0].startswith("revision: export runs"), lines[:3])
+        self.assertTrue(any(l.startswith("revision: export_transcripts.py ") for l in lines), lines[:12])
+
 if __name__ == "__main__":
     unittest.main()

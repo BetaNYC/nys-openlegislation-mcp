@@ -258,6 +258,19 @@ class Batch(unittest.TestCase):
         self.assertEqual(open(man).read(), first)
         self.assertEqual(os.stat(man).st_mtime_ns, mtime)
 
+    def test_the_batch_logs_the_revision_it_runs_first(self):
+        """#193: every scheduled entry point names its revision; the transcribe and helper jobs start
+        run_all.py directly, not through nightly.sh."""
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        with self.s.guard():
+            self.start()
+            run_all.main()
+        rev = [i for i, l in enumerate(self.logs) if l.startswith("revision: run_all runs")]
+        self.assertTrue(rev, self.logs[:5])
+        start = next(i for i, l in enumerate(self.logs) if l.startswith("run_all start"))
+        self.assertLess(rev[0], start)
+        self.assertTrue(any(l.startswith("revision: run_all.py ") for l in self.logs), self.logs[:8])
+
     def test_failed_retry(self):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027")
         open(os.path.join(self.out, "a.failed"), "w").write("2026-12-20 03:00:00")   # old marker

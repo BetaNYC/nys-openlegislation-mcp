@@ -424,8 +424,14 @@ takes every path as an argument and runs by hand, never in CI (see its header).
 `pipeline/common/revision_check.py` (#193) checks that the installed scripts are a reviewed
 revision: `check --repo <checkout> --rev <revision> --install <script folder> --files
 pipeline/audio/installed-files.txt [--record]` prints PASS or FAIL per file, and `--record` writes
-`REVISION.json` when all pass. `nightly.sh` starts its log with `revision: nightly runs <revision>`
-(or `UNCHECKED`) and each file's hash. Copy `revision_check.py` next to the other scripts.
+`REVISION.json` when all pass. Every scheduled entry point starts its own log with
+`revision: <job> runs <revision>` (or `UNCHECKED`) and each file's hash: `nightly.sh` in
+`nightly.log`, `run_all.py` in `run_all.log` (also when the transcribe or helper job starts it), and
+`export_transcripts.py` on its output. Copy `revision_check.py` next to the other scripts; without it
+each logs `revision: FAIL revision_check.py is missing`.
+
+`preflight.py --role helper` checks the helper the other way round: no job runs `nightly.sh` there
+(a helper never downloads from YouTube) and its on-demand batch job exists.
 
 ## Running it every night
 

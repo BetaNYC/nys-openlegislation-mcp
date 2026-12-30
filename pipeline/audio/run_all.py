@@ -83,6 +83,12 @@ import shared_state
 import titles
 import youtube_lock
 
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))   # in the repository
+try:
+    import revision_check            # copied next to the scripts on a machine (#193)
+except ImportError:
+    revision_check = None
+
 BUSY = 10
 NAMED = ".named.thr0.6.json"
 MARKERS = (".failed", ".toobig", ".delivery.json", ".manifest.json", ".tmp")   # never in a bundle
@@ -744,8 +750,18 @@ def main():
             fcntl.flock(lockf, fcntl.LOCK_UN)
 
 
+def log_revision(job):
+    """The reviewed revision this run's scripts came from, and each script's hash (#193). Logged
+    first by every entry point; never stops the job."""
+    if revision_check is None:
+        log("revision: FAIL revision_check.py is missing next to the scripts; the revision is unknown")
+        return
+    revision_check.log_stamp(job, lambda m: log(m), install=os.path.dirname(os.path.abspath(__file__)))
+
+
 def _main():
     global SH
+    log_revision("run_all")
     TRIED.clear()
     UNREADABLE.clear()
     if SEND_TO and not SHARED:

@@ -124,6 +124,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "common"))   # in the repository
 sys.path.insert(0, HERE)                                  # copied next to the scripts on a machine
 import session_clock  # noqa: E402
+try:
+    import revision_check  # noqa: E402  (#193: the export job names the revision it runs)
+except ImportError:
+    revision_check = None
 
 NY = ZoneInfo(session_clock.NY_TIME_ZONE)
 NAMED = ".named.thr0.6.json"
@@ -1132,6 +1136,10 @@ def main(argv=None) -> int:
     ap.add_argument("--rebuild-sittings", action="store_true",
                     help="rebuild sittings.json from the last readable generation (only when it is lost or broken)")
     a = ap.parse_args(argv)
+    if revision_check is None:
+        print("revision: FAIL revision_check.py is missing next to the scripts; the revision is unknown")
+    else:
+        revision_check.log_stamp("export", print, install=HERE)
     try:
         r = run(a.out, home=a.home, audio=a.audio,
                 assembly=[x for x in a.assembly.split(":") if x] if a.assembly else None, pipeline_commit=a.pipeline_commit,

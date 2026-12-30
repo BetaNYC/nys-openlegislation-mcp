@@ -17,8 +17,9 @@ tree, and prints PASS or FAIL per file and the full revision.
   python3 revision_check.py stamp --install <folder> --job <name> [<installed name> ...]
 
       For a job to call at its start: one line naming the recorded revision (or UNCHECKED), then
-      one line per file (every recorded file when none are named) with its hash and whether it
-      still matches the record. Never fails the job: exit 0 whatever it finds.
+      one line per file (when none are named: every recorded file, or with no record every *.py
+      and *.sh in the folder) with its hash and whether it still matches the record. Never fails
+      the job: exit 0 whatever it finds. Python entry points call log_stamp(job, log) instead.
 
 From Python: compare(repo, rev, install, parse_specs([...])) gives the rows; stamp(install, names,
 job) gives the lines. Standard library only. Writes nothing except REVISION.json with --record.
@@ -132,14 +133,23 @@ def read_record(install: str) -> dict | None:
         return None
 
 
+def _scripts_in(install: str) -> list[str]:
+    try:
+        return sorted(f for f in os.listdir(install)
+                      if f.endswith((".py", ".sh")) and os.path.isfile(os.path.join(install, f)))
+    except OSError:
+        return []
+
+
 def stamp(install: str, names: list[str] | None = None, job: str = "job") -> list[str]:
-    """Lines for a job's log at its start (every recorded file when names is empty). Never raises
-    for a missing file or record."""
+    """Lines for a job's log at its start. With no names: every recorded file, or with no record
+    every *.py and *.sh in the folder, so an unchecked install still logs what it runs. Never raises
+    for a missing file, folder or record."""
     rec = read_record(install)
     lines = [f"revision: {job} runs {rec['revision']}" if rec and rec.get("revision")
              else f"revision: {job} runs UNCHECKED (no revision record; run revision_check.py check --record)"]
     known = (rec or {}).get("files", {})
-    for name in names or sorted(known):
+    for name in names or sorted(known) or _scripts_in(install):
         have = sha256_file(os.path.join(install, name))
         if have is None:
             lines.append(f"revision: {name} missing")
@@ -148,6 +158,17 @@ def stamp(install: str, names: list[str] | None = None, job: str = "job") -> lis
         state = "matches" if want == have else ("not in the record" if want is None else "CHANGED since the revision check")
         lines.append(f"revision: {name} {have} {state}")
     return lines
+
+
+def log_stamp(job: str, log, install: str | None = None, names: list[str] | None = None) -> None:
+    """For a Python entry point: write the stamp lines through its own log function. install
+    defaults to the folder this module sits in (on a machine, the jobs' script folder). Never raises."""
+    try:
+        lines = stamp(install or os.path.dirname(os.path.abspath(__file__)), names, job)
+    except Exception as e:   # the stamp must never stop a job
+        lines = [f"revision: {job} runs UNCHECKED (stamp failed: {e.__class__.__name__})"]
+    for line in lines:
+        log(line)
 
 
 def _files_from(path: str) -> list[str]:

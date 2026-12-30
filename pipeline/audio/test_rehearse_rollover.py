@@ -25,6 +25,11 @@ class Expectations(unittest.TestCase):
         }
         self.assertEqual({c.at: (c.calendar_year, c.session_year) for c in rr.CLOCKS}, want)
 
+    def test_term_year_at_each_clock(self):
+        # first or second year of the term, at the instant itself (Jan 1, 2028 is the second year)
+        self.assertEqual([c.term_year for c in rr.CLOCKS], [2, 1, 1, 1, 1, 2, 2, 1])
+        self.assertIn("term_year", rr.PROBE)
+
     def test_first_session_days(self):
         # NY Constitution art. III s. 4: the first Wednesday after the first Monday in January
         self.assertEqual([(t.session_year, t.term_year, t.first_day) for t in rr.TERMS],

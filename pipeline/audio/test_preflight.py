@@ -95,6 +95,24 @@ class Preflight(unittest.TestCase):
         self.assertEqual(self.go()[1]["batch_years"], "FAIL")
         self.assertEqual(self.go("--role", "helper")[1]["batch_years"], "PASS")
 
+    def test_helper_has_no_nightly_job_and_an_on_demand_batch(self):
+        # review round 1 (#198): a helper machine runs only the on-demand batch job; it never runs
+        # nightly.sh, which downloads from YouTube (the login stays on the main machine)
+        os.rename(os.path.join(self.jobs, "nightly.plist"), os.path.join(self.s.root, "nightly.plist.moved"))
+        self.job("transcribe", {"ASSEMBLY": self.mirror, **self.folders, "SEND_TO": "main:out/", "SHARED": self.s.root})
+        code, lines, text = self.go("--role", "helper")
+        self.assertEqual(lines["nightly_installed"], "PASS", text)
+        self.assertIn("helper", text)
+        os.rename(os.path.join(self.s.root, "nightly.plist.moved"), os.path.join(self.jobs, "nightly.plist"))
+        code, lines, text = self.go("--role", "helper")
+        self.assertEqual((code, lines["nightly_installed"]), (1, "FAIL"), text)
+        self.assertIn("never downloads from YouTube", text)
+
+    def test_helper_without_its_batch_job_fails(self):
+        os.rename(os.path.join(self.jobs, "nightly.plist"), os.path.join(self.s.root, "nightly.plist.moved"))
+        code, lines, text = self.go("--role", "helper", "--transcribe-job", os.path.join(self.jobs, "missing.plist"))
+        self.assertEqual(lines["nightly_installed"], "FAIL", text)
+
     def test_long_session(self):
         self.job("transcribe", {"MAX_HOURS": "4", "ASSEMBLY": self.mirror})
         self.assertEqual(self.go()[1]["long_session"], "FAIL")

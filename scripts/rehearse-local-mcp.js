@@ -587,7 +587,7 @@ for (const tz of ZONES) {
       check(`clock ${at}: find_bill_video S11 with no year answers for session ${session}`, !video.isError && body(video)?.session === session, video.text.slice(0, 300));
       const day = await s.call("find_video_by_date", { date: "2027-01-06", chamber: "senate", kind: "floor_session" });
       check(`clock ${at}: find_video_by_date 2027-01-06 gives the one Senate floor session`, !day.isError && body(day)?.events?.length === 1, day.text.slice(0, 300));
-      const about = await s.call("about_data");
+      const about = await s.call("about_data", { topic: "all" });
       check(`clock ${at}: about_data names generation A; the server reports version ${PKG_VERSION}`, buildIdIn(about.text) === GEN_A && s.version === PKG_VERSION, `${buildIdIn(about.text)} ${s.version}`);
       // search_bills with no year searches every session (its documented contract), whatever the clock.
       const found = await s.call("search_bills", { term: "Rehearsal" });
@@ -651,7 +651,7 @@ const datesOf = (a) => (body(a)?.events ?? []).map((e) => e.date).sort();
       !mb.isError && machineIds(mb) === "yt:fixtureSen1" && labeled(mb) && links === "https://www.youtube.com/watch?v=fixtureSen1&t=14,https://www.youtube.com/watch?v=fixtureSen1&t=30", mb.text.slice(0, 400));
     const mOld = await s.call("find_bill_video", { print_no: "S11", session_year: 2025 });
     check("machine transcripts: none for the 2025 S11 (another Legislature)", !mOld.isError && machineIds(mOld) === "", mOld.text.slice(0, 200));
-    const about = await s.call("about_data");
+    const about = await s.call("about_data", { topic: "all" });
     check("about_data names generation A", buildIdIn(about.text) === GEN_A, about.text.slice(0, 300));
     const aboutMt = await s.call("about_data", { topic: "machine-transcripts" });
     check("about_data: the machine transcripts are BetaNYC's, not an official record", !aboutMt.isError && /BetaNYC produced this\. It is not an official record\./.test(aboutMt.text), aboutMt.text.slice(0, 300));
@@ -666,7 +666,7 @@ const BUILD_DAY_B = "2029-01-03T12:00:00-05:00";
 const before = await startServer({ frozen: BUILD_DAY_B, tz: "UTC" });
 /** The server started before the attempts: still generation A, and its database already open. */
 async function stillA(label) {
-  const about = await before.call("about_data");
+  const about = await before.call("about_data", { topic: "all" });
   const bill = await before.call("get_bill", { print_no: "S11", session_year: 2027 });
   const s12 = await before.call("get_bill", { print_no: "S12", session_year: 2027 });
   const day = await before.call("find_video_by_date", { date: "2027-01-06", chamber: "senate", kind: "floor_session" });
@@ -737,7 +737,7 @@ check("promote: a good generation B installs", r.status === 0 && GEN_B !== GEN_A
 {
   const s = await startServer({ frozen: BUILD_DAY_B, tz: "UTC" });
   try {
-    const about = await s.call("about_data");
+    const about = await s.call("about_data", { topic: "all" });
     const neu = await s.call("get_bill", { print_no: "S12", session_year: 2027 });
     const old = await s.call("get_bill", { print_no: "S11", session_year: 2025 });
     const mtB = await s.call("find_video_by_date", { date: "2027-01-07", chamber: "senate" });
@@ -760,7 +760,7 @@ check("rollback: the runbook's swap command points corpus.db back at generation 
 {
   const s = await startServer({ frozen: BUILD_DAY_B, tz: "UTC" });
   try {
-    const about = await s.call("about_data");
+    const about = await s.call("about_data", { topic: "all" });
     const old = await s.call("get_bill", { print_no: "S11", session_year: 2025 });
     const gone = await s.call("get_bill", { print_no: "S12", session_year: 2027 });
     const mtGone = await s.call("find_video_by_date", { date: "2027-01-07", chamber: "senate" });

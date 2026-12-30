@@ -332,7 +332,7 @@ test("find_video_by_date says when the Assembly sources are not on this server",
 });
 
 test("about_data never says a part the local copy lacks is downloaded when first asked", { skip }, async () => {
-  const r = await callTool(null, "about_data", {});
+  const r = await callTool(null, "about_data", { topic: "all" });
   const all = text(r);
   assert.doesNotMatch(all, /downloads this data when first asked/);
   const sources = r.structuredContent.sources;

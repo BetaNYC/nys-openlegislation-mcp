@@ -52,7 +52,8 @@ test("every tool is annotated: read-only, with openWorldHint and a title", () =>
 // rounded up to the next 100.
 // 2026-12-23: +400 for get_agenda's committee and offset and get_calendar's section and offset
 // (bench loop 1): 363 characters, rounded up to the next 100.
-const BUDGET_CHARS = 37_300;
+// Shared module 1.7.0 says how to get the short and the full answers (about 250 characters).
+const BUDGET_CHARS = 37_700;
 
 test("tool definitions plus server instructions stay within the size budget", () => {
   const size = toolListSize(TOOLS, SERVER_INSTRUCTIONS);

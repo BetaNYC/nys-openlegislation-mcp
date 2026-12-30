@@ -1,7 +1,8 @@
 """Overnight batch: local words + voiceprints + names for every downloaded Senate video.
 Order: floor sessions (2026, then 2025), then committees, then hearings/other. Newest first.
 Skips videos already named. Loops until the downloads finish and nothing is left.
-Output per video: out/<id>.named.thr0.6.json. Log: run_all.log."""
+Then checks guest names against official lists (verify_guests.py).
+Output per video: out/<id>.named.thr0.6.json and out/<id>.guests.json. Log: run_all.log."""
 import glob, json, os, re, subprocess, time
 
 H = os.path.expanduser("~/senate-diarize")
@@ -52,7 +53,16 @@ def downloads_running():
     return subprocess.run(["pgrep", "-f", "yt-dlp -a urls.txt|download_retry"], capture_output=True).returncode == 0
 
 
+def verify_missing():
+    """Run the guest-name check for every named video that does not have one yet. Cheap: seconds each."""
+    for f in sorted(glob.glob(f"{H}/out/*.named.thr0.6.json")):
+        vid = os.path.basename(f)[: -len(".named.thr0.6.json")]
+        if not os.path.exists(f"{H}/out/{vid}.guests.json"):
+            run([PY, "verify_guests.py", vid], vid, "guests")
+
+
 while True:
+    verify_missing()
     q = queue()
     if not q:
         if not downloads_running():

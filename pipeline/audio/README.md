@@ -1,6 +1,6 @@
 # Senate video audio: download, transcribe, name the speakers
 
-Report generated 2026-12-18. Last revised 2026-12-18.
+Report generated 2026-12-18. Last revised 2026-12-18 (guest-name check added).
 
 A batch job that runs **outside** the MCP server. It downloads NY State Senate YouTube
 audio, writes a local transcript with word times, groups the voices, and puts names on
@@ -8,6 +8,7 @@ them. The MCP server will only read its output (a later PR). Part of #153; this 
 groundwork for #155 step 2 (video times for each floor-transcript moment).
 
 These are the working scripts as they ran on 2026-12-18, saved here so nothing is lost.
+Machine names and the cookie file path come from environment settings (see each script's header).
 They still use fixed home-folder paths (`~/senate-audio`, `~/senate-diarize`) and are not
 packaged or tested in CI yet. Nothing here is in the npm package.
 
@@ -25,7 +26,8 @@ meetings have no transcript at all. Local transcription gives both.
 | 2. Words | `asr.py` | mlx-whisper `whisper-large-v3-turbo` on the Apple GPU, word timestamps |
 | 3. Voiceprints | `embed_sentences.py` | one TitaNet voiceprint per spoken sentence (sherpa-onnx) |
 | 4. Names | `name.py` | groups voices, then names them from (a) cues like "Thank you, Senator X", (b) the official floor transcript, aligned word by word, (c) a voiceprint library |
-| Batch | `run_all.py` | runs 2-4 on every downloaded video: floor sessions first, newest first; uses the floor transcript when one exists for that date |
+| 5. Guest names | `verify_guests.py` | checks each guest name (nominee, witness) against official lists; keeps the official spelling and its page and line, or marks the name unverified |
+| Batch | `run_all.py` | runs 2-5 on every downloaded video: floor sessions first, newest first; uses the floor transcript when one exists for that date |
 | Optional | `transcribe.sh` | sends audio to Deepgram Nova-3 (paid). Kept for rush jobs only; reads the key from a mode-600 header file, never the command line |
 | Kept for comparison | `diarize.py` | pyannote-segmentation variant; not used |
 
@@ -44,16 +46,41 @@ Licenses: mlx-whisper (MIT), sherpa-onnx (Apache-2.0), TitaNet (CC-BY-4.0, credi
 - Our words line up with the stenographer's text at about 98%, so every page:line of a
   floor transcript gets a video time with no captions and no YouTube key.
 - Speed on an Apple M4 (24 GB): about 6 minutes per hour of audio.
-- Guest names (nominees, witnesses) come from Whisper's spelling. Check them against the
-  committee agenda before showing them anywhere.
+- Guest names (nominees, witnesses) come from Whisper's spelling, so step 5 checks them.
+
+## Guest names: checked against official lists
+
+`name.py` names people who are not senators from what the chair says ("next is Judge X"),
+spelled the way Whisper heard it. `verify_guests.py` then looks for each one in:
+
+- **Floor transcripts**, from the video's date to 14 days later. The Senate reads every
+  nomination out: "Sarika Kapoor, of Nassau County". (`work/steno/steno_<date>.txt`)
+- **Public hearing transcripts** from the same date. Each speaker is labeled:
+  "GABRIEL O'MALLEY:". (`work/hearings/hearing_<date>__<name>.txt`, exported from the
+  Open Legislation hearing transcripts)
+
+A name is verified only when exactly one official name fits: last names alike in spelling
+or sound (Soundex), and first names alike too. Otherwise it stays unverified with the
+reason. Budget hearings label people by job and last name only ("DOL Commissioner
+Reardon"), so those stay unverified: a last name alone could be someone else.
+
+Judiciary committee, 06/03/2026: 14 of 14 guest names verified against the 06/04 floor
+transcript. Examples: "Surika Kapoor" is Sarika Kapoor (page 7504, line 19); "Joseph
+Recy" is Joseph Risi (7503:19); "Danielle Eady" is Danielle Eaddy (7504:25).
+
+Committee meetings with no nominations and no transcript have no official list yet, so
+their guests stay unverified. The MCP should show only verified guest names; the rest as
+"Witness" or "Nominee". Tests: `python3 pipeline/audio/test_verify_guests.py`.
 
 ## Output
 
 Per video: `out/<id>.asr.json` (words), `out/<id>.titanetsent.*` (voiceprints),
-`out/<id>.named.thr0.6.json` (named speaker turns). Planned table for the MCP:
+`out/<id>.named.thr0.6.json` (named speaker turns; each turn has `name_source`: `cue` or
+`voiceprint`), `out/<id>.guests.json` (guest names: heard, official, source, page, line,
+verified). Planned table for the MCP:
 `video_turns(video_id, start_s, end_s, name, name_source, confidence, text)`.
 
 ## Open decisions
 
-- May guest names appear in MCP results, or only senators?
+- Plan (2026-12-18, to confirm when the MCP read side is built): show guest names only when verified (step 5).
 - Paths, packaging and tests before this becomes a scheduled job.

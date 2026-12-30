@@ -319,9 +319,11 @@ if A.use_lib:
 # ---------- output ----------
 named_turns = []
 for t in turns:
-    nm = cue_name.get(t["c"])
-    if A.use_lib and not nm: nm = lib_name.get(t["c"])
-    named_turns.append({"s": round(t["s"], 1), "e": round(t["e"], 1), "voice": t["c"], "name": nm, "text": t["text"]})
+    nm = cue_name.get(t["c"]); src = "cue" if nm else None
+    if A.use_lib and not nm:
+        nm = lib_name.get(t["c"]); src = "voiceprint" if nm else None
+    # GUEST names are heard, not checked: verify_guests.py checks them against official lists
+    named_turns.append({"s": round(t["s"], 1), "e": round(t["e"], 1), "voice": t["c"], "name": nm, "name_source": src, "text": t["text"]})
 json.dump({"result": res, "turns": named_turns}, open(f"{H}/out/{A.id}.named.thr{A.thr}.json", "w"), indent=0)
 res["cue_names_big_clusters"] = {str(c): [cue_name.get(c), round(d)] for c, d in sorted(dur.items(), key=lambda x: -x[1]) if d > 15}
 print(json.dumps(res, indent=1 if not A.quiet else None))

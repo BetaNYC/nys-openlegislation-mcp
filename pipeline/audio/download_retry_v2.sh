@@ -1,8 +1,9 @@
 #!/bin/zsh
-# home-hearth: missing 2026 Senate audio, no login. Paced like Yoda's plex-dl:
-# one video at a time, random 5-10 min gap, stop at the first bot check and back off
+# Transcription machine: download missing 2026 Senate audio, no login.
+# One video at a time, random 5-10 min gap, stop at the first bot check and back off
 # (2h, 4h, 8h, 12h), never push the rest of the list into an active block.
-# The office Mac does 2025 (different internet address, BetaNYC cookie file).
+# A second machine can do 2025 with get_2025.sh (different internet address).
+# YTDLP: path to yt-dlp (default: yt-dlp on PATH).
 set -u
 cd ~/senate-audio/2026
 backoff=(7200 14400 28800 43200)
@@ -15,7 +16,7 @@ while true; do
     grep -q " $id\$" done.txt 2>/dev/null && continue
     grep -q "^$id\$" skip.txt 2>/dev/null && continue
     echo "$(date +%F\ %T) get $id"
-    /opt/homebrew/bin/yt-dlp -f "bestaudio[ext=m4a]/bestaudio" --download-archive done.txt \
+    "${YTDLP:-yt-dlp}" -f "bestaudio[ext=m4a]/bestaudio" --download-archive done.txt \
       --no-overwrites -o "%(id)s.%(ext)s" --write-info-json "$url" > last.log 2>&1
     if grep -q -E "not a bot|Sign in to confirm|HTTP Error 429" last.log; then
       blocked=1; break

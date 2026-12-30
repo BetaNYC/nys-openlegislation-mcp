@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Senate YouTube audio, transcribe it locally (mlx-whisper), group voices (TitaNet via
   sherpa-onnx) and name speakers from cues, the official floor transcript and a voiceprint
   library. Runs outside the server; not in the npm package. Saved as they ran on 2026-12-18.
+- **`pipeline/audio/verify_guests.py`: guest names checked against official lists** (#172).
+  Nominee and witness names heard in committee video are matched to the floor transcript's
+  nomination list and to public hearing speaker labels, by spelling and sound. A match keeps
+  the official spelling with its page and line; anything else stays unverified. Each named
+  turn now also says where its name came from (`name_source`). Tests in
+  `test_verify_guests.py`.
 
 ### Fixed
 

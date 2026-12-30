@@ -35,7 +35,7 @@ const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 const NAMES = TOOLS.map((t) => t.name);
 
 const ask = async (args, ctx = { hasKey: true, hasCorpus: true }) => {
-  const res = await betanycTools(ctx).callAsync("about_data", args);
+  const res = await betanycTools(ctx).callAsync("about_data", { topic: "all", ...args });
   return { res, body: res.structuredContent, text: res.content[0].text };
 };
 const one = (body, topic) => body.sources.find((s) => s.topic === topic);
@@ -184,7 +184,7 @@ test("about_data over stdio, with no key: live is not available, the copy gives 
     assert.match(listed.description, /Topics on this server: live, corpus, districts, lobbying, nyassembly, assembly-transcripts, assembly-site/);
     assert.match(client.getInstructions() ?? "", /call about_data/);
 
-    const r = await client.callTool({ name: "about_data", arguments: {} });
+    const r = await client.callTool({ name: "about_data", arguments: { topic: "all" } });
     const live = r.structuredContent.sources.find((s) => s.topic === "live");
     const corpus = r.structuredContent.sources.find((s) => s.topic === "corpus");
     assert.equal(live.as_of_status, "unavailable");

@@ -160,7 +160,7 @@ test("about_data: the machine transcripts are a source of their own, not officia
   assert.match(t, /machine transcript/i);
   assert.match(t, /BetaNYC produced this\. It is not an official record\./);
   assert.match(t, /2026-12-20T03:00:00-05:00/);
-  const all = await callTool(null, "about_data", {});
+  const all = await callTool(null, "about_data", { topic: "all" });
   assert.match(text(all), /machine-transcripts|Machine transcripts/);
 });
 

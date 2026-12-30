@@ -204,7 +204,7 @@ test("#152 trimBill leaves a record with no lists as it was", () => {
 // ─── #151 ────────────────────────────────────────────────────────────────────
 
 const about = async (key = null) => {
-  const r = await callTool(key, "about_data", {});
+  const r = await callTool(key, "about_data", { topic: "all" });
   assert.doesNotMatch(text(r), /when first asked/);
   return { r, of: (t) => r.structuredContent.sources.find((s) => s.topic === t) };
 };

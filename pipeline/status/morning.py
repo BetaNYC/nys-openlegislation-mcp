@@ -481,6 +481,7 @@ COPY = (        # assembly_fetch.py's result line
 # An earlier batch still held the lock. It looks for new videos before each one it starts, so it takes
 # tonight's too. What counts is how THAT batch ends: its line comes after this one.
 BATCH_SHARED = "batch: already running; not started"
+BATCH_STOPPED, BATCH_DONE = "stopped (STOP file)", "all done"     # run_all.py's own last line in run_all.log
 START, STEPS, DUP = ("nightly start", "nightly: steps started",
                      "nightly: another nightly run is in discovery; this one stops (nothing started)")
 
@@ -490,6 +491,19 @@ def classify(text, table):
         if pat.fullmatch(text):
             return status
     return None
+
+
+def stopped_early(r, log, zone) -> bool:
+    """run_all.py exits 0 both when its queue is empty ("all done") and when a STOP file ended it:
+    did the last batch to end since this run started end on a STOP file?"""
+    try:
+        lines = read_text(log).splitlines() if log else []
+    except (OSError, UnicodeDecodeError):
+        return False                              # the batch log is the Transcription job's to report
+    ends = [m.groups() for m in map(LOG_LINE.match, lines)
+            if m and m.group(2).rstrip() in (BATCH_STOPPED, BATCH_DONE)]
+    ends = [msg.rstrip() for t, msg in r.series("batch log", ends, zone) if t >= r.last]
+    return bool(ends) and ends[-1] == BATCH_STOPPED
 
 
 def senate_nightly(job, now, zone, start) -> Result:
@@ -562,8 +576,9 @@ def senate_nightly(job, now, zone, start) -> Result:
     for step, table in (("download", DOWNLOAD), ("batch", BATCH)):
         lines = [m for m in own if m.startswith(f"{step}:")]
         if BATCH_SHARED in lines:
-            r.notes.append("an earlier batch took tonight's videos")
-            lines = lines[lines.index(BATCH_SHARED) + 1:]     # none yet: still running, or gone (below)
+            r.notes.append("an earlier batch was still running at the start")
+            while BATCH_SHARED in lines:                      # two launches can both find it running
+                lines = lines[lines.index(BATCH_SHARED) + 1:]     # none left: still running, or gone (below)
         if not lines:
             continue
         line = lines[0]
@@ -573,6 +588,8 @@ def senate_nightly(job, now, zone, start) -> Result:
             r.flag("FAIL", f"{step} end line not understood (cut short?)")
         elif status != "OK":
             r.flag(status, line)
+    if classify(ends.get("batch", "")[6:].strip(), BATCH) == "OK" and stopped_early(r, job.get("batch_log"), zone):
+        r.flag("WARN", "batch: stopped early by a STOP file; videos may be left for the next run")
     pending = []
 
     def sign_of_life(step, log):

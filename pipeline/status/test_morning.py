@@ -1073,7 +1073,7 @@ class ReviewRound3(Base):
         code, lines = self.report()
         l = self.line(lines, "Senate nightly")
         self.assertTrue(l.startswith("OK"), l)
-        self.assertIn("an earlier batch took tonight's videos", l)
+        self.assertIn("an earlier batch was still running at the start", l)
 
     def test_earlier_batch_that_failed_or_is_cut_short_is_a_failure(self):
         for end in ("2027-01-07 04:54:47 batch: FAILED (exit 1)", "2027-01-07 04:54:47 batch: fini"):
@@ -1097,6 +1097,25 @@ class ReviewRound3(Base):
             l = self.line(lines, "Senate nightly")
             self.assertFalse(l.startswith("FAIL"), l)
             self.assertIn("batch still running", l)
+
+    def test_two_launches_that_both_find_the_batch_running_are_ok(self):
+        self.shared_night("2027-01-06 21:06:00 batch: already running; not started",
+                          "2027-01-07 04:54:47 batch: finished (see the unresolved line in run_all.log)")
+        code, lines = self.report()
+        self.assertTrue(self.line(lines, "Senate nightly").startswith("OK"), lines)
+
+    def test_batch_ended_by_a_stop_file_is_a_warning(self):
+        end = "2027-01-07 04:54:47 batch: finished (see the unresolved line in run_all.log)"
+        stop, done = "stopped (STOP file)", "all done"
+        for log_lines, status in (((stop,), "WARN"), ((stop, done), "OK"), ((done,), "OK")):
+            self.shared_night(end)
+            log = self.write(os.path.join(self.s.diar, "run_all.log"), "2027-01-05 23:00:00 stopped (STOP file)\n"
+                             + "".join(f"2027-01-07 04:{50 + n}:00 {m}\n" for n, m in enumerate(log_lines)),
+                             mtime="2027-01-07T04:54:47-05:00")
+            code, lines = self.report(self.job("Senate nightly", batch_log=log))
+            l = self.line(lines, "Senate nightly")
+            self.assertTrue(l.startswith(status), (log_lines, l))
+            self.good_night()
 
     def test_batch_end_before_the_skip_line_does_not_count(self):
         log = self.read_log()

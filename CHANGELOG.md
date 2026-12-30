@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Moves to BetaNYC's shared module 1.7.0.
+Moves to BetaNYC's shared module 1.8.0.
 
 ### Changed in the answers
 

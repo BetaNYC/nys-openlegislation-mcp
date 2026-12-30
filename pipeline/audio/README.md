@@ -614,4 +614,5 @@ verified) and, for floor sessions, `out/<id>.dict.json` (dictionary candidates).
 
 - Plan (2026-12-18, to confirm when the MCP read side is built): show guest names only when verified (step 5).
 - Packaging, and running these tests in CI.
-- Long videos on a 16 GB machine (cut into pieces, #195) are not built yet.
+- Long videos on a 16 GB machine are cut into pieces (`LONG_AUDIO=pieces`, #195). Hearings of up to 8.4 hours have
+  run; a ten-hour one has not yet.

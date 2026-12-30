@@ -41,7 +41,9 @@ for s in sents:
     a, b = s[0]["s"], s[-1]["e"]
     if b - a < 1.0:   # pad very short sentences to 1 s
         m = (a + b) / 2; a, b = max(0, m - 0.5), m + 0.5
-    st = ex.create_stream(); st.accept_waveform(sr, piece(a, b)); st.input_finished()
+    # one word can be longer than a sentence (an [unclear] marker over a whole piece): never read more
+    # than 12 s of sound for one voiceprint (#246)
+    st = ex.create_stream(); st.accept_waveform(sr, piece(a, min(b, a + 12))); st.input_finished()
     vecs.append(np.array(ex.compute(st), dtype=np.float32)); wins.append([round(a, 2), round(b, 2), 0])
 V = np.stack(vecs); V /= np.linalg.norm(V, axis=1, keepdims=True)
 json.dump({"id": vid, "emb": emb + "sent", "audio_min": round(n_frames/sr/60, 1), "seg_seconds": 0,

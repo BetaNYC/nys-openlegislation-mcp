@@ -100,6 +100,10 @@ class Preflight(unittest.TestCase):
         self.assertEqual(self.go()[1]["long_session"], "FAIL")
         self.job("transcribe", {"MAX_HOURS": "4", "LONG_BACKLOG": "/shared/long.txt", "ASSEMBLY": self.mirror})
         self.assertEqual(self.go()[1]["long_session"], "PASS")
+        # #246: a piece setting that is not a plain number sends a long video through one pass
+        for bad in ({"PIECE_MINUTES": "nan"}, {"PIECE_MINUTES": "1e307"}, {"OVERLAP_SECONDS": "3600"}):
+            self.job("transcribe", {"LONG_AUDIO": "pieces", "ASSEMBLY": self.mirror} | bad)
+            self.assertEqual(self.go()[1]["long_session"], "FAIL", bad)
         # L7: with LONG_AUDIO=pieces the batch cuts long videos into pieces, so MAX_HOURS hides nothing
         self.job("transcribe", {"MAX_HOURS": "4", "LONG_AUDIO": "pieces", "ASSEMBLY": self.mirror})
         code, lines, text = self.go()

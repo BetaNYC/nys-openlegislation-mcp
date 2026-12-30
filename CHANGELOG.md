@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Long videos cut into 30-minute pieces join up correctly.** Where two pieces heard the same words
+  differently, the join could mix the two ("I cannot vote" could lose its "cannot"), swap words, or keep
+  made-up text over clear speech. It now keeps one piece's reading whole, the clearer one, in spoken order. A
+  repeated-phrase error counts as fixed only when real words replace it, and what is still missing is marked
+  `[unclear]`. A piece with sound but no words is tried again, then marked, never skipped silently. In the
+  repository's scripts only, not the package.
 - **The morning check no longer calls a night failed when an earlier transcription batch did the work.** A batch
   still running at the nightly's start takes the new videos too. The check now looks at how that batch ended: OK if
   it finished, still running if it holds its lock, a failure if it failed or ended with no end line. A batch

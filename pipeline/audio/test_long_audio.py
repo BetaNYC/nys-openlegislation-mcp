@@ -4,6 +4,7 @@ the number k, and "hears" one word per second, the word being k. So a joined mac
 right only if every second's word comes back once, in order, at its absolute time.
 Run: python3 pipeline/audio/test_long_audio.py"""
 import json
+import math
 import os
 import struct
 import subprocess
@@ -249,7 +250,8 @@ class GarbledPieceStart(unittest.TestCase):
         b = [{"s": 100.2 - self.o, "e": 100.4 - self.o, "w": "I", "p": 0.99},
              {"s": 100.5 - self.o, "e": 101.0 - self.o, "w": "don't", "p": 0.02},
              {"s": 101.1 - self.o, "e": 101.5 - self.o, "w": "agree", "p": 0.99}]
-        self.assertEqual([w["w"] for w in pieces.merge(self.pp, [a, b])], ["I", "don't", "agree"])
+        # #246: one whole reading, the clearer one ("do not"); a mix or "I agree" must never come out
+        self.assertEqual([w["w"] for w in pieces.merge(self.pp, [a, b])], ["I", "do", "not", "agree"])
 
     def test_copy_just_past_the_shared_audio_is_kept_once(self):
         # review round 1 MED: piece 0 timed a word 114.6-115.0, piece 1 115.0-115.4; the shared audio
@@ -279,15 +281,14 @@ class GarbledPieceStart(unittest.TestCase):
 
     def test_doubtful_word_in_a_gap_needs_a_kept_replacement(self):
         # review round 2 HIGH: piece 1 has a gap after "I", but piece 0's "do not" falls before it, so
-        # nothing replaces "don't": it must stay ("I agree" must never come out)
+        # "don't" may only go if "do not" stays, whole ("I agree" must never come out)
         A = lambda s, e, w: {"s": s, "e": e, "w": w, "p": 0.99}
         a = [A(100.0, 100.2, "I"), A(100.2, 100.4, "do"), A(100.4, 100.6, "not"), A(102.8, 103.0, "agree")]
         b = [dict(A(100.0, 100.6, "I")), {"s": 100.6, "e": 101.0, "w": "don't", "p": 0.02}, A(102.8, 103.0, "agree")]
         for w in b:
             w["s"], w["e"] = w["s"] - self.o, w["e"] - self.o
         got = [w["w"] for w in pieces.merge(self.pp, [a, b])]
-        self.assertIn("don't", got)
-        self.assertEqual(got[-1], "agree")
+        self.assertEqual(got, ["I", "do", "not", "agree"])
 
     def test_doubtful_copy_outside_a_gap_keeps_word_order(self):
         # review round 2 MED: both heard "we can go"; only piece 1's "can" is doubtful, and piece 1 has
@@ -353,6 +354,14 @@ class LoopDetector(unittest.TestCase):
             t = 2.2 + k * 0.3
             ph += [W(t, t + 0.12, "the"), W(t + 0.15, t + 0.27, "budget,")]
         self.assert_junk(speech(0, 2, "a") + ph, [(4, 28)])
+
+    def test_long_phrase_and_bare_dots(self):
+        # real loops from saved pieces: a six-word phrase 22 times in 14 s, and 209 dots in 24 s
+        phrase = "The Clerk will record the vote.".split()
+        self.assert_junk([W(k * 0.106, k * 0.106 + 0.1, phrase[k % 6]) for k in range(132)], [(0, 132)])
+        self.assert_junk([W(k * 0.115, k * 0.115 + 0.1, ".") for k in range(209)], [(0, 209)])
+        # said ten times at a speaking pace, it is speech
+        self.assert_junk([W(k * 0.4, k * 0.4 + 0.3, phrase[k % 6]) for k in range(60)], [])
 
     def test_absurd_tokens(self):
         ws = [W(0, 0.3, "And"), W(0.3, 1.7, "And\u032fS" + "I" * 220), W(1.7, 1.9, "of"),
@@ -480,6 +489,14 @@ class LoopsAtCuts(unittest.TestCase):
         words = [w["w"] for w in got]
         self.assertEqual(words[:len(a)], [w["w"] for w in a])
 
+    def test_the_ragged_ends_of_a_loop_go_with_it(self):
+        # a real loop: "the of the speed of the speed of ..." with uneven ends
+        words = "the of the of the".split() + "the speed of".split() * 20 + "the speed the speed".split()
+        b = [W(86 + k * 0.1, 86.08 + k * 0.1, w) for k, w in enumerate(words)] + speech(97, 130, "b")
+        got = [w["w"] for w in pieces.merge(self.pp, [[], self.rel(b, self.o)])]
+        self.assertEqual(got[0], pieces.GAP_WORD)
+        self.assertFalse({"the", "speed", "of"} & set(got))
+
     def test_both_pieces_looping_make_one_gap(self):
         a = speech(70, 98, "a") + loop(98.2, n=40, rate=12.0)            # 98.2-101.5
         b = loop(99, n=30, rate=12.0) + speech(103, 130, "b")            # 99-101.5
@@ -600,6 +617,62 @@ class LoopRetry(unittest.TestCase):
                                           lambda m: None)
         self.assertEqual([w["w"] for w in got], ["Senator", "Smith", "the", "chair", "no", "votes"])
         self.assertEqual(record[0]["fixed"], 7.0)
+
+    def retry(self, heard):
+        """One loop at 1-3 s of a piece, between "Smith" and "votes"; heard: the retry's words (piece times)."""
+        p = {"i": 1, "start": 55.0, "end": 125.0, "keep_from": 60.0, "keep_to": 120.0}
+        words = [W(0.5, 0.9, "Smith")] + loop(1.0, n=24, rate=12.0) + [W(3.2, 3.6, "votes")]
+        fake = lambda path: [W(s + 6.0, e + 6.0, w) for s, e, w in heard]
+        got, rec = pieces._retry_loops(self.wav, 150.0, p, words, fake, os.path.join(self.t.name, "r.wav"),
+                                       lambda m: None)
+        return got, rec[0]["fixed"]
+
+    def test_a_retry_with_only_a_neighbor_s_copy_is_no_fix(self):
+        # #246 HIGH: the retry hears only "Smith" again, late: the loop must not vanish as "fixed"
+        got, fixed = self.retry([(1.0, 1.3, "Smith")])
+        self.assertIsNone(fixed)
+        self.assertEqual(sum(w["w"] == "roof" for w in got), 24)       # merge() turns it into a marker
+
+    def test_two_copies_of_a_neighbor_are_no_replacement(self):
+        # review 3 MED: "do do vote", counted as fixed
+        got, fixed = self.retry([(1.0, 1.2, "Smith"), (1.2, 1.4, "Smith")])
+        self.assertIsNone(fixed)
+        self.assertEqual([w["w"] for w in got].count("Smith"), 1)
+
+    def test_loop_retry_stays_inside_the_piece(self):
+        p = {"i": 0, "start": 0.0, "end": 65.0, "keep_from": 0.0, "keep_to": 60.0}
+        got, _ = pieces._retry_loops(self.wav, 150.0, p, loop(64.0, n=12), lambda path: [W(7.7, 8.2, "yes")],
+                                     os.path.join(self.t.name, "r.wav"), lambda m: None)
+        self.assertLessEqual(max(w["e"] for w in got), 65.0)
+
+    def test_another_form_of_a_neighbor_is_no_replacement(self):
+        p = {"i": 1, "start": 55.0, "end": 125.0, "keep_from": 60.0, "keep_to": 120.0}
+        words = [W(0.5, 0.9, "program")] + loop(1.0, n=24, rate=12.0) + [W(3.2, 3.6, "votes")]
+        got, rec = pieces._retry_loops(self.wav, 150.0, p, words, lambda path: [W(7.0, 7.3, "programs")],
+                                       os.path.join(self.t.name, "r.wav"), lambda m: None)
+        self.assertIsNone(rec[0]["fixed"])
+        self.assertNotIn("programs", [w["w"] for w in got])
+
+    def test_a_retry_that_fills_part_of_a_loop_marks_the_rest(self):
+        words = loop(20.0, n=240, rate=12.0)                           # 20-40 s
+        p = {"i": 0, "start": 0.0, "end": 60.0, "keep_from": 0.0, "keep_to": 60.0}
+        fake = lambda path: [W(8.0, 8.4, "yes")]                       # one word at 21 s
+        got, rec = pieces._retry_loops(self.wav, 150.0, p, words, fake, os.path.join(self.t.name, "r.wav"),
+                                       lambda m: None)
+        self.assertEqual(rec[0]["fixed"], 7.0)
+        out = pieces.merge(pieces.plan(60, 100, 10), [got])
+        self.assertEqual([w["w"] for w in out], [pieces.GAP_WORD, "yes", pieces.GAP_WORD])
+        self.assertAlmostEqual(out[-1]["e"], 40.0, delta=0.2)
+
+    def test_short_holes_around_one_replacement_word_are_marked(self):
+        # review MED: 3.6 of 3.8 s of loop were still missing, and nothing said so
+        p = {"i": 0, "start": 0.0, "end": 60.0, "keep_from": 0.0, "keep_to": 60.0}
+        words = [W(0.7, 0.9, "Smith")] + [W(1 + k * 0.1, 1.1 + k * 0.1, "roof") for k in range(38)] + [W(4.9, 5.1, "votes")]
+        fake = lambda path: [W(2.8, 3.0, "yes")]                       # the clip starts at 0 (1 - 7 s is before it)
+        got, _ = pieces._retry_loops(self.wav, 150.0, p, words, fake, os.path.join(self.t.name, "r.wav"),
+                                     lambda m: None)
+        out = [w["w"] for w in pieces.merge(pieces.plan(60, 100, 10), [got])]
+        self.assertEqual(out, ["Smith", pieces.GAP_WORD, "yes", pieces.GAP_WORD, "votes"])
 
     def test_a_loop_that_stays_a_loop_is_a_visible_gap(self):
         words, info = self.go(self.fake(set(range(57, 72)), always=True))
@@ -800,6 +873,168 @@ class MergeAtCuts(unittest.TestCase):
                 bad.append(case)
         self.assertEqual(bad, [], f"{len(bad)} of 3000 cases lost or doubled a word")
 
+    def test_word_order_holds_fuzz(self):
+        # #246: the join sorted by time, so two clocks a little apart swapped words (190 of 3000 cases)
+        import random
+        rng = random.Random(20261230)
+        bad = []
+        for case in range(3000):
+            pp, heard, expect = self.fuzz_case(rng)
+            got = pieces.merge(pp, heard)
+            if [w["id"] for w in got] != expect or any(y["s"] < x["s"] for x, y in zip(got, got[1:])):
+                bad.append(case)
+        self.assertEqual(bad, [], f"{len(bad)} of 3000 cases changed the word order")
+
+    def test_order_across_two_close_cuts(self):
+        import random
+        rng = random.Random(7)
+        for case in range(300):
+            pp = pieces.plan(130, 40, 30)
+            truth, t = [], 0.5
+            while t < 129:
+                truth.append({"w": f"w{len(truth)}", "s": t, "e": t + 0.25, "p": 0.9})
+                t += rng.uniform(0.3, 0.6)
+            heard = []
+            for p in pp:
+                off = rng.uniform(-0.3, 0.3)
+                heard.append([dict(w, s=w["s"] + off - p["start"], e=w["e"] + off - p["start"]) for w in truth
+                              if w["s"] >= p["start"] and w["e"] <= p["end"]])
+            self.assertEqual([w["w"] for w in pieces.merge(pp, heard)], [w["w"] for w in truth], case)
+
+    def two(self, a, b, p=0.95, q=0.95):
+        pp = pieces.plan(200, 100, 20)
+        o = pp[1]["start"]
+        mk = lambda ws, off, pr: [{"s": s - off, "e": e - off, "w": w, "p": pr} for s, e, w in ws]
+        return [w["w"] for w in pieces.merge(pp, [mk(a, 0, p), mk(b, o, q)])]
+
+    def test_one_reading_of_cannot(self):
+        # #246 HIGH: "cannot" in one piece, "can not" in the other: never "I vote", never both forms
+        one = [(0.0, 0.2, "I"), (0.3, 0.8, "cannot"), (0.9, 1.3, "vote")]
+        two = [(0.0, 0.2, "I"), (0.3, 0.5, "can"), (0.55, 0.8, "not"), (0.9, 1.3, "vote")]
+        texts = {("I", "cannot", "vote"), ("I", "can", "not", "vote")}
+        for step in range(-20, 21):                     # slide the phrase over the cut at 100 s
+            for drift in (-0.3, 0.0, 0.3):
+                at = lambda ws, d: [(100 + s + d + step * 0.1, 100 + e + d + step * 0.1, w) for s, e, w in ws]
+                for x, y in ((one, two), (two, one)):
+                    self.assertIn(tuple(self.two(at(x, 0), at(y, drift))), texts, (step, drift))
+
+    def test_would_not_against_wouldn_t(self):
+        # review HIGH: "would" paired with "wouldn't" and the "not" was lost: "I would vote"
+        a = [(99, 99.2, "I"), (99.6, 99.8, "would"), (100, 100.2, "not"), (100.4, 100.6, "vote")]
+        b = [(99, 99.2, "I"), (99.6, 100.2, "wouldn't"), (100.4, 100.6, "vote")]
+        for x, y in ((a, b), (b, a)):
+            for step in range(-20, 21):
+                mv = lambda ws: [(s + step * 0.1, e + step * 0.1, w) for s, e, w in ws]
+                self.assertIn(self.two(mv(x), mv(y)), (["I", "would", "not", "vote"], ["I", "wouldn't", "vote"]))
+
+    def test_a_loop_or_marker_elsewhere_does_not_drop_a_not(self):
+        # review 2 HIGH: a loop at 104 s handed the whole shared audio to the piece that missed "not"
+        pp = pieces.plan(200, 100, 20)
+        o = pp[1]["start"]
+        said = [W(98, 98.2, "I"), W(98.3, 98.5, "do"), W(98.6, 98.8, "not"), W(99, 99.3, "agree")]
+        b = [W(w["s"] - o, w["e"] - o, w["w"]) for w in said if w["w"] != "not"]
+        for tail in ([pieces._gap_word(104, 106)], loop(104, n=12)):
+            got = [w["w"] for w in pieces.merge(pp, [said + tail, b])]
+            self.assertEqual(got, ["I", "do", "not", "agree", pieces.GAP_WORD])
+
+    def test_one_reading_beside_a_loop_or_marker(self):
+        # review 2 MED: "program programs"
+        pp = pieces.plan(200, 100, 20)
+        o = pp[1]["start"]
+        for tail in ([pieces._gap_word(104, 106)], loop(104, n=12)):
+            got = [w["w"] for w in pieces.merge(pp, [[W(99.5, 99.7, "program")] + tail, [W(99.8 - o, 100.2 - o, "programs")]])]
+            self.assertEqual(len(got), 2, got)
+            got = [w["w"] for w in pieces.merge(pp, [[W(99.4, 99.7, "every"), W(99.7, 99.9, "one")] + tail,
+                                                     [W(100 - o, 100.3 - o, "everyone")]])]
+            self.assertIn(got[:-1], (["every", "one"], ["everyone"]))
+
+    def test_a_marker_never_beats_a_word(self):
+        # review 2 MED: a whole-piece marker hid a word at p 0.10
+        pp = pieces.plan(200, 100, 20)
+        got = pieces.merge(pp, [[pieces._gap_word(0, 110)], [W(1, 1.5, "yes", 0.10)]])
+        self.assertEqual([w["w"] for w in got], [pieces.GAP_WORD, "yes", pieces.GAP_WORD])
+
+    def test_crossed_clocks_keep_real_durations(self):
+        # review 2 MED: both words came out 0 s long
+        pp = pieces.plan(200, 100, 20)
+        o = pp[1]["start"]
+        a = [W(99.8, 100.2, "yes"), W(100.2, 100.4, "sir")]
+        b = [W(99.3 - o, 99.5 - o, "yes"), W(99.6 - o, 99.8 - o, "sir")]
+        got = pieces.merge(pp, [a, b])
+        self.assertEqual([w["w"] for w in got], ["yes", "sir"])
+        self.assertTrue(all(w["e"] - w["s"] > 0.1 for w in got), got)
+        self.assertLessEqual(got[0]["e"], got[1]["s"])
+
+    def test_words_each_piece_missed_add_up(self):
+        # review 3 HIGH: "will" from one piece and "not" from the other: "I will not vote"
+        a = [(99, 99.2, "I"), (99.6, 99.8, "will"), (100.5, 100.8, "vote")]
+        b = [(99, 99.2, "I"), (100, 100.2, "not"), (100.5, 100.8, "vote")]
+        self.assertEqual(self.two(a, b), ["I", "will", "not", "vote"])
+
+    def test_a_not_only_one_piece_heard_is_kept_on_both_sides_of_the_cut(self):
+        full = [(98, 98.3, "I"), (98.4, 98.7, "will"), (98.8, 99.1, "not"), (99.2, 99.6, "vote")]
+        less = [w for w in full if w[2] != "not"]
+        for step in range(0, 30):
+            mv = lambda ws: [(s + step * 0.1, e + step * 0.1, w) for s, e, w in ws]
+            for x, y in ((full, less), (less, full)):
+                self.assertEqual(self.two(mv(x), mv(y)), ["I", "will", "not", "vote"], step)
+
+    def test_a_short_marker_is_filled_or_stays(self):
+        # review 3 HIGH: a 0.6 s marker over a "not" went away without the "not"
+        pp = pieces.plan(200, 100, 20)
+        o = pp[1]["start"]
+        for at in (98, 101):                            # before and after the cut
+            said = [W(at, at + .3, "I"), W(at + .7, at + 1, "will"), W(at + 1.1, at + 1.7, "not"), W(at + 1.8, at + 2.2, "vote")]
+            hole = said[:2] + [pieces._gap_word(at + 1.1, at + 1.7)] + said[3:]
+            rel = lambda ws: [dict(w, s=w["s"] - o, e=w["e"] - o) for w in ws]
+            for x, y in ((hole, said), (said, hole)):
+                self.assertEqual([w["w"] for w in pieces.merge(pp, [x, rel(y)])], ["I", "will", "not", "vote"])
+            self.assertIn(pieces.GAP_WORD, [w["w"] for w in pieces.merge(pp, [hole, rel(hole)])])
+
+    def test_a_run_over_the_edge_of_the_shared_audio_is_said_once(self):
+        # review 3 HIGH: "I cannot can not vote"; and a real cut said "But I would like to do some" twice
+        pp = pieces.plan(200, 100, 20)                  # shared audio from 90 s
+        o = pp[1]["start"]
+        a = [W(89.4, 89.6, "I"), W(89.7, 90.1, "cannot", 0.5), W(90.8, 91, "vote")]
+        b = [W(0, 0.2, "can"), W(0.2, 0.4, "not"), W(90.8 - o, 91 - o, "vote")]
+        self.assertEqual([w["w"] for w in pieces.merge(pp, [a, b])], ["I", "cannot", "vote"])
+        text = "But I would like to do some highlights if you don't mind".split()
+        late = 8                                        # the real cut: said before 90 s, heard again 3.7 s late
+        a = [W(87.1 + k * 0.2, 87.28 + k * 0.2, w) for k, w in enumerate(text[:late])] \
+            + [W(92.8 + k * 0.3, 93.0 + k * 0.3, w) for k, w in enumerate(text[late:])]
+        b = [W(0.8 + k * 0.2, 0.98 + k * 0.2, w) for k, w in enumerate(text[:late])] \
+            + [W(2.8 + k * 0.3, 3.0 + k * 0.3, w) for k, w in enumerate(text[late:])]
+        self.assertEqual([w["w"] for w in pieces.merge(pp, [a, b])], text)
+        a[late - 1]["e"] = 92.6                         # as in the real cut: the last word drawn out past 90 s
+        self.assertEqual([w["w"] for w in pieces.merge(pp, [a, b])], text)
+        text = text[:late]
+        a = [W(87.1 + k * 0.7, 87.6 + k * 0.7, w, 0.7) for k, w in enumerate(text)]
+        b = [W(0.78 + k * 0.2, 0.95 + k * 0.2, w) for k, w in enumerate(text)]
+        self.assertEqual([w["w"] for w in pieces.merge(pp, [a, b])], text)
+
+    def test_ends_never_go_backward(self):
+        pp = pieces.plan(200, 100, 20)
+        o = pp[1]["start"]
+        a = [W(99.7, 100.3, "yes"), W(100.3, 100.5, "sir")]
+        b = [W(99.45 - o, 99.65 - o, "yes"), W(99.75 - o, 99.95 - o, "sir")]
+        got = pieces.merge(pp, [a, b])
+        self.assertEqual([w["w"] for w in got], ["yes", "sir"])
+        self.assertLessEqual(got[0]["e"], got[1]["e"])
+        self.assertTrue(all(w["s"] <= w["e"] for w in got))
+
+    def test_i_do_not_agree_keeps_its_order(self):
+        a = [(99.4, 99.5, "I"), (99.6, 99.8, "do"), (99.9, 100.1, "not"), (100.2, 100.5, "agree")]
+        for drift in (-0.35, -0.2, 0.2, 0.35):
+            b = [(s + drift, e + drift, w) for s, e, w in a]
+            self.assertEqual(self.two(a, b), ["I", "do", "not", "agree"])
+
+    def test_a_garbled_reading_does_not_replace_a_clear_one(self):
+        # a real cut: piece 1 opened with made-up text over speech piece 0 heard well
+        a = [(90 + k * 0.5, 90.4 + k * 0.5, f"a{k}") for k in range(39)]
+        b = [(90 + k * 0.5, 90.4 + k * 0.5, f"x{k}") for k in range(39)]
+        self.assertEqual(self.two(a, b, 0.95, 0.4), [f"a{k}" for k in range(39)])
+        self.assertEqual(self.two(a, b, 0.4, 0.95), [f"x{k}" for k in range(39)])
+
     def test_near_equal_spellings_in_one_slot_are_one_word(self):
         # L1: "Stewart" in one piece, "Stuart" in the other, same moment: one word, not two
         pp = pieces.plan(200, 100, 20)
@@ -808,6 +1043,119 @@ class MergeAtCuts(unittest.TestCase):
         b = [{"s": 99.0 - o, "e": 99.4 - o, "w": "Senator"}, {"s": 99.75 - o, "e": 100.3 - o, "w": "Stuart"},
              {"s": 100.6 - o, "e": 101.0 - o, "w": "Cousins"}]
         self.assertEqual(len(pieces.merge(pp, [a, b])), 3)
+
+
+class EmptyPiece(unittest.TestCase):
+    """#246: a piece with sound but no words was merged as if nobody spoke: up to 30 minutes gone."""
+
+    def setUp(self):
+        self.t = tempfile.TemporaryDirectory()
+        self.wav = os.path.join(self.t.name, "a.wav")
+
+    def tearDown(self):
+        self.t.cleanup()
+
+    def tone(self, silent_from=None, silent_to=None, seconds=180, sr=1000):
+        with wave.open(self.wav, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+            for k in range(seconds):
+                v = 0 if silent_from is not None and silent_from <= k < silent_to else 3000
+                w.writeframes(struct.pack("<hh", v, -v) * (sr // 2))
+
+    def go(self, deaf):
+        """deaf(start second, seconds) -> True if that clip comes out with no words."""
+        self.calls = 0
+        real = pieces.cut
+
+        def cut(src, a, b, dst, **kw):
+            self.clip = (a - kw.get("pad", 0), b)
+            return real(src, a, b, dst, **kw)
+
+        def fake(path):
+            self.calls += 1
+            a, b = self.clip
+            return [] if deaf(a, b) else [W(k - a + 0.1, k - a + 0.6, f"w{k}") for k in range(max(0, math.ceil(a)), int(b))]
+        pieces.cut = cut
+        try:
+            return pieces.transcribe_in_pieces(self.wav, os.path.join(self.t.name, "w"), fake, log=lambda m: None,
+                                               piece=60, overlap=10)
+        finally:
+            pieces.cut = real
+
+    def test_a_retry_recovers_it(self):
+        self.tone()
+        words, info = self.go(lambda a, b: a == 55)
+        self.assertEqual([w["w"] for w in words], [f"w{k}" for k in range(180)])
+        self.assertEqual((info["empty"], info["silent"]), (0, 0))
+
+    def test_no_words_from_any_try_is_a_marker(self):
+        self.tone()
+        deaf = lambda a, b: b == 125
+        words, info = self.go(deaf)
+        self.assertEqual(info["empty"], 1)
+        g = [w for w in words if w.get("gap")]
+        self.assertEqual(len(g), 1)
+        self.assertAlmostEqual(g[0]["s"], 65, delta=1.5)
+        self.assertAlmostEqual(g[0]["e"], 115, delta=1.5)
+        self.assertEqual([w["w"] for w in words if not w.get("gap")],
+                         [f"w{k}" for k in list(range(65)) + list(range(115, 180))])
+        self.go(deaf)
+        self.assertEqual(self.calls, 0)                                # recorded: not heard again on resume
+
+    def test_a_silent_piece_is_no_hole_and_is_done(self):
+        self.tone(50, 130)
+        deaf = lambda a, b: a == 55
+        words, info = self.go(deaf)
+        self.assertEqual((info["silent"], info["empty"], self.calls), (1, 0, 3))
+        self.assertFalse([w for w in words if w.get("gap")])
+        self.go(deaf)
+        self.assertEqual(self.calls, 0)
+
+    def test_empty_first_piece(self):
+        self.tone()
+        words, info = self.go(lambda a, b: a == 0)
+        # review HIGH: the retry must not skip the opening
+        self.assertEqual(info["empty"], 0)
+        self.assertEqual([w["w"] for w in words], [f"w{k}" for k in range(180)])
+
+    def test_retry_words_stay_inside_the_piece(self):
+        # review 2 MED: a word in the added silence came out at -0.2 s
+        self.tone(seconds=20)
+        answers = [[], [W(6.8, 7.3, "opening")]]
+        words, _ = pieces.transcribe_in_pieces(self.wav, os.path.join(self.t.name, "w"), lambda path: answers.pop(0),
+                                               log=lambda m: None, piece=60, overlap=10)
+        self.assertEqual([(w["s"], w["w"]) for w in words], [(0.0, "opening")])
+
+    def test_soft_sound_is_not_silence(self):
+        # review HIGH: speech at RMS 31 was saved as silent for good
+        for level, silent in ((0, True), (2, True), (31, False)):
+            with wave.open(self.wav, "wb") as w:
+                w.setnchannels(1); w.setsampwidth(2); w.setframerate(1000)
+                w.writeframes(struct.pack("<hh", level, -level) * 1500)
+            self.assertEqual(pieces.quiet(self.wav), silent, level)
+
+    def test_cut_with_silence_first(self):
+        self.tone(seconds=10)
+        dst = os.path.join(self.t.name, "c.wav")
+        pieces.cut(self.wav, 0, 4, dst, pad=2)
+        with wave.open(dst, "rb") as w:
+            self.assertEqual(w.getnframes(), 6000)
+            self.assertEqual(w.readframes(2000), bytes(4000))
+            self.assertNotEqual(w.readframes(1), bytes(2))
+
+
+class Settings(unittest.TestCase):
+    def test_settings_must_be_finite(self):
+        # #246: PIECE_MINUTES=nan sent ten hours through one pass, past MAX_HOURS
+        for name, fn in (("PIECE_MINUTES", pieces.piece_seconds), ("OVERLAP_SECONDS", pieces.overlap_seconds)):
+            for bad in ("nan", "inf", "-inf", "half") + (("1e307",) if name == "PIECE_MINUTES" else ()):
+                old = os.environ.get(name)
+                os.environ[name] = bad
+                try:
+                    with self.assertRaises(ValueError):
+                        fn()
+                finally:
+                    os.environ.pop(name) if old is None else os.environ.__setitem__(name, old)
 
 
 class SavedPieces(unittest.TestCase):

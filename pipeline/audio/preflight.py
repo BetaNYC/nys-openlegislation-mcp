@@ -44,6 +44,7 @@ import threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import datakey
 import folders
+import pieces
 
 
 def job_env(path):
@@ -140,6 +141,11 @@ def run(a, now=datakey.now_ny) -> int:
     else:
         problems, notes = [], []
         for n, e in envs:
+            try:
+                if not 0 <= pieces.overlap_seconds(e) < pieces.piece_seconds(e):
+                    raise ValueError("OVERLAP_SECONDS must be at least 0 and shorter than PIECE_MINUTES")
+            except ValueError as err:
+                problems.append(f"{n}: {err}")
             mh = float(e.get("MAX_HOURS") or 0)
             if mh and (e.get("LONG_AUDIO") or "").strip().lower() == "pieces":
                 notes.append(f"{n}: MAX_HOURS={mh:g} with LONG_AUDIO=pieces: long videos are cut into pieces here")

@@ -636,6 +636,16 @@ class LoopRetry(unittest.TestCase):
         self.assertEqual([w["w"] for w in out], [pieces.GAP_WORD, "yes", pieces.GAP_WORD])
         self.assertAlmostEqual(out[-1]["e"], 40.0, delta=0.2)
 
+    def test_short_holes_around_one_replacement_word_are_marked(self):
+        # review MED: 3.6 of 3.8 s of loop were still missing, and nothing said so
+        p = {"i": 0, "start": 0.0, "end": 60.0, "keep_from": 0.0, "keep_to": 60.0}
+        words = [W(0.7, 0.9, "Smith")] + [W(1 + k * 0.1, 1.1 + k * 0.1, "roof") for k in range(38)] + [W(4.9, 5.1, "votes")]
+        fake = lambda path: [W(2.8, 3.0, "yes")]                       # the clip starts at 0 (1 - 7 s is before it)
+        got, _ = pieces._retry_loops(self.wav, 150.0, p, words, fake, os.path.join(self.t.name, "r.wav"),
+                                     lambda m: None)
+        out = [w["w"] for w in pieces.merge(pieces.plan(60, 100, 10), [got])]
+        self.assertEqual(out, ["Smith", pieces.GAP_WORD, "yes", pieces.GAP_WORD, "votes"])
+
     def test_a_loop_that_stays_a_loop_is_a_visible_gap(self):
         words, info = self.go(self.fake(set(range(57, 72)), always=True))
         got = [w["w"] for w in words]
@@ -880,6 +890,25 @@ class MergeAtCuts(unittest.TestCase):
                 for x, y in ((one, two), (two, one)):
                     self.assertIn(tuple(self.two(at(x, 0), at(y, drift))), texts, (step, drift))
 
+    def test_would_not_against_wouldn_t(self):
+        # review HIGH: "would" paired with "wouldn't" and the "not" was lost: "I would vote"
+        a = [(99, 99.2, "I"), (99.6, 99.8, "would"), (100, 100.2, "not"), (100.4, 100.6, "vote")]
+        b = [(99, 99.2, "I"), (99.6, 100.2, "wouldn't"), (100.4, 100.6, "vote")]
+        for x, y in ((a, b), (b, a)):
+            for step in range(-20, 21):
+                mv = lambda ws: [(s + step * 0.1, e + step * 0.1, w) for s, e, w in ws]
+                self.assertIn(self.two(mv(x), mv(y)), (["I", "would", "not", "vote"], ["I", "wouldn't", "vote"]))
+
+    def test_ends_never_go_backward(self):
+        pp = pieces.plan(200, 100, 20)
+        o = pp[1]["start"]
+        a = [W(99.7, 100.3, "yes"), W(100.3, 100.5, "sir")]
+        b = [W(99.45 - o, 99.65 - o, "yes"), W(99.75 - o, 99.95 - o, "sir")]
+        got = pieces.merge(pp, [a, b])
+        self.assertEqual([w["w"] for w in got], ["yes", "sir"])
+        self.assertLessEqual(got[0]["e"], got[1]["e"])
+        self.assertTrue(all(w["s"] <= w["e"] for w in got))
+
     def test_i_do_not_agree_keeps_its_order(self):
         a = [(99.4, 99.5, "I"), (99.6, 99.8, "do"), (99.9, 100.1, "not"), (100.2, 100.5, "agree")]
         for drift in (-0.35, -0.2, 0.2, 0.35):
@@ -926,13 +955,13 @@ class EmptyPiece(unittest.TestCase):
         real = pieces.cut
 
         def cut(src, a, b, dst, **kw):
-            self.clip = (a, b)
+            self.clip = (a - kw.get("pad", 0), b)
             return real(src, a, b, dst, **kw)
 
         def fake(path):
             self.calls += 1
             a, b = self.clip
-            return [] if deaf(a, b) else [W(k - a + 0.1, k - a + 0.6, f"w{k}") for k in range(math.ceil(a), int(b))]
+            return [] if deaf(a, b) else [W(k - a + 0.1, k - a + 0.6, f"w{k}") for k in range(max(0, math.ceil(a)), int(b))]
         pieces.cut = cut
         try:
             return pieces.transcribe_in_pieces(self.wav, os.path.join(self.t.name, "w"), fake, log=lambda m: None,
@@ -972,15 +1001,33 @@ class EmptyPiece(unittest.TestCase):
     def test_empty_first_piece(self):
         self.tone()
         words, info = self.go(lambda a, b: a == 0)
+        # review HIGH: the retry must not skip the opening
         self.assertEqual(info["empty"], 0)
-        self.assertNotIn(pieces.GAP_WORD, [w["w"] for w in words])
+        self.assertEqual([w["w"] for w in words], [f"w{k}" for k in range(180)])
+
+    def test_soft_sound_is_not_silence(self):
+        # review HIGH: speech at RMS 31 was saved as silent for good
+        for level, silent in ((0, True), (2, True), (31, False)):
+            with wave.open(self.wav, "wb") as w:
+                w.setnchannels(1); w.setsampwidth(2); w.setframerate(1000)
+                w.writeframes(struct.pack("<hh", level, -level) * 1500)
+            self.assertEqual(pieces.quiet(self.wav), silent, level)
+
+    def test_cut_with_silence_first(self):
+        self.tone(seconds=10)
+        dst = os.path.join(self.t.name, "c.wav")
+        pieces.cut(self.wav, 0, 4, dst, pad=2)
+        with wave.open(dst, "rb") as w:
+            self.assertEqual(w.getnframes(), 6000)
+            self.assertEqual(w.readframes(2000), bytes(4000))
+            self.assertNotEqual(w.readframes(1), bytes(2))
 
 
 class Settings(unittest.TestCase):
     def test_settings_must_be_finite(self):
         # #246: PIECE_MINUTES=nan sent ten hours through one pass, past MAX_HOURS
         for name, fn in (("PIECE_MINUTES", pieces.piece_seconds), ("OVERLAP_SECONDS", pieces.overlap_seconds)):
-            for bad in ("nan", "inf", "-inf", "half"):
+            for bad in ("nan", "inf", "-inf", "half") + (("1e307",) if name == "PIECE_MINUTES" else ()):
                 old = os.environ.get(name)
                 os.environ[name] = bad
                 try:

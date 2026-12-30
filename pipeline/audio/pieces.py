@@ -48,12 +48,12 @@ def enabled():
     return mode() == "pieces"
 
 
-def _number(name, default):
+def _number(name, default, times=1, env=None):
     """A setting as a finite number. "nan" and "inf" parse as floats, and nan makes every comparison
     false, which sent ten hours through one pass (#246): stop instead."""
-    raw = os.environ.get(name) or default
+    raw = (os.environ if env is None else env).get(name) or default
     try:
-        v = float(raw)
+        v = float(raw) * times
     except ValueError:
         v = math.nan
     if not math.isfinite(v):
@@ -61,12 +61,12 @@ def _number(name, default):
     return v
 
 
-def piece_seconds():
-    return _number("PIECE_MINUTES", 30) * 60
+def piece_seconds(env=None):
+    return _number("PIECE_MINUTES", 30, 60, env)
 
 
-def overlap_seconds():
-    return _number("OVERLAP_SECONDS", 30)
+def overlap_seconds(env=None):
+    return _number("OVERLAP_SECONDS", 30, 1, env)
 
 
 def over_cap(hours, max_hours):
@@ -118,9 +118,9 @@ def file_sha256(path, block=4 << 20):
     return h.hexdigest()
 
 
-def cut(src, start, end, dst, block_seconds=10):
+def cut(src, start, end, dst, block_seconds=10, pad=0.0):
     """Copy src[start:end] (seconds) to dst, a block at a time, so memory stays small whatever the
-    length of src. Writes dst under a temp name first."""
+    length of src. pad: seconds of silence written first. Writes dst under a temp name first."""
     tmp = dst + ".part"
     with wave.open(src, "rb") as r:
         sr = r.getframerate()
@@ -131,6 +131,7 @@ def cut(src, start, end, dst, block_seconds=10):
             w.setnchannels(r.getnchannels())
             w.setsampwidth(r.getsampwidth())
             w.setframerate(sr)
+            w.writeframes(bytes(int(pad * sr) * r.getsampwidth() * r.getnchannels()))
             left, block = b - a, int(block_seconds * sr)
             while left > 0:
                 data = r.readframes(min(block, left))
@@ -154,10 +155,14 @@ def _mid(w):
 
 
 def _same_word(x, y):
-    """1.0 for the same word, 0.9 for near-equal spellings of one ("Stewart" / "Stuart"), else 0."""
+    """1.0 for the same word, 0.9 for near-equal spellings of one ("Stewart" / "Stuart"), else 0. A word
+    that is the start or end of the other is not a spelling of it: "would" / "wouldn't" and "every" /
+    "everyone" stand against two words in the other reading, and pairing them would drop the "not"."""
     a, b = _norm(x["w"]), _norm(y["w"])
     if a == b:
         return 1.0
+    if a.startswith(b) or b.startswith(a) or a.endswith(b) or b.endswith(a):
+        return 0.0
     if min(len(a), len(b)) >= 4 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.75:
         return 0.9
     return 0.0
@@ -541,14 +546,20 @@ def merge(pieces_plan, piece_words):
     for x, y in zip(out, out[1:]):
         if y["s"] < x["s"]:
             y["s"], y["e"] = x["s"], max(y["e"], x["s"])
-    junk = [(x["s"], x["e"]) for xs in words for x in xs if x.get("_junk")]
-    out += [_gap_word(a, b) for a, b in _uncovered(junk, [(w["s"], w["e"]) for w in out])]
+    for x, y in zip(reversed(out[:-1]), reversed(out)):
+        if x["e"] > y["e"]:                         # an end past the next word's end: stop where that starts
+            x["e"] = max(x["s"], y["s"])
+    kept = [(w["s"], w["e"]) for w in out]
+    junk = [(x["s"], x["e"]) for xs in words for x in xs if x.get("_junk") and not x.get("gap")]
+    known = [(x["s"], x["e"]) for xs in words for x in xs if x.get("gap")]       # holes a piece marked itself
+    out += [_gap_word(a, b) for a, b in _union(_uncovered(junk, kept) + _uncovered(known, kept, HOLE_PAUSE), 0)]
     for x in out:
         x.pop("_junk", None)
         x.pop("_keep", None)
     return sorted(out, key=lambda w: w["s"])
 
 
+HOLE_PAUSE = 1.0   # inside a known loop, a longer pause than this between replacement words is a hole
 GAP_MIN = 0.5   # a stretch of loop no kept word covers, shorter than this, is not worth a marker
 
 
@@ -562,10 +573,10 @@ def _union(spans, join):
     return out
 
 
-def _uncovered(junk, speech):
+def _uncovered(junk, speech, pause=GAP_SECONDS):
     """The time of the loops (any piece) that no kept word covers: loop spans joined across LOOP_GAP,
-    minus kept speech joined across pauses shorter than GAP_SECONDS. Stretches under GAP_MIN are left."""
-    cover = _union(speech, GAP_SECONDS)
+    minus kept speech joined across pauses of up to `pause` seconds. Stretches under GAP_MIN are left."""
+    cover = _union(speech, pause)
     out = []
     for a, b in _union(junk, LOOP_GAP):
         t = a
@@ -580,7 +591,8 @@ def _uncovered(junk, speech):
     return out
 
 
-SILENT_RMS = 33.0     # 16-bit samples: about -60 dBFS. Room noise in a live chamber is far louder
+SILENT_RMS = 3.0      # 16-bit samples, about -80 dBFS: an empty track. A soft voice (tested at 31) and a
+                      # quiet room are louder; those with no words get a marker, never "silent"
 
 
 def quiet(path, block_seconds=1.0):
@@ -685,10 +697,10 @@ def transcribe_in_pieces(wav, workdir, transcribe, log=print, piece=None, overla
 
 def _retry_empty(wav, total, p, transcribe, scratch, log):
     """Words for a piece with sound that came out with none: heard again from RETRY_SHIFTS seconds
-    earlier (or later, at the start of the audio). Nothing from any try: one GAP_WORD over the piece."""
+    earlier (at the start of the audio, after that much added silence, so nothing is skipped). Nothing from any try: one GAP_WORD over the piece."""
     for shift in RETRY_SHIFTS:
-        a = p["start"] - shift if p["start"] >= shift else min(p["start"] + shift, p["end"] / 2)
-        cut(wav, a, p["end"], scratch)
+        a = p["start"] - shift
+        cut(wav, max(0.0, a), p["end"], scratch, pad=max(0.0, -a))
         got = [dict(w, s=round(w["s"] + a - p["start"], 3), e=round(w["e"] + a - p["start"], 3))
                for w in transcribe(scratch)]
         got = [w for w in got if _mid(w) >= 0]
@@ -732,7 +744,7 @@ def _retry_loops(wav, total, p, words, transcribe, scratch, log):
                 continue                            # only copies of the words around the loop: no replacement
             old = [(words[k]["s"], words[k]["e"]) for k in junk]
             words = kept + fresh
-            holes = _uncovered(old, [(w["s"], w["e"]) for w in words])
+            holes = _uncovered(old, [(w["s"], w["e"]) for w in words], HOLE_PAUSE)
             words = sorted(words + [_gap_word(x, y) for x, y in holes], key=lambda w: w["s"])
             fixed = shift
             break

@@ -625,6 +625,14 @@ class LoopRetry(unittest.TestCase):
         self.assertIsNone(fixed)
         self.assertEqual(sum(w["w"] == "roof" for w in got), 24)       # merge() turns it into a marker
 
+    def test_another_form_of_a_neighbor_is_no_replacement(self):
+        p = {"i": 1, "start": 55.0, "end": 125.0, "keep_from": 60.0, "keep_to": 120.0}
+        words = [W(0.5, 0.9, "program")] + loop(1.0, n=24, rate=12.0) + [W(3.2, 3.6, "votes")]
+        got, rec = pieces._retry_loops(self.wav, 150.0, p, words, lambda path: [W(7.0, 7.3, "programs")],
+                                       os.path.join(self.t.name, "r.wav"), lambda m: None)
+        self.assertIsNone(rec[0]["fixed"])
+        self.assertNotIn("programs", [w["w"] for w in got])
+
     def test_a_retry_that_fills_part_of_a_loop_marks_the_rest(self):
         words = loop(20.0, n=240, rate=12.0)                           # 20-40 s
         p = {"i": 0, "start": 0.0, "end": 60.0, "keep_from": 0.0, "keep_to": 60.0}
@@ -899,6 +907,44 @@ class MergeAtCuts(unittest.TestCase):
                 mv = lambda ws: [(s + step * 0.1, e + step * 0.1, w) for s, e, w in ws]
                 self.assertIn(self.two(mv(x), mv(y)), (["I", "would", "not", "vote"], ["I", "wouldn't", "vote"]))
 
+    def test_a_loop_or_marker_elsewhere_does_not_drop_a_not(self):
+        # review 2 HIGH: a loop at 104 s handed the whole shared audio to the piece that missed "not"
+        pp = pieces.plan(200, 100, 20)
+        o = pp[1]["start"]
+        said = [W(98, 98.2, "I"), W(98.3, 98.5, "do"), W(98.6, 98.8, "not"), W(99, 99.3, "agree")]
+        b = [W(w["s"] - o, w["e"] - o, w["w"]) for w in said if w["w"] != "not"]
+        for tail in ([pieces._gap_word(104, 106)], loop(104, n=12)):
+            got = [w["w"] for w in pieces.merge(pp, [said + tail, b])]
+            self.assertEqual(got, ["I", "do", "not", "agree", pieces.GAP_WORD])
+
+    def test_one_reading_beside_a_loop_or_marker(self):
+        # review 2 MED: "program programs"
+        pp = pieces.plan(200, 100, 20)
+        o = pp[1]["start"]
+        for tail in ([pieces._gap_word(104, 106)], loop(104, n=12)):
+            got = [w["w"] for w in pieces.merge(pp, [[W(99.5, 99.7, "program")] + tail, [W(99.8 - o, 100.2 - o, "programs")]])]
+            self.assertEqual(len(got), 2, got)
+            got = [w["w"] for w in pieces.merge(pp, [[W(99.4, 99.7, "every"), W(99.7, 99.9, "one")] + tail,
+                                                     [W(100 - o, 100.3 - o, "everyone")]])]
+            self.assertIn(got[:-1], (["every", "one"], ["everyone"]))
+
+    def test_a_marker_never_beats_a_word(self):
+        # review 2 MED: a whole-piece marker hid a word at p 0.10
+        pp = pieces.plan(200, 100, 20)
+        got = pieces.merge(pp, [[pieces._gap_word(0, 110)], [W(1, 1.5, "yes", 0.10)]])
+        self.assertEqual([w["w"] for w in got], [pieces.GAP_WORD, "yes", pieces.GAP_WORD])
+
+    def test_crossed_clocks_keep_real_durations(self):
+        # review 2 MED: both words came out 0 s long
+        pp = pieces.plan(200, 100, 20)
+        o = pp[1]["start"]
+        a = [W(99.8, 100.2, "yes"), W(100.2, 100.4, "sir")]
+        b = [W(99.3 - o, 99.5 - o, "yes"), W(99.6 - o, 99.8 - o, "sir")]
+        got = pieces.merge(pp, [a, b])
+        self.assertEqual([w["w"] for w in got], ["yes", "sir"])
+        self.assertTrue(all(w["e"] - w["s"] > 0.1 for w in got), got)
+        self.assertLessEqual(got[0]["e"], got[1]["s"])
+
     def test_ends_never_go_backward(self):
         pp = pieces.plan(200, 100, 20)
         o = pp[1]["start"]
@@ -1004,6 +1050,14 @@ class EmptyPiece(unittest.TestCase):
         # review HIGH: the retry must not skip the opening
         self.assertEqual(info["empty"], 0)
         self.assertEqual([w["w"] for w in words], [f"w{k}" for k in range(180)])
+
+    def test_retry_words_stay_inside_the_piece(self):
+        # review 2 MED: a word in the added silence came out at -0.2 s
+        self.tone(seconds=20)
+        answers = [[], [W(6.8, 7.3, "opening")]]
+        words, _ = pieces.transcribe_in_pieces(self.wav, os.path.join(self.t.name, "w"), lambda path: answers.pop(0),
+                                               log=lambda m: None, piece=60, overlap=10)
+        self.assertEqual([(w["s"], w["w"]) for w in words], [(0.0, "opening")])
 
     def test_soft_sound_is_not_silence(self):
         # review HIGH: speech at RMS 31 was saved as silent for good

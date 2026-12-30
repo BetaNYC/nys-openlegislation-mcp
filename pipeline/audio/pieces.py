@@ -158,6 +158,8 @@ def _same_word(x, y):
     """1.0 for the same word, 0.9 for near-equal spellings of one ("Stewart" / "Stuart"), else 0. A word
     that is the start or end of the other is not a spelling of it: "would" / "wouldn't" and "every" /
     "everyone" stand against two words in the other reading, and pairing them would drop the "not"."""
+    if x.get("_junk") or y.get("_junk"):
+        return 0.0                                  # a loop or a marker is not a copy of anything
     a, b = _norm(x["w"]), _norm(y["w"])
     if a == b:
         return 1.0
@@ -395,10 +397,16 @@ def _one_reading(A, B, ka, kb, pairs, cut, lo, hi):
     ends = [(-1, -1)] + pairs + [(len(A), len(B))]
     has_p = _has_p(A, B)
     for (a0, b0), (a1, b1) in zip(ends, ends[1:]):
-        for xs, ys in _groups(A, B, range(a0 + 1, a1), range(b0 + 1, b1)):
+        # a marker is not a reading: it never competes with words (what they cover is taken off it later)
+        for xs, ys in _groups(A, B, [k for k in range(a0 + 1, a1) if not A[k].get("gap")],
+                              [k for k in range(b0 + 1, b1) if not B[k].get("gap")]):
             if xs and ys:
                 wa, wb = [A[k] for k in xs], [B[k] for k in ys]
-                lead = _clarity(wa) - _clarity(wb) if has_p else 0.0
+                loop_a, loop_b = any(w.get("_junk") for w in wa), any(w.get("_junk") for w in wb)
+                if loop_a != loop_b:
+                    lead = 1.0 if loop_b else -1.0      # text right around a loop is not trusted either
+                else:
+                    lead = _clarity(wa) - _clarity(wb) if has_p else 0.0
                 mid = (min(wa[0]["s"], wb[0]["s"]) + max(wa[-1]["e"], wb[-1]["e"])) / 2
                 first = lead > 0 if abs(lead) >= CLEARER else mid < cut
                 won = wa if first else wb
@@ -448,8 +456,9 @@ def merge(pieces_plan, piece_words):
     unless confidence decides it (_trust, #221): a doubtful word loses to the other piece's confident
     words nearby, and a confident word fills a gap where the other piece heard nothing it was sure of.
 
-    Looped junk (find_loops) counts as doubtful whatever its probability. A loop in one piece's shared
-    audio hands all of the shared audio to the other piece. A loop no piece replaces (past the shared
+    Looped junk (find_loops) counts as doubtful whatever its probability. Where one piece looped, the other
+    piece's reading wins the words run together with the loop, up to the nearest matched words; speech
+    both pieces agree on beside it is joined as usual. A loop no piece replaces (past the shared
     audio, mid-piece, or in both pieces) becomes one GAP_WORD marker over its time: never kept as text,
     never dropped silently."""
     last = len(pieces_plan) - 1
@@ -479,30 +488,6 @@ def merge(pieces_plan, piece_words):
         pairs = _align(A, B)
         joins.append((i, ai, bi, pairs))
         ka, kb = [keep[i][k] for k in ai], [keep[i + 1][k] for k in bi]
-        loop_a = any(x.get("_junk") and lo <= _mid(x) <= hi for x in A)
-        loop_b = any(x.get("_junk") and lo <= _mid(x) <= hi for x in B)
-        if loop_a != loop_b:
-            # a loop in one piece's shared audio: the other piece's words win the shared audio as far as
-            # they reach, and its copy of every pair (Whisper's text around a loop is not trusted either).
-            # The looping piece keeps what it heard past the winner's last word (or before its first).
-            Y = B if loop_a else A
-            ys = [y for y in Y if lo <= _mid(y) <= hi and not y.get("_junk")]
-            span = (min(y["s"] for y in ys), max(y["e"] for y in ys)) if ys else None
-            for X, kx, win in ((A, ka, loop_b), (B, kb, loop_a)):
-                for k, x in enumerate(X):
-                    if not lo <= _mid(x) <= hi:
-                        continue
-                    if win:
-                        kx[k] = True
-                    elif span and span[0] <= _mid(x) <= span[1]:
-                        kx[k] = False
-            for a, b in pairs:
-                ka[a], kb[b] = loop_b, loop_a
-            for k, v in zip(ai, ka):
-                keep[i][k] = v
-            for k, v in zip(bi, kb):
-                keep[i + 1][k] = v
-            continue
         gaps = _trust(A, B, ka, kb, lo, hi, {a for a, _ in pairs}, {b for _, b in pairs})
         _one_reading(A, B, ka, kb, pairs, cut, lo, hi)
         for k, v in zip(ai, ka):
@@ -522,6 +507,7 @@ def merge(pieces_plan, piece_words):
             else:                                   # both dropped it: the side of its average midpoint
                 first = (_mid(words[i][a]) + _mid(words[i + 1][b])) / 2 < cut
             keep[i][a], keep[i + 1][b] = first, not first
+            wa["_alt"], wb["_alt"] = (wb["s"], wb["e"]), (wa["s"], wa["e"])
     for xs, ks in zip(words, keep):
         for x, k in zip(xs, ks):
             x["_keep"] = k and not x.get("_junk")
@@ -544,8 +530,15 @@ def merge(pieces_plan, piece_words):
         out += words[k][done[k]:]
     out = [x for x in out if x["_keep"]]
     for x, y in zip(out, out[1:]):
-        if y["s"] < x["s"]:
-            y["s"], y["e"] = x["s"], max(y["e"], x["s"])
+        if y["s"] >= x["s"] and y["e"] >= x["e"]:
+            continue
+        # the two clocks cross here: take the other piece's time for the word if that fits, else put it just after
+        s, e = y.get("_alt", (-1, -1))
+        if s >= x["s"] and e >= x["e"]:
+            y["s"], y["e"] = s, e
+        else:
+            y["s"] = max(y["s"], min(x["e"], round(x["s"] + MIN_WORD, 3)))
+            y["e"] = max(y["e"], round(y["s"] + MIN_WORD, 3))
     for x, y in zip(reversed(out[:-1]), reversed(out)):
         if x["e"] > y["e"]:                         # an end past the next word's end: stop where that starts
             x["e"] = max(x["s"], y["s"])
@@ -556,9 +549,11 @@ def merge(pieces_plan, piece_words):
     for x in out:
         x.pop("_junk", None)
         x.pop("_keep", None)
+        x.pop("_alt", None)
     return sorted(out, key=lambda w: w["s"])
 
 
+MIN_WORD = 0.05    # a word moved past the one before it keeps at least this many seconds
 HOLE_PAUSE = 1.0   # inside a known loop, a longer pause than this between replacement words is a hole
 GAP_MIN = 0.5   # a stretch of loop no kept word covers, shorter than this, is not worth a marker
 
@@ -703,12 +698,19 @@ def _retry_empty(wav, total, p, transcribe, scratch, log):
         cut(wav, max(0.0, a), p["end"], scratch, pad=max(0.0, -a))
         got = [dict(w, s=round(w["s"] + a - p["start"], 3), e=round(w["e"] + a - p["start"], 3))
                for w in transcribe(scratch)]
-        got = [w for w in got if _mid(w) >= 0]
+        end = round(p["end"] - p["start"], 3)
+        got = [dict(w, s=max(0.0, w["s"]), e=min(end, w["e"])) for w in got if 0 <= _mid(w) <= end]
         if got:
             log(f"piece {p['i'] + 1}: no words at first, {len(got)} on a retry")
             return got
     log(f"piece {p['i'] + 1}: sound but no words after retries; marked {GAP_WORD}")
     return [_gap_word(0.0, round(p["end"] - p["start"], 3))]
+
+
+def _echo(w, kept):
+    """True if a retry's word is another form of a kept word next to it ("programs" / "program")."""
+    a, b = sorted((_norm(w["w"]), _norm(kept["w"])), key=len)
+    return len(a) >= 4 and b.startswith(a) and len(b) - len(a) <= 2 and abs(_mid(w) - _mid(kept)) <= MATCH_SECONDS
 
 
 def _retry_loops(wav, total, p, words, transcribe, scratch, log):
@@ -739,7 +741,7 @@ def _retry_loops(wav, total, p, words, transcribe, scratch, log):
             kept = [w for k, w in enumerate(words) if k not in junk]
             near = [w for w in kept if ls - MATCH_SECONDS <= _mid(w) <= le + MATCH_SECONDS]
             paired = {j for _, j in _align(near, new)}
-            fresh = [w for j, w in enumerate(new) if j not in paired]
+            fresh = [w for j, w in enumerate(new) if j not in paired and not any(_echo(w, k) for k in near)]
             if not fresh:
                 continue                            # only copies of the words around the loop: no replacement
             old = [(words[k]["s"], words[k]["e"]) for k in junk]

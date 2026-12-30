@@ -344,6 +344,11 @@ def _trust(A, B, ka, kb, lo, hi, paired_a, paired_b):
 
 RUN_GAP = 1.0         # words of one piece this close together are one run of speech
 SAME_TEXT_SECONDS = 5.0    # two pieces' runs with the very same words are one run up to this far apart
+TOUCH = 0.08          # two words may overlap this much and still follow each other
+HOLE_EDGE = 0.4       # a word this close to a marked hole, heard by the other piece only, belongs to it
+SAY_AGAIN = 3         # a repeat at the edge of a piece needs this many different words
+CLEAR_WORD = 0.5      # a word only one piece heard is kept between matched words from this probability
+CLEAR_ENOUGH = 0.3    # a run whose words average less than this is garbled, not speech
 CLEARER = 0.15        # one piece's mean probability must lead by this much to beat the side of the cut
 
 
@@ -387,6 +392,22 @@ def _clarity(ws):
     return sum(0.0 if w.get("_junk") else w.get("p", 1.0) for w in ws) / len(ws)
 
 
+def _said_in(run, words):
+    """True if the run (SAY_AGAIN words or more) is in words, word for word."""
+    a, b = [_norm(w["w"]) for w in run], [_norm(w["w"]) for w in words]
+    return len(set(a)) >= SAY_AGAIN and any(b[k:k + len(a)] == a for k in range(len(b) - len(a) + 1))
+
+
+def _add_up(wa, wb):
+    """True if two pieces' words are parts of one phrase, not two readings of the same sound: no word of
+    one overlaps a word of the other in time, and the texts are not alike. "will" from one piece and "not"
+    from the other are "will not"; "cannot" and "can not" are alike, so they compete."""
+    if any(min(x["e"], y["e"]) - max(x["s"], y["s"]) > TOUCH for x in wa for y in wb):
+        return False
+    a, b = ("".join(_norm(w["w"]) for w in ws) for ws in (wa, wb))
+    return difflib.SequenceMatcher(None, a, b).ratio() < 0.5
+
+
 def _one_reading(A, B, ka, kb, pairs, cut, lo, hi):
     """Between two matched anchors, keep one piece's reading of each group, whole (#246): words of two
     readings are never mixed, so "cannot" against "can not" cannot come out as "can" or as nothing.
@@ -396,6 +417,19 @@ def _one_reading(A, B, ka, kb, pairs, cut, lo, hi):
     only one piece heard is never cut in two: if the midpoint rule splits it, all of it is kept."""
     ends = [(-1, -1)] + pairs + [(len(A), len(B))]
     has_p = _has_p(A, B)
+    real = {0: A, 1: B}
+    if pairs:
+        # the two clocks differ a little: judge on one clock, moved by the middle difference of the pairs
+        off = sorted(_mid(B[b]) - _mid(A[a]) for a, b in pairs)[len(pairs) // 2]
+        A = [dict(w, s=w["s"] + off / 2, e=w["e"] + off / 2) for w in A]
+        B = [dict(w, s=w["s"] - off / 2, e=w["e"] - off / 2) for w in B]
+    pa, pb = {a for a, _ in pairs}, {b for _, b in pairs}
+    # a sure word where the other piece marked a hole fills that hole, however short
+    for n, X, kx, px, Y in ((0, A, ka, pa, B), (1, B, kb, pb, A)):
+        holes = [(y["s"] - HOLE_EDGE, y["e"] + HOLE_EDGE) for y in Y if y.get("gap")]
+        for k, w in enumerate(X):
+            if holes and k not in px and _sure(w) and lo <= _mid(w) < hi and _inside(_mid(w), holes):
+                kx[k] = real[n][k]["_fills"] = True
     for (a0, b0), (a1, b1) in zip(ends, ends[1:]):
         # a marker is not a reading: it never competes with words (what they cover is taken off it later)
         for xs, ys in _groups(A, B, [k for k in range(a0 + 1, a1) if not A[k].get("gap")],
@@ -405,6 +439,13 @@ def _one_reading(A, B, ka, kb, pairs, cut, lo, hi):
                 loop_a, loop_b = any(w.get("_junk") for w in wa), any(w.get("_junk") for w in wb)
                 if loop_a != loop_b:
                     lead = 1.0 if loop_b else -1.0      # text right around a loop is not trusted either
+                elif _add_up(wa, wb):
+                    continue                            # each piece missed the other's words: earlier rules
+                elif ((_mid(wa[0]) < lo) != (_mid(wb[-1]) >= hi)
+                      and _clarity(wa if _mid(wa[0]) < lo else wb) >= CLEAR_ENOUGH):
+                    # the run goes on past the shared audio in one piece only: that piece heard all of it, the
+                    # other only from its own edge. Taking the other's part would say those words twice.
+                    lead = 1.0 if _mid(wa[0]) < lo else -1.0
                 else:
                     lead = _clarity(wa) - _clarity(wb) if has_p else 0.0
                 mid = (min(wa[0]["s"], wb[0]["s"]) + max(wa[-1]["e"], wb[-1]["e"])) / 2
@@ -421,7 +462,11 @@ def _one_reading(A, B, ka, kb, pairs, cut, lo, hi):
             else:
                 X, kx, run = (A, ka, xs) if xs else (B, kb, ys)
                 flags = [kx[k] for k in run]
-                if any(flags) and not all(flags) and all(_sure(X[k]) for k in run):
+                # between two matched words both pieces agree on where they are: clear words that only one of
+                # them heard there were said ("not" must not hang on which side of the cut it falls)
+                agreed = has_p and a0 >= 0 and a1 < len(A) and all(X[k]["p"] >= CLEAR_WORD for k in run) \
+                    and len({_norm(X[k]["w"]) for k in run}) > 0.6 * len(run)       # not "the speed of the speed of"
+                if agreed or any(flags) and not all(flags) and all(_sure(X[k]) for k in run):
                     for k in run:
                         kx[k] = True
 
@@ -467,6 +512,12 @@ def merge(pieces_plan, piece_words):
         xs = sorted((dict(w, s=round(w["s"] + p["start"], 3), e=round(w["e"] + p["start"], 3)) for w in ws),
                     key=lambda w: w["s"])
         for a, b in find_loops(xs):
+            # a loop's ragged ends: words run together with it that are only more of its own words
+            own = {_norm(x["w"]) for x in xs[a:b]}
+            while a and _norm(xs[a - 1]["w"]) in own and xs[a]["s"] - xs[a - 1]["e"] <= RUN_GAP:
+                a -= 1
+            while b < len(xs) and _norm(xs[b]["w"]) in own and xs[b]["s"] - xs[b - 1]["e"] <= RUN_GAP:
+                b += 1
             for x in xs[a:b]:
                 x["_junk"] = True
         for x in xs:
@@ -489,7 +540,20 @@ def merge(pieces_plan, piece_words):
         joins.append((i, ai, bi, pairs))
         ka, kb = [keep[i][k] for k in ai], [keep[i + 1][k] for k in bi]
         gaps = _trust(A, B, ka, kb, lo, hi, {a for a, _ in pairs}, {b for _, b in pairs})
+        ka0, kb0 = list(ka), list(kb)
         _one_reading(A, B, ka, kb, pairs, cut, lo, hi)
+        # a piece can open by saying again, seconds late, what was said just before its audio starts (or close
+        # with what comes after it): the same words in the same order, so the times cannot show it
+        a0, b0 = pairs[0] if pairs else (len(A), len(B))
+        before = [x for k, x in enumerate(words[i]) if x["s"] >= lo - SAME_TEXT_SECONDS
+                  and k < ai[0] + a0] if ai else []
+        if _said_in(B[:b0], before):
+            kb[:b0], ka[:a0] = [False] * b0, ka0[:a0]
+        a1, b1 = pairs[-1] if pairs else (-1, -1)
+        after = [x for k, x in enumerate(words[i + 1]) if x["e"] <= hi + SAME_TEXT_SECONDS
+                 and k > b1] if bi else []
+        if _said_in(A[a1 + 1:], after) and not _said_in(B[:b0], before):
+            ka[a1 + 1:], kb[b1 + 1:] = [False] * (len(A) - a1 - 1), kb0[b1 + 1:]
         for k, v in zip(ai, ka):
             keep[i][k] = v
         for k, v in zip(bi, kb):
@@ -545,11 +609,13 @@ def merge(pieces_plan, piece_words):
     kept = [(w["s"], w["e"]) for w in out]
     junk = [(x["s"], x["e"]) for xs in words for x in xs if x.get("_junk") and not x.get("gap")]
     known = [(x["s"], x["e"]) for xs in words for x in xs if x.get("gap")]       # holes a piece marked itself
-    out += [_gap_word(a, b) for a, b in _union(_uncovered(junk, kept) + _uncovered(known, kept, HOLE_PAUSE), 0)]
+    fills = [_mid(w) for w in out if w.get("_fills")]                           # what the other piece heard there
+    out += [_gap_word(a, b) for a, b in _union(_uncovered(junk, kept) + _left_of_holes(known, kept, fills), 0)]
     for x in out:
         x.pop("_junk", None)
         x.pop("_keep", None)
         x.pop("_alt", None)
+        x.pop("_fills", None)
     return sorted(out, key=lambda w: w["s"])
 
 
@@ -603,6 +669,22 @@ def quiet(path, block_seconds=1.0):
                 x.byteswap()
             if x and math.sqrt(sum(v * v for v in x) / len(x)) > SILENT_RMS:
                 return False
+
+
+def _left_of_holes(holes, kept, fills=()):
+    """What is left of the holes a piece marked itself. No kept word inside: the whole hole, however short,
+    even when the words around it are close; a short one is filled by a word of the other piece timed at its
+    edge (fills). Words inside: the parts of it over HOLE_PAUSE without any."""
+    out = []
+    for a, b in _union(holes, 0):
+        inside = [(s, e) for s, e in kept if s < b and e > a]
+        if b - a <= HOLE_PAUSE and any(a - HOLE_EDGE <= t <= b + HOLE_EDGE for t in fills):
+            continue
+        if not inside:
+            out.append((a, b))
+        else:
+            out += [(x, y) for x, y in _uncovered([(a, b)], inside, HOLE_PAUSE) if y - x > HOLE_PAUSE]
+    return out
 
 
 class Store:
@@ -735,14 +817,15 @@ def _retry_loops(wav, total, p, words, transcribe, scratch, log):
             got = sorted((dict(w, s=round(w["s"] + a - p["start"], 3), e=round(w["e"] + a - p["start"], 3))
                           for w in transcribe(scratch)), key=lambda w: w["s"])
             bad = [(got[i]["s"], max(w["e"] for w in got[i:j])) for i, j in find_loops(got)]
-            new = [w for w in got if ls <= _mid(w) <= le]
+            end = round(p["end"] - p["start"], 3)
+            new = [dict(w, s=max(0.0, w["s"]), e=min(end, w["e"])) for w in got if ls <= _mid(w) <= le]
             if not new or any(x < le + LOOP_GAP and y > ls - LOOP_GAP for x, y in bad):
                 continue
             kept = [w for k, w in enumerate(words) if k not in junk]
             near = [w for w in kept if ls - MATCH_SECONDS <= _mid(w) <= le + MATCH_SECONDS]
             paired = {j for _, j in _align(near, new)}
             fresh = [w for j, w in enumerate(new) if j not in paired and not any(_echo(w, k) for k in near)]
-            if not fresh:
+            if all(any(_norm(w["w"]) == _norm(k["w"]) for k in near) for w in fresh):
                 continue                            # only copies of the words around the loop: no replacement
             old = [(words[k]["s"], words[k]["e"]) for k in junk]
             words = kept + fresh

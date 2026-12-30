@@ -489,6 +489,14 @@ class LoopsAtCuts(unittest.TestCase):
         words = [w["w"] for w in got]
         self.assertEqual(words[:len(a)], [w["w"] for w in a])
 
+    def test_the_ragged_ends_of_a_loop_go_with_it(self):
+        # a real loop: "the of the speed of the speed of ..." with uneven ends
+        words = "the of the of the".split() + "the speed of".split() * 20 + "the speed the speed".split()
+        b = [W(86 + k * 0.1, 86.08 + k * 0.1, w) for k, w in enumerate(words)] + speech(97, 130, "b")
+        got = [w["w"] for w in pieces.merge(self.pp, [[], self.rel(b, self.o)])]
+        self.assertEqual(got[0], pieces.GAP_WORD)
+        self.assertFalse({"the", "speed", "of"} & set(got))
+
     def test_both_pieces_looping_make_one_gap(self):
         a = speech(70, 98, "a") + loop(98.2, n=40, rate=12.0)            # 98.2-101.5
         b = loop(99, n=30, rate=12.0) + speech(103, 130, "b")            # 99-101.5
@@ -624,6 +632,18 @@ class LoopRetry(unittest.TestCase):
         got, fixed = self.retry([(1.0, 1.3, "Smith")])
         self.assertIsNone(fixed)
         self.assertEqual(sum(w["w"] == "roof" for w in got), 24)       # merge() turns it into a marker
+
+    def test_two_copies_of_a_neighbor_are_no_replacement(self):
+        # review 3 MED: "do do vote", counted as fixed
+        got, fixed = self.retry([(1.0, 1.2, "Smith"), (1.2, 1.4, "Smith")])
+        self.assertIsNone(fixed)
+        self.assertEqual([w["w"] for w in got].count("Smith"), 1)
+
+    def test_loop_retry_stays_inside_the_piece(self):
+        p = {"i": 0, "start": 0.0, "end": 65.0, "keep_from": 0.0, "keep_to": 60.0}
+        got, _ = pieces._retry_loops(self.wav, 150.0, p, loop(64.0, n=12), lambda path: [W(7.7, 8.2, "yes")],
+                                     os.path.join(self.t.name, "r.wav"), lambda m: None)
+        self.assertLessEqual(max(w["e"] for w in got), 65.0)
 
     def test_another_form_of_a_neighbor_is_no_replacement(self):
         p = {"i": 1, "start": 55.0, "end": 125.0, "keep_from": 60.0, "keep_to": 120.0}
@@ -944,6 +964,53 @@ class MergeAtCuts(unittest.TestCase):
         self.assertEqual([w["w"] for w in got], ["yes", "sir"])
         self.assertTrue(all(w["e"] - w["s"] > 0.1 for w in got), got)
         self.assertLessEqual(got[0]["e"], got[1]["s"])
+
+    def test_words_each_piece_missed_add_up(self):
+        # review 3 HIGH: "will" from one piece and "not" from the other: "I will not vote"
+        a = [(99, 99.2, "I"), (99.6, 99.8, "will"), (100.5, 100.8, "vote")]
+        b = [(99, 99.2, "I"), (100, 100.2, "not"), (100.5, 100.8, "vote")]
+        self.assertEqual(self.two(a, b), ["I", "will", "not", "vote"])
+
+    def test_a_not_only_one_piece_heard_is_kept_on_both_sides_of_the_cut(self):
+        full = [(98, 98.3, "I"), (98.4, 98.7, "will"), (98.8, 99.1, "not"), (99.2, 99.6, "vote")]
+        less = [w for w in full if w[2] != "not"]
+        for step in range(0, 30):
+            mv = lambda ws: [(s + step * 0.1, e + step * 0.1, w) for s, e, w in ws]
+            for x, y in ((full, less), (less, full)):
+                self.assertEqual(self.two(mv(x), mv(y)), ["I", "will", "not", "vote"], step)
+
+    def test_a_short_marker_is_filled_or_stays(self):
+        # review 3 HIGH: a 0.6 s marker over a "not" went away without the "not"
+        pp = pieces.plan(200, 100, 20)
+        o = pp[1]["start"]
+        for at in (98, 101):                            # before and after the cut
+            said = [W(at, at + .3, "I"), W(at + .7, at + 1, "will"), W(at + 1.1, at + 1.7, "not"), W(at + 1.8, at + 2.2, "vote")]
+            hole = said[:2] + [pieces._gap_word(at + 1.1, at + 1.7)] + said[3:]
+            rel = lambda ws: [dict(w, s=w["s"] - o, e=w["e"] - o) for w in ws]
+            for x, y in ((hole, said), (said, hole)):
+                self.assertEqual([w["w"] for w in pieces.merge(pp, [x, rel(y)])], ["I", "will", "not", "vote"])
+            self.assertIn(pieces.GAP_WORD, [w["w"] for w in pieces.merge(pp, [hole, rel(hole)])])
+
+    def test_a_run_over_the_edge_of_the_shared_audio_is_said_once(self):
+        # review 3 HIGH: "I cannot can not vote"; and a real cut said "But I would like to do some" twice
+        pp = pieces.plan(200, 100, 20)                  # shared audio from 90 s
+        o = pp[1]["start"]
+        a = [W(89.4, 89.6, "I"), W(89.7, 90.1, "cannot", 0.5), W(90.8, 91, "vote")]
+        b = [W(0, 0.2, "can"), W(0.2, 0.4, "not"), W(90.8 - o, 91 - o, "vote")]
+        self.assertEqual([w["w"] for w in pieces.merge(pp, [a, b])], ["I", "cannot", "vote"])
+        text = "But I would like to do some highlights if you don't mind".split()
+        late = 8                                        # the real cut: said before 90 s, heard again 3.7 s late
+        a = [W(87.1 + k * 0.2, 87.28 + k * 0.2, w) for k, w in enumerate(text[:late])] \
+            + [W(92.8 + k * 0.3, 93.0 + k * 0.3, w) for k, w in enumerate(text[late:])]
+        b = [W(0.8 + k * 0.2, 0.98 + k * 0.2, w) for k, w in enumerate(text[:late])] \
+            + [W(2.8 + k * 0.3, 3.0 + k * 0.3, w) for k, w in enumerate(text[late:])]
+        self.assertEqual([w["w"] for w in pieces.merge(pp, [a, b])], text)
+        a[late - 1]["e"] = 92.6                         # as in the real cut: the last word drawn out past 90 s
+        self.assertEqual([w["w"] for w in pieces.merge(pp, [a, b])], text)
+        text = text[:late]
+        a = [W(87.1 + k * 0.7, 87.6 + k * 0.7, w, 0.7) for k, w in enumerate(text)]
+        b = [W(0.78 + k * 0.2, 0.95 + k * 0.2, w) for k, w in enumerate(text)]
+        self.assertEqual([w["w"] for w in pieces.merge(pp, [a, b])], text)
 
     def test_ends_never_go_backward(self):
         pp = pieces.plan(200, 100, 20)

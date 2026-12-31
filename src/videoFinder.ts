@@ -100,8 +100,9 @@ export const MOMENT_TIMES_NOTE =
   "times: BetaNYC lined up its words with its machine transcript of the video. The bill's calendar or print number must be said there too. sure is high when at least 15 of the " +
   "first 25 words match, medium for 6 to 14. A moment with no video has no sure time. A time can be a few seconds off.";
 export const COMMITTEE_TIMES_NOTE =
-  "A Senate committee video link opens where the bill's number is said in BetaNYC's machine transcript of a meeting the Senate's record " +
-  "puts the bill before. sure is high when the chair calls it by house and number, medium when the number is called without its house, or named without a call. The bill's vote comes after.";
+  "A Senate committee video link opens where the chair calls the bill, in BetaNYC's machine transcript of a meeting the Senate's record " +
+  "puts the bill before. sure is high when the chair comes to the bill, or reads it out, by house and number; medium when it is called " +
+  "without its house, only its sponsor is said, or it is named without a call. The bill's vote comes after.";
 
 /** Where each chamber's video lives, said when no link to the event is known. */
 export const ASSEMBLY_VIDEO_PAGE = "https://nyassembly.gov/av/";

@@ -156,21 +156,22 @@ function digitsOf(w: string): string | null {
 /** What a run of number words says, read whole: "76 35" is 7635, "six twenty four" 624, "twenty seven" 27,
  * "seven thousand" 7000, "10000 167" 10167. Never a part of it (the 7 of "twenty seven"). */
 function numbersSaid(run: string[]): string[] {
+  const scaled: string[] = []; // "five hundred" is 500 before anything is added to it
+  for (const x of run) scaled.push(x === "hundred" ? `${scaled.pop() ?? 1}00` : x === "thousand" ? `${scaled.pop() ?? 1}000` : digitsOf(x)!);
   // A round number takes what is said after it: "20 4" is 24.
   const added: string[] = [];
-  const scaled: string[] = []; // "five hundred" is 500 before anything is added to it
-  for (const x of run) scaled.push(x === "hundred" ? `${scaled.pop() ?? 1}00` : x === "thousand" ? `${scaled.pop() ?? 1}000` : x);
   for (const x of scaled) {
     const last = added.at(-1);
     const zeros = /0+$/.exec(last ?? "")?.[0].length ?? 0;
     if (zeros && Number(last) && x.length <= zeros) added.push(String(Number(added.pop()) + Number(x)));
     else added.push(x);
   }
-  return [run.join(""), added.join("")];
+  // Digits run together as heard ("130 4"), but never a spoken "twenty seven" as 207.
+  return run.some((x) => TENS.includes(x)) ? [added.join("")] : [scaled.join(""), added.join("")];
 }
 
 /** A number word, or what multiplies one. */
-const numberWord = (w: string): string | null => (w === "hundred" || w === "thousand" ? w : digitsOf(w));
+const numberWord = (w: string): string | null => (w === "hundred" || w === "thousand" || digitsOf(w) !== null ? w : null);
 
 /** The runs of number words that start in the recording's words [from, to), with where each starts. */
 function numberRuns(h: Heard, from: number, to: number): Array<{ at: number; run: string[] }> {
@@ -190,6 +191,10 @@ function numberRuns(h: Heard, from: number, to: number): Array<{ at: number; run
   return out;
 }
 
+/** The calendar number, then at once a print number broken up ("1609 714 22 a"): at least three digits more,
+ * so "624 5" is not calendar 624. */
+const misheardPrint = (run: string[], calendar: string): boolean => calendar.length > 2 && run[0] === calendar && run.slice(1).join("").length > 2;
+
 /** Whether this bill's calendar number or print number is said at the recording's word `j`. One is
  * enough, as the other is often misheard ("calendar number seven, Senate print 846 a"). */
 function numbersAt(h: Heard, j: number, b: Reading): boolean {
@@ -200,7 +205,7 @@ function numbersAt(h: Heard, j: number, b: Reading): boolean {
   return numberRuns(h, from, j + NUMBERS_WITHIN).some(({ at, run }) => {
     const said = numbersSaid(run);
     // The calendar number comes first; a small one later on is a section of law ("section 2").
-    return said.includes(print) || (at <= j + CALENDAR_WITHIN && (said.includes(calendar) || said.includes(calendar + print) || (calendar.length > 2 && run[0] === calendar)));
+    return said.includes(print) || (at <= j + CALENDAR_WITHIN && (said.includes(calendar) || said.includes(calendar + print) || misheardPrint(run, calendar)));
   });
 }
 
@@ -253,21 +258,67 @@ function readingAt(said: string[], from: number, to: number, calendarNo: number)
   return from;
 }
 
+/** How "Ayes" and "Nays" are heard ("eyes 60 days one", "I's 61"). */
+const AYES_HEARD = /^(?:ayes?|eyes?|i|s|ice|as)$/;
+const NAYS_HEARD = /^(?:nays?|names?|days?|nace|knees|maze)$/;
+/** How a bill's house is heard before its number ("center print 995"). */
+const HOUSE_HEARD = /^(?:senate|center|assembly|assemblymember|semi|assignment)$/;
+
+/** Whether the count said in the recording's words [from, to) is this vote's: ayes with ayes, nays with
+ * nays. Null when no count is heard. Any clear conflict is false. */
+function countSaid(h: Heard, from: number, to: number, b: Reading): boolean | null {
+  const ayes = /Ayes (\d+)/.exec(b.result!)?.[1];
+  const nays = /Nays (\d+)/.exec(b.result!)?.[1] ?? "0";
+  let agrees: boolean | null = null;
+  for (const { at, run } of numberRuns(h, from, to)) {
+    const said = numbersSaid(run).filter((x) => x.length <= 2);
+    if (!said.length) continue;
+    const before = h.words[at - 1] ?? "";
+    // "Ayes 40, ayes 19": the second is the nays, misheard.
+    const right = NAYS_HEARD.test(before) || (AYES_HEARD.test(before) && agrees) ? nays : AYES_HEARD.test(before) ? ayes : null;
+    if (right === null) { // "voting on calendar 4": no count
+      if (said.includes(String(b.calendar_no))) continue;
+      if (!said.includes(ayes!)) agrees ??= false;
+      else agrees = true;
+    } else if (!said.includes(right!)) return false;
+    else agrees = true;
+  }
+  return agrees;
+}
+
+/** Whether another bill's calendar or print number is read in the recording's words [from, to). */
+function anotherRead(h: Heard, from: number, to: number, b: Reading): boolean {
+  const print = b.print_no.replace(/\D/g, "");
+  return numberRuns(h, from, to).some(({ at, run }) => {
+    const said = numbersSaid(run);
+    const near = h.words.slice(Math.max(from, at - 4), at);
+    const after = h.words.slice(at + run.length, at + run.length + 6);
+    // "calendar 18, the Senate print", "center print 995 by": a print is three digits or more, and read with its sponsor.
+    const calendar = near.includes("calendar") && !said.includes(String(b.calendar_no)) && after.some((w) => HOUSE_HEARD.test(w));
+    const bill = near.some((w) => HOUSE_HEARD.test(w)) && said.some((x) => x.length > 2) && !said.includes(print) && after.slice(0, 2).includes("by");
+    return calendar || bill;
+  });
+}
+
 /** When a vote is announced: the closing words match, and the count said there is this vote's (or none was
- * heard, only "passed"). None when another bill was read since `start`: that may be its vote. */
+ * heard, only "passed"). None when another bill was read since this one's own numbers, or the words
+ * are about a nomination: that may be its vote. */
 function voteClose(map: Map<number, number>, h: Heard, start: number, to: number, b: Reading): number | null {
   const end = placeOf(map, h, to, -CLOSING_WORDS);
   if (!end || end.matched < LEAST_CLOSING) return null;
-  const tally: string[] = b.result!.match(/\d+/g) ?? [];
   const from = Math.max(start, end.j - CLOSING_WORDS);
-  const counts = numberRuns(h, from, end.j + 1).flatMap(({ run }) => numbersSaid(run)).filter((x) => x.length <= 2);
-  if (counts.length ? !counts.some((x) => tally.includes(x)) : !h.words.slice(from, end.j + 1).some((w) => /^(?:pass|passed|lost|fails)$/.test(w))) return null;
-  for (let k = start + READING_WORDS; k < end.j; k++) {
-    if (h.words[k] !== "calendar" || h.words[k + 1] !== "number") continue;
-    const [next] = numberRuns(h, k + 2, k + 3);
-    if (next && !numbersSaid(next.run).includes(String(b.calendar_no)) && /^(?:senate|assembly|print|bill)$/.test(h.words[next.at + next.run.length] ?? "")) return null;
-  }
-  return h.until[end.j];
+  const closing = h.words.slice(from, end.j + 1);
+  if (closing.some((w) => /^(?:nomin\w+|confirmed|confirmation)$/.test(w))) return null;
+  if (!(countSaid(h, from, end.j + 1, b) ?? closing.some((w) => /^(?:pass|passed|lost|fails)$/.test(w)))) return null;
+  return anotherRead(h, afterNumbers(h, start), end.j, b) ? null : h.until[end.j];
+}
+
+/** The recording's word after a reading's own numbers: its calendar number and, close behind, its print. */
+function afterNumbers(h: Heard, start: number): number {
+  const [calendar, print] = numberRuns(h, stepTo(h, start, -3), start + NUMBERS_WITHIN);
+  if (!calendar) return start;
+  const end = calendar.at + calendar.run.length;
+  return print && print.at - end <= 4 ? print.at + print.run.length : end;
 }
 
 const RECORDINGS = `SELECT r.source_id, r.url, r.title FROM video_sittings s JOIN video_recordings r ON r.sitting_id = s.sitting_id
@@ -308,8 +359,8 @@ const CALLED_BEFORE = new RegExp(String.raw`\b(?:next|first|second|third|fourth|
 const OPENS = /^\W*(?:(?:so|okay|ok|and|all right|now|then|next|with that|uh|um|senator)\W+){0,4}(?:(?:senate|bill|print|number|no|s|as|asks?|asked|pass|passed|the|item)\b\W*){0,4}$/i;
 /** Rules' own words before the next number: "all in favor, opposed, the bill is ...". */
 const RULES_BEFORE = /\b(?:oppos\w*|favor|report\w*|record\w*|moved|passed|sponsors?)\b[^?!]{0,60}$/i;
-/** Talk about a bill, in the sentence before its number: a speaker's words, never the chair's call. */
-const TALK_BEFORE = /\b(?:support\w*|oppose|oppositions?|urg(?:e|ing)|should|testif\w*|testimony|advocat\w*|coalition|another bill)\b/i;
+/** Talk about a bill, in the sentence before its number or after its sponsor: a speaker's words, never the chair's call. */
+const TALK = /\b(?:support\w*|oppose|oppositions?|urg(?:e|ing)|should|testif\w*|testimony|advocat\w*|coalition|another bill|deserves?)\b/i;
 /** A number that counts, costs or cites something is no bill. */
 const COUNTS_AFTER = /^\s*,?\s*(?:people|persons?|dollars?|members|percent|million|billion|thousand|hundred|signatures|jobs|units|homes|days|hours|years|feet|miles|words|pages|students|residents|new yorkers|americans|of the)\b/i;
 const CITES_BEFORE = /(?:\$|\b(?:section|sections|chapter|article|title|calendar|page|room|route|over|under|about|nearly|almost|around|than|costs?))\s*(?:number|no\.?)?\s*$/i;
@@ -344,7 +395,7 @@ function anothersBill(said: string | undefined, bill: Row | null | undefined, se
 /**
  * Where a committee's recording takes up one of these bills. Best is a whole call: the chair comes to the
  * bill and reads it out ("The next bill is Senate Bill 441A by Senator Myrie", "9682, Liu" after "bill is
- * reported", a sentence that opens with the number and goes on "an act to"). Next is half a call: only
+ * reported"). Next, a place that only reads it out ("Senate Bill 441A, an act to"), then half a call: only
  * the words before the number, or only those after it. Last, a place that names it by house and number and
  * is not talk. A number alone counts only when called. `senators`: surnames, to tell another senator's
  * bill. The segments are read as one text, so a house or a year said across a break still counts.
@@ -355,7 +406,7 @@ export function calledAt(segments: Row[], bills: MeetingBill[], session: number,
   let length = 0;
   for (const t of texts) { starts.push(length); length += t.length + 1; }
   const all = texts.join(" ");
-  const first: Array<{ at: number; second: number; sure: Sure } | undefined> = []; // [2] a whole call, [1] half of one, [0] named
+  const first: Array<{ at: number; second: number; sure: Sure } | undefined> = []; // [3] a whole call, [2] read out, [1] half a call, [0] named
   for (const b of bills) {
     // "96.82" and "52 57" are how speech recognition writes 9682 and 5257.
     for (const m of all.matchAll(new RegExp("0*" + b.number.split("").join("[ .,-]?"), "g"))) {
@@ -375,9 +426,11 @@ export function calledAt(segments: Row[], bills: MeetingBill[], session: number,
       const name = NAME_AFTER.test(tail) && RULES_BEFORE.test(head);
       if ((sponsor || name || act) && anothersBill(NAME_SAID.exec(tail)?.[1], b.bill, senators)) continue;
       const before = CALLED_BEFORE.test(head) || (house !== null && CALLED_BEFORE.test(head.slice(0, house.index)));
-      if (!before && TALK_BEFORE.test(sentence)) continue;
-      const whole = name || act || (sponsor && (before || OPENS.test(sentence) || THEN_ACT.test(tail)));
-      const how = whole ? 2 : before || sponsor ? 1 : 0;
+      // The rest of the sentence, up to the bill's title ("an act ... for the support of government").
+      const rest = tail.slice(0, /[.?!]\s|\b(?:an?|and|in)\s+act\b|\benact/i.exec(tail)?.index);
+      if (!before && (TALK.test(sentence) || TALK.test(rest))) continue;
+      const reads = act || (sponsor && (OPENS.test(sentence) || THEN_ACT.test(tail)));
+      const how = name || (before && (act || sponsor)) ? 3 : reads ? 2 : before || sponsor ? 1 : 0;
       if (!how && (!named || TOLD_AFTER.test(tail))) continue;
       let i = starts.length - 1;
       while (starts[i] > at) i--;
@@ -385,11 +438,11 @@ export function calledAt(segments: Row[], bills: MeetingBill[], session: number,
       const from = [...all.slice(starts[i], at).matchAll(/[.?!]\s+/g)].at(-1);
       const s = segments[i];
       const second = s.start_s + ((s.end_s - s.start_s) * (from ? from.index! + from[0].length : 0)) / Math.max(1, texts[i].length);
-      if (!first[how] || at < first[how]!.at) first[how] = { at, second, sure: named && (whole || before) ? "high" : "medium" };
+      if (!first[how] || at < first[how]!.at) first[how] = { at, second, sure: named && (how > 1 || before) ? "high" : "medium" };
     }
   }
-  const hit = first[2] ?? first[1] ?? first[0];
-  return hit ? { second: hit.second, sure: hit.sure, whole: hit === first[2] } : null;
+  const hit = first[3] ?? first[2] ?? first[1] ?? first[0];
+  return hit ? { second: hit.second, sure: hit.sure, whole: hit === (first[3] ?? first[2]) } : null;
 }
 
 /** A recording's title names this committee ("Senate Standing Committee on Elections - 01/12/2026"). */

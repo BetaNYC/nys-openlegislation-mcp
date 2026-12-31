@@ -90,12 +90,16 @@ const keyOf = (printNo: string): string | null => {
 };
 
 const READ = /THE SECRETARY:\s+Calendar\s+Number\s+(\d+)/gi;
+// A reading printed under another label ("ACTING PRESIDENT BAILEY:   Calendar Number 674, Senate Print
+// 8294, by Senator ...", 2026-05-13, 4490), or after the Secretary's own correction ("I'm sorry. Calendar
+// Number 11 -- pardon me -- Assembly Bill 1020, by ...", 2025-01-28, 415). Not a second bill read in one turn.
+const READ_OTHER = /(?:\b[A-Z][A-Z.'\-]+(?:\s[A-Z][A-Z.'\-]+){0,3}:\s+|\b(?:[Ee]xcuse me|[Ss]orry|[Pp]ardon me|Oh)\b[^:]{0,30}?\s)Calendar\s+Number\s+(\d+)(?=(?:,|\s+--)[^:;]{0,30}?\b(?:Senate|Assembly)\s+(?:Budget\s+)?(?:Bill|Print|Number)\b[^:;]{0,30}?,\s+by\s)/g;
 // What follows "Calendar Number N," at the head of a block: "Senate Print 3394A", "Senate Print
 // Number 8263", "Assembly Bill Number 11560", "Assembly Bill 1223", "Assembly Number 9528",
 // "Assembly Budget Bill 2400A", "Print 4574B" (no chamber: the sponsor says which).
 // The Secretary may read several bills in one turn ("Calendar Number 147, Senate Print 7328A, ...
 // Calendar Number 289, Senate Print 2280B, ..." to reconsider their votes, 2026-05-04, 3965:16).
-const ITEM = /Calendar\s+Number\s+(\d+),?\s+(?:(Senate|Assembly)\s+)?(?:Budget\s+)?(?:(Bill|Print)\s+)?(?:(Number|No\.?)\s+)?(\d{1,5}(?:-?[A-Z])?)\b/gi;
+const ITEM = /Calendar\s+Number\s+(\d+)(?:\s+--[^:;]{0,30}?--)?,?\s+(?:(Senate|Assembly)\s+)?(?:Budget\s+)?(?:(Bill|Print)\s+)?(?:(Number|No\.?)\s+)?(\d{1,5}(?:-?[A-Z])?)\b/gi;
 // The next speaker's label ("ACTING PRESIDENT PERSAUD:", "SENATOR LANZA:") ends the Secretary's turn.
 const LABEL = /\s[A-Z][A-Z'.\-]+(?:\s[A-Z][A-Z'.\-]+){0,3}:\s/g;
 const SUBSTITUTION = /(Senate|Assembly)\s+(?:Bill|Print)\s+(?:(?:Number|No\.?)\s+)?(\d{1,5}[A-Z]?)\s+and\s+substitute\s+it\s+for\s+the\s+identical\s+(Senate|Assembly)\s+(?:Bill|Print)\s+(?:(?:Number|No\.?)\s+)?(\d{1,5}[A-Z]?),?\s+Third\s+Reading\s+Calendar\s+(\d+)/gi;
@@ -105,6 +109,9 @@ const DEBATE = /why do you rise|Will the sponsor yield|on the bill/i;
 const VOTE_START = /Read the last section/i;
 const TALLY = /Ayes,\s*(\d+)\.\s*Nays,\s*(\d+)/;
 const AYES_ONLY = /Ayes,\s*(\d+)\.(?=\s*(?:[A-Z][A-Z .'\-]+:\s*)?(?:If\s+)?The bill is (?:passed|lost)|\s*(?:[A-Z][A-Z .'\-]+:\s*)?the bill fails)/i;
+/** The chair closing the bill, not a speaker's "if the bill is passed": its outcome, or its return to the
+ * calendar when an earlier vote is reconsidered (2025-05-21, 3801), after which no vote is this bill's. */
+const ANNOUNCED = /PRESIDENT(?:\s[A-Z.'\-]+){0,3}:\s+(?:If\s+)?The bills? (?:is (?:passed|lost)|fails|(?:is|are) restored to (?:its|their) place)/i;
 const OUTCOME = /The bill is (passed|lost)|the bill (fails)/i;
 
 type Read = { calendar_no: number; print_no: string; substitutes_for?: string };
@@ -112,7 +119,7 @@ type Read = { calendar_no: number; print_no: string; substitutes_for?: string };
 /** The bills the Secretary reads in the turn that opens a block: [{ 1787, "A11560" }]. Empty when
  * the Secretary was cut off ("Calendar Number 256, Senate Print -- SENATOR LANZA: Lay it aside"). */
 function readsIn(body: string, session?: number): Read[] {
-  LABEL.lastIndex = "THE SECRETARY:".length;
+  LABEL.lastIndex = Math.max(0, body.search(/Calendar/i) - 1); // past the reader's own label
   const end = LABEL.exec(body)?.index ?? body.length;
   const turn = body.slice(0, end);
   const out: Read[] = [];
@@ -148,16 +155,34 @@ function statusOf(body: string): BlockStatus {
   return "read";
 }
 
+/** The count that closes a turn: its last, as the Secretary may correct it ("Ayes, 60. Nays, 1. Sorry. Also
+ * Senator Rhoads. Ayes, 59. Nays, 2."). */
+function tallyIn(body: string, from: number): { tally: string; end: number } | undefined {
+  LABEL.lastIndex = from;
+  const turn = body.slice(from, LABEL.exec(body)?.index ?? body.length);
+  const t = [...turn.matchAll(new RegExp(TALLY, "g")), ...turn.matchAll(/Ayes,\s*(\d+)\.(?!\s*Nays)/g)].sort((x, y) => x.index - y.index).at(-1);
+  return t && { tally: t[2] !== undefined ? `Ayes ${t[1]}, Nays ${t[2]}` : `Ayes ${t[1]}`, end: from + t.index + t[0].length };
+}
+
 /** The roll call's result, and where it closes in `body`: the end of the outcome ("The bill is
- * passed") when it follows the tally, else the end of the tally line. */
+ * passed") when it follows the tally, else the end of the tally line. The first roll call counts, with the
+ * Secretary's corrections right after its outcome ("Excuse me. In relation to Calendar 54 ... Ayes, 51.
+ * Nays, 2.", 2025-01-22, 262). A later one in the block is a nomination's or another bill's. */
 function resultOf(body: string): { result: string; end: number } | undefined {
-  const t = TALLY.exec(body) ?? AYES_ONLY.exec(body);
-  if (!t) return undefined;
-  const tally = t[2] !== undefined ? `Ayes ${t[1]}, Nays ${t[2]}` : `Ayes ${t[1]}`;
-  const after = t.index + t[0].length;
-  const o = OUTCOME.exec(body.slice(t.index, after + 300));
-  const outcome = o ? (o[1] ?? o[2]).toLowerCase() : null;
-  return { result: outcome ? `${outcome}, ${tally}` : tally, end: o ? t.index + o.index + o[0].length : after };
+  const [t] = [TALLY.exec(body), AYES_ONLY.exec(body)].filter((m) => m !== null).sort((x, y) => x.index - y.index);
+  const announced = ANNOUNCED.exec(body);
+  if (!t || (announced && t.index > announced.index)) return undefined;
+  let found = tallyIn(body, t.index)!;
+  let outcome: string | null = null; // the chair does not always repeat it after a correction
+  for (;;) {
+    const o = OUTCOME.exec(body.slice(found.end, found.end + 300));
+    if (o) outcome = (o[1] ?? o[2]).toLowerCase();
+    const end = o ? found.end + o.index + o[0].length : found.end;
+    const again = o && /^[^:]{0,60}THE SECRETARY:/.exec(body.slice(end));
+    const corrected = again && tallyIn(body, end + again[0].length);
+    if (!corrected || corrected.tally === found.tally) return { result: outcome ? `${outcome}, ${found.tally}` : found.tally, end };
+    found = corrected;
+  }
 }
 
 /** Every block in a transcript, whatever bill it reads. */
@@ -184,18 +209,24 @@ export function allBlocks(text: string, session?: number): Array<FloorBlock & { 
   for (const m of flat.matchAll(SUBSTITUTION)) {
     subs.set(`${Number(m[5])}|${printKey(m[1], m[2])}`, `${m[3][0].toUpperCase()}${m[4].toUpperCase()}`);
   }
-  const starts = [...flat.matchAll(READ)];
+  // Each reading once, by where its "Calendar Number" is.
+  const at = (m: RegExpMatchArray) => m.index! + m[0].search(/Calendar\s+Number/i);
+  const starts = [...flat.matchAll(READ), ...flat.matchAll(READ_OTHER)].sort((a, b) => at(a) - at(b)).filter((m, i, all) => i === 0 || at(m) !== at(all[i - 1]));
   const out: Array<FloorBlock & { reads: Read[] }> = [];
   starts.forEach((r, i) => {
-    const s = r.index!;
-    const e = i + 1 < starts.length ? starts[i + 1].index! : flat.length;
+    // A reading after a correction starts at its own words, not at "I'm sorry".
+    const startOf = (m: RegExpMatchArray) => (/^[A-Z.'\- ]+:/.test(m[0]) ? m.index! : at(m));
+    const s = startOf(r);
+    const e = i + 1 < starts.length ? startOf(starts[i + 1]) : flat.length;
     const body = flat.slice(s, e);
     const reads = readsIn(body, session);
     const printNo = reads[0]?.print_no ?? null;
     const calendarNo = Number(r[1]);
     const first = lineAt(s);
-    const status = statusOf(body);
-    const res = resultOf(body);
+    const vote = resultOf(body);
+    // What follows the vote ("Calendar 663 is high and will be laid aside") says nothing of this bill.
+    const status = statusOf(vote ? body.slice(0, vote.end) : body.slice(0, ANNOUNCED.exec(body)?.index));
+    const res = status === "laid aside" ? undefined : vote; // a vote later in the block is on something else
     // A debated or voted moment ends where its roll call closes (maintainer decision, 2026-12-18); a laid-aside
     // or read one runs to the next bill read.
     const end = res && (status === "debated" || status === "voted") ? s + res.end : e;

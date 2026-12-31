@@ -113,6 +113,7 @@ test("S8646A: the debate has a link though its number was misheard there; the me
   assert.ok(!floor.missing.some((x) => /No link/.test(x)));
   assert.deepEqual(floor.moments.map(({ video, ...m }) => m), blocksFor(DAYS[0].text, ["S8646A", "A10221"], 2025));
   assert.match(p.notes.join(" "), /BetaNYC lined up its words with its machine transcript.*sure is high when/);
+  assert.match(p.notes.join(" "), /opens where the chair calls the bill.*medium when it is called without its house, only its sponsor is said, or it is named without a call/);
   assert.match(text, /^Machine transcripts: made by BetaNYC/m);
 });
 
@@ -273,4 +274,48 @@ test("no note on timed moments, and no source line for them, when no moment has 
   assert.ok(day.moments.length && day.video.length && !day.moments.some((m) => m.video), JSON.stringify(day));
   assert.doesNotMatch(p.notes.join(" "), /moments\.video opens/);
   assert.doesNotMatch(text, /^Machine transcripts: made by BetaNYC/m);
+});
+
+// ── Last review round ─────────────────────────────────────────────────────────
+
+const S742 = official("THE SECRETARY:   Calendar Number 17, Senate Print 742, by Senator Addabbo, an act to amend the Insurance Law.",
+  "ACTING PRESIDENT MAYER:   Read the last section. Call the roll. Announce the results.", "THE SECRETARY:   Ayes, 45. Nays, 15.", "ACTING PRESIDENT MAYER:   The bill is passed.");
+const endOf = (...then) => timeBlocks(S742, [{ status: "voted", calendar_no: 17, print_no: "S742", pages: "1:1-1:4", result: "passed, Ayes 45, Nays 15" }],
+  [heardAt("x", [100, 106, "Calendar number 17, Senate Print 742 by Senator Adabo, an act to amend the insurance law."], ...then)])[0]?.ends_at;
+const CLOSE = (count) => `Read the last section. Call the roll. Announce the results. ${count} The bill is passed.`;
+
+test("ends_at: ayes are compared with ayes and nays with nays", () => {
+  for (const ok of ["Ayes 45, nays 15.", "Eyes 45, days 15.", "Ayes 45, ayes 15.", "Ayes 45."]) assert.ok(endOf([107, 112, CLOSE(ok)]), ok);
+  for (const other of ["Ayes 52, nays 15.", "Ayes 15, nays 45.", "Ayes 45, nays 3."]) assert.equal(endOf([107, 112, CLOSE(other)]), undefined, other);
+});
+
+test("ends_at: another bill read in between is seen however it is heard, and right after a short item; a nomination's vote is not a bill's", () => {
+  for (const next of ["Calendar 18, Senate print 995 by Senator Lee, an act to amend the tax law.", "Center print 995 by Senator Lee, an act to amend the tax law.",
+    "Calendar number 18, pardon me, the Senate print 995 by Senator Lee.", "Number 18, assembly number 9951 by Assemblymember Lee."]) {
+    assert.equal(endOf([107, 112, `Laid aside. ${next}`], [113, 118, CLOSE("Ayes 45, nays 15.")]), undefined, next);
+  }
+  assert.ok(endOf([107, 112, "In relation to calendar 17, voting in the negative."], [113, 118, CLOSE("Ayes 45, nays 15.")]), "its own calendar number is no other bill");
+  assert.equal(endOf([107, 118, "Read the last section. Call the roll. Announce the results on the nomination. Ayes 45, nays 15. The bill is passed."]), undefined);
+});
+
+test("a spoken tens word and a unit are one number, and a stray digit does not make a calendar number", () => {
+  const at = (calendar, said, print = "9999") => timeBlocks(official(`THE SECRETARY:   Calendar Number ${calendar}, Senate Print 8646A, by Senator Gonzalez, an act to amend the Election Law.`),
+    [{ status: "laid aside", calendar_no: calendar, print_no: "S8646A", pages: "1:1-1:1" }],
+    [heardAt("x", [10, 18, `Calendar number ${said}, Senate print ${print} by Senator Gonzalez, an act to amend the election law.`])])[0];
+  assert.equal(at(207, "twenty seven"), null);
+  assert.equal(at(624, "624 5"), null);
+  assert.ok(at(207, "207") && at(27, "twenty seven") && at(1304, "130 4"));
+  // S1422A, 2026-06-03: "calendar number 1609 714 22 a by senator Liu".
+  assert.ok(at(1609, "1609 714 22 a"));
+});
+
+test("talk right after the sponsor is not a call, and coming to the bill beats a sentence that opens with it", () => {
+  const seg = (texts) => texts.map((text, i) => ({ start_s: i * 100, end_s: i * 100 + 10, text }));
+  const at = (...texts) => calledAt(seg(texts), [billNumber("S441")], 2025);
+  const talk = "Senate Bill 441A by Senator Myrie deserves your support.";
+  const call = "The next bill is Senate Bill 441A by Senator Myrie.";
+  assert.equal(at(talk), null);
+  assert.equal(at(talk, call).second, 100);
+  assert.equal(at("Senate Bill 441A by Senator Myrie is on page two.", call).second, 100);
+  assert.equal(at("Senate Bill 441A by Senator Myrie, an act for the support of schools.").sure, "high", "\"support\" in a title is no talk");
 });

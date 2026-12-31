@@ -82,6 +82,8 @@ class SecondLook(unittest.TestCase):
         self.assertEqual(self.look()[1]["result"], "ok")
         batch("stopped (STOP file)")
         self.assertEqual((self.look()[1]["result"], len(self.look()[2])), ("warn", 1))
+        batch("queue empty; 1 failed or unsent, to be tried again at the next run")      # an older STOP is over
+        self.assertEqual(self.look()[1]["result"], "ok")
         batch("all done")
         self.write("pipe/STOP", "")
         self.assertEqual(self.look()[1]["result"], "warn")

@@ -39,7 +39,7 @@ while busy; do
   sleep ${GAP_SECONDS:-600}                    # the gap youtube_lock.py keeps after a download; then look again
 done
 # A person stopped the evening's batch, or a sleeping Mac woke up long after the night: leave it.
-[[ -e $DIAR/STOP || "$(grep -E ' (stopped \(STOP file\)|all done)$' "$DIAR/run_all.log" 2>/dev/null | tail -1)" == *STOP* ]] &&
+[[ -e $DIAR/STOP || "$(grep -E ' (stopped \(STOP file\)$|all done$|queue empty;)' "$DIAR/run_all.log" 2>/dev/null | tail -1)" == *STOP* ]] &&
   finish warn 0 "the batch was stopped by a STOP file; no second look tonight"
 [[ " ${HOURS:-22 23 00 01 02} " == *" $(date +%H) "* ]] || finish warn 0 "too late in the night; late videos wait for the evening"
 before=$(starts)

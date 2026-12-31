@@ -230,8 +230,14 @@ class GoodNight(Base):
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
             self.nightly_log(log[:5] + self.with_ids(first[:-1], "a1") + self.with_ids(second[:-1], "b2"))
             killed = self.line(self.report(self.job("Senate nightly", batch_lock=lock))[1], "Senate nightly")
-        self.assertTrue(killed.startswith("FAIL"), killed)
-        self.assertIn("the 21:00 run: batch logged no end line", killed)
+            third = [f"{NIGHT} 23:40:00 nightly start", second[1].replace("23:00:20", "23:40:05"),
+                     second[2].replace("23:00:21", "23:40:06"), f"{NIGHT} 23:40:07 nightly: steps started",
+                     f"{NIGHT} 23:40:08 batch: already running; not started", f"{NIGHT} 23:40:09 download: finished"]
+            self.nightly_log(log[:5] + self.with_ids(first[:-1], "a1") + self.with_ids(second[:-1], "b2") + self.with_ids(third, "c3"))
+            by_hand = self.line(self.report(self.job("Senate nightly", batch_lock=lock))[1], "Senate nightly")
+        for line in (killed, by_hand):                                  # a third run finding the second's lock changes nothing
+            self.assertTrue(line.startswith("FAIL"), line)
+            self.assertIn("the 21:00 run: batch logged no end line", line)
         # A STOP file that ended one batch is told of that run only.
         stop, done = "stopped (STOP file)", "all done"
         for one, two, which in ((stop, done, "the 21:00 run: batch: stopped early"), (done, stop, "; batch: stopped early")):

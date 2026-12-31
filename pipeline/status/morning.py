@@ -681,11 +681,11 @@ def senate_nightly(job, now, zone, start) -> Result:
     # A second look starts the job again the same night: what went wrong in the run before it is told too,
     # and what it found counts.
     night = [i for i in starts if rows[i][0] >= start]
-    for i, nxt in zip(night, night[1:]):
+    for i, nxt, after in zip(night, night[1:], night[2:] + [len(rows)]):
         first = Result(now, start)
         late = [row for row in rows[nxt:] if row[2] and row[2] == rows[i][2]]      # its steps that ended after
-        # A later run that did not find the step's lock held proves that step was over.
-        said = {m for _, m, _ in rows[nxt:]}
+        # The next run did not find the step's lock held: that step was over by then.
+        said = {m for _, m, _ in rows[nxt:after]}
         over = [s for s, busy in (("download", DOWNLOAD_SHARED), ("batch", BATCH_SHARED)) if busy not in said]
         n, _ = nightly_run(first, rows[:nxt] + late, i, job, now, zone, over)
         first.close()

@@ -197,6 +197,8 @@ test("a committee event points only at a recording of its own committee (4.1.0 r
     ["Senate Standing Committee on Environmental Conservation- 05/12/2026", "Environmental Conservation", true],
     ["Senate Standing Committee on Housing, Construction, and Community Development - 05/12/2026", "Housing, Construction And Community Development", true],
     ["Senate Standing Committee on Health - January 7, 2027 (part 2)", "Health", true],
+    ["Senate Standing Committee on Cities 1-04/08/2025", "Cities 1", true], ["Senate Standing Committee on Cities 1-04/08/2025", "Cities", false],
+    ["Senate Standing Committee on Cities 1-04-08-2025", "Cities 1", true], ["Senate Standing Committee on Health Jan. 7th, 2027", "Health", true],
     ["2026 Joint Budget Subcommittee on Health - 03/18/2026", "Health", false],
     ["Senate Standing Committee on Artificial Intelligence - 01/12/2027", "Artificial Intelligence", true],
   ]) assert.equal(titleNames(title, committee), want, `${committee}: ${title}`);

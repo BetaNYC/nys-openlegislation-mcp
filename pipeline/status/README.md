@@ -129,9 +129,8 @@ helper job) writes one small JSON file at its start and at its end:
 `started` newer than `finished` means it is running. `counts` takes any of the columns above. A new
 kind of record is one function in `ADAPTERS` in `morning.py`.
 
-**Waiting for #199 (WS7):** the weekly count (listed vs saved vs transcribed vs searchable, by
-chamber and kind, events and recordings counted separately) and the `searchable` column. Add
-`searchable` to `COUNT_FIELDS` and a weekly mode once the MCP import writes its record.
+**Not built:** a weekly count (listed, saved, transcribed, searchable, by chamber and kind) and a
+`searchable` column.
 
 ## Session days
 

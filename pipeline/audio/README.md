@@ -1,12 +1,10 @@
 # Senate video audio: download, transcribe, name the speakers
 
-Report generated 2026-12-18. Last revised 2026-12-22 (nightly discovery in Python, delivery that
-cannot lie, offline tests, the machine-transcript export; #176, #191, #194, #199).
+Report generated 2026-12-18. Last revised 2026-12-31.
 
 A batch job that runs **outside** the MCP server. It downloads NY State Senate YouTube
 audio, writes a local transcript with word times, groups the voices, and puts names on
-them. The MCP server will only read its output (a later PR). Part of #153; this is the
-groundwork for #155 step 2 (video times for each floor-transcript moment).
+them. The MCP server reads only what the export makes of it ("Machine transcripts: the export"). Part of #153.
 
 Machine names and the cookie file come from environment settings (see each script's header).
 The two folders do too, read through `folders.py` (and `folders.sh` for the shell scripts):
@@ -90,8 +88,7 @@ transcript. Examples: "Surika Kapoor" is Sarika Kapoor (page 7504, line 19); "Jo
 Recy" is Joseph Risi (7503:19); "Danielle Eady" is Danielle Eaddy (7504:25).
 
 Committee meetings with no nominations and no transcript have no official list yet, so
-their guests stay unverified. The MCP should show only verified guest names; the rest as
-"Witness" or "Nominee". Tests: `python3 pipeline/audio/test_verify_guests.py`.
+their guests stay unverified. The export gives only verified guest names; the rest have no name. Tests: `python3 pipeline/audio/test_verify_guests.py`.
 
 ## Dictionary candidates: what Whisper mishears
 
@@ -271,6 +268,7 @@ queue still finishes on a January night. A failed video is not skipped for good:
   `urls.txt` that is missing, empty or unreadable is exit 5, as is a crash: what is left is unknown,
   and the last `unresolved.txt` is kept.
 - Low disk (`MIN_FREE_GB`, default 5) stops it before the next download (exit 4).
+- Other exits: 0 every list finished, 2 a folder is missing, 3 bot check, 130 interrupted.
 
 Two downloaders on one YouTube login invite a bot check. Every job that downloads with the same
 login holds `YOUTUBE_LOCK` (an exclusive file lock; keep the file on a local disk) and respects
@@ -301,7 +299,7 @@ The cookie file is optional and only used when `COOKIES` names it. There is no d
   `out/<id>.failed` holds the count, the step and the reason. An old marker counts as one try.
 - Every run ends with one `unresolved:` line in `run_all.log` and `out/unresolved.json`: videos
   that failed every try, videos over `MAX_HOURS`, videos too big for this machine, unsent results,
-  saved videos with no audio or no `.info.json`, guest-name and dictionary steps that failed, years a
+  saved videos with no audio or no `.info.json`, finished videos whose sound file was replaced, guest-name and dictionary steps that failed, years a
   helper left out and folders it could not read. Videos that failed and will be tried again are listed
   apart (`retrying`), and only while this machine will really try them: not one that is too big for it, or
   an Assembly clip whose captions have come since. It is written even with nothing to do.
@@ -401,9 +399,10 @@ and every file says so.
   result each night: [runbook](../../docs/runbooks/publish-media-data.md).
 - **Fields.** Senate segments are the named turns in whole milliseconds, labeled
   `SPEAKER_<voice>`; a name only when it is set, is not a role (PRESIDING, SECRETARY, CHAIR,
-  CLERK), and, for a guest, only the official spelling `verify_guests.py` verified. Assembly
-  segments are the words grouped into sentences, with no speaker and never a name (#189). A turn
-  over 20,000 characters is cut at spaces. `made_at` is when `asr.json` was written (New York
+  CLERK), and, for a guest, only the official spelling `verify_guests.py` verified. A turn longer than 30
+  seconds is cut at a sentence end or a pause, never inside a bill number, so a link opens near the words.
+  Assembly segments are the words grouped into sentences of at most about 30 seconds, with no speaker and
+  never a name (#189). Text over 20,000 characters is cut at spaces. `made_at` is when `asr.json` was written (New York
   time); `pipeline_commit` comes from `PIPELINE_COMMIT` (else null). Duration: the Senate
   `info.json` or the clip's `media.json`, else the metadata's hours; never shorter than the last
   word or turn (speech past a listed length keeps its own speaker). `chunked` is true when
@@ -433,17 +432,17 @@ and every file says so.
 - **Never exported:** the pipeline's id, `clip_dir`, `caption_status`, `date_source`,
   `meta_version`, the metadata's year fields, any path or machine name.
 
-Schedule: `launchd/machine-transcript-export.plist.example`, 3:45 am New York time on the main
-machine, 45 minutes before the hosted refresh at 4:30 (a late run does no harm: the refresh takes
-the last whole generation). `--home`/`SENATE_DIARIZE_HOME` and `--audio`/`SENATE_AUDIO_ROOT`
+Schedule: where the nightly publisher runs (`launchd/publish-media-data.plist.example`, 3:05 am), it runs this
+export itself. Without it, `launchd/machine-transcript-export.plist.example` runs the export alone at 3:45 am, on the
+main machine. `--home`/`SENATE_DIARIZE_HOME` and `--audio`/`SENATE_AUDIO_ROOT`
 have no default. Copy
-`export_transcripts.py` and `pipeline/common/session_clock.py` next to the other scripts.
+`export_transcripts.py`, `pieces.py`, `titles.py` and `pipeline/common/session_clock.py` next to the other scripts.
 Tests: `python3 pipeline/audio/test_export_transcripts.py` (the cross-language test runs the Node
 importer on the Python export; without `npm ci` it fails, `ALLOW_MISSING_TOOLS=1` skips it).
 
 ## Tests and the rehearsal (offline)
 
-    python3 -m unittest discover -s pipeline/audio -p 'test_*.py'     # every test, about 90 s
+    python3 -m unittest discover -s pipeline/audio -p 'test_*.py'     # every test, a minute or two
     python3 pipeline/audio/rehearse.py                                # the scheduler rehearsal alone
 
 `testkit.py` gives each test a scratch "home" with both folders, recording stubs first on `PATH`
@@ -505,8 +504,8 @@ transcription. A helper machine never downloads from YouTube.
    repo (mode 600); otherwise delete that key. Load it. Keep `AbandonProcessGroup` set: without it launchd stops the
    downloader and the batch when `nightly.sh` exits.
    `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist`
-3. Check the setup: `python3 preflight.py --transcribe-job <batch job> --jobs-dir <launchd
-   folder> --archive-job <archive job>`. Every line should say PASS.
+3. Check the setup: `python3 preflight.py --jobs-dir <launchd folder> --archive-job <archive job>` (add
+   `--transcribe-job <batch job>` if a separate batch job is installed). Every line should say PASS.
 4. Test it now: `launchctl kickstart gui/$(id -u)/<label>`, then
    read `<SENATE_DIARIZE_HOME>/nightly.log`: one line per step, each with its result.
 
@@ -515,11 +514,16 @@ The dictionary step needs `gh` signed in on that machine. It clones hearings-tra
 
 If YouTube shows a bot check while listing videos, that night's downloads are skipped and the
 job exits 3. A listing failure exits 1 and logs `discovery: FAIL`; videos already queued still
-download. The
+download. Other exits: 2 a folder is missing, 5 the dictionary step failed, 6 the Assembly copy failed, 10
+another nightly run is in discovery. The downloader and the batch run on after it ends, so their results are
+only in `nightly.log`. The
 guest-name check uses the floor and hearing transcripts already in `work/steno/` and
 `work/hearings/`; refreshing those each night is not automated yet.
 
 ## A second machine, on demand
+
+First read "Not solved" under "One finished list for every machine": two machines can still both deliver one
+video when one stalls for over a day.
 
 A second Mac can take some years so the batch goes faster. Nothing stays loaded: each step is its
 own process, so the models leave memory between videos, and the batch holds nothing once it exits.
@@ -617,8 +621,10 @@ a time and joins the words (`pieces.py`):
 
 - **Times** are shifted by each piece's start, so every time counts from the start of the video.
 - **Overlap**: a word belongs to the piece whose own stretch holds its middle; the cut is in the
-  middle of the overlap. If both sides kept the same word at the cut, the second copy is dropped.
-  Expect at most a word or two different at each cut.
+  middle of the overlap. A word both pieces heard is kept once. Where they heard different words, one
+  piece's reading is kept whole, the clearer one, else the one on its own side of the cut (#246).
+- **Sound but no words**: the piece is tried again from 7 s, then 15 s, earlier; if there is still nothing, it becomes one
+  `[unclear]`. A silent piece stays empty.
 - **A garbled piece start** (#221): Whisper sometimes garbles the first seconds of a piece (on one
   real hearing: nothing for 28 s, then 10 words at probability 0.000-0.002). Where one piece has
   no confident word (probability 0.05 or more) for 2 s or more of the shared audio and the other
@@ -627,14 +633,14 @@ a time and joins the words (`pieces.py`):
   the midpoint rule.
 - **Loops** (#221): a piece can also come out as a repetition loop at high probability ("roof"
   203 times at 17.7 words a second, or one 224-character "SIIII..." token). The rule
-  (`pieces.find_loops`): one word or a phrase of up to 4 words repeated back to back at least 10
+  (`pieces.find_loops`): one word or a phrase of up to 8 words repeated back to back at least 10
   times at 4 or more words a second, or one token that is not a number with more than 30 letters
   and digits or one letter 8 or more times in a row, whatever its probability. Real speech stays:
   in 191 real transcripts, back-to-back repeats reach 8 copies at most, and roll-call ayes come
   with names between them or about one a second.
   - Each loop in a new piece is transcribed again from 7 s, then 15 s, earlier. A retry that
-    hears words and no loop replaces it.
-  - A loop in one piece's shared audio hands all of the shared audio to the other piece.
+    hears no loop, and words that are not just copies of those around it, replaces it.
+  - A loop in one piece's shared audio hands the words run together with it to the other piece.
   - A loop nothing replaces becomes one `[unclear]` word (`"gap": true`) over its time, so the time
     is never dropped and the loop is never kept as text.
   - The output's `pieces.loops` counts loops found, fixed by a retry, and left as gaps.
@@ -683,13 +689,10 @@ way can end with the shell.
 Per video: `out/<id>.asr.json` (words), `out/<id>.titanetsent.*` (voiceprints),
 `out/<id>.named.thr0.6.json` (named speaker turns; each turn has `name_source`: `cue` or
 `voiceprint`), `out/<id>.guests.json` (guest names: heard, official, source, page, line,
-verified) and, for floor sessions, `out/<id>.dict.json` (dictionary candidates). Planned table for the MCP:
-`video_turns(video_id, start_s, end_s, name, name_source, confidence, text)`.
+verified) and, for floor sessions, `out/<id>.dict.json` (dictionary candidates).
 
 ## Open decisions
 
-- Plan (2026-12-18, to confirm when the MCP read side is built): show guest names only when verified (step 5).
-- Packaging, and running these tests in CI.
 - Long videos on a 16 GB machine are cut into pieces (`LONG_AUDIO=pieces`, #195). Hearings of up to 8.4 hours have
   run; a ten-hour one has not yet. To close #246 a person runs one from start to end and checks: it ends
   with every piece saved, memory stays under the limit, the last words fall at the end of the sound, times

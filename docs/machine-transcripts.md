@@ -1,6 +1,6 @@
 # Machine transcripts: export format 1, import, and how answers show them
 
-Issue #199 (WS7). Last revised 2026-12-22.
+Issue #199 (WS7). Last revised 2026-12-31.
 
 A **machine transcript** is text made by BetaNYC's speech recognition from a video of the
 Legislature. It is never the official record. Every file, row and answer says "machine transcript"
@@ -119,7 +119,7 @@ node scripts/import-machine-transcripts.js --db=<corpus.db> --dir=<generation fo
 - Official tables (`floor_transcripts`, `hearing_transcripts`, `assembly_transcripts`) are never
   read or written.
 
-Tables (schema version 4): `video_sittings`, `video_recordings`, `machine_transcripts` (label
+Tables (since schema version 4): `video_sittings`, `video_recordings`, `machine_transcripts` (label
 `machine`, enforced by a CHECK), `machine_transcript_segments`, and the FTS5 index
 `machine_transcript_fts` on the segments' `text_index`: the text with bill numbers joined at the
 thousands ("S10,571" -> "S10571"), so a search for S10571 finds it and one for S10 does not; the
@@ -140,8 +140,9 @@ and a smaller segment count (a re-transcribed recording) as a note.
   `recording` (source id, title, URL, duration) and `made` (engine, when, generation).
 - `find_video_by_date`: every recording that day; a joint sitting is found from either chamber;
   `opens_at` links to where speech starts.
-- `find_bill_video`: passages (at most 3 per recording, the newest 10 recordings; the note says
-  how many more name the bill) whose segment names the bill in its own session, confirmed the way
+- `find_bill_video`: passages (at most 3 per recording, with `named_at` listing up to 40 times when there
+  are more; the newest 10 recordings; the note says how many more name the bill) whose segment names
+  the bill, or its twin in the other house (`named_as`), in its own session, confirmed the way
   `find_bill_discussion` confirms a mention (the chamber said; another Legislature's year never
   counts), with the segments around it as context. The search finds the number as speech
   recognition writes it ("S6953", "6953A", "10,571"); a passage shows "10,571" as "10571".
@@ -175,4 +176,3 @@ and a smaller segment count (a re-transcribed recording) as a note.
   and "Cities 2"), and lists a title with no topic on a day whose other sittings have one for a
   person to decide. A published ordinal never changes (the exporter's `sittings.json`; a bridging
   title joins one sitting, never merges two); a new sitting that day takes the next one.
-- Transport (#192): when to turn the nightly publisher on ([runbook](runbooks/publish-media-data.md)).

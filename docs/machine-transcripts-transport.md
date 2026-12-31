@@ -1,6 +1,6 @@
 # How a machine-transcript generation reaches the hosted server (design note, #192)
 
-Issue #192, for #199. Last revised 2026-12-25. **Option A is built:**
+Issue #192, for #199. Last revised 2026-12-31. **Option A is built:**
 `scripts/pull-machine-transcripts.sh` loads the newest `mt-*` release into each nightly corpus
 build, and `scripts/publish-media-data.js` makes that release by itself each night, once a person
 turns it on ([runbook](runbooks/publish-media-data.md)).
@@ -23,10 +23,11 @@ newer generation without the recordings: a corpus already built keeps them until
 
 ## What every option carries: the generation manifest
 
-The exporter on the main machine writes one generation per night: the export files and
+The exporter on the main machine writes a generation on each night that something changed: the export files and
 `manifest.json` (format in [machine-transcripts.md](machine-transcripts.md#the-generation-manifest)):
 
 - `generation`: a plain id, e.g. `mt-2027-01-07-<pipeline sha7>`;
+- `format` and `kind`: `1` and `machine-transcript-export`;
 - `files`: every export file with its `sha256`, `bytes` and `segments`;
 - `counts`: files and segments in all;
 - `created_at`: New York time with offset.
@@ -43,8 +44,9 @@ that night), so a lost night is repaired by the next one, and an unchanged file 
   (`source_id` = the file name, `yt_<id>` / `granicus_<clip>`). The importer deletes stored
   recordings that are not in it, and refuses an empty generation or a mass drop (rule below)
   unless the manifest carries `"allow_mass_retract": true`. A normal generation has exactly the six
-  keys above. Two more are written only when needed: `allow_mass_retract`, when the operator ran the
-  exporter with `--allow-mass-retract` and the drop crossed the rule; and `retracted`, below.
+  keys above. Three more are written only when needed: `allow_mass_retract`, when the operator ran the
+  exporter with `--allow-mass-retract` and the drop crossed the rule; `retracted`, below; and
+  `retracted_from`, how many recordings the generation before held, when this one dropped any.
 - **The `retracted` list** (#209): `[{ "source_id", "generation" }]`, every recording that was once
   published and is not in this generation, with the generation that dropped it. The exporter counts
   what each generation drops from the one before. A corpus that missed a generation sees several of

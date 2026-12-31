@@ -1,6 +1,6 @@
 # Media archive: New York State Assembly video (Granicus)
 
-Report generated 2026-12-20. Last revised 2026-12-24.
+Report generated 2026-12-20. Last revised 2026-12-31.
 
 The Assembly publishes its floor sessions, public hearings and events on Granicus
 (`nystateassembly.granicus.com`). Each clip there has an MP3, an MP4, captions, timed index points
@@ -187,12 +187,13 @@ paths; do not set `VIEWS` unless you mean to leave views out.
 <ARCHIVE_ROOT>/
   _index/view6-sessions-YYYY-MM-DD.json     each run's copy of the listing
   sessions/2026/2026-06-05-session-c9656/
-    audio.mp3  video.mp4  captions.vtt  index.json  agenda.html  player.html  media.json
+    audio.mp3  video.mp4  captions.vtt  index.json  agenda.*  player.html  media.json
   hearings/…  events/…
 ```
 
 `media.json` keeps the source links, fetch times, byte counts, hashes, durations, the caption
-state and the index-point count. Folders stay under the clip's calendar year; nothing moves.
+state and the index-point count. `index.json` is a list of `{time, type, id, title}` in seconds from
+the start of the clip, for example `{"time": 53, "title": "Assembly Member Amy Paulin"}`. Folders stay under the clip's calendar year; nothing moves.
 
 New `media.json` files also carry the data key shared with the rest of the pipeline:
 
@@ -216,7 +217,7 @@ python3 build_index.py /path/to/archive/nys-assembly --out /local/disk/assembly-
 ```
 
 It only reads the archive, exits 2 (writing nothing) when the root is missing or empty, and
-exits 1 when a folder has a problem: no date, a clip id that
+exits 1 when a folder has a problem: a `media.json` it cannot read, no date, two dates that disagree, a clip id that
 disagrees with its folder, a date filed under another year, or one clip in two folders.
 
 ## Checks
@@ -226,8 +227,7 @@ disagrees with its folder, a date filed under another year, or one clip in two f
 - A machine's own job settings, by hand only (never in CI):
   `python3 preflight.py --job JOB.plist --mirror MIRROR_DIR --root ARCHIVE_ROOT --stage STATE_DIR/staging`.
   It checks that the job walks views 6, 8 and 7 (`hearing_view`), that the transcriber's mirror
-  has this calendar year's `sessions/` folder (`mirror_year`), and free space. `index.json` is a list of `{time, type, id, title}` in seconds
-from the start of the clip, for example `{"time": 53, "title": "Assembly Member Amy Paulin"}`.
+  has this calendar year's `sessions/` folder (`mirror_year`), and free space.
 
 ## Citing
 

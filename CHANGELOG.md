@@ -39,7 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one step, the later Assembly steps still asked. Now they do not. It stays a warning, and the Senate's data is
   published. In the repository's workflow only, not the package.
 - **`get_law_tree` with an enormous `depth` no longer freezes the server.** A depth of 10^16 or more started a count that
-  never ended. It now starts at the law's own depth, and the answer is the whole tree.
+  never ended. The depth is now capped at the law's own, and the usual
+  size limit applies.
 - **The list of misheard words for a person to check holds less noise (#250, #166, #167).** One number written two
   ways ("7158 A" and "Print 7158A"), grammar pairs and phrases cut in the middle are left out. Legislators' names keep
   the hyphens and apostrophes of `terms.csv`. A row a person respelled is not added again, and nothing is added while

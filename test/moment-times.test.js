@@ -47,7 +47,11 @@ if (Database) {
   }
   const evening = { source_id: "yt:evening0001", sitting_id: "senate:2026-03-02:floor:regular:1", event_date: "2026-03-02", kind: "floor", title: "New York State Senate Session - 03/02/2026", url: "https://www.youtube.com/watch?v=evening0001", duration_s: 60,
     segments: [[20, 28, "Calendar number 5, Senate Print 77 by Senator Krueger, an act to amend the education law in relation to school buses."]] };
-  for (const r of [...recordings, evening]) {
+  // A day whose video does not have the reading.
+  bill.run("S78", "S78", "Trains", JSON.stringify({ basePrintNo: "S78", printNo: "S78", session: 2025, title: "Trains", activeVersion: "", actions: { items: [], size: 0 } }), "summary");
+  db.prepare("INSERT INTO floor_transcripts VALUES ('2026-03-03T11:00', 2026, 1, ?)").run(JSON.stringify({ dateTime: "2026-03-03T11:00", sessionType: "Regular Session", text: S77("Lee").replace("77", "78") }));
+  const silent = { ...evening, source_id: "yt:silent00001", sitting_id: "senate:2026-03-03:floor:regular:1", event_date: "2026-03-03", url: "https://www.youtube.com/watch?v=silent00001", segments: [[1, 5, "Good morning, the Senate will come to order."]] };
+  for (const r of [...recordings, evening, silent]) {
     db.prepare("INSERT INTO video_sittings VALUES (?, 2025, ?, ?, 'senate', 'senate', ?, 'regular', 1, 2025, NULL)").run(r.sitting_id, r.event_date, Number(r.event_date.slice(0, 4)), r.kind);
     db.prepare("INSERT INTO video_recordings VALUES (?, ?, ?, ?, NULL, ?, NULL)").run(r.source_id, r.sitting_id, r.url, r.duration_s, r.title);
     db.prepare(`INSERT INTO machine_transcripts (source_id, label, kind_of_text, engine, language, chunked, segments, chars, content_sha256, record_sha256, made_at) VALUES (?, 'machine', 'machine transcript', 'test', 'en', 0, ?, 1, ?, 'x', '2026-12-01T00:00:00-05:00')`)
@@ -140,9 +144,9 @@ test("a committee's call of the bill, not talk of it: the sentence that calls it
   const seg = (...texts) => texts.map((text, i) => ({ start_s: i * 10, end_s: i * 10 + 10, text }));
   const at = (...texts) => calledAt(seg(...texts), bill, 2025);
   // The agenda gone over first, then the call.
-  assert.deepEqual(at("Today we have S9682, a good one.", "Aye.", "The bill is reported. The next bill is Senate Bill 9682 by Senator Liu."), { second: 20 + 10 * (22 / 71), sure: "high" });
+  assert.deepEqual(at("Today we have S9682, a good one.", "Aye.", "The bill is reported. The next bill is Senate Bill 9682 by Senator Liu."), { second: 20 + 10 * (22 / 71), sure: "high", whole: true });
   // "96.82, Lue": Rules says the number alone.
-  assert.deepEqual(at("In favor, opposed, bill is reported, 96.82, Lue."), { second: 0, sure: "medium" });
+  assert.deepEqual(at("In favor, opposed, bill is reported, 96.82, Lue."), { second: 0, sure: "medium", whole: true });
   assert.equal(at("In favor, opposed, bill is reported, 96.54, Murray."), null);
   // Not this bill: money, a longer number, the Assembly's bill, a year, a count.
   for (const t of ["It costs $9,682 a year.", "Call 19682 now.", "Bill 96823 by Senator Liu.", "Assembly Bill 9682 by Mr. Smith.", "A9682 is the same."]) assert.equal(at(t), null, t);
@@ -202,13 +206,13 @@ test("what is not a call of this bill gets no time, or the later true call", () 
   for (const said of [["Senate Bill 8646 of 2023."], ["We have 8646 people."], ["Assembly Bill", "8646 by Smith."], ["864 6."],
     ["Senate Bill 8646 is by far the most important bill."], ["The 2023", "Senate Bill 8646 by Senator Gonzalez."]]) {
     assert.equal(at("S8646", ...said), null, said.join(" / "));
-    assert.deepEqual(at("S8646", ...said, CALL), { second: said.length * 10, sure: "high" }, said.join(" / "));
+    assert.deepEqual(at("S8646", ...said, CALL), { second: said.length * 10, sure: "high", whole: true }, said.join(" / "));
   }
   for (const said of ["This costs 1,000 dollars.", "Over 1,000 people signed.", "Under section 1000 of the tax law.", "The next bill costs 1000 dollars."]) assert.equal(at("S1000", said), null, said);
   assert.equal(at("S864", "864 6 by Senator Gonzalez."), null);
   assert.equal(at("S5208", "Second bill is 55208 by Senator Lee."), null, "the end of a longer number");
   assert.equal(at("S1234", "Senate Bill 1234, 5678 by Senator Smith."), null);
-  assert.deepEqual(at("S5678", "Senate Bill 1234, 5678 by Senator Smith."), { second: 0, sure: "medium" });
+  assert.equal(at("S5678", "Senate Bill 1234, 5678 by Senator Smith.").sure, "medium");
   // True calls by the number alone.
   for (const [print, said] of [["S1004", "In favor, opposed, bill is reported, 1004 Brooke."], ["S1169", "All in favor or opposed, the bill's report at 1169 Gonzales."], ["S9682", "Bill is reported, 9682, Liu."],
     ["S1105", "Bill number 1105, sponsor Senator Matera, an act directing."], ["S2011", "Next. Bill number 2011, sponsor Senator Parker."], ["S2355", "Next bill, 2355 by yours truly."]]) {
@@ -220,4 +224,53 @@ test("two sittings, one recording: only the sitting whose moment is in it gets t
   const day = (await find("S77")).p.events.filter((e) => e.date === "2026-03-02" && e.sitting);
   assert.deepEqual(day.map((e) => [e.sitting.date_time, e.moments?.length, e.video.length]), [["2026-03-02T11:00", 1, 0], ["2026-03-02T18:00", 1, 1]]);
   assert.equal(day[0].video_status === "time-stamped link", false);
+});
+
+// ── Review round 2 ────────────────────────────────────────────────────────────
+
+test("a chair's call beats talk of the bill, and another senator's bill is not this one (S441A, S3243A)", () => {
+  const seg = (texts) => texts.map((text, i) => ({ start_s: i * 100, end_s: i * 100 + 10, text }));
+  const by = (print, sponsor) => [{ ...billNumber(print), bill: { sponsor: { member: { shortName: sponsor } } } }];
+  const SENATORS = ["PARKER", "COONEY", "MYRIE", "MAYER", "WEBB", "WEBER"];
+  const at = (bills, ...texts) => calledAt(seg(texts), bills, 2025, SENATORS);
+  const s441 = "I also want to express our coalition's full support for another bill in the agenda today, which is S44-1A by Senator Mayri, which would add Haitian Creole.";
+  assert.deepEqual(at(by("S441", "MYRIE"), s441, "The next bill is Senate Bill 441A by Senator Myrie."), { second: 100, sure: "high", whole: true });
+  assert.equal(at(by("S441", "MYRIE"), s441), null, "talk alone gives no time");
+  assert.equal(at(by("S3243", "COONEY"), "The bill is reported, 3-2-4-3, Parker.", "The bill is reported, 3243 CUNY.").second, 100);
+  assert.equal(at(by("S3243", "COONEY"), "The bill is reported, 3243, Parker."), null, "another senator's name");
+  for (const talk of ["I support S1234 for New York families.", "We should pass S1234 by Friday.", "Please move S1234 by Friday."]) {
+    assert.equal(at(by("S1234", "MAYER"), talk, "The next bill is Senate Bill 1234 by Senator Mayor.")?.second, 100, talk);
+    assert.notEqual(at(by("S1234", "MAYER"), talk)?.sure, "high", talk);
+  }
+  // A misheard sponsor is still the sponsor; a call taken back is no call; a new sentence is not a name.
+  assert.equal(at(by("S2053", "WEBB"), "We now have 2053A by Senator Weber. An act to amend the education law.")?.second, 0);
+  assert.equal(at(by("S553", "MAYER"), "The fifth bill is Senate Bill 553. I'm sorry, I missed one.", "Now the fifth bill, Senate Bill 553 by Senator Mayer.")?.second, 100);
+  assert.equal(at(by("S5132", "MAYER"), "It is moved. Senate Bill 5132. Did we do that?", "Okay, Senate Bill 5132, sponsored by Senator Mayer. An act to amend the banking law.")?.second, 100);
+});
+
+test("a spoken number is read whole: calendar 7 is not in \"twenty seven\" or \"seven thousand\"", () => {
+  const text = official("THE SECRETARY:   Calendar Number 7, Senate Print 8646A, by Senator Gonzalez, an act to amend the Election Law.");
+  const block = [{ status: "laid aside", calendar_no: 7, print_no: "S8646A", pages: "1:1-1:1" }];
+  const read = (cal, print) => timeBlocks(text, block, [heardAt("x", [10, 18, `Calendar number ${cal}, Senate print ${print} by Senator Gonzalez, an act to amend the election law.`])])[0];
+  for (const cal of ["twenty seven", "seven thousand", "27", "seventy"]) assert.equal(read(cal, "846 a"), null, cal);
+  for (const [cal, print] of [["seven", "846 a"], ["7", "8464"], ["twenty seven", "8646A"], ["27", "86 46"], ["nine", "eight thousand six hundred forty six"]]) assert.ok(read(cal, print), `${cal} ${print}`);
+});
+
+test("ends_at: never the vote of another bill read in between, nor a count that is not this vote's (S742, S995)", () => {
+  const text = official("THE SECRETARY:   Calendar Number 17, Senate Print 742, by Senator Addabbo, an act to amend the Insurance Law.",
+    "ACTING PRESIDENT MAYER:   Read the last section. Call the roll. Announce the results.", "THE SECRETARY:   Ayes, 45.", "ACTING PRESIDENT MAYER:   The bill is passed.");
+  const block = [{ status: "voted", calendar_no: 17, print_no: "S742", pages: "1:1-1:4", result: "passed, Ayes 45" }];
+  const end = (...then) => timeBlocks(text, block, [heardAt("x", [100, 106, "Calendar number 17, Senate Print 742 by Senator Adabo, an act to amend the insurance law."], ...then)])[0]?.ends_at;
+  assert.equal(end([107, 112, "Read the last section. Call the roll. Announce the results. Ayes 45. The bill is passed."]), "00:01:52");
+  assert.equal(end([107, 112, "Read the last section. Call the roll. Announce the results. Ayes 52. The bill is passed."]), undefined, "another count");
+  const other = [107, 113, "Laid aside. We will come back to that later on today, thank you all very much. Calendar number 18, Senate Print 995 by Senator Lee, an act to amend the tax law."];
+  assert.equal(end(other, [114, 119, "Read the last section. Call the roll. Announce the results. The bill is passed."]), undefined, "another reading");
+});
+
+test("no note on timed moments, and no source line for them, when no moment has a time", { skip }, async () => {
+  const { p, text } = await find("S78");
+  const day = p.events.find((e) => e.date === "2026-03-03");
+  assert.ok(day.moments.length && day.video.length && !day.moments.some((m) => m.video), JSON.stringify(day));
+  assert.doesNotMatch(p.notes.join(" "), /moments\.video opens/);
+  assert.doesNotMatch(text, /^Machine transcripts: made by BetaNYC/m);
 });

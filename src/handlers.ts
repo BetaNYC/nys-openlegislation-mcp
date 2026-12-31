@@ -794,7 +794,7 @@ async function callToolUncapped(
         const note = votesNote && !asm?.read ? `${ASSEMBLY_NOT_READ} ${votesNote}` : votesNote;
         const linked = { ...votes, url: withBillUrl(bill, year).url };
         return answer(note ? { ...linked, betanyc: { ...((votes as { betanyc?: object }).betanyc ?? {}), note } } : linked, "live",
-          undefined, undefined, undefined, undefined, bill.votes ? [] : ["emptyVotes"]);
+          undefined, undefined, undefined, undefined, bill.votes || votes.items.length ? [] : ["emptyVotes"]);
       }
 
       case "get_bill_updates": {
@@ -898,13 +898,15 @@ async function callToolUncapped(
           const localResp = await localResponse(local, "members", undefined, undefined, hint);
           if (localResp) return localResp;
           const all = await listMembers(apiKey, year, chamber, 1000, 0);
-          return answer(districtAnswer(all.items ?? [], sessionOf(year), chamber, district), "live", undefined, undefined, undefined, undefined, ["fields", ...readAsOf(all.items, sessionOf(year))]);
+          const held = districtAnswer(all.items ?? [], sessionOf(year), chamber, district);
+          const shown = new Set(held.items.map((i) => i.memberId));
+          return answer(held, "live", undefined, undefined, undefined, undefined, (n) => (n ? ["fields", ...readAsOf(all.items.filter((m) => shown.has(m.memberId)), sessionOf(year))] : []));
         }
         const local = await localListMembers(year, chamber, page.limit, page.offset);
         const localResp = await localResponse(local, "members", page, localOrderLine("by short name"), hint);
         if (localResp) return localResp;
         const results = await listMembers(apiKey, year, chamber, page.limit, page.offset);
-        return answer(summarized(results, sessionOf(year)), "live", page, undefined, hint, undefined, (n) => ["fields", ...readAsOf(results.items?.slice(0, n), sessionOf(year))]);
+        return answer(summarized(results, sessionOf(year)), "live", page, undefined, hint, undefined, (n) => (n ? ["fields", ...readAsOf(results.items?.slice(0, n), sessionOf(year))] : []));
       }
 
       case "get_member": {
@@ -1443,14 +1445,17 @@ export async function findBillDiscussion(apiKey: ApiKey, printNo: string, sessio
       assembly,
       betanyc: { video: VIDEO_LINKS_NOTE, ...(others.length ? { same_bill: sameBillNote(asked, others) } : twinsUnknown(family) ? { same_bill: TWINS_UNKNOWN_NOTE } : {}), ...(failures.length ? { incomplete: failures.join(" ") } : {}) },
     };
-    const picked: Did[] = [...senate.floor, ...senate.hearings].some((h) => h.passages.length) ? ["passages"] : [];
+    // Said of the source the passages shown came from, not of both: a hit from the copy has its text.
+    const idOf = (r: Record<string, unknown>) => String(r.dateTime ?? r.filename ?? r.id);
+    const inCopy = new Set(all.flatMap(({ found: f }) => [...f.floor.hits, ...f.hearings.hits]).filter((h) => h.text !== undefined).map((h) => idOf(h.record)));
+    const picked = (live: boolean): Did[] => ([...senate.floor, ...senate.hearings].some((h) => h.passages.length && inCopy.has(idOf(h)) !== live) ? ["passages"] : []);
     const lines: string[] = [];
     if (senateLive) {
-      lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: liveChanges(null, picked) }).text);
+      lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: liveChanges(null, picked(true)) }).text);
     }
     if (senateLocal) {
       const d = await corpusDateFor(all.some(({ found }) => usedLocal(found.floor.from)) ? "floor_transcripts" : all.some(({ found }) => usedLocal(found.hearings.from)) ? "hearing_transcripts" : "bills");
-      lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: localChanges(null, picked) }).text);
+      lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: localChanges(null, picked(false)) }).text);
       if (d.note) lines.push(d.note);
     }
     if (assembly.floor.length || assembly.read_at) lines.push(...assemblySourceLines(assembly.read_at ?? null));
@@ -1489,14 +1494,14 @@ async function memberBills(apiKey: ApiKey, memberId: number, chamber: "senate" |
     if (local && (local.total > 0 || !apiKey) && (await localHasBills(year))) {
       const items = local.items.map((b) => memberBillRow(b, role, year));
       const payload = { member, session: year, role, items, size: items.length, total: local.total, ...(notes.length ? { betanyc: { note: notes.join(" ") } } : {}) };
-      return answer(payload, await corpusDateFor("bills"), page, localOrderLine("by print number"), hint, undefined, ["fields"]);
+      return answer(payload, await corpusDateFor("bills"), page, localOrderLine("by print number"), hint, undefined, (n) => (n ? ["fields"] : []));
     }
   } else if (!apiKey) {
     return toolError(`get_member_bills: ${COSPONSOR_NEEDS_KEY}`);
   }
   const live = await liveMemberBills(apiKey, year, memberId, role, resolutions, page.limit, page.offset);
   const payload = { member, session: year, role, items: live.items, size: live.items.length, ...(live.total !== undefined ? { total: live.total } : {}), ...(notes.length ? { betanyc: { note: notes.join(" ") } } : {}) };
-  return answer(payload, "live", page, undefined, hint, undefined, ["fields"]);
+  return answer(payload, "live", page, undefined, hint, undefined, (n) => (n ? ["fields"] : []));
 }
 
 /** get_member_profile (#125): the member, seats, committees, bill counts and links, each part
@@ -1597,11 +1602,12 @@ async function searchRemarks(apiKey: ApiKey, memberId: number, chamber: "senate"
     ].join(" ") },
   };
   const lines: string[] = [];
-  const picked: Did[] = items.some((i) => i.kind !== "assembly_floor") ? ["passages"] : [];
-  if (found.live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: liveChanges(null, picked) }).text);
+  // Said of the source the passages shown came from, not of both.
+  const picked = (live: boolean): Did[] => (items.some((i) => i.kind !== "assembly_floor" && found.fromLive.has(i) === live) ? ["passages"] : []);
+  if (found.live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: liveChanges(null, picked(true)) }).text);
   if (found.local || m.from === "local") {
     const d = await corpusDateFor("floor_transcripts");
-    lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: localChanges(null, picked) }).text);
+    lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: localChanges(null, picked(false)) }).text);
   }
   if (found.assemblyCopy) lines.push(...assemblySourceLines((await localAssemblyTranscriptStatus())?.lastRead ?? null).slice(0, 2));
   lines.push("Transcripts can be corrected later; check a passage against the whole transcript before quoting it.");

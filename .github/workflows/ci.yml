@@ -129,6 +129,9 @@ jobs:
         run: command -v zsh > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q zsh; }
       - name: Install and build
         run: npm ci && npm run build
+      # The voice steps' own math, with a made-up voice model: without these their tests skip.
+      - name: numpy, scipy and soundfile
+        run: python3 -m pip install -q numpy scipy soundfile
       - name: Test the audio pipeline
         run: python3 -W ignore::ResourceWarning -m unittest discover -s pipeline/audio -v
       - name: Test the morning status

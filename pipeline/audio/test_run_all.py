@@ -700,6 +700,97 @@ class Batch(unittest.TestCase):
                 self.assertEqual([x["id"] for x in u["retrying"]], left)
                 self.assertEqual("all done" in self.logs, not left)
 
+    # --- #246: another sound file under the same id ----------------------------------------------------
+    def made_of(self, vid, src):
+        """The steps as they are now: each says what it was made from."""
+        real = self.steps.__call__
+
+        def step(cmd, v, name):
+            if not real(cmd, v, name):
+                return False
+            o = lambda ext: os.path.join(self.out, f"{v}{ext}")        # noqa: E731
+            add = {}
+            if name == "asr":
+                st = os.stat(src)
+                add = {"source_sha256": run_all.pieces.file_sha256(src), "source_bytes": st.st_size, "source_mtime_ns": st.st_mtime_ns}
+            elif name == "embed":
+                add = {"npy_sha256": run_all.pieces.file_sha256(o(".titanetsent.emb.npy")), "asr_sha256": run_all.pieces.file_sha256(o(".asr.json"))}
+            elif name == "name":
+                add = {"asr_sha256": run_all.pieces.file_sha256(o(".asr.json"))}
+            path = {"asr": ".asr.json", "embed": ".titanetsent.seg.json", "name": run_all.NAMED}.get(name)
+            if path:
+                d = json.load(open(o(path)))
+                json.dump(d | add, open(o(path), "w"))
+            return True
+        run_all.run = step
+
+    def test_a_replaced_sound_file_is_done_again(self):
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        src = os.path.join(self.s.audio, "2027", "a.m4a")
+        with self.s.guard():
+            self.start()
+            self.made_of("a", src)
+            self.assertEqual(run_all.main(), 0)
+            os.utime(src, (1, 1))                              # only its time changed: the same sound
+            self.steps.calls.clear()
+            self.assertEqual(run_all.main(), 0)
+            self.assertEqual(self.steps.calls, [])
+            with open(src, "r+b") as f:                        # as big, other content
+                f.seek(100)
+                f.write(b"other")
+            self.assertEqual(self.ids(), ["a"])
+            self.assertEqual(run_all.main(), 0)
+            self.assertEqual([s for _, s in self.steps.calls], ["asr", "embed", "name", "guests"])
+            self.steps.calls.clear()
+            self.assertEqual((run_all.main(), self.steps.calls), (0, []))
+
+    def test_a_replaced_sound_file_that_fails_is_not_hidden_by_the_old_outputs(self):
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        src = os.path.join(self.s.audio, "2027", "a.m4a")
+        with self.s.guard():
+            self.start()
+            self.made_of("a", src)
+            run_all.main()
+            with open(src, "ab") as f:
+                f.write(b"more")
+            self.start(fail={"asr"})
+            self.assertEqual(run_all.main(), run_all.UNFINISHED)
+            u = json.load(open(os.path.join(self.out, "unresolved.json")))
+            self.assertEqual([x["id"] for x in u["retrying"]], ["a"])
+
+    def test_finished_work_with_no_record_stays_finished(self):
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        with self.s.guard():
+            self.start()
+            self.whole("a")
+            run_all.SH.mark_done("a")
+            with open(os.path.join(self.s.audio, "2027", "a.m4a"), "ab") as f:
+                f.write(b"more")
+            self.assertEqual(self.ids(), [])
+
+    def test_a_step_made_from_other_words_is_not_used(self):
+        # stopped after new words, or between the two voiceprint files: the old file has as many rows
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        src = os.path.join(self.s.audio, "2027", "a.m4a")
+        o = lambda ext: os.path.join(self.out, f"a{ext}")          # noqa: E731
+        with self.s.guard():
+            self.start()
+            self.whole("a")
+            self.made_of("a", src)
+            self.assertTrue(run_all.outputs_ok("a"))
+            run_all.run([], "a", "asr")
+            self.assertFalse(run_all.emb_ok("a") or run_all.named_ok("a"))      # from before the words
+            run_all.run([], "a", "embed")
+            run_all.run([], "a", "name")
+            self.assertTrue(run_all.outputs_ok("a"))
+            whole = open(o(".titanetsent.emb.npy"), "rb").read()
+            open(o(".titanetsent.emb.npy"), "wb").write(whole[:-1] + b"\x01")    # another file of the same size
+            self.assertFalse(run_all.emb_ok("a"))
+            open(o(".titanetsent.emb.npy"), "wb").write(whole)
+            d = json.load(open(o(".asr.json")))
+            json.dump(d | {"words": [{"w": "other"}]}, open(o(".asr.json"), "w"))
+            self.assertFalse(run_all.emb_ok("a") or run_all.named_ok("a"))
+
     def test_a_stop_before_the_first_video_still_reports_failures(self):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027")
         json.dump({"attempts": 1}, open(os.path.join(self.out, "a.failed"), "w"))

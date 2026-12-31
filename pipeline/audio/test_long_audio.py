@@ -3,6 +3,7 @@ Models are stubbed: a fake mlx_whisper reads the test audio, in which every samp
 the number k, and "hears" one word per second, the word being k. So a joined machine transcript is
 right only if every second's word comes back once, in order, at its absolute time.
 Run: python3 pipeline/audio/test_long_audio.py"""
+import importlib.util
 import json
 import math
 import os
@@ -766,6 +767,45 @@ class AsrInPieces(unittest.TestCase):
         self.assertNotIn("pieces", self.result())
 
 
+    # --- #246: another sound file under the same id ----------------------------------------------------
+    def source(self, first):
+        """The video's sound file: 450 s whose second k is numbered first + k. The fake ffmpeg only copies."""
+        os.makedirs(os.path.join(self.audio, "2027"), exist_ok=True)
+        src = os.path.join(self.audio, "2027", "vid1.m4a")
+        with wave.open(src, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+            for k in range(self.seconds):
+                w.writeframes(struct.pack("<h", first + k) * 16000)
+        ff = os.path.join(self.fake, "ffmpeg")
+        with open(ff, "w") as f:
+            f.write('#!/bin/sh\necho x >> "$FAKE_LOG.ffmpeg"\nwhile [ "$1" != -i ]; do shift; done; src=$2\n'
+                    'for dst; do :; done; cp "$src" "$dst"\n')
+        os.chmod(ff, 0o755)
+        return src
+
+    def converted(self):
+        return len(open(self.log + ".ffmpeg").read().split())
+
+    def test_a_replaced_sound_file_is_transcribed_anew(self):
+        path = f"{self.fake}:{os.environ['PATH']}"
+        self.source(0)
+        self.assertEqual(self.asr(PATH=path).returncode, 0)
+        self.assertEqual(self.converted(), 1)                # a WAV that does not say what it was made from
+        self.assert_every_second_once(self.result()["words"])
+        done = len(self.calls())
+        self.assertEqual(self.asr(PATH=path).returncode, 0)
+        self.assertEqual((self.converted(), len(self.calls())), (1, done))      # the same file: nothing again
+        src = self.source(1000)                              # as long and as big, other content
+        r = self.asr(PATH=path)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([w["w"] for w in self.result()["words"]][:3], ["1000", "1001", "1002"])
+        self.assertEqual(self.result()["source_sha256"], pieces.file_sha256(src))
+
+    def test_a_wav_whose_source_is_gone_is_used(self):
+        self.assertEqual(self.asr().returncode, 0)
+        self.assertNotIn("source_sha256", self.result())
+
+
 class GpuMemory(AsrInPieces):
     """#222: MLX keeps freed GPU buffers in a cache; an 8.4-hour hearing peaked at 12.4 GB while RSS
     showed 0.85 GB. asr.py caps that cache, and the run_all.py memory cap reads the footprint."""
@@ -1220,6 +1260,7 @@ class _Stream:
     def accept_waveform(self, sr, x): self.x = np.asarray(x)
     def input_finished(self): pass
 class SpeakerEmbeddingExtractor:
+    dim = 3
     def __init__(self, cfg): pass
     def create_stream(self): return _Stream()
     def compute(self, st):   # a fake voiceprint: the second number the slice starts at, its length, 1
@@ -1231,12 +1272,52 @@ class SpeakerEmbeddingExtractor:
 class EmbedBounded(unittest.TestCase):
     """embed_sentences.py reads only each sentence's slice of the audio, and the voiceprints match."""
 
+    def embed(self, words, seconds=120):
+        """Run the step on these words. Returns (its folder, the segment record, the voiceprints)."""
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        dd, fake = os.path.join(t.name, "diarize"), os.path.join(t.name, "fake")
+        for d in (*(os.path.join(dd, x) for x in ("work", "out", "models")), fake):
+            os.makedirs(d)
+        for p, text in ((os.path.join(dd, ".pipeline-folder"), "pipeline\n"), (os.path.join(fake, "sherpa_onnx.py"), FAKE_SHERPA),
+                        (os.path.join(dd, "models", "nemo_en_titanet_large.onnx"), "a model"),
+                        (os.path.join(dd, "out", "v.asr.json"), json.dumps({"words": words}))):
+            with open(p, "w") as f:
+                f.write(text)
+        numbered_wav(os.path.join(dd, "work", "v.wav"), seconds)
+        p = subprocess.run([sys.executable, os.path.join(HERE, "embed_sentences.py"), "v", "titanet"],
+                           env=dict(os.environ, SENATE_DIARIZE_HOME=dd, PYTHONPATH=fake), capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        import numpy as np
+        with open(os.path.join(dd, "out", "v.titanetsent.seg.json")) as f:
+            return dd, json.load(f), np.load(os.path.join(dd, "out", "v.titanetsent.emb.npy"))
+
+    def test_a_marker_gets_no_voiceprint(self):
+        say = lambda s, w: {"s": s, "e": s + 0.5, "w": w, "p": 0.9}       # noqa: E731
+        hole = {"s": 20.0, "e": 60.0, "w": pieces.GAP_WORD, "p": 0.0, "gap": True}
+        _, seg, V = self.embed([say(10, "Good"), say(10.6, "morning."), hole, say(70, "Thank"), say(70.6, "you.")])
+        self.assertEqual([w[:2] for w in seg["windows"]], [[10, 11.1], [70, 71.1]])
+        self.assertEqual(len(V), 2)
+        _, seg, V = self.embed([hole])                       # nothing but a marker: no voices, and a whole file
+        self.assertEqual((seg["windows"], V.shape), ([], (0, 3)))
+
+    def test_the_two_files_say_what_they_belong_to(self):
+        import run_all
+        dd, seg, _ = self.embed([{"s": 1, "e": 2, "w": "Yes.", "p": 0.9}])
+        o = lambda x: os.path.join(dd, "out", "v" + x)       # noqa: E731
+        self.assertEqual(seg["npy_sha256"], pieces.file_sha256(o(".titanetsent.emb.npy")))
+        self.assertEqual(seg["asr_sha256"], pieces.file_sha256(o(".asr.json")))
+        self.assertEqual(seg["model_sha256"], pieces.file_sha256(os.path.join(dd, "models", "nemo_en_titanet_large.onnx")))
+        run_all.configure({"SENATE_DIARIZE_HOME": dd, "SENATE_AUDIO_ROOT": dd})
+        self.assertTrue(run_all.emb_ok("v"))
+
     def test_slices_match_absolute_times(self):
         with tempfile.TemporaryDirectory() as r:
             dd = os.path.join(r, "diarize")
             for d in ("work", "out", "models"):
                 os.makedirs(os.path.join(dd, d))
             open(os.path.join(dd, ".pipeline-folder"), "w").write("pipeline\n")   # what the install step writes
+            open(os.path.join(dd, "models", "nemo_en_titanet_large.onnx"), "w").close()
             fake = os.path.join(r, "fake")
             os.makedirs(fake)
             open(os.path.join(fake, "sherpa_onnx.py"), "w").write(FAKE_SHERPA)
@@ -1256,6 +1337,74 @@ class EmbedBounded(unittest.TestCase):
                 raw = v / v[2]   # undo the normalizing: back to (start second, samples, 1)
                 self.assertEqual(round(raw[0]), int(a))
                 self.assertEqual(round(raw[1]), int(b * 16000) - int(a * 16000))
+
+
+@unittest.skipUnless(HAVE_NP and importlib.util.find_spec("scipy"), "needs numpy, soundfile and scipy (the pipeline's own venv)")
+class Voices(unittest.TestCase):
+    """name.py on made-up voiceprints: which library it may use, and what a marker is."""
+    WORDS = [{"s": k * 1.0, "e": k + 0.9, "w": f"word{k}.", "p": 0.9} for k in range(12)]
+
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.dd = t.name
+        for d in ("work", "out"):
+            os.makedirs(os.path.join(self.dd, d))
+        self.put(".pipeline-folder", "pipeline\n")
+        self.put("audio.txt", "")
+        os.makedirs(os.path.join(self.dd, "audio"))
+        self.put("audio/.pipeline-folder", "audio\n")
+        self.put("work/members.json", json.dumps([{"short": "KRUEGER", "last": "Krueger", "first": "Liz"}]))
+
+    def put(self, name, text):
+        with open(os.path.join(self.dd, name), "w") as f:
+            f.write(text)
+
+    def name(self, words, model=None, lib_model=None, args=("--use-lib", "out/lib.npz")):
+        """One voice, the library's KRUEGER, on every word. Returns (exit code, the named file, stderr)."""
+        import numpy as np
+        me, other = np.array([1, 0, 0], dtype=np.float32), np.array([0, 1, 0], dtype=np.float32)
+        said = [w for w in words if not w.get("gap")]
+        self.put("out/v.asr.json", json.dumps({"asr_seconds": 1, "words": words}))
+        self.put("out/v.titanetsent.seg.json", json.dumps({"audio_min": 1, "total_seconds": 1, "sherpa_speakers": None,
+                 "windows": [[w["s"], w["e"], 0] for w in said]} | ({"model_sha256": model} if model else {})))
+        np.save(os.path.join(self.dd, "out", "v.titanetsent.emb.npy"), np.stack([me] * len(said)) if said else np.zeros((0, 3), np.float32))
+        lib = {"KRUEGER": np.array([me, 9], dtype=object), "OTHER": np.array([other, 9], dtype=object)}
+        np.savez(os.path.join(self.dd, "out", "lib.npz"), **lib, **({"_model": np.array(lib_model)} if lib_model else {}))
+        p = subprocess.run([sys.executable, "-B", os.path.join(HERE, "name.py"), "--emb", "titanetsent", "--thr", "0.6", "--quiet",
+                            *args, "--", "v"], cwd=self.dd, capture_output=True, text=True,
+                           env=dict(os.environ, SENATE_DIARIZE_HOME=self.dd, SENATE_AUDIO_ROOT=os.path.join(self.dd, "audio")))
+        try:
+            with open(os.path.join(self.dd, "out", "v.named.thr0.6.json")) as f:
+                return p.returncode, json.load(f), p.stderr
+        except FileNotFoundError:
+            return p.returncode, None, p.stderr
+
+    def test_only_voiceprints_of_one_model_are_compared(self):
+        old = "d51abcf31717ef28162f26acb9d44dd4127c3d44c9b8624f699f3425daca8e77"      # what a file with no record means
+        for model, lib_model, used in ((None, None, True), (old, None, True), (None, old, True), ("new", "new", True),
+                                       ("new", None, False), (None, "new", False), ("new", "other", False)):
+            with self.subTest(model=model, lib_model=lib_model):
+                code, d, err = self.name(self.WORDS, model, lib_model)
+                self.assertEqual(code, 0, err)
+                self.assertEqual({t["name"] for t in d["turns"]}, {"KRUEGER" if used else None})
+                self.assertEqual("voice_library" in d["result"], not used)
+
+    def test_a_library_never_mixes_models(self):
+        code, _, err = self.name(self.WORDS, "new", None, args=("--save-lib", "out/lib.npz"))
+        self.assertNotEqual(code, 0)
+        self.assertIn("another voice model", err)
+
+    def test_a_marker_is_nobodys_speech(self):
+        hole = lambda s, e: {"s": s, "e": e, "w": pieces.GAP_WORD, "p": 0.0, "gap": True}      # noqa: E731
+        later = [dict(w, s=w["s"] + 40, e=w["e"] + 40) for w in self.WORDS]
+        _, d, err = self.name([*self.WORDS, hole(12, 13), *(dict(w, s=w["s"] + 13, e=w["e"] + 13) for w in self.WORDS), hole(25, 39.5), *later])
+        self.assertTrue(d, err)
+        self.assertEqual([(t["voice"], t["name"]) for t in d["turns"]], [(0, "KRUEGER"), (None, None), (0, "KRUEGER")])
+        self.assertIn(pieces.GAP_WORD, d["turns"][0]["text"])          # one second, inside one voice's speech
+        self.assertEqual(d["turns"][1]["text"], pieces.GAP_WORD)       # 14 seconds: a turn with no voice
+        _, d, err = self.name([hole(0, 60)])
+        self.assertEqual([(t["voice"], t["text"]) for t in d["turns"]], [(None, pieces.GAP_WORD)], err)
 
 
 class OneFolderName(unittest.TestCase):

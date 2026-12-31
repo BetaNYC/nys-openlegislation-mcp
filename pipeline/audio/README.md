@@ -553,6 +553,23 @@ and audio path, for the machine that takes long videos, and counted in the `unre
 `preflight.py` fails a job that sets `MAX_HOURS` without naming `LONG_BACKLOG`. A failed step now logs its exit code; "killed by signal 9" usually means the
 system ran out of memory.
 
+### What is used again, and what is not (#246)
+
+- `work/<id>.wav.json` says which sound file a converted WAV came from (by content). Another file under
+  the same id is converted and transcribed anew. A WAV with no such record is converted again when its
+  sound file is there: that takes seconds, and gives the same bytes, so saved pieces still count.
+- `asr.json` names its sound file (`source_sha256`); the voiceprints and the named turns name the
+  `asr.json` they were made from (`asr_sha256`), and `.seg.json` the `.npy` written with it. The batch
+  uses a step's output again only while these fit. A finished video whose sound file was replaced is
+  done again: words, voiceprints, names, guest check and dictionary candidates.
+- Finished files from before 2027 have no such records. They are taken as they are and never redone for it.
+- Voiceprints are compared only with others of the same voice model (`model_sha256` in `.seg.json`,
+  `_model` in a voiceprint library). A library made with another model is not used, and `run_all.log`
+  says so; `name.py --save-lib` stops rather than mix two. Files with no record count as the TitaNet
+  model used until now (`OLD_MODEL` in `name.py`), which made them all.
+- An `[unclear]` marker gets no voiceprint. A long one, or one between two voices, is a turn with no voice
+  and no name.
+
 To keep a shared machine usable, set `MAX_RSS_GB` (for example `7`). Each step then runs in its
 own process group, and if the group uses more memory than that (each process's memory footprint,
 which includes GPU memory; RSS does not, #222), the step is stopped and the
@@ -647,4 +664,6 @@ verified) and, for floor sessions, `out/<id>.dict.json` (dictionary candidates).
 - Plan (2026-12-18, to confirm when the MCP read side is built): show guest names only when verified (step 5).
 - Packaging, and running these tests in CI.
 - Long videos on a 16 GB machine are cut into pieces (`LONG_AUDIO=pieces`, #195). Hearings of up to 8.4 hours have
-  run; a ten-hour one has not yet.
+  run; a ten-hour one has not yet. To close #246 a person runs one from start to end and checks: it ends
+  with every piece saved, memory stays under the limit, the last words fall at the end of the sound, times
+  match the video near the start, middle and end, and no `[unclear]` covers speech.

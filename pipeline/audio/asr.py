@@ -13,6 +13,11 @@ some overlap (OVERLAP_SECONDS, default 30) and transcribed piece by piece, so me
 for a 10-hour hearing as for a 30-minute one. Times stay absolute. A failed run resumes at the first
 unfinished piece. The output then has a `pieces` field. See pieces.py.
 
+The converted sound (work/<id>.wav) is used again only for the very file it was made from:
+work/<id>.wav.json records that file's content hash. Another file under the same id is converted and
+transcribed anew, and so is a WAV with no record, when the file is there to convert. The output names its
+source file the same way (source_sha256, source_bytes, source_mtime_ns).
+
 MLX_CACHE_GB: cap on MLX's cache of freed GPU buffers (default 0, no cache). It is emptied after
 every Whisper pass, so GPU memory stays near the model plus one piece (#222).
 """
@@ -36,6 +41,35 @@ def audio_path(vid, year, root):
     if len(found) != 1:
         raise SystemExit(f"asr.py: {vid}.m4a is in {len(found) or 'no'} year folders under {root}; give the year")
     return found[0]
+
+
+def source_record(src):
+    """Which sound file this is: its content decides; size and time only save reading it again."""
+    import pieces
+    st = os.stat(src)
+    return {"source_sha256": pieces.file_sha256(src), "source_bytes": st.st_size, "source_mtime_ns": st.st_mtime_ns}
+
+
+def wav_made_from(wav, source):
+    """True if this WAV is the one its record speaks of, made from this source."""
+    try:
+        with open(wav + ".json") as f:
+            rec = json.load(f)
+        st = os.stat(wav)
+        return rec["source_sha256"] == source["source_sha256"] and rec["wav"] == [st.st_size, st.st_mtime_ns]
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+
+
+def convert(src, wav, source):
+    # written under a temp name: a half-written WAV left by a crash would look finished next time
+    subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-i", src, "-ac", "1", "-ar", "16000",
+                    "-f", "wav", wav + ".part"], check=True)
+    os.replace(wav + ".part", wav)
+    st = os.stat(wav)
+    with open(wav + ".json.part", "w") as f:
+        json.dump({**source, "wav": [st.st_size, st.st_mtime_ns]}, f)
+    os.replace(wav + ".json.part", wav + ".json")
 
 
 def limit_gpu_cache(env=None):
@@ -79,11 +113,11 @@ def main(argv):
     clear_gpu_cache = limit_gpu_cache()
     wav = f"{diar}/work/{vid}.wav"
     out = f"{diar}/out/{vid}.asr.json"
-    if not os.path.exists(wav):
-        # write under a temp name: a half-written WAV left by a crash would look finished next time
-        subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-i", src, "-ac", "1", "-ar", "16000",
-                        "-f", "wav", wav + ".part"], check=True)
-        os.replace(wav + ".part", wav)
+    source = {}
+    if os.path.exists(src) or not os.path.exists(wav):      # with the source gone, the WAV is all there is
+        source = source_record(src)
+        if not (os.path.exists(wav) and wav_made_from(wav, source)):
+            convert(src, wav, source)
 
     def whisper_words(path):
         try:
@@ -108,7 +142,7 @@ def main(argv):
     else:
         words = whisper_words(wav)
     # written to a temporary name first: a step killed mid-write must not leave half a file
-    row = {"id": vid, "chamber": chamber, "source": os.path.basename(src), "asr_seconds": round(time.time() - t0, 1),
+    row = {"id": vid, "chamber": chamber, "source": os.path.basename(src), **source, "asr_seconds": round(time.time() - t0, 1),
            "model": "whisper-large-v3-turbo (mlx)"} | extra | {"words": words}
     with open(out + ".tmp", "w") as f:
         json.dump(row, f)

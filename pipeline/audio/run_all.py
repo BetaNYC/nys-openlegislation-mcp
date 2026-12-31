@@ -26,6 +26,11 @@ videos too big for this machine, unsent results, saved videos without their soun
 and, apart from those, the failed videos that will be tried again ("retrying"). It is written even
 when there is nothing to do.
 
+The words name the sound file they were made from, the voiceprints and names the words file. A step's
+output is used again only while that still fits, so another sound file under the same id is transcribed
+anew, also when the video was finished. Files from before this was recorded (2026) say nothing and are
+taken as they are: they are never redone for it.
+
 "Finished" is judged on the files, not on the done mark: a video marked done whose outputs here are
 only partly there or not whole is queued again (repair).
 
@@ -81,6 +86,7 @@ import ast
 import datetime as dt
 import fcntl
 import glob
+import hashlib
 import json
 import os
 import subprocess
@@ -107,6 +113,9 @@ LEFT_OUT = {}       # calendar year -> count left out by a helper's YEARS
 UNREADABLE = []     # roots that could not be read this run
 WANTED = set()      # ids this machine still has to finish, by its last look: queued, or out of tries
 STEP_FAILED = {}    # (id, step) -> reason: a step after the video was finished that failed this run
+WORDS = {}          # id -> (size and time of its words file, what words() says of it)
+REPLACED = set()    # ids whose sound file is not the one their words were made from, by the last look
+REDO = set()        # (id, step): a later step to run again for a replaced sound file
 WHOLE = {}          # id -> the size and time of its output files when they were last found whole
 SH = None           # shared_state.Shared, made in main()
 
@@ -174,9 +183,51 @@ def complete_json(path):
     return read_json(path) is not None
 
 
+def words(vid):
+    """The words file: is it whole, its content hash, and the sound file it was made from (None in a file
+    from before that was recorded). Read again only when the file changed."""
+    path = out(vid, ".asr.json")
+    try:
+        st = os.stat(path)
+        sig = st.st_size, st.st_mtime_ns
+        if WORDS.get(vid, (None,))[0] != sig:
+            with open(path, "rb") as f:
+                data = f.read()
+            try:
+                d = json.loads(data)
+            except ValueError:
+                d = None
+            d = d if isinstance(d, dict) else {}
+            source = {k: d.get(k) for k in ("source_sha256", "source_bytes", "source_mtime_ns")}
+            WORDS[vid] = sig, {"ok": isinstance(d.get("words"), list), "sha": hashlib.sha256(data).hexdigest(),
+                               "source": source if source["source_sha256"] else None}
+        return WORDS[vid][1]
+    except OSError:
+        return {"ok": False, "sha": None, "source": None}
+
+
 def words_ok(vid):
-    d = read_json(out(vid, ".asr.json"))
-    return isinstance(d, dict) and isinstance(d.get("words"), list)
+    return words(vid)["ok"]
+
+
+def of_these_words(vid, made):
+    """Whether a later step's output (its record) was made from the words that are here now. One with no
+    record is older than the record: right for words that have none either, too old for words that do."""
+    w = words(vid)
+    return made["asr_sha256"] == w["sha"] if made.get("asr_sha256") else not w["source"]
+
+
+def sound_replaced(vid, src):
+    """True if the words were made from another sound file than src. Same size and time: the same file.
+    Else its content decides. Words with no record: not known, so not replaced."""
+    was = words(vid)["source"]
+    try:
+        st = os.stat(src) if was and src else None
+        if not st or (st.st_size, st.st_mtime_ns) == (was["source_bytes"], was["source_mtime_ns"]):
+            return False
+        return st.st_size != was["source_bytes"] or pieces.file_sha256(src) != was["source_sha256"]
+    except OSError:
+        return False
 
 
 def voiceprint_rows(path):
@@ -189,7 +240,7 @@ def voiceprint_rows(path):
                 return None
             head = ast.literal_eval(f.read(int.from_bytes(f.read(2), "little")).decode("latin-1"))
             rows, width = head["shape"]
-            whole = (head["descr"] == "<f4" and head["fortran_order"] is False and rows > 0 and width > 0
+            whole = (head["descr"] == "<f4" and head["fortran_order"] is False and rows >= 0 and width > 0
                      and os.fstat(f.fileno()).st_size == f.tell() + 4 * rows * width)
     except (OSError, ValueError, SyntaxError, TypeError, KeyError):
         return None
@@ -198,15 +249,17 @@ def voiceprint_rows(path):
 
 def emb_ok(vid):
     """Voiceprints are whole: a complete table with one row per window of the segment record
-    embed_sentences.py writes next to it (an object whose "windows" is a list)."""
-    seg = read_json(out(vid, ".titanetsent.seg.json"))
+    embed_sentences.py writes next to it (an object whose "windows" is a list), the two written together,
+    from the words that are here."""
+    seg, npy = read_json(out(vid, ".titanetsent.seg.json")), out(vid, ".titanetsent.emb.npy")
     windows = seg.get("windows") if isinstance(seg, dict) else None
-    return isinstance(windows, list) and voiceprint_rows(out(vid, ".titanetsent.emb.npy")) == len(windows)
+    return (isinstance(windows, list) and voiceprint_rows(npy) == len(windows)
+            and seg.get("npy_sha256") in (None, pieces.file_sha256(npy)) and of_these_words(vid, seg))
 
 
 def named_ok(vid):
     d = read_json(out(vid, NAMED))
-    return isinstance(d, dict) and isinstance(d.get("turns"), list)
+    return isinstance(d, dict) and isinstance(d.get("turns"), list) and of_these_words(vid, d)
 
 
 AUDIO_EXTS = ("m4a", "webm", "opus", "mp3", "ogg", "aac", "mka")   # what yt-dlp's bestaudio can save
@@ -311,6 +364,8 @@ def finished(vid):
     lost file): not finished. A result a helper sent is whole here before it is marked done.
     A helper's own folder says nothing about a done video: its result is on the main machine, and what
     is here may be a copied named file, metadata made from that, or a try that was cut off."""
+    if vid in REPLACED:
+        return False
     if bundle_complete(vid):
         return True
     return SH.is_done(vid) and (bool(SEND_TO) or not any(os.path.exists(out(vid, e)) for e in (
@@ -333,6 +388,12 @@ def delivered(vid):
     return not SEND_TO or bool((read_json(out(vid, ".delivery.json")) or {}).get("sent"))
 
 
+def look_at_sound(vid, src):
+    """Note a replaced sound file. A helper leaves a video marked done alone, whatever its own files say."""
+    if not (SEND_TO and SH.is_done(vid)) and sound_replaced(vid, src):
+        REPLACED.add(vid)
+
+
 # --- the queue ------------------------------------------------------------------------------------
 def queue():
     items = []
@@ -341,8 +402,10 @@ def queue():
     NO_AUDIO.clear()
     NO_INFO.clear()
     WANTED.clear()
+    REPLACED.clear()
     for year in year_dirs():
         for vid in sorted(done_ids(year)):            # the download archive, not the files that happen to be here
+            look_at_sound(vid, audio_file(year, vid))
             if finished(vid) or os.path.exists(out(vid, ".toobig")):
                 continue
             if not audio_file(year, vid):
@@ -365,6 +428,7 @@ def queue():
             items.append((kind, year, date, vid, t))
     for c in assembly.clips(ASM_ROOTS, None, ASM_CAPTIONS) if ASM_ROOTS else []:
         vid = c["id"]
+        look_at_sound(vid, c["audio"])
         if finished(vid) or os.path.exists(out(vid, ".toobig")):
             continue
         if YEARS and c["year"] not in YEARS:
@@ -461,6 +525,7 @@ def after_step(cmd, vid, step, made):
     report, and the step is tried again at the next run, not before every video of this one."""
     if (vid, step) in STEP_FAILED:
         return
+    REDO.discard((vid, step))
     if run(cmd, vid, step) and made():
         refresh_manifest(vid)
     else:
@@ -471,7 +536,7 @@ def verify_missing():
     """Run the guest-name check for every named video that does not have one yet. Cheap: seconds each."""
     for f in sorted(glob.glob(f"{H}/out/*{NAMED}")):
         vid = os.path.basename(f)[: -len(NAMED)]
-        if not complete_json(out(vid, ".guests.json")):
+        if (vid, "guests") in REDO or not complete_json(out(vid, ".guests.json")):
             after_step([PY, "verify_guests.py", "--", vid], vid, "guests",   # "--": ids can start with "-"
                        lambda: complete_json(out(vid, ".guests.json")))
 
@@ -490,7 +555,7 @@ def dictionary_missing():
         def current():                                     # unreadable or missing: made again
             made = read_json(out(vid, ".dict.json"), {})
             return isinstance(made, dict) and made.get("date") == date
-        if current():
+        if current() and (vid, "dictionary") not in REDO:
             continue
         steno = f"work/steno/steno_{date}.txt"
         if kind == 0 and date != UNDATED and os.path.exists(f"{H}/{steno}"):
@@ -821,12 +886,13 @@ def mark_failed(vid):
 def process(pick):
     kind, year, date, vid, title = pick
     t0 = time.time()
-    log(f"start {vid} [{title}]")
+    replaced = vid in REPLACED
+    log(f"start {vid} [{title}]" + (" (its sound file was replaced: transcribed anew)" if replaced else ""))
     if assembly.is_assembly(vid):
         c = ASM[vid]
         hours = c["hours"]
         ok = (
-            (words_ok(vid)
+            (words_ok(vid) and not replaced
              or run([PY, "asr.py", vid, year, "--src", c["audio"], "--chamber", "assembly"], vid, "asr"))
             and run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed")
         )
@@ -839,7 +905,7 @@ def process(pick):
         if used_steno:
             args += ["--steno", steno]
         ok = (
-            (words_ok(vid) or run([PY, "asr.py", vid, year, "--src", audio_file(year, vid) or ""], vid, "asr"))
+            (words_ok(vid) and not replaced or run([PY, "asr.py", vid, year, "--src", audio_file(year, vid) or ""], vid, "asr"))
             and (emb_ok(vid) or run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed"))
             # "--" before the id: YouTube ids can start with "-", which argparse reads as an option
             and run([PY] + args + ["--", vid], vid, "name")
@@ -849,6 +915,10 @@ def process(pick):
             LAST_FAIL[vid] = ("name", "exited 0 but wrote no usable output")
             ok = False
         note = " (steno)" if used_steno else ""
+        if ok and "voice_library" in (read_json(out(vid, NAMED)).get("result") or {}):
+            note += " (WARN voice library not used: it was made with another voice model; build a new one)"
+        if ok and replaced:
+            REDO.update({(vid, "guests"), (vid, "dictionary")})
     toobig = os.path.exists(out(vid, ".toobig"))   # memory cap: not a failure, not sent
     result = finish(vid) if ok else "toobig" if toobig else "failed"
     if result == "failed":
@@ -886,6 +956,7 @@ def _main():
     TRIED.clear()
     UNREADABLE.clear()
     STEP_FAILED.clear()
+    REDO.clear()
     WHOLE.clear()
     if SEND_TO and not SHARED:
         log("FAIL a helper (SEND_TO set) needs SHARED: the main machine takes every year, and only the"

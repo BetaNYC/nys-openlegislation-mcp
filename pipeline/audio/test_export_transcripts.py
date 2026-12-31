@@ -798,6 +798,25 @@ class Round2(unittest.TestCase):
         self.assertIsNone(ex.other_sound("a", self.src.out, audio, [], {}))
         write(os.path.join(here, "a.m4a"), "new")
         self.assertIn("not the one", ex.other_sound("a", self.src.out, audio, [], {}))
+        info = os.path.join(there, "a.info.json")
+        os.replace(info, os.path.join(self.src.s.root, "a.info.json"))              # none anywhere
+        self.assertIn("not the one", ex.other_sound("a", self.src.out, audio, [], {}))
+
+    def test_sound_and_details_come_from_one_year_folder(self):
+        self.src.senate("a", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()])
+        words = os.path.join(self.src.out, "a.asr.json")
+        write(words, load(words) | {"source_sha256": ex.sha256_hex(b"old"), "source_bytes": 3, "source_mtime_ns": 1})
+        info = load(os.path.join(self.src.s.year_dir(2027), "a.info.json"))
+        for y, sound in ((2027, "old"), (2028, "new")):
+            write(os.path.join(self.src.s.year_dir(y), "a.m4a"), sound)
+            write(os.path.join(self.src.s.year_dir(y), "a.info.json"), info | {"upload_date": f"{y}0201"})
+        audio, listed = os.path.dirname(self.src.s.year_dir(2027)), os.path.join(self.src.s.year_dir(2028), "done.txt")
+        self.assertEqual(ex.senate_info(audio, "a")["upload_date"], "20280201")
+        self.assertIn("not the one", ex.other_sound("a", self.src.out, audio, [], {}))
+        write(os.path.join(self.src.s.year_dir(2027), "done.txt"), "youtube a\n")       # 2028 is still downloading
+        write(listed, "")
+        self.assertEqual(ex.senate_info(audio, "a")["upload_date"], "20270201")
+        self.assertIsNone(ex.other_sound("a", self.src.out, audio, [], {}))
 
     def test_a_clip_under_two_roots_is_read_where_its_sound_is(self):
         roots = [os.path.join(self.src.s.root, r) for r in ("one", "two")]

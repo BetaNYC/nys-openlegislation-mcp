@@ -879,6 +879,17 @@ class Batch(unittest.TestCase):
             self.assertEqual((run_all.main(), run_all.find_year("a")), (run_all.UNFINISHED, "2028"))
             self.assertEqual(run_all.SOUND_REPLACED, ["a"])
 
+    def test_replaced_sound_is_seen_with_its_info_json_in_another_folder(self):
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        src, info = (os.path.join(self.s.audio, "2027", "a" + e) for e in (".m4a", ".info.json"))
+        with self.s.guard():
+            self.start()
+            self.made_of("a", src)
+            self.assertEqual(run_all.main(), 0)
+            self.swap(src)
+            os.replace(info, os.path.join(self.s.year_dir(2028), "a.info.json"))
+            self.assertEqual((run_all.main(), run_all.SOUND_REPLACED), (run_all.UNFINISHED, ["a"]))
+
     def test_a_video_over_the_cap_is_not_done_from_an_older_folder(self):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027", hours=1)
         self.s.add_video(2028, "a", "Senate Session 01/06/2027", hours=3)
@@ -911,6 +922,24 @@ class Batch(unittest.TestCase):
             self.assertEqual(run_all.main("a"), 0)
             self.assertEqual(run_all.main(), 0)
             self.assertTrue(os.path.exists(os.path.join(self.out, "a.asr.json")))
+
+    def test_a_redo_survives_metadata_that_is_not_an_object(self):
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027", hours=2)
+        meta = os.path.join(self.out, "a.meta.json")
+        with self.s.guard():
+            self.start()
+            self.assertEqual(run_all.main(), 0)
+            with open(meta, "w") as f:
+                f.write("[1]")
+            self.assertEqual(run_all.main("a"), 0)
+            self.assertEqual(json.load(open(meta))["hours"], 2.0)
+
+    def test_a_helper_does_not_take_a_left_out_year_from_an_older_folder(self):
+        for y in (2027, 2028):
+            self.s.add_video(y, "a", "Senate Session 01/06/2027")
+        with self.s.guard():
+            self.start(SEND_TO="main:out/", SHARED=os.path.join(self.s.root, "nas"), YEARS="2027")
+            self.assertEqual((run_all.queue(), run_all.LEFT_OUT), ([], {"2028": 1}))
 
     def test_a_redo_the_batch_would_leave_out_moves_nothing(self):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027", hours=2)

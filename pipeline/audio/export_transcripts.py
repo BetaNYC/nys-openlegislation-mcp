@@ -853,13 +853,13 @@ SITTING_KEY = re.compile(r"^[a-z]+:\d{4}-\d{2}-\d{2}:[a-z_-]+:[a-z_-]+$")
 
 
 def published_sittings(base_dir, base_files):
-    """[(key, ordinal, title)] of the records in the baseline generation."""
+    """[(key, ordinal, title, source id)] of the records in the baseline generation."""
     out = []
     for name in sorted(base_files or {}):
         rec = read_json(os.path.join(base_dir, name))
         try:
             chamber, day, kind, stype, n = rec["sitting_id"].rsplit(":", 4)
-            out.append((f"{chamber}:{day}:{kind}:{stype}", int(n), rec["media"]["title"]))
+            out.append((f"{chamber}:{day}:{kind}:{stype}", int(n), rec["media"]["title"], rec["source_id"]))
         except (TypeError, KeyError, ValueError, AttributeError):
             continue
     return out
@@ -867,7 +867,7 @@ def published_sittings(base_dir, base_files):
 
 def seed_ordinals(published):
     days = {}
-    for key, n, title in published:
+    for key, n, title, _ in published:
         slots = days.setdefault(key, [])
         while len(slots) < n:
             slots.append([])
@@ -898,7 +898,7 @@ def load_ordinals(out, published, any_generation, rebuild=False):
         if not SITTING_KEY.match(k) or not isinstance(v, list) or \
                 not all(isinstance(slot, list) and all(isinstance(t, str) for t in slot) for slot in v):
             raise BadState(f"{path}: the entry {k!r} is not a list of title lists: {fix}")
-    for key, n, _ in published:
+    for key, n, _, _ in published:
         if key not in days or n > len(days[key]):
             raise BadState(f"{path} does not hold the published sitting {key}:{n}: {fix}")
     return {k: [list(t) for t in v] for k, v in days.items()}
@@ -920,19 +920,21 @@ def _rank(t, seen, chamber):
     return None
 
 
-def sittings(records: dict, unexportable: list, ordinals: dict = None):
+def sittings(records: dict, unexportable: list, ordinals: dict = None, published: list = ()):
     """Fill in each record's sitting_id. Recordings with the same chamber, day, kind and session type
     are one sitting when same_sitting() says so ("Senate Session 01/06/2027", its "- Continued" and
     its "Pt. 2" are one floor sitting; the Senate's and the Assembly's videos of one joint hearing
     are one sitting). A title with no topic words joins only other such titles; when that day also
-    has sittings with a topic, it could be any of them, so it is unexportable and a person decides
-    (unless it was given its sitting before they came).
+    has sittings with a topic (in this run or given before), it could be any of them, so it is
+    unexportable and a person decides. Only the very recording the last generation (`published`)
+    holds in one of that day's sittings keeps it: another video with the same plain title does not.
     Published ordinals never change (`ordinals`, kept in <out>/sittings.json and updated here): a
     title seen before keeps its sitting; another title joins the sitting it matches best (the same
     topic before a shared listed topic; the earliest of equals), so a bridging title such as
     "Health/Medicaid" joins one sitting and never merges two; a title matching none takes the next
     ordinal. Within a run, single-topic titles go first (alphabetically), then topic lists."""
     ordinals = {} if ordinals is None else ordinals
+    was = {(sid, key): n for key, n, _, sid in published}
     groups = {}
     for sid, rec in records.items():
         k = rec["data_key"]
@@ -941,15 +943,18 @@ def sittings(records: dict, unexportable: list, ordinals: dict = None):
         title = {sid: records[sid]["media"]["title"] for sid in sids}
         key = f"{chamber}:{day}:{kind}:{stype}"
         slots = ordinals.setdefault(key, [])
-        # one given a sitting while it was alone that day keeps it: a video posted later never takes it back (#209)
-        bare = [sid for sid in sorted(sids) if not topic(title[sid], chamber) and not any(title[sid] in seen for seen in slots)]
-        if bare and any(topic(title[sid], chamber) for sid in sids):
+        # a recording published while it was alone that day stays: a video posted later never takes it back (#209)
+        bare = [sid for sid in sorted(sids) if not topic(title[sid], chamber) and (sid, key) not in was]
+        if bare and any(topic(t, chamber) for t in [*title.values(), *(t for seen in slots for t in seen)]):
             unexportable.extend((sid, "its title names no topic and other sittings that day do; a person decides which")
                                 for sid in bare)
             sids = [sid for sid in sids if sid not in bare]
         order = sorted(sids, key=lambda s: (len(phrases(title[s])), " ".join(sorted(topic(title[s], chamber))), s))
         where = {}
         for sid in order:                       # a title seen before stays where it is
+            if not topic(title[sid], chamber) and (sid, key) in was:
+                where[sid] = was[sid, key] - 1
+                continue
             hits = [n for n, seen in enumerate(slots) if title[sid] in seen]
             if hits:
                 where[sid] = min(hits)
@@ -1243,11 +1248,12 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
 
     any_generation = bool(prev) or bool(base["unknown"]) or any(
         g.startswith("mt-") and os.path.isdir(os.path.join(out, g)) for g in os.listdir(out))
-    ordinals = load_ordinals(out, published_sittings(prev_dir, prev_files), any_generation, rebuild=rebuild_sittings)
+    published = published_sittings(prev_dir, prev_files)
+    ordinals = load_ordinals(out, published, any_generation, rebuild=rebuild_sittings)
     if rebuild_sittings:
         log(f"export: sittings.json rebuilt from {prev or 'nothing (no readable generation)'}")
     late = []
-    sittings(records, late, ordinals)
+    sittings(records, late, ordinals, published)
     vid_of = {session_clock.source_id_of(v): v for v in ids if _sid_ok(v)}
     problems += [(vid_of.get(sid, sid), why) for sid, why in late]
     unexportable = [{"id": v, "reason": why} for v, why in sorted(problems)]

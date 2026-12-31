@@ -1420,6 +1420,30 @@ class Leftovers(unittest.TestCase):
         self.assertEqual(self.src.exported("yt:plainHear01")["sitting_id"], sitting)
         self.assertNotEqual(self.src.exported("yt:namedHear01")["sitting_id"], sitting)
 
+    def plain_day(self, *vids):
+        for vid, t in (("plainHear01", "New York State Senate Public Hearing"), ("plainHear02", "New York State Senate Public Hearing"),
+                       ("namedHear01", "Senate Public Hearing on Housing")):
+            if vid in vids:
+                self.src.senate(vid, f"{t} - 01/13/2027", "2027-01-13", "hearing", "senate", 600, [one_turn()])
+
+    def test_only_the_published_recording_keeps_its_plain_title_sitting(self):
+        self.plain_day("plainHear01")
+        self.src.run()
+        self.plain_day("plainHear02", "namedHear01")       # the same words in its title, but never published
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertEqual((r["retracted"], r["exported"]), ([], ["yt:namedHear01"]))
+        self.assertEqual([u["id"] for u in r["unexportable"]], ["plainHear02"])
+
+    def test_a_plain_title_waits_while_the_days_named_recording_is_missing(self):
+        self.plain_day("namedHear01")
+        self.src.run()
+        done = os.path.join(self.src.out, "done", "namedHear01")
+        os.rename(done, os.path.join(self.src.s.root, "x.done"))      # being copied again: kept, but not in this run
+        self.plain_day("plainHear01")
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertEqual([k["source_id"] for k in r["kept"]], ["yt:namedHear01"])
+        self.assertEqual(([u["id"] for u in r["unexportable"]], r["exported"]), (["plainHear01"], []))
+
     def test_all_kept_says_so(self):
         self.many(2)
         self.src.run()

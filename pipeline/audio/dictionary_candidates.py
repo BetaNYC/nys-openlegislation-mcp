@@ -150,7 +150,7 @@ _SCALES = {"hundred": 100, "thousand": 1000, "million": 1_000_000}
 _ORDINAL = re.compile(r"^(\d+)(st|nd|rd|th)$")
 _PRINT = re.compile(r"^[a-z]?\d{1,5}[a-z]?$")
 _NUMBER_JOINERS = {"and", "a", "point", "percent", "dollars", "dollar", "number", "no"}
-# Words that may stand beside a number on one side only: "Print 10167" / "10 167", "two of" / "2".
+# Words that may stand beside a number on one side only: "Print 7158A" / "7158 a", "two of" / "2".
 _NUMBER_NOUNS = {"print", "bill", "calendar", "room"}
 _NUMBER_LABELS = _NUMBER_NOUNS | {"number", "the", "of", "is", "this", "by", "in"}
 _ROMAN = {"ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9"}
@@ -244,14 +244,18 @@ def _day(month: int, words: tuple[str, ...]) -> set[tuple]:
 @functools.lru_cache(maxsize=4096)
 def _readings(toks: tuple[str, ...]) -> set[tuple]:
     """What one side can stand for, in the few forms the real sessions hold; empty for anything else.
-    Kinds that cannot be mixed up (a date, a decade, an ordinal, a count) carry their own mark."""
+    Kinds that cannot be mixed up (a date, a decade, an ordinal, a count) carry their own mark. Digits in
+    groups ("10 167", "10 000 185") are not read: tokens() dropped what stood between them, and "1-101" or
+    "1.125" is no thousands comma."""
+    if toks == ("and", "a", "half"):
+        return {("cut-off half",)}                         # "five | and a half": 5.5, cut by the line-up
+    if toks == ("5",):
+        return {("cut-off half",), ("number", "5", "")}
     while toks and toks[0] in _NUMBER_LABELS:
         toks = toks[1:]
     while toks and toks[-1] in _NUMBER_LABELS:
         toks = toks[:-1]
     text = " ".join(toks)
-    if text == "and a half":
-        return {("cut-off half",)}                         # "five | and a half": 5.5, cut by the line-up
     if text.endswith(" and a half"):
         n = _readings(toks[:-3])
         return {("half", x[1]) for x in n if x[0] == "number" and not x[2] and len(x[1]) < 3}
@@ -270,14 +274,7 @@ def _readings(toks: tuple[str, ...]) -> set[tuple]:
         toks, letter = toks[:-1] + (m[1],), m[2]
     text = " ".join(toks)
     if re.fullmatch(r"\d+", text):
-        out = {("number", text, letter)}
-        if re.fullmatch(r"[1-9]\d{3,4}", text):
-            out.add(("bill read in parts", text, letter))
-        return out | ({("cut-off half",)} if text == "5" and not letter else set())
-    if m := re.fullmatch(r"(9|10) 000 ([1-9]\d{0,2})", text):
-        return {("bill read in parts", str(int(m[1]) * 1000 + int(m[2])), letter)}      # Whisper's "10 000 185"
-    if re.fullmatch(r"[1-9]\d{0,2}(?: \d{3})+", text):
-        return {("number", text.replace(" ", ""), letter)}                             # "10,167"
+        return {("number", text, letter)}
     if not letter and (m := re.fullmatch(r"(\d\d) (\d\d)", text)):
         return _day(int(m[1]), (m[2],))                    # "06 03"
     if not letter and (m := re.fullmatch(r"(\d{1,2}) 5", text)):
@@ -287,7 +284,7 @@ def _readings(toks: tuple[str, ...]) -> set[tuple]:
 
 
 def same_number(heard: tuple[str, ...], record: tuple[str, ...]) -> bool:
-    """One number written two ways: "one ninety four d" / "194d", "10 000 185" / "10185", "06 03" /
+    """One number written two ways: "one ninety four d" / "194d", "7158 a" / "7158A", "06 03" /
     "June 3". It only saves a person some reading, and a wrong yes loses a real correction: a form not
     listed in _readings() is not the same."""
     h, r = ({t for t in side if t in _NUMBER_NOUNS} for side in (heard, record))

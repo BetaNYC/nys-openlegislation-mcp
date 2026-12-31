@@ -51,9 +51,9 @@ def test_real_mishearings_are_kept():
 
 
 def test_one_number_written_two_ways_is_dropped():
-    # #166: the pairs of the first Deepgram run, and Whisper's "10 000 185"
+    # #166: the pairs of the first Deepgram run
     for heard, record in [("one ninety four d", "194d"), ("thirty fifty one b", "3051b"), ("06 03", "june 3"),
-                          ("10 000 185", "10185"), ("10 000 32 a", "Number 10032A"), ("10 167", "Print 10167"), ("9 000 8c", "9008C"),
+                          ("7158 a", "Print 7158A"),
                           ("vi", "6"), ("80s", "eighties"), ("six and a half", "6 5"), ("and a half", "5"), ("two of", "2"),
                           ("two thousand twenty six", "2026"), ("one hundred twenty", "120"), ("the 100", "a hundred")]:
         assert d.classify(T(heard), T(record)) is None, (heard, record)
@@ -91,7 +91,6 @@ def test_no_two_different_numbers_or_dates_are_ever_the_same():
         day = datetime.date(2028, 1, 1) + datetime.timedelta(k)
         what, month = ("date", day.month, day.day), day.strftime("%B")
         forms += [(what, f"{month} {day.day}"), (what, f"{month} {day.day}th"), (what, f"{month} {said(day.day)}"), (what, day.strftime("%m %d"))]
-    # 10,000,185 is left out: Whisper writes S10185 that way ("10 000 185")
     values = [*range(0, 130), 200, 205, 250, 315, 520, 999, 1000, 1001, 1010, 1015, 1100, 1200, 1215, 1520, 1951, 2008, 2015, 2020, 2026, 2051,
               3051, 5005, 5500, 8311, 8646, 9001, 9008, 9080, 9800, 10001, 10007, 10020, 10032, 10185, 10320, 10999, 11001, 100000, 100020, 1000200, 5000500]
     for v in values:
@@ -100,8 +99,6 @@ def test_no_two_different_numbers_or_dates_are_ever_the_same():
             forms.append((v, said(v)))
         if 100 <= v < 10000 and v % 100 >= 10:
             forms.append((v, f"{said(v // 100)} {said(v % 100)}"))
-        if v // 1000 in (9, 10) and v % 1000:
-            forms.append((v, f"{v // 1000} 000 {v % 1000}"))
         if v >= 100:
             forms += [((v, c), f"{v}{c}") for c in "abd"] + [((v, "b"), f"{v:,} b")]
         if v < 100:
@@ -109,7 +106,7 @@ def test_no_two_different_numbers_or_dates_are_ever_the_same():
     # "11 5" is left out: it is how the tokenizer writes 11.5
     forms += [(("odd", w), w) for w in (
         "half", "a half", "in half", "one hundred two five", "two thousand two six", "100 and 20", "12 through 15", "first a", "1st a", "501c",
-        "10 000 001", "1 000 0200", "eighties", "one two", "twenty hundred", "two hundred hundred", "1 15", "007", "5 million", "26 2026")]
+        "10 000 001", "10 000 185", "1 000 0200", "1-101", "9-105", "1.125", "bill and a half", "eighties", "one two", "twenty hundred", "two hundred hundred", "1 15", "007", "5 million", "26 2026")]
     sides = [(what, T(w)) for what, w in forms]
     wrong, right = [], 0
     for i, (wa, a) in enumerate(sides):
@@ -120,6 +117,21 @@ def test_no_two_different_numbers_or_dates_are_ever_the_same():
                     wrong.append((a, b))
     assert not wrong, (len(wrong), wrong[:10])
     assert right > 500, right                              # and it still finds the same ones
+
+
+def test_digits_in_groups_go_to_a_person():
+    # what stood between the groups is gone by now: a comma, a dash or a point
+    for heard, record in [("1-101", "Print 1101"), ("9-105", "Print 9105"), ("1.125", "Print 1125"), ("10,167", "Print 10167"),
+                          ("10 000 185", "10185"), ("9 000 8c", "9008C")]:
+        assert d.classify(T(heard), T(record)) == "bill-number", (heard, record)
+        assert not x.noise({"heard": heard, "correct": record, "kind": "bill-number"}, set()), (heard, record)
+
+
+def test_the_cut_off_half_is_the_bare_words_only():
+    assert d.same_number(T("and a half"), T("5"))
+    for heard, record in [("and a half", "bill 5"), ("and a half", "room 5"), ("room 5", "and a half"), ("bill and a half", "5")]:
+        assert d.classify(T(heard), T(record)), (heard, record)
+        assert not x.noise({"heard": heard, "correct": record, "kind": "number"}, set()), (heard, record)
 
 
 def test_a_pair_split_at_another_place_is_not_spacing():

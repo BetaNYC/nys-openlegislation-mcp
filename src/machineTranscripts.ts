@@ -68,7 +68,7 @@ export type MachineItem = {
 /** The data key's kinds, as the video finder names them. */
 export const FINDER_KIND: Record<string, string> = { floor: "floor_session", committee: "committee_meeting", hearing: "public_hearing" };
 
-function hasTables(db: any): boolean {
+export function hasTables(db: any): boolean {
   return Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'machine_transcript_segments'").get());
 }
 

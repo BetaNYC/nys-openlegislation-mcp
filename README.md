@@ -613,10 +613,10 @@ What each event can link:
 | Assembly committee meeting | agenda and committee vote, from the copy of nyassembly.gov | not linked: the Assembly's video page, nyassembly.gov/av/ |
 | Assembly public hearing | notice on nyassembly.gov | Granicus link from the committee's hearings page, when it has one |
 | Joint hearing (both chambers) | one event, `chamber: "joint"`, `chambers: ["senate", "assembly"]`, found whether you ask for either chamber; notice on nyassembly.gov and the Senate's transcript when its title matches | Granicus link from the Assembly committee's hearings page, when it has one |
-| Senate floor, committee meeting, hearing | transcript, agenda (with time and room), floor calendar, vote | YouTube link in `machine_transcripts`, where BetaNYC has made a machine transcript of the video (below) |
+| Senate floor, committee meeting, hearing | transcript, agenda (with time and room), floor calendar, vote | Where BetaNYC has made a machine transcript of the video: a YouTube link at the second the bill comes up, on each floor moment and committee meeting it is sure of (below), and the links in `machine_transcripts` |
 
 Senate video is linked only where BetaNYC has made a machine transcript of it: the link opens where
-that part of the text starts, up to about half a minute before the words. For any other Senate event
+that part of the text starts, up to about half a minute before the words (a moment's own `video` opens within seconds). For any other Senate event
 the answer says there is no link. The Open Legislation API has no video, and nysenate.gov answers a
 script with a bot challenge, so its pages are not read. An optional lookup of candidate videos from
 the YouTube Data API is built but **off by default**; it runs only when `NYS_SENATE_VIDEO=youtube`,
@@ -660,8 +660,12 @@ voted, read, substituted), `calendar_no`, the `print_no` read (often the same-as
 debated as A11560), `substitutes_for` when that day's transcript records the substitution, `pages`
 as the transcript's own `page:line-page:line`, the roll call `result` and the senators who spoke
 within those pages. The bill, its amendments and its other numbers (below) are all looked for. Transcript text comes
-from the local copy, else, with a key, from the API, at most four transcripts a call. No video
-time yet. `eval/moments/` checks these moments against the prototype they were ported from (its
+from the local copy, else, with a key, from the API, at most four transcripts a call.
+A moment's `video` opens the Senate's video at that second (`url`, `starts_at`, `ends_at` where the vote is
+announced, and `sure`: high or medium). The official transcript has no times, so BetaNYC lines up its words with
+its machine transcript of the same video; a moment whose words do not match well enough has no `video`. A Senate
+committee meeting's video link opens where the bill's number is said. How it works and how well:
+[docs/moment-times.md](docs/moment-times.md). `eval/moments/` checks these moments against the prototype they were ported from (its
 README has the 2026-12-18 results).
 
 #### Machine transcripts (#199)

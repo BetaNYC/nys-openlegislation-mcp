@@ -145,6 +145,7 @@ import { billFamily, recordFailures, sameBillNote, twinsUnknown, TWINS_UNKNOWN_N
 import { findBillVideo, findVideoByDate, NO_SENATE_VIDEO_LINK, SENATE_VIDEO_IN_MACHINE, SENATE_VIDEO_WHERE, VIDEO_RULES_NOTE, type VideoEvent, type LocalType } from "./videoFinder.js";
 import { FINDER_KIND, machineCountLine, machineImportedAt, machineNote, machinePossibleLine, machineSourceLine, machineTranscriptsOn, type MachineItem } from "./machineTranscripts.js";
 import { assemblyVideosOn, captionMentions, captionsCountLine, captionsImportedAt, captionsNote, captionsSourceLine, shrinkCaptions, type CaptionList } from "./assemblyCaptions.js";
+import { titleNames } from "./momentTimes.js";
 import { YOUTUBE_SOURCE_LINE } from "./senateVideo.js";
 import { findRemarks } from "./remarks.js";
 import { seatsIn, senateCommittees, billCounts, assemblyParts } from "./memberProfile.js";
@@ -1613,7 +1614,7 @@ const LOCAL_TYPE_LABEL: Record<LocalType, string> = {
  * link in the answer has its source named. */
 async function videoAnswer(
   payload: { events: VideoEvent[]; notes: string[] } & Record<string, unknown>,
-  src: { live: boolean; localCopy: boolean; localTypes?: LocalType[]; assemblySite: string | null; assemblyTranscripts?: string | null; youtube: boolean; assemblyIndex?: boolean },
+  src: { live: boolean; localCopy: boolean; localTypes?: LocalType[]; assemblySite: string | null; assemblyTranscripts?: string | null; youtube: boolean; assemblyIndex?: boolean; machineTimes?: boolean },
   machine: MachineItem[] = [],
   machineMore = 0,
   opts: { kind: "bill" | "date"; possible?: MachineItem[]; possibleMore?: number; captions?: CaptionList } = { kind: "bill" }
@@ -1642,7 +1643,7 @@ async function videoAnswer(
   }
   if (src.youtube) lines.push(YOUTUBE_SOURCE_LINE);
   // Machine transcripts (#199): their own field and their own source line, never inside the events.
-  if (machine.length || possible.length) lines.push(machineSourceLine(await machineImportedAt()));
+  if (machine.length || possible.length || src.machineTimes) lines.push(machineSourceLine(await machineImportedAt()));
   // The Assembly's captions and video index (#183): published by the Assembly, never called machine transcripts.
   if (captions || src.assemblyIndex) lines.push(captionsSourceLine(await captionsImportedAt()));
   if (lines.length === 0) lines.push("Sources: none of this server's sources had anything for this question.");
@@ -1707,8 +1708,7 @@ async function videoAnswer(
 export function withMachineVideo(e: VideoEvent, items: MachineItem[]): VideoEvent {
   if (!e.where_video_lives?.includes(SENATE_VIDEO_WHERE)) return e;
   // A day has many committee meetings: only a recording whose title names this committee is this one's.
-  const plain = (s: string) => ` ${s.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim()} `;
-  const sameCommittee = (title: string) => e.kind !== "committee_meeting" || (!!e.committee && plain(title).includes(` on${plain(e.committee)}`));
+  const sameCommittee = (title: string) => e.kind !== "committee_meeting" || (!!e.committee && titleNames(title, e.committee));
   const here = items.some((i) => i.sitting.event_date === e.date && FINDER_KIND[i.sitting.kind] === e.kind && i.sitting.chambers.includes("senate") && sameCommittee(i.recording.title));
   if (!here) return e;
   return {

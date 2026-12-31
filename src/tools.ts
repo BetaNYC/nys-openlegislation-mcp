@@ -804,7 +804,7 @@ const DOMAIN_TOOLS: Tool[] = [
     description:
       "Where a bill came up in either house, by its Senate or Assembly number, with video: each committee meeting, floor session and hearing, oldest " +
       "first, with date, place, the record and a video link (time-stamped where known) or where the video lives. " +
-      "Senate floor sessions list moments: where the bill was read in the transcript (page:line, status, vote, speakers).",
+      "Senate floor sessions list moments: where the bill was read in the transcript (page:line, status, vote, speakers, video link at that second).",
     inputSchema: {
       additionalProperties: false,
       type: "object",

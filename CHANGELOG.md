@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`find_bill_video` opens Senate video at the second a bill comes up** (#181, #182, #184), even where the machine
+  transcript misheard the bill's number: S8646A's debate of January 12, 2026 now has a link. Each floor moment has its own
+  `video`, found by lining up the official transcript with BetaNYC's machine transcript of the same video. A
+  committee meeting's link opens where the bill's number is said. `sure` says how good the match is, and an unsure time is not
+  given. Seven moments checked by a person are now a test, each within 30 seconds (#160). See
+  [docs/moment-times.md](docs/moment-times.md).
 - `get_legislature_schedule` lists Senate committee meetings, from the Senate's agendas in the local copy, next to
   the session days, hearings and Assembly agendas (BetaNYC/mcp-server#185). Each notice
   has its time, place, chair, notes, bill count and agenda number for `get_agenda`, and names any newer notice, which

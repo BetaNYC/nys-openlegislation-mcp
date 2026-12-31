@@ -19,7 +19,8 @@
  *   floor calendars, session days) and the floor transcript links with time-stamped Granicus video
  *   links from bill pages (#97), and the Assembly's index of its floor video (#183,
  *   assemblyCaptions.ts). Links only, built from data we hold: this server never asks Granicus.
- * - Senate video: none in the API. Off-by-default YouTube candidates (senateVideo.ts).
+ * - Senate video: none in the API. Links at the second a bill comes up, for recordings BetaNYC has a
+ *   machine transcript of (momentTimes.ts, #181, #182). Off-by-default YouTube candidates (senateVideo.ts).
  * - Senate floor moments (#155): each floor day's transcript text (the local copy's, else GET
  *   /transcripts/{dateTime} with a key, at most MOMENT_LIVE_READS a call), cut into the blocks
  *   where the bill or its same-as bill is read (floorBlocks.ts).
@@ -47,6 +48,7 @@ import { billFamily, recordFailures, sameBillNote, twinsUnknown, TWINS_UNKNOWN_N
 import { senateVideoCandidates, senateVideoEnabled } from "./senateVideo.js";
 import { blocksFor, printsToFind, type FloorBlock } from "./floorBlocks.js";
 import { failure } from "./coverage.js";
+import { committeeMoment, floorMomentTimes, type MomentVideo, type Sure } from "./momentTimes.js";
 import { assemblyVideosOn, indexMoments } from "./assemblyCaptions.js";
 
 export type Chamber = "senate" | "assembly";
@@ -54,7 +56,8 @@ export type EventKind = "floor_session" | "committee_meeting" | "public_hearing"
 export type VideoStatus = "time-stamped link" | "event video" | "candidate videos" | "not linked" | "see machine_transcripts";
 
 export type RecordLink = { what: string; url?: string; tool?: { name: string; arguments: Record<string, unknown> } };
-export type VideoLink = { url: string; starts_at?: string | null; title?: string; published_at?: string };
+/** `sure`: how sure a time BetaNYC worked out is (momentTimes.ts). */
+export type VideoLink = { url: string; starts_at?: string | null; title?: string; published_at?: string; sure?: Sure };
 
 export type VideoEvent = {
   date: string | null;
@@ -80,7 +83,8 @@ export type VideoEvent = {
 };
 
 /** A floor block, with its transcript's date and time when the day has more than one. */
-export type FloorMoment = FloorBlock & { transcript?: string };
+/** `video`: where it is in the Senate's video, when BetaNYC is sure enough (momentTimes.ts). */
+export type FloorMoment = FloorBlock & { transcript?: string; video?: MomentVideo };
 
 /** Live transcript reads for moments in one call: a day's transcript is up to about 900,000 characters. */
 export const MOMENT_LIVE_READS = 4;
@@ -90,6 +94,15 @@ const NAMED_FLOOR = "Named in the floor transcript";
 export const MOMENTS_NOTE =
   "moments: where the bill was read in the Senate floor transcript, as the transcript's page:line. A debated or voted " +
   "moment ends where its vote is announced; a laid-aside or read one runs to the next bill read, so it can take in other business.";
+
+export const MOMENT_TIMES_NOTE =
+  "moments.video opens the Senate's video where the moment starts; ends_at is where its vote is announced. The official transcript has no " +
+  "times: BetaNYC lined up its words with its machine transcript of the video. sure is high when at least 15 of the " +
+  "first 25 words match, medium for 6 to 14. A moment with no video has no sure time. A time can be a few seconds off.";
+export const COMMITTEE_TIMES_NOTE =
+  "A Senate committee video link opens where the bill's number is said in BetaNYC's machine transcript of a meeting the Senate's record " +
+  "puts the bill before. sure is high when the chair calls it by house and number, medium when only the number is said, or it is " +
+  "only spoken of. The bill's vote comes after.";
 
 /** Where each chamber's video lives, said when no link to the event is known. */
 export const ASSEMBLY_VIDEO_PAGE = "https://nyassembly.gov/av/";
@@ -274,6 +287,8 @@ async function finishVideo(events: VideoEvent[], printNo: string | null, session
         ev.where_video_lives = `The Assembly's video page: ${ASSEMBLY_VIDEO_PAGE}`;
         add(ev.missing, "No link to this hearing's video.");
       }
+    } else if (ev.video.length) {
+      ev.video_status = ev.video.some((v) => v.starts_at) || ev.moments?.some((m) => m.video) ? "time-stamped link" : "event video";
     } else {
       const found = ev.date && senateVideoEnabled() ? await senateVideoCandidates(ev.date) : null;
       if (found && found.length) {
@@ -319,7 +334,7 @@ export type BillVideoAnswer = {
   /** BetaNYC's machine transcripts that name the bill by any of its numbers; null when the copy has none. */
   machine: MachineMentions | null;
   notes: string[];
-  sources: { live: boolean; localCopy: boolean; localTypes: LocalType[]; assemblySite: string | null; assemblyTranscripts: string | null; youtube: boolean; assemblyIndex: boolean };
+  sources: { live: boolean; localCopy: boolean; localTypes: LocalType[]; assemblySite: string | null; assemblyTranscripts: string | null; youtube: boolean; assemblyIndex: boolean; /** Senate links timed from machine transcripts. */ machineTimes: boolean };
 };
 
 type Obj = Record<string, any>;
@@ -579,7 +594,11 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
         } else if (apiKey) unread.push(dt);
         if (text) read++;
         if (!text || !numbers.some((n) => text!.includes(n))) continue;
-        for (const m of blocksFor(text, prints, session)) moments.push(dts.length > 1 ? { ...m, transcript: dt } : m);
+        const blocks = blocksFor(text, prints, session);
+        if (!blocks.length) continue;
+        const { times, recordings } = await floorMomentTimes(dt, text, blocks);
+        blocks.forEach((m, k) => moments.push({ ...m, ...(dts.length > 1 ? { transcript: dt } : {}), ...(times[k] ? { video: times[k] } : {}) }));
+        for (const r of recordings) add(e.video, r);
       }
       if (moments.length) {
         e.moments = moments;
@@ -599,7 +618,17 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
     if (failed.length) notes.push(`Floor moments: the Senate's API did not return ${failed.length} transcript(s) (${failed.join(", ")}).`);
     if (!read && !apiKey) notes.push("Floor moments: the local copy holds no text for these floor transcripts, and without NYS_LEGISLATION_API_KEY they cannot be read.");
     if (senateFloor.some((e) => e.moments)) notes.push(MOMENTS_NOTE);
+    if (senateFloor.some((e) => e.video.length)) notes.push(MOMENT_TIMES_NOTE);
   }
+
+  // 5c. Senate committees: where each meeting's own video takes up the bill (#182).
+  for (const e of ev.all()) {
+    if (e.chamber !== "senate" || e.kind !== "committee_meeting" || !e.date || !e.committee) continue;
+    const found = await committeeMoment(e.date, e.committee, family, session);
+    if (found) e.video.push(found.video);
+  }
+  if (ev.all().some((e) => e.kind === "committee_meeting" && e.chamber === "senate" && e.video.length)) notes.push(COMMITTEE_TIMES_NOTE);
+  const machineTimes = ev.all().some((e) => e.chamber === "senate" && e.video.length > 0);
 
   // 6. The Assembly: votes from the copy of its bill pages, agendas, floor transcripts and video.
   const { from, to } = sessionWindow(session);
@@ -660,7 +689,7 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
   if (events.length === 0) notes.push("No committee meeting, floor session or hearing for this bill was found in any source this server has.");
   const siteAsOf = oldest([await partDate("agendas"), ...asmReads]);
   const asmTranscripts = mentions.length ? mentions.map((m) => m.date).sort().slice(-1)[0] : null;
-  return { printNo, session, twins, events, calendar_only, machine, notes: [...new Set(notes)], sources: { live, localCopy: localUsed.size > 0, localTypes: [...localUsed], assemblySite: siteAsOf, assemblyTranscripts: asmTranscripts, youtube: usedYoutube, assemblyIndex: points.length > 0 } };
+  return { printNo, session, twins, events, calendar_only, machine, notes: [...new Set(notes)], sources: { live, localCopy: localUsed.size > 0, localTypes: [...localUsed], assemblySite: siteAsOf, assemblyTranscripts: asmTranscripts, youtube: usedYoutube, assemblyIndex: points.length > 0, machineTimes } };
 }
 
 /** Senate floor transcripts for some days (#202): the local list's rows for the days it has,

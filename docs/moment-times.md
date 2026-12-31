@@ -17,21 +17,29 @@ print 846 a", so a search for the number missed it. The two texts are lined up w
    laid aside and read again is matched in the right place.
 3. A moment starts where its reading starts ("Calendar Number 7, Senate Print 8646A, by Senator Gonzalez,
    an act to amend the Election Law"). At least 6 of the first 25 words must match, close together in the
-   recording. A second inside a machine segment is shared out over the segment's words.
+   recording. A printed label ("THE SECRETARY:") is left out, as nobody says it. A second inside a machine
+   segment is shared out over the segment's words, and a time never steps over a silence of more than 2.5 seconds.
+4. The bill's calendar number or its print number must be said at that place. Many bills are read in the same
+   words (every appropriation bill is), so words alone are not enough. One of the two numbers will do,
+   because the other is often misheard. If neither is there, no time is given.
+5. `ends_at` is given only when the transcript has a vote result, the words that close the vote match, and the
+   ayes or "passed" are heard there.
 
 **In a committee.** There is no official transcript. The Senate's record (votes, agendas, actions) says the bill
 was before that committee that day. The recording is the one whose title names that committee and day. The
-time is the start of the sentence where the bill's number is said: with its sponsor or "an act" if there is such a
-place, else as "the next bill", else the first place it is named. The number may be said alone ("96.82, Liu") because
-the record already puts the bill there. If the committee has two recordings that day and both fit equally, none is given.
+time is the start of the sentence where the bill is called: with its sponsor or "an act" if there is such a
+place, else as "the next bill", else where it is named by house and number and not merely talked of ("S106 goes
+into third reading"). The number may be said alone ("96.82, Liu"), but then only in such a call. Another house's or
+another session's bill, a count ("1,000 people"), a cost, a section of law and part of a longer number are left
+out. If the committee has two recordings that day and both fit equally, none is given.
 
 ## How sure
 
 | `sure` | Floor | Committee |
 |---|---|---|
-| `high` | 15 or more of the first 25 words match | the chair calls the bill by house and number |
-| `medium` | 6 to 14 match | only the number is said, or the bill is only spoken of |
-| no link | fewer | the number is not heard, or two recordings fit equally |
+| `high` | 15 or more of the first 25 words match | the bill is called by house and number |
+| `medium` | 6 to 14 match | it is called without its house, or named without a call |
+| no link | fewer, or neither of its numbers is said there | the number is not heard in such a place, or two recordings fit equally |
 
 The answer's notes say the method. The official transcript's own words, pages, vote and speakers are not changed.
 
@@ -47,20 +55,18 @@ hold floor times. Nothing new is stored, so any corpus with machine transcripts 
 Corpus release `corpus-2026-12-30-18784e6-2`, with the text of all 134 Senate floor transcripts of 2025 and 2026.
 
 - **Known moments** (`eval/moments/known-moments.json`): all 7 within 30 seconds. The farthest is 20 seconds off.
-- **Floor:** 132 of the 134 transcripts have a recording. Of their 3,832 bill readings, 2,888 are `high`, 856
-  `medium` and 88 have no time.
-- **Check on the floor times:** for 60 of the 3,735 readings timed in a first run, the bill's number was heard only somewhere
-  else in the recording, or not within 20 seconds. The machine's words at the given time were read for each: in
-  every one it was the right bill, with its number misheard.
-- **Committees:** bills on 2025-2026 agendas with a recording were looked for 4,519 times: 2,032 `high`, 1,349
-  `medium`, 1,138 no time (most in Rules, which reads long lists fast or has poor sound). Bills are
-  called in agenda order, so a time out of order may be wrong: that is 15 of 3,381. Of those, the ones read were bills
-  really called out of order, or named early when the chair went over the agenda. 45 of the lone-number matches were read; all were right.
-- **Size:** S8646A's answer grew from 10,236 to 11,322 bytes, S10642's from 18,574 to 19,298. The limit is 25,000.
+- **Floor:** 132 of the 134 transcripts have a recording. Of all 3,846 bill readings, 3,426 are `high`, 355
+  `medium` and 65 have no time. Every time given has the bill's calendar or print number said there. 2,775 have `ends_at`.
+- **Committees:** bills on 2025-2026 agendas were looked for on days with a committee recording: 3,361 have a time
+  (2,249 `high`, 1,112 `medium`). Bills with no recording of their own committee, and most Rules bills (long lists read
+  fast, or poor sound), have none.
+- **Read by hand** after the first review: every floor or committee time that moved by more than 25 seconds, and the
+  words at every committee time that was newly given or withdrawn. The new times were right.
+- **Size:** S8646A's answer grew from 10,236 to 11,393 bytes, S10642's from 18,574 to 19,358. The limit is 25,000.
 
 ## Known limits
 
-- An end time (`ends_at`) is given only when the words that close the vote match, about 6 in 10 votes.
-- A bill read with others in one turn of the Secretary gets the start of that turn.
+- An end time (`ends_at`) is missing for about 2 in 10 votes.
+- On a day with two sittings and one recording, a bill read in the same words at both could get the same time in both.
 - In a committee the link opens at the call. The vote comes later.
 - `find_bill_discussion` does not give times yet; it points to `find_bill_video`.

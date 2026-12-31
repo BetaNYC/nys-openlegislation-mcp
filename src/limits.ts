@@ -14,6 +14,7 @@
  * how to ask for less.
  */
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { withBillUrl } from "./api.js";
 
 /** The most UTF-8 bytes of text one answer carries. */
 export const ANSWER_BUDGET = 25_000;
@@ -56,7 +57,9 @@ export const BILL_ROWS_NOTE =
 export function billRow<T>(bill: T): T {
   if (!isObj(bill)) return bill;
   const out: Obj = {};
-  for (const k of BILL_ROW_FIELDS) if (k in bill) out[k] = bill[k];
+  // The API's rows have their link by now; a row from the local copy gets it here.
+  const linked: Obj = "url" in bill || !bill.session || !(bill.basePrintNo ?? bill.printNo) ? bill : withBillUrl(bill);
+  for (const k of BILL_ROW_FIELDS) if (k in linked) out[k] = linked[k];
   return out as T;
 }
 

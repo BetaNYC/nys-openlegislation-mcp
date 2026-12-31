@@ -13,6 +13,7 @@ import {
   MissingApiKeyError,
   ApiFailureError,
   UnexpectedAnswerError,
+  withBillUrl,
   type ApiKey,
 } from "./api.js";
 import { UpstreamError, timing } from "./http.js";
@@ -522,6 +523,23 @@ export async function siteAnswer(payload: unknown, asOf: string | null, page?: P
   return respond(payload, { local: true, footer: [p.text, ASSEMBLY_SITE_CAVEAT] }, page, order, emptyHint);
 }
 
+/** The line that links the record itself. The source line below it links the dataset's home page, and an
+ * assistant gave that link as the bill's (S7694, 2026-12-30). Only links already in the answer are used:
+ * a bill's `url`, a law section's `nysenate_url`, an Assembly committee's `url`. A record with no public
+ * page of its own gets no line. */
+export function recordLinkLine(payload: unknown): string | null {
+  const linkOf = (o: unknown): string | null => {
+    const { url, nysenate_url } = (o ?? {}) as { url?: unknown; nysenate_url?: unknown };
+    return [url, nysenate_url].find((u): u is string => typeof u === "string" && /^https?:\/\//.test(u)) ?? null;
+  };
+  const own = linkOf(payload);
+  if (own) return `Link to this record: ${own}`;
+  const items = (payload as { items?: unknown } | null)?.items;
+  if (!Array.isArray(items)) return null;
+  const field = items.some((i) => linkOf(i) || linkOf((i as { result?: unknown } | null)?.result));
+  return field ? "To link one result, use that result's own url. The source link below is the whole dataset's." : null;
+}
+
 async function respond(
   payload: unknown,
   src: { local: boolean; footer: (string | null)[] },
@@ -535,6 +553,7 @@ async function respond(
       pg ? pagingLine(pl, pg, local, emptyHint) : null,
       cutNote ?? null,
       local && pg ? order ?? null : null,
+      recordLinkLine(pl),
       ...src.footer,
     ].filter(Boolean);
     return `${pretty ? JSON.stringify(pl, null, 2) : JSON.stringify(pl)}${FOOTER_SEP}${lines.join("\n")}`;
@@ -684,6 +703,7 @@ async function callToolUncapped(
         if (full_text && local && billTextOmitted(local)) {
           local = apiKey ? null : { ...local, betanyc: { ...((local as { betanyc?: object }).betanyc ?? {}), text_note: BILL_TEXT_OMITTED_NOTE } };
         }
+        if (local) local = withBillUrl(local, year); // a live bill has its link already (getBill)
         // An Assembly bill's memo and votes are not in the API: the answer says so (#80, #84), or,
         // when the corpus has read the bill's nyassembly.gov page, gives the memo from there
         // (#96) and points to get_bill_votes for the Assembly's votes (#95). The notes are read
@@ -757,7 +777,8 @@ async function callToolUncapped(
         // page and it showed none, it says that, with the date. Off when Assembly votes are here.
         const votesNote = assemblyVotesNote(bill, votes, print_no, year, asm?.read);
         const note = votesNote && !asm?.read ? `${ASSEMBLY_NOT_READ} ${votesNote}` : votesNote;
-        return answer(note ? { ...votes, betanyc: { ...((votes as { betanyc?: object }).betanyc ?? {}), note } } : votes, "live");
+        const linked = { ...votes, url: withBillUrl(bill, year).url };
+        return answer(note ? { ...linked, betanyc: { ...((votes as { betanyc?: object }).betanyc ?? {}), note } } : linked, "live");
       }
 
       case "get_bill_updates": {

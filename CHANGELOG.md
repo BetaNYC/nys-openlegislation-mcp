@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed in the answers
+
+- **Every bill answer links the bill itself.** The last lines of an answer named the source with the link of the
+  Open Legislation home page, and an assistant gave that link as the bill's (reported for S7694). Answers about one
+  bill, law section or Assembly committee now say `Link to this record:` with that record's own page, above the
+  source line, and a list says to use each result's own `url`. `get_bill_votes` gains `url`. Bills answered from
+  the local copy had no `url` at all in `get_bill`, `search_bills` and `list_bills`; they have it now.
+
 ### Fixed
 
 - **Long videos cut into 30-minute pieces join up correctly.** Where two pieces heard the same words

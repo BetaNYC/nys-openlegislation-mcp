@@ -7,13 +7,13 @@ This page lists the changes to nys-openlegislation-mcp that a reader would notic
 
 To report a bug in this server or ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/nys-openlegislation-mcp/issues).
 
-## Unreleased: Senate video links open where a bill comes up; some vote counts corrected
+## 2026-12-31: Senate video links open where a bill comes up; some vote counts corrected
 
 - **Tags:** MCP, Data, Correction
 - **What changed:** When your AI assistant finds a bill in a New York State Senate video from 2025 or 2026, the link now opens at the moment the bill comes up, on the floor or in a committee, whenever BetaNYC is sure enough of the time. If it is not sure, the answer gives no time. For example, S8646A's debate of January 12, 2026 now has a link; before, the recording's computer-made transcript had misheard the bill's number. Of 3,859 times a bill was read on the Senate floor in those years, 3,793 now have a time. BetaNYC works the times out by computer, so check the video before you quote it. Your AI assistant can also now list the bills that are in a Senate or Assembly committee, show how a member voted on each bill in committee and on the floor, and list Senate committee meetings in the Legislature's schedule. An Assembly member's committee votes are only partly there, and the answer says so. A senator's votes need an API key. Answers about one bill now link to that bill's own page. A meeting of two Senate committees is no longer listed as a meeting of both houses.
 - **If you used the old numbers:** The vote count shown with a Senate floor moment was sometimes another bill's, or one the clerk went on to correct. In 134 floor sessions from 2025 and 2026, 43 of 3,853 counts were wrong this way. For example, S8272 passed 60 to 0 on May 13, 2026, and was given as 54 to 6. If you used one of these counts, ask again. The count read aloud can still differ from the official one, so ask how the bill was voted on to get the official roll call.
 - **Who it affects:** Anyone looking for where a New York State bill came up, how it was voted on, or what is in a committee. If you built a program on this server, read every text block of an answer: the data is now alone in the first one, and the source and date are in the next.
-- **MCP version:** [nys-openlegislation-mcp 4.4.0](CHANGELOG.md)
+- **MCP version:** [nys-openlegislation-mcp 4.4.0](CHANGELOG.md#440---2026-12-31)
 - **More detail:** [How the video times are found](docs/moment-times.md) · [The issue](https://github.com/BetaNYC/nys-openlegislation-mcp/issues/261)
 
 ## 2026-12-29: The server can show short notes from BetaNYC

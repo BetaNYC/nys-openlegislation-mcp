@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.4.0] - 2026-12-31
+
 ### Changed in the answers
 
 - **Every bill answer links the bill itself.** The last lines of an answer named the source with the link of the

@@ -35,6 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it finished, still running if it holds its lock, a failure if it failed or ended with no end line. A batch
   ended early by a STOP file is now a warning, not OK. In the
   repository's scripts only, not the package.
+- **The nightly download no longer loses videos or calls an unfinished night finished.** Discovery saves its new
+  videos before listing them, so a crash cannot hide older ones, and it closes a gap of more than 600 videos the same
+  night. The downloader reports a list that went missing, a video added while it ran, a saved video without its
+  details file, and every video that ran out of tries, whatever stopped it. Stopping it also stops the download it
+  started. In the repository's scripts only, not the package.
 
 ## [4.3.0] - 2026-12-29
 

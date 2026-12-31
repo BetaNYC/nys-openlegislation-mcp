@@ -226,11 +226,15 @@ video is still found. Known means: in any year's `urls.txt`, `done.txt` or `skip
 - First listing on a folder (nothing known yet): the whole channel in one yt-dlp call (no paging,
   so a 6,000-video channel takes one night, not eleven). It counts as complete (exit 0) only on
   positive evidence of the end: yt-dlp reports the entry count, which it fills in for a channel only
-  once its walk ran out of entries, and the walk listed that many videos. A short or empty listing
+  once its walk ran out of entries, and the walk listed that many entries. A short or empty listing
   proves nothing, even twice at the same spot: the run files what it saw, exits 1 and records
   `first_listing` (`incomplete`, how many it saw) in `discovery.json`; the next run lists the whole
   channel again. A video deleted in between does not matter. Limit: if YouTube itself stopped
   serving the channel's pages early, yt-dlp would count what it got.
+- A gap of more than `MAX_PAGES` pages (default 10, so 600 videos) back to the last known video: the
+  same run lists the whole channel in one call, judged the same way.
+- New ids are saved in `discovery.json` (`unconfirmed`) before they go on any list, so a run killed
+  halfway cannot make its own new videos look like the last known one.
 
 ## Downloads: retries, the shared lock and the cooldown
 
@@ -243,8 +247,12 @@ queue still finishes on a January night. A failed video is not skipped for good:
 - A permanent error (private, removed or unavailable video) goes to `<year>/skip.txt` as
   `<id><TAB><reason>`. A bare id there was written by the old downloader, which skipped timeouts
   too, so it goes back to bounded retries.
-- A video on `done.txt` with no audio file (`m4a`, `webm`, `opus`, ...) is listed in
-  `<year>/unresolved.txt`; the batch counts it as `no_audio`.
+- A video on `done.txt` with no audio file (`m4a`, `webm`, `opus`, ...), or with no readable
+  `<id>.info.json`, is listed in `<year>/unresolved.txt`: yt-dlp will not fetch it again by itself.
+- However a run ends (a bot check, low disk, a stop), every year is looked at once more and its
+  `unresolved.txt` is written. A video discovery added in the meantime makes it exit 1 (pending). A
+  `urls.txt` that is missing, empty or unreadable is exit 5, as is a crash: what is left is unknown,
+  and the last `unresolved.txt` is kept.
 - Low disk (`MIN_FREE_GB`, default 5) stops it before the next download (exit 4).
 
 Two downloaders on one YouTube login invite a bot check. Every job that downloads with the same
@@ -253,7 +261,8 @@ login holds `YOUTUBE_LOCK` (an exclusive file lock; keep the file on a local dis
 check a back-off of 2, 4, 8, then 12 hours. A job that finds the lock held exits 10; during a
 cooldown, 11. Another program can join in without code changes:
 `python3 youtube_lock.py --job channel-archive -- <its command>`. `get_2025.sh` re-runs itself
-that way.
+that way. Stopping the job stops its download too. If the job is killed outright, its download may go
+on, and the lock stays held until that ends.
 
 The cookie file is optional and only used when `COOKIES` names it. There is no default path.
 

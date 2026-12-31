@@ -12,8 +12,10 @@ A failed video is not skipped for good:
   * a permanent error (private, removed, members-only video; never "try again later") goes to <year>/skip.txt with the reason
     ("<id><TAB><reason>"). A bare id there is from the old downloader, which skipped timeouts too:
     it goes back to bounded retries;
-  * a video on done.txt with no audio file (m4a, webm, opus, ...), or only an empty one, is listed
-    in unresolved.txt.
+  * a video on done.txt with no audio file (m4a, webm, opus, ...), or only an empty one, or with no
+    readable <id>.info.json (the batch cannot take it without one), is listed in unresolved.txt.
+Every list is read again at the very end: a video discovery added while downloads ran is pending, and
+a list gone missing, empty or unreadable is a failure that leaves that year's unresolved.txt alone.
 Stored skip reasons are classified again on every read, so a reason an older version treated as
 permanent ("try again later") goes back to retries.
 
@@ -32,11 +34,11 @@ Settings (environment):
   YOUTUBE_LOCK, YOUTUBE_COOLDOWN, YOUTUBE_GAP_SECONDS   see youtube_lock.py
 
 A past year folder with done.txt and no urls.txt (an archive, e.g. what get_2025.sh leaves) is
-skipped with a one-line note. The current calendar year (New York), or a year given with --year,
-without urls.txt is a failure.
+skipped with a one-line note. An unreadable urls.txt is a failure, and so is none for the current
+calendar year (New York) or a year given with --year.
 
-Exit codes: 0 every list finished; 1 some videos still pending or unresolved, or a year's urls.txt is
-missing or empty (unknown, never "finished"); 2 a folder is missing;
+Exit codes: 0 every list finished; 1 some videos still pending or unresolved; 2 a folder is missing;
+5 a year's urls.txt is missing, empty or unreadable (unknown, never "finished"), or the program broke;
 3 bot check (cooldown set); 4 low disk; 10 another YouTube job holds the lock; 11 cooling down;
 130 interrupted.
 """
@@ -51,13 +53,15 @@ import shutil
 import subprocess
 import sys
 import time
+import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import datakey
 import folders
 import youtube_lock
 
-OK, PENDING, MISSING, BOT, LOW_DISK, INTERRUPTED = 0, 1, 2, 3, 4, 130
+OK, PENDING, MISSING, BOT, LOW_DISK, FAILED, INTERRUPTED = 0, 1, 2, 3, 4, 5, 130
+WORST_FIRST = (FAILED, LOW_DISK, BOT, PENDING, OK)     # which one a run that met several reports
 AUDIO_EXTS = ("m4a", "webm", "opus", "mp3", "ogg", "aac", "mka")   # what bestaudio can save
 BOT_RE = re.compile(r"not a bot|Sign in to confirm|HTTP Error 429")
 # Permanent only on YouTube's own wording for it, read from the message yt-dlp prints after
@@ -151,7 +155,7 @@ class Year:
         try:
             with open(os.path.join(self.dir, "urls.txt")) as f:
                 lines = [l.strip() for l in f if l.strip()]
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             return None
         seen, out = set(), []
         for l in lines:
@@ -163,22 +167,30 @@ class Year:
     def attempts(self):
         return read_json(self.attempts_file)
 
-    def pending(self):
-        """URLs still to try now, and ids that need a person: past the attempt limit, or on the
-        download archive with no audio file."""
+    def pending(self, urls):
+        """Of these urls: those still to try now, and the ids that need a person (past the attempt
+        limit, or on the download archive without the files the batch needs)."""
         done = read_ids(os.path.join(self.dir, "done.txt"), last_word=True)
         skip = read_skips(os.path.join(self.dir, "skip.txt"))
         att = self.attempts()
         todo, stuck = [], []
-        for url in self.urls() or []:
+        for url in urls:
             vid = vid_of(url)
-            if vid in done and not has_audio(self.dir, vid):
-                stuck.append(url)                   # archived, but the audio is missing
+            if vid in done and self.missing(vid):
+                stuck.append(url)                   # archived, so yt-dlp will never fetch it again
                 continue
             if vid in done or vid in skip:
                 continue
             (stuck if att.get(vid, {}).get("n", 0) >= self.max else todo).append(url)
         return todo, [vid_of(u) for u in stuck]
+
+    def missing(self, vid):
+        """What the batch needs and an archived video does not have, or None."""
+        if not has_audio(self.dir, vid):
+            return "no audio file (missing or empty)"
+        if not read_json(os.path.join(self.dir, f"{vid}.info.json")):
+            return "no .info.json (missing or unreadable)"
+        return None
 
     def note_failure(self, vid, err):
         att = self.attempts()
@@ -193,11 +205,13 @@ class Year:
         if not stuck and not os.path.exists(path):
             return
         att = self.attempts()
+        done = read_ids(os.path.join(self.dir, "done.txt"), last_word=True)
         with open(f"{path}.tmp", "w") as f:
             for vid in stuck:
                 a = att.get(vid, {})
-                why = (f"{a.get('n', 0)} tries\t{a.get('last', '')}\t{a.get('error', '')}" if a
-                       else "on done.txt but no audio file (missing or empty)")
+                gone = self.missing(vid) if vid in done else None
+                why = f"on done.txt but {gone}" if gone else (
+                    f"{a.get('n', 0)} tries\t{a.get('last', '')}\t{a.get('error', '')}")
                 f.write(f"{vid}\t{why}\n")
         os.replace(f"{path}.tmp", path)
 
@@ -210,43 +224,42 @@ def free_gb(path):
     return shutil.disk_usage(path).free / 1e9
 
 
+def year_folders(root):
+    return sorted((d for d in os.listdir(root) if d.isdigit() and len(d) == 4
+                   and os.path.isdir(os.path.join(root, d))), reverse=True)
+
+
 def download_all(root, years, ytdlp="yt-dlp", cookies="", max_attempts=5, min_free_gb=5.0,
                  pace=None, sleep=time.sleep, runner=subprocess.run) -> int:
     if not os.path.isdir(root):
         log(f"FAIL audio folder {root} is missing (not mounted?)")
         return MISSING
-    asked = bool(years)
-    if years:
-        missing = [y for y in years if not os.path.isdir(os.path.join(root, y))]
-        if missing:
-            log(f"FAIL year folder missing: {', '.join(missing)} (run discovery first; nothing downloaded)")
-            return MISSING
-    else:
-        years = sorted((d for d in os.listdir(root) if d.isdigit() and len(d) == 4
-                        and os.path.isdir(os.path.join(root, d))), reverse=True)
+    missing = [y for y in years if not os.path.isdir(os.path.join(root, y))]
+    if missing:
+        log(f"FAIL year folder missing: {', '.join(missing)} (run discovery first; nothing downloaded)")
+        return MISSING
     ck = ["--cookies", cookies] if cookies and os.path.isfile(cookies) else []
     if not cookies:
         log("COOKIES not set: downloading without sign-in")
     elif not ck:
         log("COOKIES file not found: downloading without sign-in")
-    code = OK
-    first = True
-    this_year = datakey.now_ny().year
-    for y in years:
-        yr = Year(root, y, max_attempts)
-        listed = yr.urls()
-        if listed is None and not asked and int(y) < this_year and os.path.exists(os.path.join(yr.dir, "done.txt")):
-            # a past year with a download archive and no list (what get_2025.sh leaves): an archive
-            # year, nothing to drain. The current year, or a year asked for, never gets this pass.
-            log(f"{y}: archive year (done.txt, no urls.txt); skipped")
-            continue
-        if not listed:
-            # empty is unknown, not done: a missing or empty list never reads as "finished"
-            what = "missing or unreadable" if listed is None else "empty"
-            log(f"FAIL {y}: {yr.dir}/urls.txt is {what}; nothing to download, and not finished")
-            code = PENDING if code == OK else code
-            continue
-        todo, stuck = yr.pending()
+    codes = []
+    try:
+        codes.append(drain([Year(root, y, max_attempts) for y in years or year_folders(root)],
+                           [ytdlp, *ck], min_free_gb, pace, sleep, runner))
+    finally:
+        # However the downloads ended (bot check, low disk, a kill), every year gets its report. The
+        # folders are listed again: discovery may have made one, or added to one, in the meantime.
+        for y in years or year_folders(root):
+            codes.append(report(Year(root, y, max_attempts), asked=bool(years)))
+    return min(codes, key=WORST_FIRST.index)
+
+
+def drain(years, ytdlp, min_free_gb, pace, sleep, runner) -> int:
+    """Download what is waiting, one video at a time. Stops everything at a bot check or low disk."""
+    code, first = OK, True
+    for yr in years:
+        todo, _ = yr.pending(yr.urls() or [])         # no list: report() says so
         for url in todo:
             vid = vid_of(url)
             if free_gb(yr.dir) < min_free_gb:
@@ -257,9 +270,9 @@ def download_all(root, years, ytdlp="yt-dlp", cookies="", max_attempts=5, min_fr
                 log(f"sleep {g}s")
                 sleep(g)
             first = False
-            log(f"get {vid} ({y})")
+            log(f"get {vid} ({yr.year})")
             # --no-mtime: the file keeps tonight's time, not YouTube's (the morning status counts by it)
-            r = runner([ytdlp, *ck, "-f", "bestaudio[ext=m4a]/bestaudio", "--download-archive", "done.txt",
+            r = runner([*ytdlp, "-f", "bestaudio[ext=m4a]/bestaudio", "--download-archive", "done.txt",
                         "--no-overwrites", "--no-mtime", "-o", "%(id)s.%(ext)s", "--write-info-json", url],
                        cwd=yr.dir, capture_output=True, text=True)
             text = (r.stdout or "") + (r.stderr or "")
@@ -280,18 +293,39 @@ def download_all(root, years, ytdlp="yt-dlp", cookies="", max_attempts=5, min_fr
                 log(f"skip {vid} for good: {err[:200]}")
                 continue
             n = yr.note_failure(vid, err)
-            log(f"failed {vid} (try {n} of {max_attempts}), will retry: {err[:200]}")
+            log(f"failed {vid} (try {n} of {yr.max}), will retry: {err[:200]}")
             code = PENDING
-        todo, stuck = yr.pending()
-        yr.write_unresolved(stuck)
-        if stuck:
-            log(f"{y}: {len(stuck)} video(s) need a person (failed {max_attempts} times, or no audio file);"
-                f" see {yr.dir}/unresolved.txt")
-            code = PENDING
-        if not todo and not stuck:
-            yr.note(f"{y} list finished")
-            log(f"{y} list finished")
     return code
+
+
+def report(yr, asked) -> int:
+    """The last look at one year: what is left, and its unresolved.txt."""
+    y, listed = yr.year, yr.urls()
+    if (listed is None and not asked and int(y) < datakey.now_ny().year
+            and not os.path.lexists(os.path.join(yr.dir, "urls.txt"))
+            and os.path.exists(os.path.join(yr.dir, "done.txt"))):
+        # a past year with a download archive and no list (what get_2025.sh leaves): an archive year,
+        # nothing to drain. The current year, a year asked for, or a list that is there but cannot be
+        # read never gets this pass.
+        log(f"{y}: archive year (done.txt, no urls.txt); skipped")
+        return OK
+    if not listed:
+        # empty is unknown, not done: a missing or empty list never reads as "finished"
+        what = "missing or unreadable" if listed is None else "empty"
+        log(f"FAIL {y}: {yr.dir}/urls.txt is {what}; what is left to download is unknown, not finished")
+        return FAILED
+    todo, stuck = yr.pending(listed)
+    yr.write_unresolved(stuck)
+    if stuck:
+        log(f"{y}: {len(stuck)} video(s) need a person (failed {yr.max} times, or on done.txt without"
+            f" their files); see {yr.dir}/unresolved.txt")
+    if todo:
+        log(f"{y}: {len(todo)} video(s) wait for the next run")
+    if todo or stuck:
+        return PENDING
+    yr.note(f"{y} list finished")
+    log(f"{y} list finished")
+    return OK
 
 
 def main(argv=None) -> int:
@@ -306,21 +340,25 @@ def main(argv=None) -> int:
         log(f"FAIL audio folder {root} is missing (not mounted?)")
         return MISSING
     try:
-        with youtube_lock.hold(job="senate-download", gap=gap):
+        with youtube_lock.hold(job="senate-download", gap=gap) as run:
             return download_all(root, a.year, ytdlp=os.environ.get("YTDLP") or "yt-dlp",
                                 cookies=os.environ.get("COOKIES", ""),
                                 max_attempts=int(os.environ.get("MAX_ATTEMPTS") or 5),
                                 min_free_gb=float(os.environ.get("MIN_FREE_GB") or 5),
-                                pace=float(pace) if pace else None)
+                                pace=float(pace) if pace else None, runner=run)
     except (youtube_lock.Busy, youtube_lock.Cooling) as e:
         log(f"not starting: {e}")
         return e.code
     except KeyboardInterrupt:
         log("interrupted; partial downloads stay as .part files and resume next run")
         return INTERRUPTED
+    except Exception:
+        # Python's own exit code for this is 1, which reads as "some videos still pending"
+        traceback.print_exc()
+        log("FAIL the downloader broke (see the error above); what is left is unknown")
+        return FAILED
 
 
 if __name__ == "__main__":
-    import signal
-    signal.signal(signal.SIGTERM, lambda *a: (_ for _ in ()).throw(KeyboardInterrupt()))
+    youtube_lock.stop_on_sigterm()
     sys.exit(main())

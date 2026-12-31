@@ -138,7 +138,7 @@ test("a tool name works as a topic: each source a tool answers from is listed", 
   assert.deepEqual((await ask({ topic: "list_bills" })).body.sources.map((s) => s.topic), ["live", "corpus"]);
   // #98 #99 #100: the Assembly committee tools also answer from the copy of nyassembly.gov.
   assert.deepEqual((await ask({ topic: "get_committee" })).body.sources.map((s) => s.topic), ["live", "corpus", "assembly-site"]);
-  assert.deepEqual((await ask({ topic: "get_legislature_schedule" })).body.sources.map((s) => s.topic), ["assembly-site"]);
+  assert.deepEqual((await ask({ topic: "get_legislature_schedule" })).body.sources.map((s) => s.topic), ["corpus", "assembly-site"]);
 });
 
 test("an unknown topic is an error that lists the topics", async () => {

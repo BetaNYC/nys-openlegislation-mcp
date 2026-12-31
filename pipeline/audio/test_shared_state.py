@@ -119,7 +119,8 @@ exit $code
                   "cut short": [("own.1", "")], "alpha's, old": [("own.1", "alpha\n")],
                   "older version": [("gone", "")], "older version, alpha's": [("alpha", "")],
                   "older version, two of one age": [("gone", ""), ("other", "")],
-                  "older version, two, one alpha's": [("alpha", ""), ("gone", "")]}
+                  "older version, two, one alpha's": [("alpha", ""), ("gone", "")],
+                  "older version, two, both takers'": [("alpha", ""), ("beta", "")]}
         n = 0
         for state, files in states.items():
             step, paused = 0, True

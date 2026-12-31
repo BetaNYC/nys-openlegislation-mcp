@@ -356,11 +356,12 @@ class Failures(Base):
         self.nightly_log(log[:-1] + ["2027-01-07 02:10:00 batch: ended with some videos not finished"
                                      " (see the unresolved line in run_all.log)"])
         self.write(os.path.join(self.s.diar, "out", "unresolved.json"), json.dumps(
-            {"at": "2027-01-07T02:09:59", "failed": [], "no_info": ["i1"], "steps_failed": [{"id": "s1"}, {"id": "s2"}]}))
+            {"at": "2027-01-07T02:09:59", "failed": [], "no_info": ["i1"], "sound_replaced": ["r1"], "steps_failed": [{"id": "s1"}, {"id": "s2"}]}))
         code, lines = self.report()
         self.assertTrue(self.line(lines, "Senate nightly").startswith("WARN"), lines)
         l = self.line(lines, "Transcription")
         self.assertIn("1 with no .info.json", l)
+        self.assertIn("1 finished with a sound file that was replaced since: needs a person", l)
         self.assertIn("2 guest-name or dictionary step(s) failed", l)
 
     def test_a_failure_from_an_earlier_night_is_a_warning(self):

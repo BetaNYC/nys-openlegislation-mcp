@@ -37,6 +37,8 @@ def load_lib(path):
 asr_bytes = open(f"{H}/out/{A.id}.asr.json", "rb").read(); asr = json.loads(asr_bytes); W = asr["words"]
 seg = json.load(open(f"{H}/out/{A.id}.{A.emb}.seg.json")); V = np.load(f"{H}/out/{A.id}.{A.emb}.emb.npy")
 wins = seg["windows"]
+if seg.get("npy_sha256") not in (None, hashlib.sha256(open(f"{H}/out/{A.id}.{A.emb}.emb.npy", "rb").read()).hexdigest()):
+    sys.exit(f"{A.id}: the voiceprint file is not the one its .seg.json was written with; make both again")
 MODEL = seg.get("model_sha256") or (OLD_MODEL if A.emb.startswith("titanet") else f"not recorded ({A.emb})")
 members = json.load(open(f"{H}/work/members.json"))
 

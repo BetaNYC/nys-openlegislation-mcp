@@ -709,13 +709,13 @@ class AsrInPieces(unittest.TestCase):
         open(os.path.join(self.fake, "mlx", "core.py"), "w").write(FAKE_MLX)
         self.log = os.path.join(r, "calls.txt")
         self.seconds = 450
-        numbered_wav(os.path.join(self.dd, "work", "vid1.wav"), self.seconds)
+        self.source(0)
 
     def tearDown(self):
         self.t.cleanup()
 
     def asr(self, **env):
-        e = dict(os.environ, SENATE_DIARIZE_HOME=self.dd, SENATE_AUDIO_ROOT=self.audio, PYTHONPATH=self.fake, FAKE_LOG=self.log,
+        e = dict(os.environ, PATH=f"{self.fake}:{os.environ['PATH']}", SENATE_DIARIZE_HOME=self.dd, SENATE_AUDIO_ROOT=self.audio, PYTHONPATH=self.fake, FAKE_LOG=self.log,
                  MLX_LOG=self.log + ".mlx",
                  LONG_AUDIO="pieces", PIECE_MINUTES="1", OVERLAP_SECONDS="10")
         e.update(env)
@@ -787,23 +787,35 @@ class AsrInPieces(unittest.TestCase):
         return len(open(self.log + ".ffmpeg").read().split())
 
     def test_a_replaced_sound_file_is_transcribed_anew(self):
-        path = f"{self.fake}:{os.environ['PATH']}"
-        self.source(0)
-        self.assertEqual(self.asr(PATH=path).returncode, 0)
-        self.assertEqual(self.converted(), 1)                # a WAV that does not say what it was made from
+        numbered_wav(os.path.join(self.dd, "work", "vid1.wav"), 9)
+        self.assertEqual(self.asr().returncode, 0)
+        self.assertEqual(self.converted(), 1)                # that WAV did not say what it was made from
         self.assert_every_second_once(self.result()["words"])
         done = len(self.calls())
-        self.assertEqual(self.asr(PATH=path).returncode, 0)
+        self.assertEqual(self.asr().returncode, 0)
         self.assertEqual((self.converted(), len(self.calls())), (1, done))      # the same file: nothing again
         src = self.source(1000)                              # as long and as big, other content
-        r = self.asr(PATH=path)
+        r = self.asr()
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual([w["w"] for w in self.result()["words"]][:3], ["1000", "1001", "1002"])
         self.assertEqual(self.result()["source_sha256"], pieces.file_sha256(src))
 
-    def test_a_wav_whose_source_is_gone_is_used(self):
+    def test_no_sound_file_or_one_still_growing_stops_the_step(self):
+        # review: the old WAV was used with no record, or half a file was taken for the whole one
         self.assertEqual(self.asr().returncode, 0)
-        self.assertNotIn("source_sha256", self.result())
+        src, done = os.path.join(self.audio, "2027", "vid1.m4a"), self.result()
+        with open(os.path.join(self.fake, "ffmpeg"), "a") as f:
+            f.write('echo more >> "$src"\n')
+        with open(src, "ab") as f:
+            f.write(b"new")
+        wav = open(os.path.join(self.dd, "work", "vid1.wav"), "rb").read()
+        r = self.asr()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("changed while it was converted", r.stderr)
+        os.replace(src, src + ".gone")
+        self.assertNotEqual(self.asr().returncode, 0)
+        self.assertEqual(open(os.path.join(self.dd, "work", "vid1.wav"), "rb").read(), wav)
+        self.assertEqual(self.result(), done)
 
 
 class GpuMemory(AsrInPieces):
@@ -1389,6 +1401,26 @@ class Voices(unittest.TestCase):
                 self.assertEqual(code, 0, err)
                 self.assertEqual({t["name"] for t in d["turns"]}, {"KRUEGER" if used else None})
                 self.assertEqual("voice_library" in d["result"], not used)
+
+    def test_a_voiceprint_file_that_is_not_the_records_pair_is_refused(self):
+        code, d, err = self.name(self.WORDS, "new", "new")
+        self.assertEqual(code, 0, err)
+        p = os.path.join(self.dd, "out", "v.titanetsent.seg.json")
+        with open(p) as f:
+            seg = json.load(f)
+        self.put("out/v.titanetsent.seg.json", json.dumps(seg | {"npy_sha256": "0" * 64}))
+        r = subprocess.run([sys.executable, "-B", os.path.join(HERE, "name.py"), "--emb", "titanetsent", "--quiet", "--", "v"],
+                           cwd=self.dd, capture_output=True, text=True,
+                           env=dict(os.environ, SENATE_DIARIZE_HOME=self.dd, SENATE_AUDIO_ROOT=os.path.join(self.dd, "audio")))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("make both again", r.stderr)
+
+    def test_every_voiceprint_writer_names_its_model(self):
+        for f in ("embed_sentences.py", "diarize.py"):
+            with open(os.path.join(HERE, f)) as fh:
+                src = fh.read()
+            for key in ('"model_sha256": pieces.file_sha256(f"{H}/models/{EMB}")', '"npy_sha256":'):
+                self.assertIn(key, src, f)
 
     def test_a_library_never_mixes_models(self):
         code, _, err = self.name(self.WORDS, "new", None, args=("--save-lib", "out/lib.npz"))

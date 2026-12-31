@@ -993,7 +993,7 @@ def redo(vid):
         os.replace(f, os.path.join(aside, os.path.basename(f)))
     old, new = read_json(out(vid, ".meta.json")), fresh_meta(vid)
     if new:
-        write_json_atomic(out(vid, ".meta.json"), merge_meta({k: v for k, v in (old or {}).items() if k != "hours"}, new))
+        write_json_atomic(out(vid, ".meta.json"), merge_meta({k: v for k, v in old.items() if k != "hours"} if isinstance(old, dict) else {}, new))
     os.replace(out(vid, ".asr.json"), os.path.join(aside, f"{vid}.asr.json"))
     log(f"redo {vid}: its files are in {aside}; the next batch does it again")
     return 0

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- A second look for new videos at 11 pm (second_look.sh). It only starts the nightly job again, once
+     that job's evening run is over. Copy to ~/Library/LaunchAgents/<label>.plist, replace
+     org.example.second-look with your own label, org.example.audio-nightly with the nightly job's label, and
+     PIPELINE_DIR with the folder holding the scripts, then:
+       launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>org.example.second-look</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/zsh</string><string>PIPELINE_DIR/second_look.sh</string><string>org.example.audio-nightly</string></array>
+  <key>EnvironmentVariables</key>
+  <dict><key>SENATE_DIARIZE_HOME</key><string>PIPELINE_DIR</string></dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>23</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>PIPELINE_DIR/second-look.launchd.log</string>
+  <key>StandardErrorPath</key><string>PIPELINE_DIR/second-look.launchd.log</string>
+</dict>
+</plist>

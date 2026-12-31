@@ -515,16 +515,16 @@ def classify(text, table):
     return None
 
 
-def stopped_early(r, log, zone) -> bool:
+def stopped_early(r, log, zone, end) -> bool:
     """run_all.py exits 0 both when its queue is empty ("all done") and when a STOP file ended it:
-    did the last batch to end since this run started end on a STOP file?"""
+    did the last batch to end from this run's start to `end`, when it logged its own end, end on a STOP file?"""
     try:
         lines = read_text(log).splitlines() if log else []
     except (OSError, UnicodeDecodeError):
         return False                              # the batch log is the Transcription job's to report
     ends = [m.groups() for m in map(LOG_LINE.match, lines)
             if m and m.group(2).rstrip() in (BATCH_STOPPED, BATCH_DONE)]
-    ends = [msg.rstrip() for t, msg in r.series("batch log", ends, zone) if t >= r.last]
+    ends = [msg.rstrip() for t, msg in r.series("batch log", ends, zone) if r.last <= t <= end]
     return bool(ends) and ends[-1] == BATCH_STOPPED
 
 
@@ -552,34 +552,9 @@ def our_download(lock) -> dict | None:
     return d if isinstance(d, dict) and d.get("job") == "senate-download" else None
 
 
-def senate_nightly(job, now, zone, start) -> Result:
-    """nightly.log: '<YYYY-MM-DD HH:MM:SS> <message>' lines (nightly.sh and discover.py)."""
-    r = Result(now, start)
-    try:
-        lines = [l for l in read_text(job["path"]).splitlines() if DATED.match(l)]
-    except (OSError, UnicodeDecodeError):
-        return r
-    items = []
-    for l in lines:
-        m = LOG_LINE.match(l)
-        items.append((m.group(1), m.group(2).rstrip()) if m else (None, l))
-    rows = r.series("nightly log", items, zone)
-    rows = [(t, RUN_ID.sub("", msg), (RUN_ID.search(msg) or [None, None])[1]) for t, msg in rows]
-    # A launch that stopped at once because another run was in discovery is not a run, and it
-    # does not split the real run's block (it can land in the middle of that run's discovery).
-    starts = [i for i, (_, msg, _) in enumerate(rows) if msg == START]
-    # Its start is the one with the same run id; in a log from before run ids, the last one before it.
-    dup = set()
-    for n, (_, msg, x) in enumerate(rows):
-        if msg == DUP:
-            dup.update([i for i in starts if i < n and (not x or rows[i][2] == x)][-1:])
-    # Its own discovery line goes with it: discover.py says so only in a launch that then stops.
-    rows = [row for n, row in enumerate(rows) if n not in dup and row[1] != DUP
-            and not (dup and row[1] == OTHER_DISCOVERY)]
-    starts = [i for i, (_, msg, _) in enumerate(rows) if msg == START]
-    if not starts:
-        return r
-    i = starts[-1]
+def nightly_run(r, rows, i, job, now, zone, over=()) -> tuple[int | None, dict]:
+    """One run of nightly.sh, from its start at rows[i]: what went wrong goes on r. Returns how many new videos
+    it found (None: not known) and its steps' end lines. over: the steps that cannot still be running."""
     r.last, _, run = rows[i]
     ids = [x for _, _, x in rows[i + 1:]]
     own = [m for _, m, _ in rows[i + 1:]]        # steps 2 and 3 may log after a later start
@@ -622,7 +597,7 @@ def senate_nightly(job, now, zone, start) -> Result:
             r.notes.append(f"Assembly clips waiting for a later night {left}")
     elif job.get("assembly_copy") and started:
         r.flag("FAIL", "no Assembly copy result in the log")
-    ends, shared = {}, {}
+    ends, at_end, shared = {}, {}, {}
     # Which end lines are tonight's: those with tonight's run id. In a log from before run ids, by place:
     # nightly.sh starts the download when discovery is over, and the batch when the Assembly copy is too, so
     # an end line before that is an earlier run's step ending late, and tonight's may be dead.
@@ -645,12 +620,14 @@ def senate_nightly(job, now, zone, start) -> Result:
             r.notes.append("an earlier batch was still running at the start")
             mine = [n for n in at if n > skips[-1]]           # none left: still running, or gone (below)
         if mine:
-            ends[step] = own[mine[-1]]
-    if classify(ends.get("batch", "")[6:].strip(), BATCH) == "OK" and stopped_early(r, job.get("batch_log"), zone):
+            ends[step], at_end[step] = own[mine[-1]], rows[i + 1 + mine[-1]][0]
+    if classify(ends.get("batch", "")[6:].strip(), BATCH) == "OK" and stopped_early(r, job.get("batch_log"), zone, at_end["batch"]):
         r.flag("WARN", "batch: stopped early by a STOP file; videos may be left for the next run")
     for step, expected in (("download", dl_expected), ("batch", True)):
         lock = job.get(f"{step}_lock")
-        if started and expected and step not in ends:
+        if started and expected and step not in ends and step in over:
+            r.flag("FAIL", f"{step} logged no end line (killed?)")
+        elif started and expected and step not in ends:
             if step == "download" and lock and lock_held(lock) and not our_download(lock):
                 r.flag("FAIL", "download not running (another job holds its lock) and logged no end line")
                 continue
@@ -670,8 +647,57 @@ def senate_nightly(job, now, zone, start) -> Result:
         r.running = True
         r.activity = max(t for _, t, _ in r.steps)
         r.notes.append(f"{' and '.join(n for n, _, _ in r.steps)} still running")
+    return found, ends
+
+
+def senate_nightly(job, now, zone, start) -> Result:
+    """nightly.log: '<YYYY-MM-DD HH:MM:SS> <message>' lines (nightly.sh and discover.py)."""
+    r = Result(now, start)
+    try:
+        lines = [l for l in read_text(job["path"]).splitlines() if DATED.match(l)]
+    except (OSError, UnicodeDecodeError):
+        return r
+    items = []
+    for l in lines:
+        m = LOG_LINE.match(l)
+        items.append((m.group(1), m.group(2).rstrip()) if m else (None, l))
+    rows = r.series("nightly log", items, zone)
+    rows = [(t, RUN_ID.sub("", msg), (RUN_ID.search(msg) or [None, None])[1]) for t, msg in rows]
+    # A launch that stopped at once because another run was in discovery is not a run, and it
+    # does not split the real run's block (it can land in the middle of that run's discovery).
+    starts = [i for i, (_, msg, _) in enumerate(rows) if msg == START]
+    # Its start is the one with the same run id; in a log from before run ids, the last one before it.
+    dup = set()
+    for n, (_, msg, x) in enumerate(rows):
+        if msg == DUP:
+            dup.update([i for i in starts if i < n and (not x or rows[i][2] == x)][-1:])
+    # Its own discovery line goes with it: discover.py says so only in a launch that then stops.
+    rows = [row for n, row in enumerate(rows) if n not in dup and row[1] != DUP
+            and not (dup and row[1] == OTHER_DISCOVERY)]
+    starts = [i for i, (_, msg, _) in enumerate(rows) if msg == START]
+    if not starts:
+        return r
+    found, ends = nightly_run(r, rows, starts[-1], job, now, zone)
+    # A second look starts the job again the same night: what went wrong in the run before it is told too,
+    # and what it found counts.
+    night = [i for i in starts if rows[i][0] >= start]
+    for i, nxt, after in zip(night, night[1:], night[2:] + [len(rows)]):
+        first = Result(now, start)
+        late = [row for row in rows[nxt:] if row[2] and row[2] == rows[i][2]]      # its steps that ended after
+        # The next run started the same step and did not find its lock held: this run's was over by then.
+        said = [m for n, (_, m, x) in enumerate(rows) if nxt <= n < after or n >= after and x and x == rows[nxt][2]]
+        tried = STEPS in said
+        over = ["batch"] if tried and BATCH_SHARED not in said else []
+        if tried and DOWNLOAD_SHARED not in said and not any("bot check" in m or "cooling down" in m for m in said):
+            over.append("download")
+        n, _ = nightly_run(first, rows[:nxt] + late, i, job, now, zone, over)
+        first.close()
+        if first.status != "OK":
+            r.flag(first.status, f"the {rows[i][0].astimezone(NY):%H:%M} run: {'; '.join(first.notes)}")
+        found = None if n is None or found is None else found + n
     if found is not None:
         r.counts["found"] = found                 # no whole discovery line: found is unknown, not 0
+    since = rows[night[0]][0] if night else r.last
     root = job.get("audio_root")
     if root:
         downloaded = waiting = retry = stuck = 0
@@ -684,7 +710,7 @@ def senate_nightly(job, now, zone, start) -> Result:
             for f in names:
                 if f.endswith(AUDIO_EXT) and nonempty_file(os.path.join(d, f)):
                     t = r.stamp("audio", os.path.join(d, f))
-                    if t is not None and t >= r.last:
+                    if t is not None and t >= since:
                         downloaded += 1
             have = ids_in(os.path.join(d, "done.txt"), "done") | skipped_for_good(os.path.join(d, "skip.txt"))
             left = ids_in(os.path.join(d, "urls.txt")) - have

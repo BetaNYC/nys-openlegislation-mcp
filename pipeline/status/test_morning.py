@@ -112,6 +112,10 @@ class Base(unittest.TestCase):
                                         "# 2027 Assembly session days\n2027-01-06\n2027-01-07\n2027-01-11\n")
         self.ack = os.path.join(self.s.root, "session-days-acknowledged.txt")
 
+    def with_ids(self, lines, run):
+        """As nightly.sh writes them: its own lines end with the run's id, those of the programs it starts do not."""
+        return [x if x[20:].startswith(("discovery:", "assembly copy:")) else f"{x} [run {run}]" for x in lines]
+
     def archive_record(self, result, views, finished, failed_clips=()):
         self.write(os.path.join(self.archive_state, "last-run.json"), json.dumps({
             "finished": finished, "result": result, "failed_clips": list(failed_clips),
@@ -197,6 +201,58 @@ class GoodNight(Base):
         self.assertIn("found 6", arch)
         self.assertIn("downloaded 1", arch)
         self.assertIn("floor 1", arch)
+
+    def test_a_second_look_the_same_night(self):
+        """second_look.sh starts the job again when the evening's run is over. Both count, and neither hides the other."""
+        log = self.read_log()
+        first, copy = log[5:], log[7][20:]
+        first[-1] = f"{NIGHT} 22:50:00 " + first[-1][20:]
+        second = ["23:00:01 nightly start", "23:00:20 discovery: ok, listed 60 videos in 1 page(s); new: 2027: 1; undated: 0",
+                  f"23:00:21 {copy}", "23:00:22 nightly: steps started", "23:05:00 download: finished",
+                  "23:20:00 batch: finished (see the unresolved line in run_all.log)"]
+        second = [f"{NIGHT} {l}" for l in second]
+
+        def said(one, two):
+            self.nightly_log(log[:5] + self.with_ids(one, "a1") + self.with_ids(two, "b2"))
+            return self.line(self.report()[1], "Senate nightly")
+        both = said(first, second)
+        self.assertTrue(both.startswith("OK"), both)
+        self.assertIn("found 4, downloaded 2", both)                    # both files came before 23:00
+        bad = said(first[:-1] + [first[-1][:20] + "batch: FAILED (exit 1)"], second)
+        self.assertTrue(bad.startswith("FAIL"), bad)
+        self.assertIn("the 21:00 run: batch: FAILED (exit 1)", bad)
+        cut = said([first[0], first[1][:60]] + first[2:], second)       # found is unknown, never "found 1"
+        self.assertTrue(cut.startswith("FAIL"), cut)
+        self.assertNotIn("found 1", cut)
+        # The first batch was killed; the second holds the lock now, which proves nothing of the first.
+        lock = self.write(os.path.join(self.s.diar, "run_all.lock"), "")
+        with open(lock) as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.nightly_log(log[:5] + self.with_ids(first[:-1], "a1") + self.with_ids(second[:-1], "b2"))
+            killed = self.line(self.report(self.job("Senate nightly", batch_lock=lock))[1], "Senate nightly")
+            third = [f"{NIGHT} 23:40:00 nightly start", second[1].replace("23:00:20", "23:40:05"),
+                     second[2].replace("23:00:21", "23:40:06"), f"{NIGHT} 23:40:07 nightly: steps started",
+                     f"{NIGHT} 23:40:08 batch: already running; not started", f"{NIGHT} 23:40:09 download: finished"]
+            self.nightly_log(log[:5] + self.with_ids(first[:-1], "a1") + self.with_ids(second[:-1], "b2") + self.with_ids(third, "c3"))
+            by_hand = self.line(self.report(self.job("Senate nightly", batch_lock=lock))[1], "Senate nightly")
+            # The first batch runs on; the second run died before it could look at the lock.
+            self.nightly_log(log[:5] + self.with_ids(first[:-1], "a1") + self.with_ids(second[:1], "b2"))
+            alive = self.line(self.report(self.job("Senate nightly", batch_lock=lock))[1], "Senate nightly")
+        for line in (killed, by_hand):                                  # a third run finding the second's lock changes nothing
+            self.assertTrue(line.startswith("FAIL"), line)
+            self.assertIn("the 21:00 run: batch logged no end line", line)
+        self.assertNotIn("killed?", alive)
+        # A STOP file that ended one batch is told of that run only.
+        stop, done = "stopped (STOP file)", "all done"
+        for one, two, which in ((stop, done, "the 21:00 run: batch: stopped early"), (done, stop, "; batch: stopped early")):
+            self.write(os.path.join(self.s.diar, "run_all.log"), f"{NIGHT} 22:49:59 {one}\n{NIGHT} 23:19:59 {two}\n", mtime="2027-01-06T23:20:00-05:00")
+            line = said(first, second)
+            self.assertTrue(line.startswith("WARN"), line)
+            self.assertIn(which, line)
+            self.assertEqual(line.count("stopped early"), 1, line)
+        died = said(first, second[:1])
+        self.assertTrue(died.startswith("FAIL"), died)
+        self.assertNotIn("the 21:00 run", died)
 
     def test_writes_the_log_and_posts_nothing(self):
         self.report()
@@ -502,10 +558,6 @@ class Failures(Base):
                 l = self.line(self.report()[1], "Senate nightly")
                 self.assertTrue(l.startswith("FAIL"), (first, l))
                 self.assertIn(f"{step}: FAILED (exit 5)", l)
-
-    def with_ids(self, lines, run):
-        """As nightly.sh writes them: its own lines end with the run's id, those of the programs it starts do not."""
-        return [x if x[20:].startswith(("discovery:", "assembly copy:")) else f"{x} [run {run}]" for x in lines]
 
     def test_the_run_id_says_whose_end_line_it_is(self):
         # review round 2: last night's download ends just after tonight's discovery; tonight's dies, no end line
@@ -1157,6 +1209,8 @@ class Example(Base):
         good = {"result": "unchanged", "tag": "mt-2027-01-05-abcdef0", "last_ok": "2027-01-07T03:07:00-05:00"}
         self.write(os.path.join(self.s.root, "status.json"), json.dumps(
             {"started": "2027-01-07T03:05:00-05:00", "finished": "2027-01-07T03:08:00-05:00", "kinds": {"mt": good, "cap": good}}))
+        self.write(os.path.join(self.s.diar, "second-look.json"), json.dumps(      # as second_look.sh writes it
+            {"started": "2027-01-06T23:00:00-05:00", "finished": "2027-01-06T23:20:00-05:00", "result": "ok", "exit": 0, "note": "started the nightly job again"}))
         real = morning.is_mount
         morning.is_mount = lambda p: os.path.abspath(p) == os.path.abspath(self.archive_root)
         self.addCleanup(setattr, morning, "is_mount", real)
@@ -1168,7 +1222,7 @@ class Example(Base):
             d["min_free_gb"] = 0
         code, lines = self.report(cfg)
         self.assertEqual(code, 0, "\n".join(lines))
-        self.assertEqual(len(lines), 1 + 4 + 2)
+        self.assertEqual(len(lines), 1 + 5 + 2)
 
 
 class ReviewRound2(Base):

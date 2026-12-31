@@ -41,6 +41,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The vote on a Senate floor moment is the bill's own** (`moments` in `find_bill_video`). A bill could get the vote of
+  the next bill, when the chair read that one or the clerk corrected a reading, or a nomination's later that day: S8272
+  passed 60 to 0 on May 13, 2026, and was given as 54 to 6. The clerk's corrections now count too: when "Ayes, 61" is
+  followed by "Excuse me. Ayes, 60. Nays, 1", the last count is the vote. In 134 floor transcripts from 2025 and
+  2026, 42 of 3,853 readings had a wrong or outdated vote, and 13 readings were missing.
 - **Finder fixes from the last review round that never reached this version.**
   - `find_bill_video`: when the Senate's list of a year's transcripts is asked (the local copy lacks one of the bill's
     days), a second sitting on a day the copy has is now added too. When the copy has every day, the list is not asked,

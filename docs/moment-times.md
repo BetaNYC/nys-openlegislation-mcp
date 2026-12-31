@@ -24,14 +24,15 @@ print 846 a", so a search for the number missed it. The two texts are lined up w
    because the other is often misheard. A number is read whole: calendar 7 is not in "twenty seven". If neither
    is there, no time is given.
 5. `ends_at` is given only when the transcript has a vote result and the words that close the vote match. If a count
-   is heard there it must be this vote's; if none is heard, "passed" must be. If another bill was read in
-   between, there is no `ends_at`.
+   is heard there it must be this vote's, ayes with ayes and nays with nays; if none is heard, "passed" must be. If
+   another bill was read in between, however its number was heard, or the closing words are about a nomination,
+   there is no `ends_at`.
 
 **In a committee.** There is no official transcript. The Senate's record (votes, agendas, actions) says the bill
 was before that committee that day. The recording is the one whose title names that committee and day. The
 time is the start of the sentence where the chair calls the bill. The best place is a whole call: words that come
-to the bill and words that read it out ("The next bill is Senate Bill 441A by Senator Myrie"). Next is half a call,
-only before the number or only after it. Last is a place that names it by house and number and is not talk.
+to the bill and words that read it out ("The next bill is Senate Bill 441A by Senator Myrie"). Next is a place that
+only reads it out ("Senate Bill 441A, an act to"), then half a call, only before the number or only after it. Last is a place that names it by house and number and is not talk.
 A speaker's words about a bill ("our support for another bill in the agenda") are not a call. The number may be
 said alone ("96.82, Liu"), but then only in a call, and not digit by digit ("3-2-4-3"). If the sponsor's name said there
 is plainly another senator's, the place is left out; a misheard name ("Mayor" for Mayer) is fine. Another house's
@@ -60,10 +61,10 @@ hold floor times. Nothing new is stored, so any corpus with machine transcripts 
 Corpus release `corpus-2026-12-30-18784e6-2`, with the text of all 134 Senate floor transcripts of 2025 and 2026.
 
 - **Known moments** (`eval/moments/known-moments.json`): all 7 within 30 seconds. The farthest is 20 seconds off.
-- **Floor:** 132 of the 134 transcripts have a recording. Of all 3,846 bill readings, 3,426 are `high`, 355
-  `medium` and 65 have no time. Every time given has the bill's calendar or print number said there. 2,740 have `ends_at`.
+- **Floor:** 132 of the 134 transcripts have a recording. Of all 3,859 bill readings, 3,437 are `high`, 356
+  `medium` and 66 have no time. Every time given has the bill's calendar or print number said there. 2,684 have `ends_at`.
 - **Committees:** bills on 2025-2026 agendas were looked for on days with a committee recording: 3,345 have a time
-  (2,211 `high`, 1,134 `medium`). Bills with no recording of their own committee, and most Rules bills (long lists read
+  (2,210 `high`, 1,135 `medium`). Bills with no recording of their own committee, and most Rules bills (long lists read
   fast, or poor sound), have none.
 - **Read by hand** after each review: every floor or committee time that moved by more than 25 seconds (15 in the second), and the
   words at every committee time that was newly given or withdrawn. The new times were right.

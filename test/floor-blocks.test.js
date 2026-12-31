@@ -178,3 +178,40 @@ test("a debated or voted moment ends at its vote; a laid-aside one runs to the n
   // A laid-aside block keeps its end: up to the next bill read (7763:25, calendar 1788).
   assert.equal(all.find((b) => b.calendar_no === 1787 && b.status === "laid aside").pages, "7763:16-7763:24");
 });
+
+// ── Whose vote it is (2026-12-31) ─────────────────────────────────────────────
+// Short copies of real readings, as the transcripts print them; the page is the test's own.
+const page = (...said) => said.join(" ").replace(/\s+/g, " ").match(/.{1,60}(?:\s|$)/g).map((l, i) => `${String(i % 25 + 1).padStart(2)}                 ${l}`).join("\n");
+const VOTE = (ayes) => `ACTING PRESIDENT BAILEY: Read the last section. THE SECRETARY: Section 2. This act shall take effect immediately. ACTING PRESIDENT BAILEY: Call the roll. (The Secretary called the roll.) ACTING PRESIDENT BAILEY: Announce the results. THE SECRETARY: ${ayes} ACTING PRESIDENT BAILEY: The bill is passed.`;
+const seen = (text) => allBlocks(text, 2025).map((b) => [b.print_no, b.status, b.result]);
+
+test("a bill never takes the vote of the next one, read under another label or after a correction", () => {
+  // 2026-05-13, 4490: S8272 passed 60-0, and the chair, not the Secretary, read S8294.
+  assert.deepEqual(seen(page("THE SECRETARY: Calendar Number 649, Senate Print 8272, by Senator Stec, an act to amend the Executive Law.", VOTE("Ayes, 60."),
+    "Calendar 663 is high and will be laid aside for the day. ACTING PRESIDENT BAILEY: Calendar Number 674, Senate Print 8294, by Senator Sepulveda, an act to amend the Civil Practice Law and Rules.", VOTE("Ayes, 54. Nays, 6."))),
+  [["S8272", "voted", "passed, Ayes 60"], ["S8294", "voted", "passed, Ayes 54, Nays 6"]]);
+  // 2025-01-28, 415: S747 was begun by mistake; the vote that follows is A1020's.
+  assert.deepEqual(seen(page("THE SECRETARY: Calendar Number 22, Senate Print 747, by Senator Scarcella-Spanton, an act to amend the Education Law. ACTING PRESIDENT BAILEY: Read the last section.",
+    "THE SECRETARY: Oh, excuse me, actually. I'm sorry. Calendar Number 11 -- pardon me -- Assembly Bill 1020, by Assemblymember Taylor, an act to amend the Executive Law.", VOTE("Ayes, 61."))),
+  [["S747", "voted", undefined], ["A1020", "voted", "passed, Ayes 61"]]);
+});
+
+test("a later vote in the block is not the bill's: a nomination after it, or anything after an earlier vote is reconsidered", () => {
+  // 2026-04-27, 3759: S2022 passed 59-0; a nomination, 38-21, came later that day.
+  assert.deepEqual(seen(page("THE SECRETARY: Calendar Number 709, Senate Print 2022, by Senator Cooney, an act to amend the Social Services Law.", VOTE("Ayes, 59."),
+    "Senator Gianaris. SENATOR GIANARIS: On the nomination. THE SECRETARY: In relation to the nomination, voting in the negative are Senators Ortt and Weik. Ayes, 38. Nays, 21. ACTING PRESIDENT BAILEY: The nominee is confirmed."))[0],
+  ["S2022", "voted", "passed, Ayes 59"]);
+  // 2025-05-21, 3801: S607's vote was reconsidered, and the bill restored to the calendar.
+  assert.deepEqual(seen(page("THE SECRETARY: Calendar Number 899, Senate Print 607, by Senator Stavisky, an act to amend the Education Law. SENATOR GIANARIS: Move to reconsider the vote by which the bill was passed.",
+    "THE SECRETARY: Ayes, 59. ACTING PRESIDENT BAILEY: The bill is restored to its place on the Third Reading Calendar. THE SECRETARY: On the resolution. Ayes, 47. Nays, 12."))[0],
+  ["S607", "read", undefined]);
+});
+
+test("the Secretary's correction is the vote, before or after the outcome is announced", () => {
+  const read = "THE SECRETARY: Calendar Number 93, Senate Print 819, by Senator Gonzalez, an act to amend the Labor Law.";
+  // 2025-02-10, 598: announced 61-0, then 60-1, then 59-2.
+  assert.deepEqual(seen(page(read, VOTE("Ayes, 61."), "THE SECRETARY: Oh, excuse me. In relation to Calendar 93, voting in the negative: Senator Walczyk. Ayes, 60. Nays, 1. ACTING PRESIDENT BAILEY: The bill is passed.",
+    "THE SECRETARY: Sorry. Also Senator Rhoads. Ayes, 59. Nays, 2. ACTING PRESIDENT BAILEY: The bill remains passed.")), [["S819", "voted", "passed, Ayes 59, Nays 2"]]);
+  // 2025-04-29, 2209: corrected in the same breath.
+  assert.deepEqual(seen(page(read, VOTE("Ayes, 45. Nays, 16. Oh, excuse me. Also Senator Rhoads. Ayes, 44. Nays, 17."))), [["S819", "voted", "passed, Ayes 44, Nays 17"]]);
+});

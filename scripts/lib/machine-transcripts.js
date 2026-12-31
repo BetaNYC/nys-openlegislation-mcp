@@ -27,7 +27,6 @@ import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from
 import { basename, join } from "node:path";
 import { dataKey, sessionYearForDate, sourceIdOf } from "./session-clock.js";
 import { nyStamp } from "./ny-time.js";
-import { SCHEMA_VERSION } from "./corpus-schema.js";
 
 export const EXPORT_FORMAT = 1;
 export const MANIFEST_FORMAT = 1;
@@ -705,7 +704,7 @@ export function importDirectory(db, dir, { now = new Date() } = {}) {
       set.run("machine_transcripts_imported_at", importedAt);
       set.run("machine_transcripts_count", String(db.prepare("SELECT COUNT(*) AS n FROM machine_transcripts").get().n));
       const cur = db.prepare("SELECT value FROM sync_state WHERE key = 'schema_version'").get()?.value;
-      if (!cur || Number(cur) < SCHEMA_VERSION) set.run("schema_version", String(SCHEMA_VERSION));
+      if (!cur || Number(cur) < 4) set.run("schema_version", "4"); // these tables came in 4; an import adds nothing newer
     })();
   }
   return out;

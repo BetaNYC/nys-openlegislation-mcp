@@ -27,7 +27,6 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { calendarYearOf, sessionYearForDate } from "./session-clock.js";
 import { isMassRetract, MASS_RETRACT_PERCENT, normalizeBillNumbers } from "./machine-transcripts.js";
 import { nyStamp } from "./ny-time.js";
-import { SCHEMA_VERSION } from "./corpus-schema.js";
 
 export const CAPTIONS_FORMAT = 1;
 export const CAPTIONS_KIND = "assembly-captions";
@@ -366,7 +365,7 @@ export function importCaptions(db, { header, clips }, { now = new Date() } = {})
     set.run("assembly_captions_sha256", header.content_sha256);
     set.run("assembly_captions_imported_at", nyStamp(now));
     set.run("assembly_captions_count", String(clips.length));
-    if (Number(state("schema_version") ?? 0) < SCHEMA_VERSION) set.run("schema_version", String(SCHEMA_VERSION));
+    if (Number(state("schema_version") ?? 0) < 5) set.run("schema_version", "5"); // these tables came in 5; an import adds nothing newer
   })();
   return { status: "imported", ...header.counts };
 }

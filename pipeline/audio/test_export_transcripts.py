@@ -786,6 +786,28 @@ class Round2(unittest.TestCase):
                     with open(p, "wb") as f:
                         f.write(data)
 
+    def test_replaced_sound_is_seen_with_its_info_json_in_another_folder(self):
+        # review: the folder with the info.json had no sound, so the sound was not looked at
+        self.src.senate("a", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()])
+        here, there = self.src.s.year_dir(2027), self.src.s.year_dir(2028)
+        words = os.path.join(self.src.out, "a.asr.json")
+        write(words, load(words) | {"source_sha256": ex.sha256_hex(b"old"), "source_bytes": 3, "source_mtime_ns": 1})
+        write(os.path.join(here, "a.m4a"), "old")
+        os.replace(os.path.join(here, "a.info.json"), os.path.join(there, "a.info.json"))
+        audio = os.path.dirname(here)
+        self.assertIsNone(ex.other_sound("a", self.src.out, audio, [], {}))
+        write(os.path.join(here, "a.m4a"), "new")
+        self.assertIn("not the one", ex.other_sound("a", self.src.out, audio, [], {}))
+
+    def test_a_clip_under_two_roots_is_read_where_its_sound_is(self):
+        roots = [os.path.join(self.src.s.root, r) for r in ("one", "two")]
+        for n, r in enumerate(roots):
+            os.makedirs(os.path.join(r, "c"))
+            write(os.path.join(r, "c", "media.json"), {"n": n})
+        self.assertEqual(ex.clip_media(roots, "c"), {"n": 0})
+        write(os.path.join(roots[1], "c", "audio.mp3"), "sound")
+        self.assertEqual(ex.clip_media(roots, "c"), {"n": 1})
+
     def test_not_marked_done_any_more_is_transient(self):
         fixture_day(self.src)
         self.src.run()

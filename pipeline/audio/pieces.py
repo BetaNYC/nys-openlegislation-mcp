@@ -161,6 +161,13 @@ def source_dir(audio, vid):
     return max(dirs, key=rank)          # the first, so the newest, of equals
 
 
+def source_sound(audio, vid):
+    """The sound file that speaks for a Senate video, or None: source_dir's, else the newest anywhere (its info.json
+    may be gone, or in another year folder: the sound must still be looked at)."""
+    dirs = [source_dir(audio, vid)] + sorted(glob.glob(os.path.join(glob.escape(audio), "[12][0-9][0-9][0-9]")), reverse=True)
+    return next((p for d in dirs if d and (p := sound_file(d, vid))), None)
+
+
 SAME_SOUND = {}     # (path, size, time, expected hash) -> whether that file has it: each is read once a run
 
 

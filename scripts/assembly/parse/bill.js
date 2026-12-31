@@ -316,7 +316,7 @@ function parseTranscriptLinks(body) {
       videoOffset: offset ? offset[1] : null,
     });
   }
-  contract(out.length === 0 || out.some((r) => r.videoUrl || r.htmlUrl || r.pdfUrl), PAGE, "Chamber Video/Transcript rows have no video or transcript link we can read");
+  contract(out.length === 0 || out.some((r) => r.videoUrl || r.htmlUrl || r.pdfUrl || r.otherUrl), PAGE, "Chamber Video/Transcript rows have no video or transcript link we can read");
   const emptyTable = /^\s*<table\b[^>]*>\s*(?:<tbody>\s*<\/tbody>\s*)?<\/table>\s*$/i.test(sectionBody(body));
   contract(out.length > 0 || emptyTable || /no\s+video|no\s+transcript/i.test(text(body)), PAGE, "Chamber Video/Transcript section has no rows");
   return out;

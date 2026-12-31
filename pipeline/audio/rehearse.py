@@ -243,7 +243,7 @@ def two_at_once(r: Report):
     m = Machine()
     a, b = m.nightly(wait=False), m.nightly(wait=False)
     codes = sorted([m.finish(a), m.finish(b)])
-    done = m.wait_children(runs=1)
+    done = m.wait_children(runs=codes.count(0))    # a run that exits 0 started both steps, even if they only say "busy"
     lg = m.log()
     got = m.downloads()
     # the first listing page also holds five older videos past the known one: new to us, so kept

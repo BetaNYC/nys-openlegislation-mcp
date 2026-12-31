@@ -748,6 +748,10 @@ class Round2(unittest.TestCase):
             with open(sound, "w") as f:
                 f.write("new sound")
 
+        def other_kind_beside_it():                          # the old file stays, as a kind the batch looks at later
+            os.replace(sound, sound[:-3] + "webm")
+            replace_sound()
+
         def replace_clip():
             d = load(media)
             d["files"]["mp3"].update(sha256="b" * 64, seconds=999)
@@ -764,7 +768,7 @@ class Round2(unittest.TestCase):
                     write(p, {k: v for k, v in load(p).items() if not k.startswith("source_")})
                     os.utime(p, (ASR_TIME, ASR_TIME))
                     self.src.rewrite_meta(vid)
-            for sid, change in (("yt:" + sen, replace_sound), ("yt:" + sen, lambda: write(info, load(info) | {"duration": 1200})),
+            for sid, change in (("yt:" + sen, replace_sound), ("yt:" + sen, other_kind_beside_it), ("yt:" + sen, lambda: write(info, load(info) | {"duration": 1200})),
                                 ("granicus:970001", replace_clip)):
                 with self.subTest(recorded=recorded, sid=sid):
                     self.src.run()
@@ -775,7 +779,9 @@ class Round2(unittest.TestCase):
                     self.src.change_turn("fixtureJnt1", f"Changed {n}.")
                     r = self.src.run()
                     self.assertEqual((r["retracted"], [k["source_id"] for k in r["kept"]]), ([], [sid] if recorded else []))
-                    self.assertEqual(self.src.exported(sid) == old, recorded or change is replace_sound)
+                    self.assertEqual(self.src.exported(sid) == old, recorded or change in (replace_sound, other_kind_beside_it))
+                if os.path.exists(sound[:-3] + "webm"):
+                    os.rename(sound[:-3] + "webm", os.path.join(self.src.s.root, "aside.webm"))
                 for p, data in zip((sound, media, info), kept):
                     with open(p, "wb") as f:
                         f.write(data)

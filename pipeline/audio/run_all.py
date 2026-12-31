@@ -314,10 +314,9 @@ def video_meta(year, vid):
 
 
 def find_year(vid):
-    for year in year_dirs():
-        if os.path.exists(f"{A}/{year}/{vid}.info.json"):
-            return year
-    return None
+    """The newest year folder with this video's info.json, one that has its sound too before one that has not."""
+    years = [y for y in year_dirs() if os.path.exists(f"{A}/{y}/{vid}.info.json")]
+    return next((y for y in years if audio_file(y, vid)), years[0] if years else None)
 
 
 def attempts(vid):
@@ -943,6 +942,14 @@ def process(pick):
     return result
 
 
+def sound_opens(path):
+    try:
+        with open(path, "rb") as f:
+            return bool(f.read(1))
+    except OSError:
+        return False
+
+
 def redo(vid):
     """`run_all.py --redo <id>`, by a person: a finished video is to be done again from the sound file that is
     there now. Its files go to out/replaced/ (nothing is deleted) and the next batch makes them anew. The
@@ -950,12 +957,21 @@ def redo(vid):
     made from them. So cut off anywhere, old guests never stand next to new words, and it is just run again.
     The metadata stays (without it the export takes the video as removed), with the length read again."""
     clip = next((c for c in assembly.clips(ASM_ROOTS, None, ASM_CAPTIONS) if c["id"] == vid), None) if ASM_ROOTS else None
+    year = next((y for y in year_dirs() if vid in done_ids(y) and audio_file(y, vid) and info_json(y, vid)), None)
+    if clip:
+        src, hours = clip["audio"], clip["hours"]
+    elif year:
+        src, hours = audio_file(year, vid), video_meta(year, vid)[3]
     if SEND_TO:
         why = "this is a helper; run it on the main machine"
     elif not os.path.exists(out(vid, ".asr.json")):
         why = "it has no words here; the next batch does it anyway"
-    elif not clip and not any(vid in done_ids(y) and audio_file(y, vid) and info_json(y, vid) for y in year_dirs()):
+    elif not clip and not year:
         why = "the batch could not do it again: no sound file with its .info.json, or no Assembly clip that is still to be transcribed"
+    elif pieces.over_cap(hours, MAX_HOURS):
+        why = f"the batch would leave it out: {hours:.1f} hours is over MAX_HOURS"
+    elif not sound_opens(src):
+        why = f"its sound file cannot be read: {src}"
     else:
         why = None
     if why:

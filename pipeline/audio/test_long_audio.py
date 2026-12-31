@@ -1470,7 +1470,7 @@ class OneFolderName(unittest.TestCase):
         # A's over-cap check and report must go through pieces.over_cap
         src = open(os.path.join(HERE, "run_all.py")).read()
         self.assertNotIn("MAX_HOURS and", src)
-        self.assertEqual(src.count("pieces.over_cap("), 2)
+        self.assertEqual(src.count("pieces.over_cap("), 3)     # the queue's two, and redo()
 
 
 if __name__ == "__main__":

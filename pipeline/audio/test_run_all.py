@@ -683,6 +683,23 @@ class Batch(unittest.TestCase):
         u = json.load(open(os.path.join(self.out, "unresolved.json")))
         self.assertEqual([x["id"] for x in u["retrying"]], ["asm-1"])
 
+    def test_a_claim_that_names_nobody_is_left_over_work(self):
+        # stopped between making own.1 and writing the name: "all done", exit 0, and the video waited
+        nas = os.path.join(self.s.root, "nas")
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        d = os.path.join(nas, "claims", "a")
+        os.makedirs(d)
+        for text, code, left in (("", run_all.UNFINISHED, ["a"]), ("other\n", 0, [])):      # and one someone works on
+            with self.subTest(text=text), self.s.guard():
+                open(os.path.join(d, "own.1"), "w").write(text)
+                self.logs.clear()
+                self.start()
+                run_all.SH = shared_state.Shared(nas, os.path.join(self.out, "done"), self.logs.append, me="test")
+                self.assertEqual(run_all.main(), code)
+                u = json.load(open(os.path.join(self.out, "unresolved.json")))
+                self.assertEqual([x["id"] for x in u["retrying"]], left)
+                self.assertEqual("all done" in self.logs, not left)
+
     def test_a_stop_before_the_first_video_still_reports_failures(self):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027")
         json.dump({"attempts": 1}, open(os.path.join(self.out, "a.failed"), "w"))

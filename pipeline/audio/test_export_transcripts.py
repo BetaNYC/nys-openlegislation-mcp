@@ -591,6 +591,32 @@ class SittingKey(unittest.TestCase):
         self.assertEqual({tuple(x["data_key"]["chambers"]) for x in recs}, {("senate",)})
         self.assertEqual(len({x["sitting_id"] for x in recs}), 4)
 
+    def test_a_two_house_meeting_filmed_twice_stays_one_sitting(self):
+        self.src.senate("housingSen1", "Joint Standing Committee on Housing, Assembly - 01/13/2027", "2027-01-13", "committee", "joint", 600, [one_turn()])
+        self.src.senate("housingSen2", "Joint Committee on Housing - 01/13/2027", "2027-01-13", "committee", "joint", 600, [one_turn()])
+        self.src.run(now="2027-01-14T04:15:00-05:00")
+        a, b = (self.src.exported(f"yt:{v}") for v in ("housingSen1", "housingSen2"))
+        self.assertEqual((a["data_key"]["chamber"], a["sitting_id"]), ("joint", b["sitting_id"]))
+
+    def test_moving_the_joint_meetings_takes_nothing_back(self):
+        """The day as it was published before #241 (joint records apart, in the generation and in
+        sittings.json), then the first export with this code."""
+        plain, joint, named = ("plainCmte01", "jointBare02", "financeCmt2")
+        self.src.senate(plain, "Senate Standing Committee Meeting - 01/13/2027", "2027-01-13", "committee", "senate", 600, [one_turn()])
+        self.src.senate(joint, "Joint Senate Standing Committee Meeting - 01/13/2027", "2027-01-13", "committee", "joint", 600, [one_turn()])
+        self.src.senate("floorDay001", "Senate Session 01/13/2027", "2027-01-13", "floor", "senate", 600, [one_turn()])
+        real, ex.titles.joint_committees = ex.titles.joint_committees, lambda *a: False      # the rule before #241
+        try:
+            first = self.src.run(now="2027-01-14T04:15:00-05:00")
+        finally:
+            ex.titles.joint_committees = real
+        self.assertEqual(self.src.exported(f"yt:{joint}")["sitting_id"], "joint:2027-01-13:committee:regular:1")
+        self.src.senate(named, "Senate Standing Committee on Finance - 01/13/2027", "2027-01-13", "committee", "senate", 600, [one_turn()])
+        r = self.src.run(now="2027-01-15T04:15:00-05:00")
+        self.assertEqual((len(first["exported"]), r["retracted"], r["unexportable"]), (3, [], []))
+        self.assertEqual({v: self.src.exported(f"yt:{v}")["sitting_id"][-1] for v in (plain, joint, named)}, {plain: "1", joint: "2", named: "3"})
+        self.assertEqual(self.src.exported(f"yt:{joint}")["data_key"]["chamber"], "senate")
+
     def test_two_parts_of_one_floor_session_are_one_sitting(self):
         self.src.senate("floorPart01", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()])
         self.src.senate("floorPart02", "Senate Session 01/06/2027 Part 2", "2027-01-06", "floor", "senate", 600, [one_turn()])

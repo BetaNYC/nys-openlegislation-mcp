@@ -812,16 +812,17 @@ def _tokens(text: str) -> frozenset:
 JOINT_COMMITTEES = frozenset({"(joint committees)"})   # no title word has parentheses
 
 
-def is_joint_committees(title: str) -> bool:
-    return titles.joint_committees(title, "senate") or titles.joint_committees(title, "assembly")
+def is_joint_committees(title: str, chamber: str | None) -> bool:
+    """Only in a sitting of one house: a "joint" record is both houses' meeting, whatever its title."""
+    return chamber in ("senate", "assembly") and titles.joint_committees(title, chamber)
 
 
-def topic(title: str) -> frozenset:
+def topic(title: str, chamber: str | None = None) -> frozenset:
     """The words of a title that say which sitting it is: no kind words, months, dates, years, part
     numbers or continuation words ("Continued", "Pt. 2", "Part II"). Other numbers stay. A joint
     meeting of one house's committees says so, also when its title names none of them: it is never
     the meeting of one of those committees, and never a title that could be any sitting (#241)."""
-    return _tokens(_normal(title)) | (JOINT_COMMITTEES if is_joint_committees(title) else frozenset())
+    return _tokens(_normal(title)) | (JOINT_COMMITTEES if is_joint_committees(title, chamber) else frozenset())
 
 
 def phrases(title: str) -> frozenset:
@@ -832,16 +833,16 @@ def phrases(title: str) -> frozenset:
     return frozenset(p for p in (_tokens(x) for x in re.split(r"[/,;]|\s[-\u2013\u2014]\s", _normal(title))) if p)
 
 
-def same_sitting(a: str, b: str) -> bool:
+def same_sitting(a: str, b: str, chamber: str | None = None) -> bool:
     """Two titles name one sitting when their topic words are the same, or when every listed topic of
     one is a listed topic of the other (a joint hearing filmed as "Health/Medicaid" by one chamber
     and "Health" by the other). One topic merely holding the other's words is not enough:
     "Education" and "Higher Education", "Aging" and "Health and Aging" are two hearings. Nor is one
     committee in common: Finance can meet alone and with two others on one day."""
-    ta, tb = topic(a), topic(b)
+    ta, tb = topic(a, chamber), topic(b, chamber)
     if ta == tb:
         return True
-    if not ta or not tb or is_joint_committees(a) or is_joint_committees(b):
+    if not ta or not tb or is_joint_committees(a, chamber) or is_joint_committees(b, chamber):
         return False
     pa, pb = phrases(a), phrases(b)
     return bool(pa) and bool(pb) and (pa <= pb or pb <= pa)
@@ -907,14 +908,14 @@ def save_ordinals(out, days):
     write_atomic(os.path.join(out, SITTINGS_FILE), encode({"format": 1, "days": days}))
 
 
-def _rank(t, seen):
+def _rank(t, seen, chamber):
     """How closely title t matches a sitting's titles: 0 the same title, 1 the same topic, 2 a listed
     topic in common (same_sitting), None no match."""
     if t in seen:
         return 0
-    if any(topic(t) == topic(x) for x in seen):
+    if any(topic(t, chamber) == topic(x, chamber) for x in seen):
         return 1
-    if any(same_sitting(t, x) for x in seen):
+    if any(same_sitting(t, x, chamber) for x in seen):
         return 2
     return None
 
@@ -941,12 +942,12 @@ def sittings(records: dict, unexportable: list, ordinals: dict = None):
         key = f"{chamber}:{day}:{kind}:{stype}"
         slots = ordinals.setdefault(key, [])
         # one given a sitting while it was alone that day keeps it: a video posted later never takes it back (#209)
-        bare = [sid for sid in sorted(sids) if not topic(title[sid]) and not any(title[sid] in seen for seen in slots)]
-        if bare and any(topic(title[sid]) for sid in sids):
+        bare = [sid for sid in sorted(sids) if not topic(title[sid], chamber) and not any(title[sid] in seen for seen in slots)]
+        if bare and any(topic(title[sid], chamber) for sid in sids):
             unexportable.extend((sid, "its title names no topic and other sittings that day do; a person decides which")
                                 for sid in bare)
             sids = [sid for sid in sids if sid not in bare]
-        order = sorted(sids, key=lambda s: (len(phrases(title[s])), " ".join(sorted(topic(title[s]))), s))
+        order = sorted(sids, key=lambda s: (len(phrases(title[s])), " ".join(sorted(topic(title[s], chamber))), s))
         where = {}
         for sid in order:                       # a title seen before stays where it is
             hits = [n for n, seen in enumerate(slots) if title[sid] in seen]
@@ -957,7 +958,7 @@ def sittings(records: dict, unexportable: list, ordinals: dict = None):
                 continue
             best = None
             for n, seen in enumerate(slots):
-                r = _rank(title[sid], seen)
+                r = _rank(title[sid], seen, chamber)
                 if r is not None and (best is None or r < best[0]):
                     best = (r, n)
             if best is None:

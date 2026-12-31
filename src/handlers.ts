@@ -1708,18 +1708,47 @@ async function videoAnswer(
   return { content: [{ type: "text", text }] };
 }
 
+/**
+ * A recording's title names this Senate committee: "Senate Standing Committee on Elections - 01/12/2026",
+ * or one of several in a joint meeting's (#241). Only the list after "Committee on" is read, up to the
+ * date, and each part between dashes must be whole committee names and nothing else: "Health and Safety
+ * Briefing" is not Health, "Cities 1" is not Cities. A title may give a name's words before its first
+ * comma only ("Corporations").
+ */
+export function titleNames(title: string, committee: string): boolean {
+  const plain = (s: string) => s.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
+  // The Senate's committees since 2011 (Open Legislation), to tell where one name ends and the next begins.
+  const names = ["Aging", "Agriculture", "Alcoholism And Drug Abuse", "Alcoholism And Substance Abuse", "Alcoholism And Substance Use Disorders",
+    "Banks", "Budget And Revenue", "Children And Families", "Cities", "Cities 1", "Cities 2", "Civil Service And Pensions", "Codes",
+    "Commerce, Economic Development And Small Business", "Consumer Protection", "Corporations, Authorities And Commissions",
+    "Crime Victims, Crime And Correction", "Cultural Affairs, Tourism, Parks And Recreation", "Disabilities", "Domestic Animal Welfare",
+    "Education", "Elections", "Energy And Telecommunications", "Environmental Conservation", "Ethics", "Ethics And Internal Governance",
+    "Finance", "Health", "Higher Education", "Housing, Construction And Community Development", "Infrastructure And Capital Investment",
+    "Insurance", "Internet And Technology", "Investigations And Government Operations", "Judiciary", "Labor", "Libraries", "Local Government",
+    "Mental Health", "Mental Health And Developmental Disabilities", "New York City Education", "Procurement And Contracts",
+    "Racing, Gaming And Wagering", "Rules", "Social Services", "Transportation", "Veterans, Homeland Security And Military Affairs",
+    "Women's Issues", committee];
+  const known = [...new Set(names.flatMap((n) => [plain(n), plain(n.split(",")[0])]))].filter(Boolean).sort((a, b) => b.length - a.length);
+  const read = (words: string): string[] | null => {
+    if (!words) return [];
+    for (const k of known) {
+      const rest = `${words} `.startsWith(`${k} `) ? read(words.slice(k.length).trim().replace(/^and /, "")) : null;
+      if (rest) return [k, ...rest];
+    }
+    return null;
+  };
+  const list = /\bcommittees? on (.*)/is.exec(title)?.[1]
+    .replace(/\b(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2}|(?:jan|feb|mar|apr|may|june?|july?|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4})\b.*/is, "") ?? "";
+  const named = list.split(/\s[-\u2013\u2014]|[-\u2013\u2014]\s/).flatMap((part) => read(plain(part)) ?? []);
+  return named.includes(plain(committee)) || named.includes(plain(committee.split(",")[0]));
+}
+
 /** An event never says its Senate video is not linked beside a machine transcript that links it
  * (4.1.0 test): with a recording of the same day, kind and committee listed, it points there. */
 export function withMachineVideo(e: VideoEvent, items: MachineItem[]): VideoEvent {
   if (!e.where_video_lives?.includes(SENATE_VIDEO_WHERE)) return e;
   // A day has many committee meetings: only a recording whose title names this committee is this one's.
-  const plain = (s: string) => ` ${s.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim()} `;
-  // A joint meeting's title lists its committees, some by their first words only ("Corporations"); each one
-  // named gets the link (#241). "Higher Education" and "New York City Education" do not name Education.
-  const named = (title: string, committee: string) => plain(title).includes(` on${plain(committee)}`) ||
-    (/^ joint (?:senate )?standing committee/.test(plain(title)) &&
-      new RegExp(` on (?:.* )?(?<! (?:higher|city|mental) )${plain(committee.split(",")[0]).trim()} `).test(plain(title)));
-  const sameCommittee = (title: string) => e.kind !== "committee_meeting" || (!!e.committee && named(title, e.committee));
+  const sameCommittee = (title: string) => e.kind !== "committee_meeting" || (!!e.committee && titleNames(title, e.committee));
   const here = items.some((i) => i.sitting.event_date === e.date && FINDER_KIND[i.sitting.kind] === e.kind && i.sitting.chambers.includes("senate") && sameCommittee(i.recording.title));
   if (!here) return e;
   return {

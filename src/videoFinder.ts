@@ -620,7 +620,7 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
     if (failed.length) notes.push(`Floor moments: the Senate's API did not return ${failed.length} transcript(s) (${failed.join(", ")}).`);
     if (!read && !apiKey) notes.push("Floor moments: the local copy holds no text for these floor transcripts, and without NYS_LEGISLATION_API_KEY they cannot be read.");
     if (senateFloor.some((e) => e.moments)) notes.push(MOMENTS_NOTE);
-    if (senateFloor.some((e) => e.video.length)) notes.push(MOMENT_TIMES_NOTE);
+    if (senateFloor.some((e) => e.moments?.some((m) => m.video))) notes.push(MOMENT_TIMES_NOTE);
   }
 
   // 5c. Senate committees: where each meeting's own video takes up the bill (#182).
@@ -630,7 +630,7 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
     if (found) e.video.push(found.video);
   }
   if (ev.all().some((e) => e.kind === "committee_meeting" && e.chamber === "senate" && e.video.length)) notes.push(COMMITTEE_TIMES_NOTE);
-  const machineTimes = ev.all().some((e) => e.chamber === "senate" && e.video.length > 0);
+  const machineTimes = ev.all().some((e) => e.chamber === "senate" && (e.video.some((v) => v.starts_at) || e.moments?.some((m) => m.video)));
 
   // 6. The Assembly: votes from the copy of its bill pages, agendas, floor transcripts and video.
   const { from, to } = sessionWindow(session);

@@ -12,8 +12,8 @@ Naming methods:
      voiceprints of one voice model can be compared: a library made with another model than this video's
      is not used (result "voice_library" says so), and --save-lib will not add to it. Files from before
      the model was recorded (2026) were all made with the TitaNet model in OLD_MODEL and count as that.
-An "[unclear]" marker is nobody's speech. Between two words of one voice, a short one stays in the text
-there; any other is a turn of its own with no voice and no name.
+An "[unclear]" marker is nobody's speech. Between two words of one voice, and close to one of them, a short
+one stays in the text there; any other is a turn of its own with no voice and no name.
 """
 import argparse, collections, difflib, hashlib, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -74,8 +74,9 @@ for w in W:
 holes = []      # markers that are nobody's
 for i, w in enumerate(W):
     if not w.get("gap"): continue
-    a = next((x["c"] for x in reversed(W[:i]) if not x.get("gap")), -1); b = next((x["c"] for x in W[i+1:] if not x.get("gap")), -1)
-    if a == b >= 0 and w["e"] - w["s"] < 3: w["c"] = a      # under the 3 s pause that starts a new turn
+    a = next((x for x in reversed(W[:i]) if not x.get("gap")), None); b = next((x for x in W[i+1:] if not x.get("gap")), None)
+    # 3 s: the pause that starts a new turn. A marker with one on each side would be a turn of its own.
+    if a and b and a["c"] == b["c"] >= 0 and w["e"] - w["s"] < 3 and min(w["s"] - a["e"], b["s"] - w["e"]) < 3: w["c"] = a["c"]
     else: holes.append(w)
 
 # ---------- 2. turns ----------
@@ -328,13 +329,13 @@ if A.save_lib and truth:
     res["library_saved"] = {k: len(v) for k, v in per.items()}
 if A.use_lib:
     L, lib_model = load_lib(A.use_lib); keys = list(L)
-    M = np.stack([L[k][0] / np.linalg.norm(L[k][0]) for k in keys]).astype(np.float32)
-    lib_name = {}; lib_detail = {}
+    lib_name = {}
     if lib_model != MODEL: res["voice_library"] = "not used: made with another voice model"
-    for c, v in cent.items() if lib_model == MODEL else ():
-        sims = M @ v; o = np.argsort(-sims)
-        lib_detail[c] = [(keys[o[0]], round(float(sims[o[0]]), 3)), (keys[o[1]], round(float(sims[o[1]]), 3))]
-        if sims[o[0]] >= A.lib_thr and sims[o[0]] - sims[o[1]] >= 0.05: lib_name[c] = keys[o[0]]
+    elif keys:
+        M = np.stack([L[k][0] / np.linalg.norm(L[k][0]) for k in keys]).astype(np.float32)
+        for c, v in cent.items():
+            sims = M @ v; o = np.argsort(-sims); second = sims[o[1]] if len(o) > 1 else -1.0
+            if sims[o[0]] >= A.lib_thr and sims[o[0]] - second >= 0.05: lib_name[c] = keys[o[0]]
     if truth: res["voiceprint_naming"] = score_names(lib_name)
     # combined: cue name if any, else voiceprint
     comb = {c: cue_name.get(c) or lib_name.get(c) for c in dur}

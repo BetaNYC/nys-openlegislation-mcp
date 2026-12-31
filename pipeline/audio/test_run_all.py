@@ -749,14 +749,71 @@ class Batch(unittest.TestCase):
             self.assertEqual((self.unresolved()["sound_replaced"], self.steps.calls), (["a"], []))
             self.assertEqual(before, {f: open(os.path.join(self.out, f), "rb").read() for f in before})
             # a person starts it, as the README says
-            aside = os.path.join(self.out, "replaced", "2027-01-08-a")
-            os.makedirs(aside)
-            for ext in (".manifest.json", ".asr.json", run_all.NAMED, ".guests.json"):
-                os.replace(o(ext), os.path.join(aside, "a" + ext))
+            self.move_aside()
             self.assertEqual(run_all.main(), 0)
             self.assertEqual([s for _, s in self.steps.calls], ["asr", "embed", "name", "guests"])
             self.assertTrue(run_all.outputs_ok("a") and os.path.exists(o(".manifest.json")))
             self.assertEqual(self.unresolved()["sound_replaced"], [])
+
+    def move_aside(self):
+        """What the README tells a person to do."""
+        aside = os.path.join(self.out, "replaced", "2027-01-08-a")
+        os.makedirs(aside)
+        for ext in (".manifest.json", ".asr.json", run_all.NAMED, ".guests.json"):
+            os.replace(os.path.join(self.out, "a" + ext), os.path.join(aside, "a" + ext))
+
+    def test_a_redo_makes_the_guest_check_again_whatever_stops_it(self):
+        # review: stopped right after the redo, or with the guest step failing once, the old check stayed
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        src, stop = os.path.join(self.s.audio, "2027", "a.m4a"), os.path.join(self.s.diar, "STOP")
+        guests = os.path.join(self.out, "a.guests.json")
+        for how in ("stop", "fail"):
+            with self.subTest(how=how), self.s.guard():
+                self.start()
+                self.made_of("a", src)
+                self.assertEqual(run_all.main(), 0)
+                self.swap(src)
+                self.move_aside()
+                self.start(fail={"guests"} if how == "fail" else ())
+                self.made_of("a", src)
+                step = run_all.run
+                if how == "stop":
+                    run_all.run = lambda cmd, v, name: (step(cmd, v, name), open(stop, "w").close() if name == "name" else None)[0]
+                run_all.main()
+                self.assertFalse(os.path.exists(guests))
+                self.start()
+                self.made_of("a", src)
+                self.assertEqual(run_all.main(), 0)
+                self.assertTrue(os.path.exists(guests))
+                os.rename(os.path.join(self.out, "replaced"), os.path.join(self.out, "replaced-" + how))
+
+    def test_an_old_voiceprint_file_is_not_hashed(self):
+        self.whole("a")
+        with self.s.guard():
+            self.start()
+            real, run_all.pieces.file_sha256 = run_all.pieces.file_sha256, lambda p: self.fail(f"read {p}")
+            try:
+                self.assertTrue(run_all.emb_ok("a"))
+                seg = os.path.join(self.out, "a.titanetsent.seg.json")
+                d = json.load(open(seg))
+                json.dump(d | {"npy_sha256": "0"}, open(seg, "w"))
+
+                def gone(p):
+                    raise FileNotFoundError(p)
+                run_all.pieces.file_sha256 = gone
+                self.assertFalse(run_all.emb_ok("a"))
+            finally:
+                run_all.pieces.file_sha256 = real
+
+    def test_success_ends_the_count_of_tries(self):
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        with self.s.guard():
+            self.start(fail={"embed"})
+            run_all.main()
+            self.assertEqual(run_all.attempts("a"), 1)
+            self.start()
+            self.assertEqual(run_all.main(), 0)
+            self.assertEqual(run_all.attempts("a"), 0)
 
     def test_an_unfinished_video_with_a_replaced_sound_file_starts_anew(self):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027")

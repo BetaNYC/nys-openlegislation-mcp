@@ -714,12 +714,12 @@ class AsrInPieces(unittest.TestCase):
     def tearDown(self):
         self.t.cleanup()
 
-    def asr(self, **env):
+    def asr(self, *more, **env):
         e = dict(os.environ, PATH=f"{self.fake}:{os.environ['PATH']}", SENATE_DIARIZE_HOME=self.dd, SENATE_AUDIO_ROOT=self.audio, PYTHONPATH=self.fake, FAKE_LOG=self.log,
                  MLX_LOG=self.log + ".mlx",
                  LONG_AUDIO="pieces", PIECE_MINUTES="1", OVERLAP_SECONDS="10")
         e.update(env)
-        return subprocess.run([sys.executable, os.path.join(HERE, "asr.py"), "vid1", "2027"],
+        return subprocess.run([sys.executable, os.path.join(HERE, "asr.py"), "vid1", "2027", *more],
                               env=e, capture_output=True, text=True)
 
     def calls(self):
@@ -813,9 +813,15 @@ class AsrInPieces(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("changed while it was converted", r.stderr)
         os.replace(src, src + ".gone")
-        self.assertNotEqual(self.asr().returncode, 0)
+        r = self.asr("--src", src)                           # as the batch calls it: its disk is not there
+        self.assertIn("no sound in", r.stderr)
+        open(src, "w").close()
+        self.assertIn("no sound in", self.asr("--src", src).stderr)
+        os.replace(src, src + ".empty")
         self.assertEqual(open(os.path.join(self.dd, "work", "vid1.wav"), "rb").read(), wav)
         self.assertEqual(self.result(), done)
+        self.assertEqual(self.asr().returncode, 0)           # by hand, with no --src: the WAV that is there
+        self.assertNotIn("source_sha256", self.result())
 
 
 class GpuMemory(AsrInPieces):
@@ -1403,7 +1409,7 @@ class Voices(unittest.TestCase):
         with open(os.path.join(self.dd, name), "w") as f:
             f.write(text)
 
-    def name(self, words, model=None, lib_model=None, args=("--use-lib", "out/lib.npz")):
+    def name(self, words, model=None, lib_model=None, args=("--use-lib", "out/lib.npz"), people=2):
         """One voice, the library's KRUEGER, on every word. Returns (exit code, the named file, stderr)."""
         import numpy as np
         me, other = np.array([1, 0, 0], dtype=np.float32), np.array([0, 1, 0], dtype=np.float32)
@@ -1413,6 +1419,7 @@ class Voices(unittest.TestCase):
                  "windows": [[w["s"], w["e"], 0] for w in said]} | ({"model_sha256": model} if model else {})))
         np.save(os.path.join(self.dd, "out", "v.titanetsent.emb.npy"), np.stack([me] * len(said)) if said else np.zeros((0, 3), np.float32))
         lib = {"KRUEGER": np.array([me, 9], dtype=object), "OTHER": np.array([other, 9], dtype=object)}
+        lib = dict(list(lib.items())[:people])
         np.savez(os.path.join(self.dd, "out", "lib.npz"), **lib, **({"_model": np.array(lib_model)} if lib_model else {}))
         p = subprocess.run([sys.executable, "-B", os.path.join(HERE, "name.py"), "--emb", "titanetsent", "--thr", "0.6", "--quiet",
                             *args, "--", "v"], cwd=self.dd, capture_output=True, text=True,
@@ -1452,6 +1459,18 @@ class Voices(unittest.TestCase):
                 src = fh.read()
             for key in ('"model_sha256": pieces.file_sha256(f"{H}/models/{EMB}")', '"npy_sha256":'):
                 self.assertIn(key, src, f)
+
+    def test_a_library_of_none_or_one(self):
+        for people, model, name in ((0, None, None), (0, "new", None), (1, None, "KRUEGER"), (1, "new", None)):
+            with self.subTest(people=people, model=model):
+                code, d, err = self.name(self.WORDS, model, people=people)
+                self.assertEqual(code, 0, err)
+                self.assertEqual({t["name"] for t in d["turns"]}, {name})
+
+    def test_a_short_marker_between_two_pauses_has_no_name(self):
+        hole = {"s": 16, "e": 17, "w": pieces.GAP_WORD, "p": 0.0, "gap": True}
+        _, d, err = self.name([*self.WORDS, hole, *(dict(w, s=w["s"] + 21, e=w["e"] + 21) for w in self.WORDS)])
+        self.assertEqual([(t["voice"], t["name"]) for t in d["turns"]], [(0, "KRUEGER"), (None, None), (0, "KRUEGER")], err)
 
     def test_a_library_never_mixes_models(self):
         code, _, err = self.name(self.WORDS, "new", None, args=("--save-lib", "out/lib.npz"))

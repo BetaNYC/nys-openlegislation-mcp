@@ -38,6 +38,11 @@ class FakeSteps:
         o = lambda ext: os.path.join(self.out, f"{vid}{ext}")
         if step == "asr":
             json.dump({"id": vid, "words": []}, open(o(".asr.json"), "w"))
+        if step in ("asr", "sound"):
+            store = f"{vid}.pieces/p1800.0-o30.0-fixture"          # as pieces.Store names it
+            os.makedirs(os.path.join(self.out, "..", "work", store), exist_ok=True)
+            for f in (f"{vid}.wav", f"{vid}.wav.json", f"{store}/current.wav", f"{store}/retry.wav", f"{store}/0001.json"):
+                open(os.path.join(self.out, "..", "work", f), "w").write("{}")
         elif step == "embed":
             open(o(".titanetsent.emb.npy"), "wb").write(npy())
             json.dump(real_seg(vid), open(o(".titanetsent.seg.json"), "w"))
@@ -78,6 +83,74 @@ class Batch(unittest.TestCase):
         with self.s.guard():
             self.start()
             self.assertEqual(self.ids(), ["a"])
+
+    def test_converted_sound_is_cleared_only_when_the_video_is_finished(self):
+        self.s.add_video(2027, "-a", "Senate Session 01/06/2027")
+        work, o = os.path.join(self.s.diar, "work"), os.path.join(self.out, "-a.titanetsent.emb.npy")
+        kept = lambda: sorted(f for _, _, fs in os.walk(work) for f in fs)
+        with self.s.guard():
+            self.start(fail=["name"])
+            run_all.main()
+            self.assertEqual(kept(), ["-a.wav", "-a.wav.json", "0001.json", "current.wav", "retry.wav"])   # still needed
+            self.start()
+            self.made_of("-a", run_all.audio_file("2027", "-a"))
+            os.replace(os.path.join(self.out, "-a.asr.json"), os.path.join(self.out, "old-words"))
+            run_all.TRIED.clear()
+            run_all.main()
+            self.assertEqual(kept(), ["0001.json"])
+            self.assertTrue(run_all.audio_file("2027", "-a"))                                 # the original stays
+            os.truncate(o, 6)                              # its voiceprints broke later: the sound is made again,
+            os.replace(o.replace("titanetsent.emb.npy", "manifest.json"), o + ".aside")
+            run_all.SH = shared_state.Shared("", os.path.join(self.out, "done2"), self.logs.append, me="test")
+            self.steps.calls.clear()
+            run_all.main()                                 # and the words are not
+        self.assertEqual([s for v, s in self.steps.calls if s in ("asr", "sound", "embed")], ["sound", "embed"])
+        self.assertEqual(kept(), ["0001.json"])
+
+    def test_converted_sound_left_by_a_cut_off_run_is_cleared_and_only_its_own(self):
+        self.s.add_video(2027, "a[1]", "Senate Session 01/06/2027")
+        work = os.path.join(self.s.diar, "work")
+        with self.s.guard():
+            self.start()
+            clear, run_all.clear_sound = run_all.clear_sound, lambda vid: None      # cut off right before it
+            try:
+                run_all.main()
+            finally:
+                run_all.clear_sound = clear
+            open(os.path.join(work, "a1.wav"), "w").write("another video, not finished")
+            os.makedirs(os.path.join(work, "other"))
+            open(os.path.join(work, "other", "current.wav"), "w").write("another video, not finished")
+            os.rename(os.path.join(work, "a[1].pieces"), os.path.join(work, "moved"))
+            os.symlink(os.path.join(work, "other"), os.path.join(work, "a[1].pieces"))    # never followed
+            open(os.path.join(work, "a[1].wav.part"), "w").write("a conversion that was cut off")
+            self.assertTrue(os.path.exists(os.path.join(work, "a[1].wav")))
+            self.assertEqual(run_all.main(), 0)
+        self.assertEqual(sorted(f for _, _, fs in os.walk(work) for f in fs),
+                         ["0001.json", "a1.wav", "current.wav", "current.wav", "retry.wav"])
+
+    def test_new_voiceprints_only_from_the_sound_the_words_came_from(self):
+        # review: the converted sound is gone when a video is finished, and the original may have been replaced since
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        words = os.path.join(self.out, "a.asr.json")
+        with self.s.guard():
+            self.start()
+            src = run_all.audio_file("2027", "a")
+            first = open(src, "rb").read()
+            self.made_of("a", src)
+            run_all.main()
+            again = lambda: (self.steps.calls.clear(), run_all.words_and_voices("a", "2027", src), [c[1] for c in self.steps.calls])[1:]
+            open(os.path.join(self.out, "a.titanetsent.emb.npy"), "wb").write(b"broken")
+            self.swap(src)
+            self.assertEqual(again(), (False, ["sound"]))
+            self.assertEqual(again(), (False, []))                # nor from the sound the first try made
+            self.assertIn("not the one its words came from", run_all.LAST_FAIL["a"][1])
+            run_all.clear_sound("a")
+            named = open(words).read()
+            json.dump({"id": "a", "words": []}, open(words, "w"))          # older words
+            self.assertEqual(again(), (False, []))
+            open(words, "w").write(named)
+            open(src, "wb").write(first)
+            self.assertEqual(again(), (True, ["sound", "embed"]))
 
     def test_every_year_folder_on_the_main_machine(self):
         for y in (2025, 2026, 2027, 2028):
@@ -308,6 +381,8 @@ class Batch(unittest.TestCase):
         self.s.add_clip(root, "sessions", "2027-01-06", 9602)
         json.dump({"words": []}, open(os.path.join(self.out, "asm-9602.asr.json"), "w"))
         open(os.path.join(self.out, "asm-9602.titanetsent.emb.npy"), "wb").write(npy())
+        os.makedirs(os.path.join(self.s.diar, "work"), exist_ok=True)
+        open(os.path.join(self.s.diar, "work", "asm-9602.wav"), "w").write("not finished, so still there")
         with self.s.guard():
             self.start(ASSEMBLY=root)
             run_all.main()
@@ -718,6 +793,8 @@ class Batch(unittest.TestCase):
             elif name == "name":
                 add = {"asr_sha256": run_all.pieces.file_sha256(o(".asr.json"))}
             path = {"asr": ".asr.json", "embed": ".titanetsent.seg.json", "name": run_all.NAMED}.get(name)
+            if name in ("asr", "sound"):
+                json.dump({"source_sha256": run_all.pieces.file_sha256(src)}, open(os.path.join(self.s.diar, "work", f"{v}.wav.json"), "w"))
             if path:
                 d = json.load(open(o(path)))
                 json.dump(d | add, open(o(path), "w"))

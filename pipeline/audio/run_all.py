@@ -331,7 +331,7 @@ def give_up(vid):
 
 
 def bundle_files(vid):
-    return sorted(f for f in glob.glob(f"{H}/out/{glob.escape(vid)}.*")
+    return sorted(f for f in glob.glob(glob.escape(f"{H}/out/{vid}.") + "*")
                   if not f.endswith(MARKERS) and ".tmp" not in os.path.basename(f))
 
 
@@ -776,10 +776,11 @@ def finish(vid):
 
 
 def reconcile():
-    """At start: finish what older versions left half done, once. Never deletes anything.
+    """At start: finish what older versions or a cut-off run left half done, once. Deletes nothing but the
+    converted sound of finished videos (clear_sound).
     Nothing is certified unless every output is whole (outputs_ok)."""
-    ids = {os.path.basename(f)[: -len(NAMED)] for f in glob.glob(f"{H}/out/*{NAMED}")}
-    ids |= {os.path.basename(f)[: -len(".meta.json")] for f in glob.glob(f"{H}/out/{assembly.PREFIX}*.meta.json")}
+    ids = {os.path.basename(f)[: -len(NAMED)] for f in glob.glob(f"{glob.escape(H)}/out/*{NAMED}")}
+    ids |= {os.path.basename(f)[: -len(".meta.json")] for f in glob.glob(f"{glob.escape(H)}/out/{assembly.PREFIX}*.meta.json")}
     # Assembly clips an old version finished (words and voiceprints) without metadata
     for c in assembly.clips(ASM_ROOTS, None, "all") if ASM_ROOTS else []:
         vid = c["id"]
@@ -793,6 +794,7 @@ def reconcile():
         if not bundle_complete(vid):
             continue
         write_manifest(vid)
+        clear_sound(vid)                 # a run cut off right after the last step, or an older version, left it
         if SEND_TO and not os.path.exists(out(vid, ".delivery.json")):
             write_json_atomic(out(vid, ".delivery.json"), {"sent": False, "attempts": 0,
                                                            "at": time.strftime("%FT%T"), "to": "SEND_TO"})
@@ -887,6 +889,47 @@ def mark_failed(vid):
 
 
 # --- one video ------------------------------------------------------------------------------------
+def words_and_voices(vid, year, src, *more):
+    """The words, then the voiceprints: each only if it is not whole yet."""
+    asr = [PY, "asr.py", vid, year, "--src", src, *more]
+    if (not words_ok(vid) or vid in REPLACED) and not run(asr, vid, "asr"):
+        return False
+    if emb_ok(vid):
+        return True
+    # New voiceprints must come from the very sound the words came from. clear_sound() took the converted sound of a
+    # video that was finished once, so it is made again, and must be the one the words name. Older words name none.
+    wav, sha, why = f"{H}/work/{vid}.wav", (words(vid)["source"] or {}).get("source_sha256"), ""
+    if not os.path.exists(wav):
+        if not sha:
+            why = "its words do not say which sound file they came from"
+        elif not run(asr + ["--convert-only"], vid, "sound"):
+            return False
+    if sha and (read_json(wav + ".json") or {}).get("source_sha256") != sha:
+        why = "its sound file is not the one its words came from"
+    if why:
+        why += ", so new voiceprints may not fit them; a person looks (run_all.py --redo)"
+        log(f"FAIL {vid} sound: {why}")
+        LAST_FAIL[vid] = ("sound", why)
+        return False
+    return run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed")
+
+
+def clear_sound(vid):
+    """A finished video needs its converted sound no more (about 115 MB an hour). It is made again from the
+    original, with the same bytes, whenever a step needs it. The original and the saved pieces stay."""
+    names = [f"{H}/work/{vid}.wav", f"{H}/work/{vid}.wav.json"]
+    store = f"{H}/work/{vid}.pieces"                        # one folder per setting and sound (pieces.Store)
+    for d, _, _ in os.walk(store) if not os.path.islink(store) else ():
+        names += [f"{d}/current.wav", f"{d}/retry.wav"]
+    for f in names + [n + ".part" for n in names]:          # .part: a conversion that was cut off
+        try:
+            os.remove(f)
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            log(f"WARN {vid}: its converted sound stays: {e}")
+
+
 def process(pick):
     kind, year, date, vid, title = pick
     t0 = time.time()
@@ -898,11 +941,7 @@ def process(pick):
     if assembly.is_assembly(vid):
         c = ASM[vid]
         hours = c["hours"]
-        ok = (
-            (words_ok(vid) and not replaced
-             or run([PY, "asr.py", vid, year, "--src", c["audio"], "--chamber", "assembly"], vid, "asr"))
-            and run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed")
-        )
+        ok = words_and_voices(vid, year, c["audio"], "--chamber", "assembly")
         note = " (assembly)"
     else:
         hours = video_meta(year, vid)[3]
@@ -912,8 +951,7 @@ def process(pick):
         if used_steno:
             args += ["--steno", steno]
         ok = (
-            (words_ok(vid) and not replaced or run([PY, "asr.py", vid, year, "--src", audio_file(year, vid) or ""], vid, "asr"))
-            and (emb_ok(vid) or run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed"))
+            words_and_voices(vid, year, audio_file(year, vid) or "")
             # "--" before the id: YouTube ids can start with "-", which argparse reads as an option
             and run([PY] + args + ["--", vid], vid, "name")
         )
@@ -930,6 +968,8 @@ def process(pick):
         mark_failed(vid)
     elif result == "ok" and os.path.exists(out(vid, ".failed")):
         os.replace(out(vid, ".failed"), out(vid, ".failed.tmp"))      # its tries are over: a later redo starts afresh
+    if result not in ("failed", "toobig"):
+        clear_sound(vid)
     mins = round((time.time() - t0) / 60, 1)
     record(vid, hours, mins, result)
     log(f"{result} {vid} {mins} min{note}")

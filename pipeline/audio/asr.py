@@ -1,9 +1,10 @@
 """Step 1: local transcript with word timestamps (mlx-whisper, Apple Silicon GPU).
-Usage: asr.py <video_id> [calendar year] [--src PATH] [--chamber senate|assembly]   -> out/<id>.asr.json
+Usage: asr.py <video_id> [calendar year] [--src PATH] [--chamber senate|assembly] [--convert-only]   -> out/<id>.asr.json
 
 calendar year  the folder under SENATE_AUDIO_ROOT holding <id>.m4a. Without it, asr.py looks in
            every year folder and stops with an error if the video is in none or in more than one.
 --src      audio file to read (default: <SENATE_AUDIO_ROOT>/<year>/<id>.m4a, a Senate YouTube download)
+--convert-only  only make work/<id>.wav again, for a later step; no words
 --chamber  picks Whisper's prompt: the words it should expect (default: senate)
 Folders: SENATE_AUDIO_ROOT and SENATE_DIARIZE_HOME (folders.py); work/ and out/ are under
 SENATE_DIARIZE_HOME.
@@ -96,6 +97,8 @@ def main(argv):
     for a in it:
         if a in ("--src", "--chamber"):
             opts[a[2:]] = next(it)
+        elif a == "--convert-only":                 # make work/<id>.wav again for a later step, no words
+            opts[a[2:]] = True
         else:
             args.append(a)
     if not args:
@@ -114,8 +117,6 @@ def main(argv):
         from assembly import PROMPT
     else:
         PROMPT = SENATE_PROMPT
-    import mlx_whisper
-    clear_gpu_cache = limit_gpu_cache()
     wav = f"{diar}/work/{vid}.wav"
     out = f"{diar}/out/{vid}.asr.json"
     source = {}
@@ -126,6 +127,10 @@ def main(argv):
         if not wav_made_from(wav, source):
             convert(src, wav, source)
         source["source_seconds"] = round(pieces.wav_seconds(wav), 1)
+    if "convert-only" in opts:
+        return
+    import mlx_whisper
+    clear_gpu_cache = limit_gpu_cache()
 
     def whisper_words(path):
         try:

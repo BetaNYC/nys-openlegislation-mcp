@@ -800,6 +800,15 @@ class AsrInPieces(unittest.TestCase):
         self.assertEqual([w["w"] for w in self.result()["words"]][:3], ["1000", "1001", "1002"])
         self.assertEqual(self.result()["source_sha256"], pieces.file_sha256(src))
 
+    def test_convert_only_gives_the_same_sound_and_no_words(self):
+        wav = os.path.join(self.dd, "work", "vid1.wav")
+        self.assertEqual(self.asr().returncode, 0)
+        sha, done, calls = pieces.file_sha256(wav), self.result(), len(self.calls())
+        os.replace(wav, wav + ".gone")
+        r = self.asr("--convert-only")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((pieces.file_sha256(wav), self.result(), len(self.calls())), (sha, done, calls))
+
     def test_no_sound_file_or_one_still_growing_stops_the_step(self):
         # review: the old WAV was used with no record, or half a file was taken for the whole one
         self.assertEqual(self.asr().returncode, 0)

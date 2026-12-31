@@ -50,6 +50,10 @@ export function committeeRow(bill: Obj, session: number, house: House, want: str
   };
 }
 
+/** "Senate Committee on Codes" -> "Committee on Codes". Only the house asked about: assemblySite.ts tells the two
+ * houses' hearings apart by that word, so it is not dropped there. */
+const withoutHouse = (name: string, house: House): string => name.replace(new RegExp(`^\\s*(?:new york state\\s+)?${house}\\s+`, "i"), "");
+
 /** One page of the bills in a committee, latest move first, from the local copy. `names`: the committees
  * the copy has for that house, when none matches. Null when the copy has no bills of that session. */
 export function localCommitteeBills(session: number, house: House, committee: string, limit: number, offset: number): Promise<CommitteeBills | { names: string[] } | null> {
@@ -61,12 +65,17 @@ export function localCommitteeBills(session: number, house: House, committee: st
     const has = (table: string) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table));
     // The rosters too, so a committee with no bills is 0 bills, never an unknown name.
     const senate = house === "senate" && has("committees") ? (db.prepare("SELECT name FROM committees WHERE session_year = ? AND chamber = 'SENATE'").all(year) as Obj[]).map((r) => String(r.name)) : [];
-// The site lists today's committees, so its roster is used only for the session it was read in: an older
-    // session had other names, and 0 bills under today's name would be wrong.
-    const site = house === "assembly" && has("assembly_committees") && siteReadIn(db, "committees", year) ? (db.prepare(AS_OF("assembly_committees", "AND t.name IS NOT NULL")).all(asOfEnd(year)) as Obj[]).map((r) => String(r.name)) : [];
-    const want = plainName(committee);
+    // The site lists today's committees, so its roster is used only for the session it was read in: an older
+    // session had other names, and 0 bills under today's name would be wrong. Its task forces, commissions and
+    // subcommittees are never sent bills.
+    const site = house === "assembly" && has("assembly_committees") && siteReadIn(db, "committees", year) ? (db.prepare(AS_OF("assembly_committees", "AND t.grp = 'Standing Committees' AND t.name IS NOT NULL")).all(asOfEnd(year)) as Obj[]).map((r) => String(r.name)) : [];
+    const want = plainName(withoutHouse(committee, house));
     const mine = [...inBills, ...senate, ...site].filter((n) => plainName(n) === want);
-    if (!mine.length) return { names: [...new Set([...inBills, ...senate].filter((n) => plainName(n) === normCommittee(n)))].sort() };
+    if (!mine.length) {
+      // One name for each, as the bills write it when they do.
+      const known = [...site, ...senate, ...inBills].filter((n) => plainName(n) === normCommittee(n));
+      return { names: [...new Map(known.map((n) => [plainName(n), n])).values()].sort() };
+    }
     const where = `session_year = ? AND status_desc = ? AND committee IN (${mine.map(() => "?").join(",")})`;
     const args = [year, desc, ...mine];
     const stops = (db.prepare(`SELECT json_extract(raw_json, '$.actions.items') AS actions FROM bills WHERE ${where}`).all(...args) as Obj[]).map((r) => stopsIn(JSON.parse(r.actions ?? "[]"), house, want));
@@ -81,8 +90,10 @@ export function localCommitteeBills(session: number, house: House, committee: st
  * "Education" would add Higher Education's bills. `names`: committees it may have meant, when none matches. */
 export async function liveCommitteeBills(apiKey: ApiKey, session: number, house: House, committee: string, limit: number, offset: number): Promise<CommitteeBills | { names: string[] }> {
   const year = sessionOf(session);
-  const want = plainName(committee);
-  const said = bareCommittee(committee).trim().replace(/["\\]/g, " ").replace(/\s+/g, " ");
+  const asked = withoutHouse(committee, house);
+  const want = plainName(asked);
+  if (!want) return { names: [] }; // no letters or numbers in it
+  const said = bareCommittee(asked).trim().replace(/["\\]/g, " ").replace(/\s+/g, " ");
   // The records write every word with a capital ("Crime Victims, Crime And Correction").
   const titled = (want === normCommittee(said) ? said.replace(/&/g, " And ").replace(/\s+/g, " ") : want).toLowerCase().replace(/(^|\s)[a-z]/g, (c) => c.toUpperCase());
   const search = (name: string, size: number, from: number, sort = LATEST_FIRST) => apiFetch<PaginatedResult<{ result: Obj }>>(buildUrl(billSearchPath(year), apiKey,
@@ -90,8 +101,8 @@ export async function liveCommitteeBills(apiKey: ApiKey, session: number, house:
   let name = titled;
   let res = await search(titled === "Rules" ? 'status.committeeName:"Rules"' : `status.committeeName.keyword:("${titled}" OR "${said}")`, limit, offset);
   if (!res.total) {
-    // In the search's own order, so the closest names come first.
-    const near = await search(`status.committeeName:(${said.replace(/[^A-Za-z0-9' ]/g, " ")})`, 25, 0, "");
+    // In the search's own order, so the closest names come first. Small letters: NOT and AND are commands to it.
+    const near = await search(`status.committeeName:(${said.toLowerCase().replace(/[^a-z0-9' ]/g, " ").trim()})`, 25, 0, "");
     const names = [...new Set((near.items ?? []).map((i) => String(i.result.status?.committeeName ?? "")).filter(Boolean))].sort();
     // The same name but for a comma or an apostrophe ("Womens Issues").
     const same = names.find((n) => plainName(n) === want);

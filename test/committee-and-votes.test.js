@@ -48,7 +48,7 @@ if (Database) {
     CREATE TABLE assembly_vote_members (session_year INTEGER, print_no TEXT, kind TEXT, seq INTEGER, position INTEGER, name TEXT, vote TEXT, remote INTEGER DEFAULT 0, member_id INTEGER, PRIMARY KEY (session_year, print_no, kind, seq, position));
     CREATE TABLE assembly_leadership (key TEXT, version INTEGER, removed INTEGER DEFAULT 0, title TEXT, name TEXT, observed_at TEXT);
     CREATE TABLE assembly_committees (key TEXT, version INTEGER, removed INTEGER DEFAULT 0, grp TEXT, name TEXT, observed_at TEXT);
-    INSERT INTO assembly_committees VALUES ('a', 1, 0, 'Standing Committees', 'Economic Development, Job Creation, Commerce and Industry', '2026-12-13T22:27:35-05:00'), ('b', 1, 0, 'Standing Committees', 'Ethics and Guidance', '2026-12-13T22:27:35-05:00'), ('c', 1, 0, 'Standing Committees', 'Tourism, Parks, Arts and Sports Development', '2026-12-13T22:27:35-05:00');
+    INSERT INTO assembly_committees VALUES ('a', 1, 0, 'Standing Committees', 'Economic Development, Job Creation, Commerce and Industry', '2026-12-13T22:27:35-05:00'), ('b', 1, 0, 'Standing Committees', 'Ethics and Guidance', '2026-12-13T22:27:35-05:00'), ('c', 1, 0, 'Standing Committees', 'Tourism, Parks, Arts and Sports Development', '2026-12-13T22:27:35-05:00'), ('d', 1, 0, 'Task Forces and Other Entities', 'Women''s Issues', '2026-12-13T22:27:35-05:00');
     INSERT INTO assembly_leadership VALUES ('majority|Speaker', 1, 0, 'Speaker', 'Carl E. Heastie, Jr.', '2026-12-13T22:27:35-05:00');
   `);
   const ins = db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, status_desc, committee, raw_json, detail_level) VALUES (2025, ?, ?, ?, ?, ?, ?, 'summary')");
@@ -327,7 +327,7 @@ test("a committee's name as people write it, in the live search too", { skip }, 
   terms.length = 0;
   const women = await of("Womens Issues");
   assert.deepEqual([women.committee, women.total], ["Women's Issues", 1]);
-  assert.deepEqual(terms[1], ["committeeName:(Womens Issues)", null], "closest name first, not latest move first");
+  assert.deepEqual(terms[1], ["committeeName:(womens issues)", null], "closest name first, not latest move first");
 });
 
 test("a member who left is said to have left, in the voting record too; and the committee error does not say they all have bills", { skip }, async () => {
@@ -348,6 +348,35 @@ test("today's Assembly committees are not used for an older session: its own nam
   const committee = "Tourism, Parks, Arts and Sports Development";
   add((db) => db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, status_desc, committee, raw_json, detail_level) VALUES (2009, 'A1', 'A1', 't', 'In Assembly Committee', 'Tourism, Arts And Sports Development', ?, 'summary')")
     .run(JSON.stringify(bill("A1", "IN_ASSEMBLY_COMM", "Tourism, Arts And Sports Development", [act("2009-01-10", "ASSEMBLY", "REFERRED TO TOURISM, ARTS AND SPORTS DEVELOPMENT")]))));
-  assert.match(await refused("list_bills", { committee, chamber: "assembly", session_year: 2009 }), /no bill of session 2009 is in an assembly committee named 'Tourism, Parks.*'\. The assembly's committees with bills that session: Tourism, Arts And Sports Development\./);
+  assert.match(await refused("list_bills", { committee, chamber: "assembly", session_year: 2009 }), /no bill of session 2009 is in an assembly committee named 'Tourism, Parks.*'\. The assembly committees this copy knows of in that session: Tourism, Arts And Sports Development\./);
   assert.equal((await run("list_bills", { committee, chamber: "assembly" })).p.total, 0, "the session it was read in");
+});
+
+// ── Review round 2, the second reader ─────────────────────────────────────────
+
+test("an Assembly task force is not a committee that bills go to: an error, with every standing committee named", { skip }, async () => {
+  const said = await refused("list_bills", { committee: "Women's Issues", chamber: "assembly" });
+  assert.match(said, /no bill of session 2025 is in an assembly committee named 'Women's Issues'/);
+  // Ethics and Guidance has no bills; Economic Development is given once, as the bills write it.
+  assert.match(said, /knows of in that session: Codes; Economic Development; Ethics and Guidance; Tourism, Parks, Arts and Sports Development\.$/);
+});
+
+test("the live search is never sent an empty name, or NOT and AND as commands", { skip }, async () => {
+  const terms = [];
+  mock.method(globalThis, "fetch", async (u) => { terms.push(new URL(String(u)).searchParams.get("term")); return okBody({ total: 0, result: { items: [], size: 0 } }); });
+  const ask = (committee) => refused("list_bills", { committee, chamber: "senate", session_year: 2023 }, "k");
+  assert.match(await ask("---"), /named exactly '---'\. Check the name/);
+  assert.equal(terms.length, 0);
+  await ask("NOT Codes AND");
+  assert.match(terms.at(-1), /committeeName:\(not codes and\)$/);
+});
+
+test("a committee's name with its house before it", { skip }, async () => {
+  for (const [committee, chamber] of [["Senate Committee on Codes", "senate"], ["Senate Standing Committee on Codes", "senate"], ["Assembly Committee on Codes", "assembly"]]) {
+    assert.equal((await run("list_bills", { committee, chamber })).p.committee, "Codes", committee);
+  }
+  let term;
+  mock.method(globalThis, "fetch", async (u) => { term ??= new URL(String(u)).searchParams.get("term"); return okBody({ total: 1, result: { items: [{ result: BILLS[0] }], size: 1 } }); });
+  assert.equal((await run("list_bills", { committee: "Senate Committee on Codes", chamber: "senate", session_year: 2023 }, "k")).p.committee, "Codes");
+  assert.match(term, /keyword:\("Codes" OR "Codes"\)/);
 });

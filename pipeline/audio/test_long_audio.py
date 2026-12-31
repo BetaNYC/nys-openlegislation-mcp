@@ -1128,10 +1128,47 @@ class JoinLeftovers(unittest.TestCase):
                 a = [*around[0], (cut_side, cut_side + 0.4, "seventy"), *around[1]]
                 b = [*around[0], (cut_side + 0.4 + gap, cut_side + 0.9 + gap, "seventeen"), *around[1]]
                 self.assertEqual(self.join(a, b), ["about", "the", "seventy", "seventeen", "dollars"], (gap, cut_side))
+        # fast speech, and 50 ms words whose length is 0.0499... in floats
+        a, b = [*around[0], (98, 98.05, "seventy"), *around[1]], [*around[0], (98.4, 98.45, "seventeen"), *around[1]]
+        self.assertEqual(self.join(a, b), ["about", "the", "seventy", "seventeen", "dollars"])
         # said at the same moment: two readings of one word
         a = [*around[0], (98, 98.5, "seventy"), *around[1]]
         b = [*around[0], (98.1, 98.6, "seventeen"), *around[1]]
         self.assertEqual(len(self.join(a, b)), 4)
+
+
+    def test_one_name_heard_twice_a_moment_apart_is_one_word(self):
+        # review: the times only just miss each other, but the clocks can be off by more than that
+        around = [(99.3, 99.7, "Senator")], [(100.5, 100.9, "voted.")]
+        for later in (0.0, 0.1, 0.2, 0.24, 0.3):
+            a = [*around[0], (99.78, 99.98, "Stewart"), *around[1]]
+            b = [*around[0], (99.78 + later, 99.98 + later, "Stuart"), *around[1]]
+            self.assertEqual(len(self.join(a, b)), 3, later)
+            self.assertEqual(len(self.join(b, a)), 3, later)
+
+    def test_two_repeats_at_the_edge_are_not_swapped(self):
+        # review: one shifted pair, half inside the edge, beat two exact pairs at it: "two one two one"
+        ab = [(114.20, 114.35, "one"), (114.70, 114.78, "two"), (114.81, 114.88, "one")]
+        a = [(110, 110.3, "start"), *ab, (114.90, 114.98, "end")]
+        b = [(110, 110.3, "start"), *ab[1:], (114.90, 114.98, "end")]
+        self.assertEqual(self.join(a, b), ["start", "one", "two", "one", "end"])
+        flip = lambda ws: [(200 - e, 200 - s, w) for s, e, w in reversed(ws)]        # noqa: E731  (the other edge)
+        self.assertEqual(self.join(flip(b), flip(a)), ["end", "one", "two", "one", "start"])
+
+    def test_words_with_no_probability_are_not_clear(self):
+        # saved by an older version: unsure, so one word, as before
+        words = lambda xs, p: [{"s": s - p["start"], "e": e - p["start"], "w": w} for s, e, w in xs]        # noqa: E731
+        around = [(96, 96.3, "about"), (97, 97.3, "the")], [(103, 103.5, "dollars")]
+        got = pieces.merge(self.PP, [words([*around[0], (98, 98.4, "seventy"), *around[1]], self.PP[0]),
+                                     words([*around[0], (98.6, 99.1, "seventeen"), *around[1]], self.PP[1])])
+        self.assertEqual(len(got), 4)
+
+    def test_two_near_spelled_words_with_the_clocks_apart(self):
+        for drift in (-0.3, -0.15, 0.15, 0.3):         # the matched words show it
+            a = [(96, 96.3, "about"), (97, 97.3, "the"), (98, 98.4, "seventy"), (103, 103.5, "dollars")]
+            b = [(s + drift, e + drift, w) for s, e, w in
+                 [(96, 96.3, "about"), (97, 97.3, "the"), (98.45, 98.95, "seventeen"), (103, 103.5, "dollars")]]
+            self.assertEqual(self.join(a, b), ["about", "the", "seventy", "seventeen", "dollars"], drift)
 
 
 class EmptyPiece(unittest.TestCase):

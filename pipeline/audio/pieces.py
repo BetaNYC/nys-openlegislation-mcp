@@ -150,8 +150,9 @@ MATCH_SECONDS = 1.0   # two pieces' copies of one word: midpoints at most this f
                       # clock can be off by about 0.3 s, plus Whisper's own word-time jitter)
 
 
-EDGE_SECONDS = 0.35   # this near the edge of the shared audio, whether the other piece could hear a word is open:
-                      # the two clocks differ by up to about 0.3 s
+CLOCK_SECONDS = 0.35  # the two pieces' clocks differ by up to about 0.3 s. So this near the edge of the shared
+                      # audio, whether the other piece could hear a word is open; and two near-spelled words
+                      # this close in time may be one word heard twice
 EDGE_WORTH = 0.02     # so pairing such a word counts for next to nothing against a word both surely heard
 
 
@@ -178,8 +179,7 @@ def _same_word(x, y):
 def _align(A, B, tol=MATCH_SECONDS, lo=-math.inf, hi=math.inf):
     """Pair the words two pieces both heard in their shared audio, as a sequence alignment (a longest
     common subsequence): pairs keep both pieces' word order, each word pairs at most once, and a pair
-    needs the same word with midpoints within tol, or a near-equal spelling whose times overlap (or that was
-    given no length): "seventy" and then "seventeen" are two words. Among alignments with the
+    needs the same word (or a near-equal spelling) with midpoints within tol. Among alignments with the
     most pairs it prefers exact spellings, then the smallest time differences. Order, not the nearest
     time alone, decides which copy goes with which, so dense quick repeats ("Aye. Aye. Aye.") pair copy
     to copy even when each piece's clock is a little off. A word only one piece heard pairs with
@@ -188,17 +188,19 @@ def _align(A, B, tol=MATCH_SECONDS, lo=-math.inf, hi=math.inf):
     through the overlap ("Aye. Aye. ...") shifts by one copy, to pair one more, and a copy is lost.
     Both lists are in time order; the overlap holds a few dozen words, so O(len A * len B)."""
     n, m = len(A), len(B)
-    sure = [[1.0 if lo + EDGE_SECONDS <= _mid(w) <= hi - EDGE_SECONDS else EDGE_WORTH for w in ws] for ws in (A, B)]
+    sure = [[1.0 if lo + CLOCK_SECONDS <= _mid(w) <= hi - CLOCK_SECONDS else EDGE_WORTH for w in ws] for ws in (A, B)]
 
     def worth(i, j):
         """What pairing A[i] and B[j] is worth, or 0."""
         x, y = A[i], B[j]
         d = abs(_mid(x) - _mid(y))
         same = _same_word(x, y) if d <= tol else 0.0
-        if not same or same < 1 and min(x["e"], y["e"]) <= max(x["s"], y["s"]) \
-                and min(x["e"] - x["s"], y["e"] - y["s"]) >= MIN_WORD:
+        if not same:
             return 0.0
-        return same * (sure[0][i] + sure[1][j]) / 2 - 0.01 * d / tol
+        a, b = sure[0][i], sure[1][j]
+        # one of the two is near the edge: half, but only as far apart as the clocks can be off; further, it is
+        # another copy of the word
+        return same * ((a + b) / 2 if d <= CLOCK_SECONDS else min(a, b)) - 0.01 * d / tol
     score = [[0.0] * (m + 1) for _ in range(n + 1)]
     for i in range(n - 1, -1, -1):
         for j in range(m - 1, -1, -1):
@@ -422,14 +424,31 @@ def _add_up(wa, wb):
     return difflib.SequenceMatcher(None, a, b).ratio() < 0.5
 
 
-def _two_words(wa, wb):
-    """True if two near-spelled words, one from each piece, are two words said one after the other
-    ("seventy", "seventeen") and not two spellings of one: both clear, and at no moment said together."""
-    x, y = wa[0], wb[0]
-    return (len(wa) == len(wb) == 1 and _norm(x["w"]) != _norm(y["w"]) and _same_word(x, y) > 0
-            and min(x.get("p", 1.0), y.get("p", 1.0)) >= CLEAR_WORD
-            and min(x["e"], y["e"]) <= max(x["s"], y["s"])
-            and min(x["e"] - x["s"], y["e"] - y["s"]) >= MIN_WORD)
+def _two_words(x, y):
+    """True if two near-spelled words, one from each piece and on one clock, are two words said one after
+    the other ("seventy", "seventeen") and not two spellings of one ("Stewart", "Stuart"): both clear, at no
+    moment said together, and further apart than the clocks can be off. If unsure, they are one."""
+    return (_norm(x["w"]) != _norm(y["w"]) and _same_word(x, y) > 0
+            and min(x.get("p", 0.0), y.get("p", 0.0)) >= CLEAR_WORD
+            and min(x["e"], y["e"]) <= max(x["s"], y["s"]) + 1e-6
+            and abs(_mid(x) - _mid(y)) > CLOCK_SECONDS
+            and min(x["e"] - x["s"], y["e"] - y["s"]) >= MIN_WORD - 1e-6)
+
+
+def _one_clock(A, B, pairs):
+    """Both pieces' words with the middle difference of the matched ones taken out, half from each side."""
+    if not pairs:
+        return A, B
+    off = sorted(_mid(B[b]) - _mid(A[a]) for a, b in pairs)[len(pairs) // 2]
+    return ([dict(w, s=w["s"] + off / 2, e=w["e"] + off / 2) for w in A],
+            [dict(w, s=w["s"] - off / 2, e=w["e"] - off / 2) for w in B])
+
+
+def _pairs(A, B, lo, hi):
+    """_align, without the near-spelled pairs that are two words by the clock of the exact ones."""
+    pairs = _align(A, B, lo=lo, hi=hi)
+    X, Y = _one_clock(A, B, [(a, b) for a, b in pairs if _norm(A[a]["w"]) == _norm(B[b]["w"])])
+    return [(a, b) for a, b in pairs if not _two_words(X[a], Y[b])]
 
 
 def _one_reading(A, B, ka, kb, pairs, cut, lo, hi):
@@ -442,11 +461,7 @@ def _one_reading(A, B, ka, kb, pairs, cut, lo, hi):
     ends = [(-1, -1)] + pairs + [(len(A), len(B))]
     has_p = _has_p(A, B)
     real = {0: A, 1: B}
-    if pairs:
-        # the two clocks differ a little: judge on one clock, moved by the middle difference of the pairs
-        off = sorted(_mid(B[b]) - _mid(A[a]) for a, b in pairs)[len(pairs) // 2]
-        A = [dict(w, s=w["s"] + off / 2, e=w["e"] + off / 2) for w in A]
-        B = [dict(w, s=w["s"] - off / 2, e=w["e"] - off / 2) for w in B]
+    A, B = _one_clock(A, B, pairs)               # the two clocks differ a little: judge on one
     pa, pb = {a for a, _ in pairs}, {b for _, b in pairs}
     # a sure word where the other piece marked a hole fills that hole, however short
     for n, X, kx, px, Y in ((0, A, ka, pa, B), (1, B, kb, pb, A)):
@@ -463,7 +478,7 @@ def _one_reading(A, B, ka, kb, pairs, cut, lo, hi):
                 loop_a, loop_b = any(w.get("_junk") for w in wa), any(w.get("_junk") for w in wb)
                 if loop_a != loop_b:
                     lead = 1.0 if loop_b else -1.0      # text right around a loop is not trusted either
-                elif _two_words(wa, wb):
+                elif len(wa) == len(wb) == 1 and _two_words(wa[0], wb[0]):
                     ka[xs[0]] = kb[ys[0]] = True        # dropping either would lose a word that was said
                     continue
                 elif _add_up(wa, wb):
@@ -563,7 +578,7 @@ def merge(pieces_plan, piece_words):
         ai = list(range(ai[0], len(words[i]))) if ai else []
         bi = [k for k, x in enumerate(words[i + 1]) if x["s"] < hi + MATCH_SECONDS]
         A, B = [words[i][k] for k in ai], [words[i + 1][k] for k in bi]
-        pairs = _align(A, B, lo=lo, hi=hi)
+        pairs = _pairs(A, B, lo, hi)
         joins.append((i, ai, bi, pairs))
         ka, kb = [keep[i][k] for k in ai], [keep[i + 1][k] for k in bi]
         gaps = _trust(A, B, ka, kb, lo, hi, {a for a, _ in pairs}, {b for _, b in pairs})

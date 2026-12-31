@@ -603,8 +603,9 @@ a time and joins the words (`pieces.py`):
 - **Times** are shifted by each piece's start, so every time counts from the start of the video.
 - **Overlap**: a word belongs to the piece whose own stretch holds its middle; the cut is in the
   middle of the overlap. If both sides kept the same word at the cut, the second copy is dropped.
-  Expect at most a word or two different at each cut. Two near-spelled words count as one only when the
-  pieces heard them at the same moment: "seventy" and then "seventeen" are both kept. One word repeated all
+  Expect at most a word or two different at each cut. Two near-spelled words count as one ("Stewart",
+  "Stuart") unless they are clearly said one after the other, further apart than the two pieces' clocks can
+  be off (about 0.3 s): "seventy" and then "seventeen" are both kept. One word repeated all
   through the overlap keeps every copy, unless the copies come so fast (under about 0.6 s apart) that the
   pieces' clocks can be off by half that: then one can be lost or doubled.
 - **A garbled piece start** (#221): Whisper sometimes garbles the first seconds of a piece (on one

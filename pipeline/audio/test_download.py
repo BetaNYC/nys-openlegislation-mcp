@@ -350,6 +350,13 @@ class Downloader(unittest.TestCase):
         self.assertEqual(self.in_process(lambda _: os.rename(urls, urls + ".gone")), download.FAILED)
         self.assertFalse(os.path.exists(os.path.join(d, "retry.log")))
 
+    def test_a_year_folder_lost_while_downloading_is_a_failure(self):
+        # review round 2: the last look listed the folders again, so the lost year was in no report
+        self.queue(2027, "a1")
+        old = self.queue(2026, "b1")
+        self.assertEqual(self.in_process(lambda vid: vid == "a1" and os.rename(old, os.path.join(self.s.root, "gone"))),
+                         download.FAILED)
+
     def test_a_video_added_while_downloading_is_pending(self):
         # item 13: to this year's list, to an older one, and to a year that did not exist at the start
         for n, year in enumerate((2027, 2026, 2028)):

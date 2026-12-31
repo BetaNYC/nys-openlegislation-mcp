@@ -4,17 +4,18 @@ Why: each machine used to know only its own out/ folder. On 2026-12-21 one machi
 about 61 videos the other had already finished. Now both share a folder (SHARED, on the NAS):
 
   <SHARED>/done/<id>     a video that is finished, on any machine (an empty file)
-  <SHARED>/claims/<id>/<machine>   a video some machine is working on now. The folder is made with
-                         mkdir, which is atomic, so two machines can never both claim the same
+  <SHARED>/claims/<id>/<machine>@<time>   a video some machine is working on now. The folder is made
+                         with mkdir, which is atomic, so two machines can never both claim the same
                          video; the file inside says whose claim it is, so a machine that restarts
-                         can pick its own video back up.
+                         can pick its own video back up (which renews it). Older versions wrote the
+                         file without "@<time>"; it counts the same.
 
 SHARED is "host:/path" (reached over ssh) or a plain local path. Each machine keeps a copy of the
 done list in out/done/ and swaps it with the shared one (new entries only, both ways), so a
 machine that cannot reach the share still knows everything it knew before, and keeps working.
 
 A claim older than CLAIM_HOURS is treated as abandoned (a machine that crashed or was turned off)
-and can be taken over. Nothing here deletes anything.
+and can be taken over; the old owner then no longer has it. Nothing here deletes anything.
 """
 from __future__ import annotations
 
@@ -89,19 +90,28 @@ class Shared:
             self._sh(f'cd {p}/done && while IFS= read -r f; do : > "./$f"; done', "\n".join(new) + "\n")
 
     # --- claims -----------------------------------------------------------------------------
-    def claim(self, vid: str) -> bool:
-        """True if this machine may work on vid now. Unreachable share: True (work goes on)."""
+    def claim(self, vid: str, repair: bool = False) -> bool:
+        """True if this machine may work on vid now. Unreachable share: True (work goes on).
+        repair: vid is marked done but its outputs are not whole, so the done mark does not refuse it."""
         if not self.shared:
             return True
-        p, q = shlex.quote(self.path), shlex.quote(vid)
-        mine = shlex.quote(f"{vid}/{self.me}")
-        stale = shlex.quote("./" + vid)   # "./" so an id starting with "-" is never read as an option
+        # The owner is the newest file in claims/<id>. Renewing or taking over renames exactly the file
+        # that was read, to a name with a new time in it: a rename works once, so when two machines go
+        # for one old claim, or its owner comes back at that moment, only one of them gets it.
+        # ponytail: a claim folder left empty (stopped between mkdir and its file) has no file to
+        # rename; two machines could both take it after CLAIM_HOURS, in the same instant.
+        d, me = shlex.quote("./" + vid), shlex.quote(self.me)   # "./": an id can start with "-"
+        done = "" if repair else f"if [ -e ../done/{shlex.quote(vid)} ]; then echo done; exit; fi; "
         out = self._sh(
-            f"cd {p}/claims && if [ -e {p}/done/{q} ]; then echo done; "
-            f"elif mkdir -- {q} 2>/dev/null; then touch -- {mine}; echo new; "
-            f"elif [ -e {mine} ]; then echo mine; "
-            f"elif [ -n \"$(find {stale} -maxdepth 0 -mmin +{CLAIM_HOURS * 60})\" ]; then touch -- {q} {mine}; echo stale; "
-            f"else echo busy; fi")
+            f"cd {shlex.quote(self.path)}/claims || exit 1; me={me}; new=\"$me@$(date +%s).$$\"; {done}"
+            f"if mkdir {d} 2>/dev/null; then : > {d}/\"$new\"; echo new; exit; fi; "
+            f"[ -d {d} ] || exit 1; "
+            f"cur=$(ls -At {d} | head -n 1); how=busy; "
+            f"case \"$cur\" in \"$me\"|\"$me\"@*) how=mine;; "
+            f"*) [ -z \"$(find {d} -maxdepth 0 -mmin +{CLAIM_HOURS * 60})\" ] || how=stale;; esac; "
+            f"if [ $how = busy ]; then echo busy; "
+            f"elif [ -z \"$cur\" ]; then : > {d}/\"$new\"; echo $how; "
+            f"elif mv {d}/\"$cur\" {d}/\"$new\" 2>/dev/null; then echo $how; else echo busy; fi")
         if out is None:
             return True
         out = out.strip()

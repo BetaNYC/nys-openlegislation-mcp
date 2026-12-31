@@ -120,6 +120,27 @@ class Preflight(unittest.TestCase):
         self.job("nightly", {"ASSEMBLY": self.mirror}, args=["/bin/zsh", self.nightly], schedule=True, abandon=False)
         self.assertEqual(self.go()[1]["nightly_installed"], "FAIL")   # launchd would stop the children
 
+    def test_every_nightly_job_is_checked(self):
+        # #247 item 19: only the first match was looked at
+        env = {"ASSEMBLY": self.mirror, **self.folders}
+        self.job("other", {**env, "YEARS": "2025"}, args=["/bin/zsh", self.nightly], schedule=True)
+        code, lines, text = self.go()
+        self.assertEqual((code, lines["nightly_installed"], lines["batch_years"]), (1, "FAIL", "FAIL"), text)
+        self.assertIn("2 jobs run nightly.sh (nightly.plist, other.plist)", text)
+
+    def test_another_programs_nightly_does_not_count(self):
+        theirs = os.path.join(self.s.root, "other-program")
+        os.makedirs(theirs)
+        for name in ("nightly.sh", "their-nightly.sh"):
+            open(os.path.join(theirs, name), "w").close()
+            self.job("another", {"YEARS": "2025"}, args=["/bin/bash", os.path.join(theirs, name)])
+            code, _, text = self.go()
+            self.assertEqual(code, 0, text)
+        # next to our own job that is gone, it does not stand in for it either
+        self.job("another", {}, args=["/bin/bash", os.path.join(theirs, "nightly.sh")], schedule=True)
+        os.rename(os.path.join(self.jobs, "nightly.plist"), os.path.join(self.s.root, "nightly.plist.off"))
+        self.assertEqual(self.go()[1]["nightly_installed"], "FAIL")
+
     def test_mirror_year(self):
         os.rename(os.path.join(self.mirror, "sessions", "2027"), os.path.join(self.mirror, "sessions", "2025"))
         self.assertEqual(self.go()[1]["mirror_year"], "FAIL")

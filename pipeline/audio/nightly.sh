@@ -102,6 +102,7 @@ fi
 # 3. batch
 ( cd $DIAR && "$PY" run_all.py >> $DIAR/run_all.log 2>&1; c=$?
   case $c in 0) log "batch: finished (see the unresolved line in run_all.log)" ;;
+             7) log "batch: ended with some videos not finished (see the unresolved line in run_all.log)" ;;
              10) log "batch: already running; not started" ;;
              *) log "batch: FAILED (exit $c)" ;; esac ) &!
 

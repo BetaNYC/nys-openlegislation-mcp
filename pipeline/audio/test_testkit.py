@@ -7,7 +7,8 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from testkit import SANDBOXED, NetworkBlocked, PathEscape, Scratch, tiny_audio
+import testkit
+from testkit import NO_SANDBOX, SANDBOXED, NetworkBlocked, PathEscape, Scratch, tiny_audio
 
 
 class Guards(unittest.TestCase):
@@ -42,6 +43,45 @@ class Guards(unittest.TestCase):
             with self.assertRaises(PathEscape):
                 open(os.path.join(link, "x"), "w")
 
+    def test_links_are_checked_at_both_ends(self):
+        # #247 item 17: a link out of scratch was checked only where it came from
+        a = os.path.join(self.s.root, "a")
+        open(a, "w").close()
+        out = os.path.join(self.outside, "x")
+        with self.s.guard():
+            for call in (lambda: os.symlink(a, out), lambda: os.link(a, out), lambda: os.symlink(self.outside, a + "2")):
+                with self.assertRaises(PathEscape):
+                    call()
+            os.symlink("a", os.path.join(self.s.root, "fine"))
+        self.assertEqual(os.listdir(self.outside), [])
+
+    def test_a_path_relative_to_an_open_folder(self):
+        os.mkdir(os.path.join(self.s.root, "d"))
+        open(os.path.join(self.s.root, "a"), "w").close()
+        outside, inside = os.open(self.outside, os.O_RDONLY), os.open(self.s.root, os.O_RDONLY)
+        try:
+            with self.s.guard():
+                for call in (lambda: os.mkdir("x", dir_fd=outside), lambda: os.symlink("a", "x", dir_fd=outside),
+                             lambda: os.link("a", "x", src_dir_fd=inside, dst_dir_fd=outside),
+                             lambda: os.rename("a", "x", src_dir_fd=inside, dst_dir_fd=outside)):
+                    with self.assertRaises(PathEscape):
+                        call()
+                os.rename("a", "b", src_dir_fd=inside, dst_dir_fd=inside)
+        finally:
+            os.close(outside)
+            os.close(inside)
+        self.assertEqual(os.listdir(self.outside), [])
+
+    def test_no_sandbox_means_skipped_never_run_open(self):
+        # #247 item 9
+        real, testkit.SANDBOXED = testkit.SANDBOXED, False
+        try:
+            with self.assertRaises(unittest.SkipTest) as e:
+                self.s.sandboxed(["/bin/sh", "-c", "true"])
+        finally:
+            testkit.SANDBOXED = real
+        self.assertIn("macOS", str(e.exception))
+
     def test_no_network(self):
         with self.s.guard():
             with self.assertRaises(NetworkBlocked):
@@ -72,7 +112,7 @@ class Guards(unittest.TestCase):
         with self.assertRaises(PathEscape):
             self.s.check_calls()
 
-    @unittest.skipUnless(SANDBOXED, "macOS sandbox-exec not available")
+    @unittest.skipUnless(SANDBOXED, NO_SANDBOX)
     def test_sandboxed_child_cannot_escape(self):
         # review round 1, H7: the guard must hold for the real wrappers' child processes too
         target = os.path.join(self.outside, "escaped")
@@ -85,7 +125,7 @@ class Guards(unittest.TestCase):
                            env=self.s.env(), capture_output=True, text=True)
         self.assertIn("PermissionError", r.stderr)
 
-    @unittest.skipUnless(SANDBOXED, "macOS sandbox-exec not available")
+    @unittest.skipUnless(SANDBOXED, NO_SANDBOX)
     def test_real_wrapper_pointed_outside_cannot_write_there(self):
         # nightly.sh configured (wrongly) with a folder outside scratch writes nothing there
         here = os.path.dirname(os.path.abspath(__file__))

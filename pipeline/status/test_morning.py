@@ -7,6 +7,7 @@ import datetime as dt
 import fcntl
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -347,6 +348,33 @@ class Failures(Base):
         self.assertIn("unsent 2", l)
         self.assertIn("capped 2", l)            # one over MAX_HOURS, one too big
         self.assertIn("unreadable", l)
+
+    def test_a_batch_that_left_videos_unfinished_is_a_warning(self):
+        # #247 item 14: run_all.py exits 7, not 0; the videos and steps are in its unresolved.json
+        log = open(os.path.join(self.s.diar, "nightly.log")).read().splitlines()
+        self.nightly_log(log[:-1] + ["2027-01-07 02:10:00 batch: ended with some videos not finished"
+                                     " (see the unresolved line in run_all.log)"])
+        self.write(os.path.join(self.s.diar, "out", "unresolved.json"), json.dumps(
+            {"at": "2027-01-07T02:09:59", "failed": [], "no_info": ["i1"], "steps_failed": [{"id": "s1"}, {"id": "s2"}]}))
+        code, lines = self.report()
+        self.assertTrue(self.line(lines, "Senate nightly").startswith("WARN"), lines)
+        l = self.line(lines, "Transcription")
+        self.assertIn("1 with no .info.json", l)
+        self.assertIn("2 guest-name or dictionary step(s) failed", l)
+
+    def test_every_batch_line_nightly_sh_writes_is_understood(self):
+        src = open(os.path.join(HERE, "..", "audio", "nightly.sh")).read()
+        ends = [m.replace("$c", "3") for m in re.findall(r'log "(batch: [^"]+)"', src)]
+        self.assertEqual(len(ends), 4, ends)
+        for line in ends:
+            self.assertTrue(line == morning.BATCH_SHARED or morning.classify(line[7:], morning.BATCH), line)
+
+    def test_a_run_record_with_the_data_key(self):
+        # the kind is a word now; an older row has the queue's number (setUp)
+        with open(os.path.join(self.s.diar, "out", "runs.jsonl"), "a") as f:
+            f.write(json.dumps({"at": "2027-01-07T01:30:00", "id": "ddddddddddd", "chamber": "joint", "kind": "hearing",
+                                "result": "ok"}) + "\n")
+        self.assertIn("joint hearing 1", self.line(self.report()[1], "Transcription"))
 
     def test_low_disk_and_missing_destination(self):
         cfg = self.load_config()

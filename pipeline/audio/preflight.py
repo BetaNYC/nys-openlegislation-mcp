@@ -20,8 +20,10 @@ Checks (PASS or FAIL, one line each; exit 1 if any FAIL):
   long_session       MAX_HOURS does not hide long videos: unset, set with LONG_AUDIO=pieces (the
                      batch cuts them into pieces, pieces.py), or set together with LONG_BACKLOG, the
                      named list the helper machine takes them from
-  nightly_installed  a job runs nightly.sh on a schedule, the script exists, and AbandonProcessGroup
-                     is true (else launchd stops the downloader and batch when nightly.sh exits)
+  nightly_installed  exactly one job runs this pipeline's nightly.sh, on a schedule, the script exists,
+                     and AbandonProcessGroup is true (else launchd stops the downloader and batch when
+                     nightly.sh exits). Every such job's settings are checked. Another program's
+                     nightly.sh does not count (see is_ours)
   mirror_year        each Assembly root has the folder sessions/<this calendar year>. It fails from
                      Jan 1 until the first session day of the year is archived; that is expected
   hearing_view       the archive job's VIEWS includes 8 (hearings); unset means the default 6,8,7
@@ -76,8 +78,17 @@ class Checks:
         print(f"{'PASS' if ok else 'FAIL'} {name}: {detail}", flush=True)
 
 
+def is_ours(job, script):
+    """This pipeline's nightly.sh, not another program's script of the same name: the job names the
+    pipeline folder, or the script's own folder is marked as one or has the batch next to it."""
+    d = os.path.dirname(script)
+    return ("SENATE_DIARIZE_HOME" in (job.get("EnvironmentVariables") or {})
+            or folders.marker_problem("SENATE_DIARIZE_HOME", d) is None
+            or os.path.exists(os.path.join(d, "run_all.py")))
+
+
 def find_nightly(jobs_dir):
-    """[(file name, job dict, script path)] for every job that runs nightly.sh."""
+    """[(file name, job dict, script path)] for every job that runs this pipeline's nightly.sh."""
     found = []
     for p in sorted(glob.glob(os.path.join(jobs_dir, "*.plist"))):
         try:
@@ -85,8 +96,9 @@ def find_nightly(jobs_dir):
                 job = plistlib.load(f)
         except Exception:
             continue
-        script = next((x for x in job.get("ProgramArguments", []) if x.endswith("nightly.sh")), None)
-        if script:
+        script = next((x for x in [job.get("Program") or "", *job.get("ProgramArguments", [])]
+                       if os.path.basename(x) == "nightly.sh"), None)
+        if script and is_ours(job, script):
             found.append((os.path.basename(p), job, script))
     return found
 
@@ -98,8 +110,8 @@ def run(a, now=datakey.now_ny) -> int:
     # The batch's settings: nightly.sh starts run_all.py, so on the main machine the nightly job's
     # environment is what the batch really gets. A separate batch job, if given, is checked too.
     envs = []
-    if nightly:
-        envs.append((f"nightly job {nightly[0][0]}", nightly[0][1].get("EnvironmentVariables", {}) or {}))
+    for name, job, _ in nightly:
+        envs.append((f"nightly job {name}", job.get("EnvironmentVariables", {}) or {}))
     if a.transcribe_job and os.path.exists(a.transcribe_job):
         envs.append((f"batch job {os.path.basename(a.transcribe_job)}", job_env(a.transcribe_job)))
 
@@ -107,17 +119,19 @@ def run(a, now=datakey.now_ny) -> int:
     if not a.jobs_dir or not os.path.isdir(a.jobs_dir):
         c.add("nightly_installed", False, "jobs folder not given or not found (--jobs-dir)")
     elif not nightly:
-        c.add("nightly_installed", False, "no job runs nightly.sh")
+        c.add("nightly_installed", False, "no job runs this pipeline's nightly.sh")
     else:
-        name, job, script = nightly[0]
-        problems = []
-        if "StartCalendarInterval" not in job:
-            problems.append("no schedule")
-        if not os.path.exists(script):
-            problems.append(f"script missing: {script}")
-        if job.get("AbandonProcessGroup") is not True:
-            problems.append("AbandonProcessGroup is not true: launchd would stop the downloader and batch")
-        c.add("nightly_installed", not problems, f"{name}: " + ("; ".join(problems) or "runs nightly.sh on a schedule"))
+        names, problems = ", ".join(n for n, _, _ in nightly), []
+        if len(nightly) > 1:
+            problems.append(f"{len(nightly)} jobs run nightly.sh ({names}); keep one")
+        for name, job, script in nightly:
+            if "StartCalendarInterval" not in job:
+                problems.append(f"{name}: no schedule")
+            if not os.path.exists(script):
+                problems.append(f"{name}: script missing: {script}")
+            if job.get("AbandonProcessGroup") is not True:
+                problems.append(f"{name}: AbandonProcessGroup is not true: launchd would stop the downloader and batch")
+        c.add("nightly_installed", not problems, "; ".join(problems) or f"{names}: runs nightly.sh on a schedule")
 
     # batch_years
     if not envs:

@@ -2,11 +2,13 @@
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shared_state import CLAIM_HOURS, Shared
+from testkit import Scratch
 
 
 class SharedList(unittest.TestCase):
@@ -39,9 +41,52 @@ class SharedList(unittest.TestCase):
 
     def test_old_claim_can_be_taken_over(self):
         self.assertTrue(self.a.claim("asm-1"))
-        old = time.time() - (CLAIM_HOURS + 1) * 3600
-        os.utime(os.path.join(self.shared, "claims", "asm-1"), (old, old))
+        self.age("asm-1")
         self.assertTrue(self.b.claim("asm-1"))
+        # #247 item 7: the old owner's file stayed, so it took the video back up as its own
+        self.assertFalse(self.a.claim("asm-1"))
+        self.assertTrue(self.b.claim("asm-1"))
+
+    def age(self, vid):
+        old = time.time() - (CLAIM_HOURS + 1) * 3600
+        os.utime(os.path.join(self.shared, "claims", vid), (old, old))
+
+    def test_picking_a_claim_back_up_renews_it(self):
+        self.assertTrue(self.a.claim("-old"))
+        self.age("-old")
+        self.assertTrue(self.a.claim("-old"))
+        self.assertFalse(self.b.claim("-old"))
+
+    def test_one_old_claim_and_many_takers(self):
+        for n in range(5):
+            vid = f"race{n}"
+            self.assertTrue(self.a.claim(vid))
+            self.age(vid)
+            got = []
+            crowd = [Shared(self.shared, os.path.join(self.t.name, f"d{i}"), log=lambda m: None, me=f"m{i}") for i in range(6)]
+            ts = [threading.Thread(target=lambda s=s: got.append(s.claim(vid))) for s in [*crowd, self.a]]
+            for t in ts:
+                t.start()
+            for t in ts:
+                t.join()
+            self.assertEqual(got.count(True), 1, got)
+
+    def test_claims_of_an_older_version(self):
+        # its file has no time in the name; two files are what its takeover left (the newer one owns it)
+        d = os.path.join(self.shared, "claims", "v1")
+        os.makedirs(d)
+        for name, ago in (("alpha", 60), ("beta", 5)):
+            open(os.path.join(d, name), "w").close()
+            os.utime(os.path.join(d, name), (time.time() - ago,) * 2)
+        self.assertFalse(self.a.claim("v1"))
+        self.assertTrue(self.b.claim("v1"))
+
+    def test_repair_is_claimed_once_though_marked_done(self):
+        self.a.mark_done("asm-3")
+        self.a.sync()
+        self.assertFalse(self.a.claim("asm-3"))
+        self.assertTrue(self.a.claim("asm-3", repair=True))
+        self.assertFalse(self.b.claim("asm-3", repair=True))
 
     def test_claim_on_a_done_video_is_refused_and_remembered(self):
         self.a.mark_done("asm-2")
@@ -50,7 +95,8 @@ class SharedList(unittest.TestCase):
         self.assertTrue(self.b.is_done("asm-2"))
 
     def test_unreachable_share_lets_work_go_on(self):
-        with tempfile.TemporaryDirectory() as d:
+        with Scratch() as scratch, scratch.guard():        # ssh is the stub: a test never runs the real one
+            d = os.path.join(scratch.root, "done")
             msgs = []
             s = Shared("no-such-host.invalid:/x", d, log=msgs.append, me="alpha")
             s.mark_done("v1")
@@ -59,6 +105,7 @@ class SharedList(unittest.TestCase):
             self.assertTrue(s.is_done("v1"))
             self.assertFalse(s.reachable)
             self.assertEqual(len(msgs), 1)   # said once, not on every call
+            self.assertEqual(len(scratch.calls("ssh")), 2)
 
     def test_no_share_means_local_only(self):
         with tempfile.TemporaryDirectory() as d:

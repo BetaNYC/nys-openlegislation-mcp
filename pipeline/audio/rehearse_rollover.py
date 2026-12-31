@@ -56,7 +56,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 from rehearse import ASK_DAY, Machine, Report, node_ready  # noqa: E402
-from testkit import SANDBOXED  # noqa: E402
+from testkit import NO_SANDBOX, SANDBOXED  # noqa: E402
 
 NY = ZoneInfo("America/New_York")
 ZONES = ("UTC", "America/New_York")
@@ -344,7 +344,7 @@ def first_day(r: Report, tz: str, term: Term):
 # How many PASS lines each child rehearsal prints when every check runs (#177 review, round 2). A
 # child that exits 0 with fewer (or none: it skipped, or ran nothing) fails here. Adding a check to
 # a child means changing its number here, on purpose.
-EXPECTED_CHECKS = {"rehearse.py": 43, "rehearse-local-mcp.js": 196}
+EXPECTED_CHECKS = {"rehearse.py": 45, "rehearse-local-mcp.js": 196}
 
 
 def child_verdict(stdout: str, stderr: str, code: int, expected: int, summary: str):
@@ -389,9 +389,10 @@ def existing(r: Report):
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    r = Report()
     if not SANDBOXED:
-        print("NOTE: macOS sandbox-exec not found; the wrappers run without the write and network sandbox")
+        print(f"FAIL rehearsal not run: {NO_SANDBOX}")
+        return 2
+    r = Report()
     for tz in ZONES:
         clocks(r, tz)
         for term in TERMS:

@@ -16,6 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import assembly
 import assembly_fetch as af
+from testkit import sandbox
 
 SOUND = b"sound" * 100
 FULL = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n" + "WORD " * 9000 + "\n"
@@ -293,7 +294,7 @@ class Nightly(unittest.TestCase):
         with open(os.path.join(diar, "dictionary_pr.sh"), "w") as f:
             f.write("#!/bin/sh\necho 'dictionary: no new candidates'\n")
         os.chmod(os.path.join(diar, "dictionary_pr.sh"), 0o755)
-        r = subprocess.run(["/bin/zsh", "-f", os.path.join(diar, "nightly.sh")], capture_output=True, text=True, timeout=60,
+        r = subprocess.run(sandbox(["/bin/zsh", "-f", os.path.join(diar, "nightly.sh")], t.name), capture_output=True, text=True, timeout=60,
                            env={"PATH": "/usr/bin:/bin", "HOME": t.name, "SENATE_DIARIZE_HOME": diar,
                                 "SENATE_AUDIO_ROOT": audio, "PIPELINE_PYTHON": sys.executable, **env})
         for _ in range(100):                       # the batch runs in the background

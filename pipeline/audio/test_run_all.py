@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from testkit import Scratch
+from testkit import Scratch, npy
 import run_all
 import shared_state
 import youtube_lock
@@ -39,7 +39,7 @@ class FakeSteps:
         if step == "asr":
             json.dump({"id": vid, "words": []}, open(o(".asr.json"), "w"))
         elif step == "embed":
-            open(o(".titanetsent.emb.npy"), "wb").write(b"\x93NUMPY")
+            open(o(".titanetsent.emb.npy"), "wb").write(npy())
             json.dump(real_seg(vid), open(o(".titanetsent.seg.json"), "w"))
         elif step == "name":
             json.dump({"result": {}, "turns": []}, open(o(".named.thr0.6.json"), "w"))
@@ -197,7 +197,8 @@ class Batch(unittest.TestCase):
         self.s.scenario(rsync=23)
         with self.s.guard():
             self.start(SEND_TO=main_out, SHARED=os.path.join(self.s.root, "nas"))
-            self.assertEqual(run_all.main(), 0)
+            self.assertEqual(run_all.main(), run_all.UNFINISHED)
+            self.assertNotIn("all done", self.logs)        # helper_loop.sh stops for good on that line
             self.assertFalse(run_all.SH.is_done("a"))
             self.assertFalse(json.load(open(os.path.join(self.out, "a.delivery.json")))["sent"])
             runs = [json.loads(l) for l in open(os.path.join(self.out, "runs.jsonl"))]
@@ -270,7 +271,7 @@ class Batch(unittest.TestCase):
         with self.s.guard():
             for n in (1, 2, 3):
                 self.start(fail={"asr"}, MAX_ATTEMPTS="3")
-                self.assertEqual(run_all.main(), 0)       # one try per run, then the run ends
+                self.assertEqual(run_all.main(), run_all.UNFINISHED)      # one try per run, then the run ends
                 self.assertEqual(json.load(open(os.path.join(self.out, "a.failed")))["attempts"], n)
             self.start(fail={"asr"}, MAX_ATTEMPTS="3")
             self.assertEqual(self.ids(), [])
@@ -306,7 +307,7 @@ class Batch(unittest.TestCase):
         root = os.path.join(self.s.root, "archive")
         self.s.add_clip(root, "sessions", "2027-01-06", 9602)
         json.dump({"words": []}, open(os.path.join(self.out, "asm-9602.asr.json"), "w"))
-        open(os.path.join(self.out, "asm-9602.titanetsent.emb.npy"), "wb").write(b"\x93NUMPY")
+        open(os.path.join(self.out, "asm-9602.titanetsent.emb.npy"), "wb").write(npy())
         with self.s.guard():
             self.start(ASSEMBLY=root)
             run_all.main()
@@ -318,7 +319,7 @@ class Batch(unittest.TestCase):
         # review round 2: both embedding scripts write an object with "windows", never a bare list
         with self.s.guard():
             self.start()
-            open(os.path.join(self.out, "e.titanetsent.emb.npy"), "wb").write(b"\x93NUMPY")
+            open(os.path.join(self.out, "e.titanetsent.emb.npy"), "wb").write(npy())
             seg = os.path.join(self.out, "e.titanetsent.seg.json")
             json.dump(real_seg("e"), open(seg, "w"))
             self.assertTrue(run_all.emb_ok("e"))
@@ -350,7 +351,7 @@ class Batch(unittest.TestCase):
         root = os.path.join(self.s.root, "archive")
         self.s.add_clip(root, "sessions", "2027-01-06", 9603)
         json.dump({"words": []}, open(os.path.join(self.out, "asm-9603.asr.json"), "w"))
-        open(os.path.join(self.out, "asm-9603.titanetsent.emb.npy"), "wb").write(b"\x93NUMPY")
+        open(os.path.join(self.out, "asm-9603.titanetsent.emb.npy"), "wb").write(npy())
         json.dump(real_seg("asm-9603"), open(os.path.join(self.out, "asm-9603.titanetsent.seg.json"), "w"))
         with self.s.guard():
             self.start(ASSEMBLY=root)
@@ -363,7 +364,7 @@ class Batch(unittest.TestCase):
         self.s.add_clip(root, "sessions", "2027-01-06", clip_id)
         vid = f"asm-{clip_id}"
         json.dump({"words": []}, open(os.path.join(self.out, f"{vid}.asr.json"), "w"))
-        open(os.path.join(self.out, f"{vid}.titanetsent.emb.npy"), "wb").write(b"\x93NUMPY")
+        open(os.path.join(self.out, f"{vid}.titanetsent.emb.npy"), "wb").write(npy())
         json.dump(real_seg(vid), open(os.path.join(self.out, f"{vid}.titanetsent.seg.json"), "w"))
         # what the old batch wrote: no data key, a numeric kind, bare "year"
         json.dump({"id": vid, "kind": 0, "year": "2027", "date": "2027-01-06", "title": "Old title",
@@ -512,6 +513,137 @@ class Batch(unittest.TestCase):
             self.start(SEND_TO="main:out/")
             self.assertEqual(run_all.main(), 2)
         self.assertTrue(any("SHARED" in m for m in self.logs), self.logs)
+
+    # --- #247: finished means whole, and a night that is not finished says so -----------------------
+    def whole(self, vid, *leave_out):
+        """The outputs of a finished video, without those that end in leave_out."""
+        for step in ("asr", "embed", "name"):
+            FakeSteps(self.out)(None, vid, step)
+        json.dump({"id": vid}, open(os.path.join(self.out, f"{vid}.meta.json"), "w"))
+        for ext in leave_out:
+            os.replace(os.path.join(self.out, vid + ext), os.path.join(self.s.root, vid + ext))
+
+    def test_one_good_output_does_not_hide_the_missing_ones(self):
+        # item 2: a named file (Senate) or metadata (Assembly) alone kept a video out of the queue and
+        # out of the report
+        root = os.path.join(self.s.root, "archive")
+        self.s.add_clip(root, "sessions", "2027-01-06", 9620)
+        self.s.add_video(2027, "sen", "Senate Session 01/06/2027")
+        for marked in (False, True):
+            with self.subTest(marked=marked), self.s.guard():
+                self.whole("sen", ".asr.json", ".titanetsent.emb.npy")
+                self.whole("asm-9620", ".titanetsent.emb.npy", run_all.NAMED)
+                self.start(ASSEMBLY=root)
+                if marked:
+                    run_all.SH.mark_done("sen")
+                    run_all.SH.mark_done("asm-9620")
+                self.assertEqual(sorted(self.ids()), ["asm-9620", "sen"])
+                self.assertEqual(run_all.main(), 0)
+                self.assertEqual(self.ids(), [])
+
+    def test_finished_elsewhere_is_not_queued(self):
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        with self.s.guard():
+            self.start()
+            run_all.SH.mark_done("a")                      # done, and nothing of it here
+            self.assertEqual(self.ids(), [])
+            self.whole("a", ".asr.json", ".titanetsent.emb.npy", ".titanetsent.seg.json", ".meta.json")
+            self.assertEqual(self.ids(), ["a"])            # the main machine: a named file and no words
+            self.start(SEND_TO="main:out/", SHARED=os.path.join(self.s.root, "nas"))
+            self.assertEqual(self.ids(), [])               # a helper: the main machine's copy
+
+    def test_an_output_that_goes_bad_is_seen(self):
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        with self.s.guard():
+            self.start()
+            self.whole("a")
+            self.assertEqual(self.ids(), [])
+            open(os.path.join(self.out, "a.asr.json"), "w").write("{")
+            self.assertEqual(self.ids(), ["a"])
+
+    def test_archived_without_info_json_is_reported(self):
+        # item 3: the batch listed *.info.json files, so this video was in no queue and no report
+        for vid, content in (("gone", None), ("half", '{"id": ')):
+            self.s.add_video(2027, vid, "Senate Session 01/06/2027")
+            info = os.path.join(self.s.audio, "2027", f"{vid}.info.json")
+            os.replace(info, os.path.join(self.s.root, vid)) if content is None else open(info, "w").write(content)
+        with self.s.guard():
+            self.start()
+            self.assertEqual(run_all.main(), run_all.UNFINISHED)
+        u = json.load(open(os.path.join(self.out, "unresolved.json")))
+        self.assertEqual(u["no_info"], ["gone", "half"])
+
+    def test_a_done_mark_with_half_outputs_is_repaired_through_the_shared_list(self):
+        # item 4: queued every night, and refused by the shared claims every night
+        root = os.path.join(self.s.root, "archive")
+        self.s.add_clip(root, "sessions", "2027-01-06", 9621)
+        with self.s.guard():
+            self.start(ASSEMBLY=root)
+            self.whole("asm-9621", ".titanetsent.emb.npy", ".meta.json", run_all.NAMED)
+            run_all.SH = shared_state.Shared(os.path.join(self.s.root, "nas"), os.path.join(self.out, "done"),
+                                             self.logs.append, me="test")
+            run_all.SH.mark_done("asm-9621")
+            self.assertEqual(run_all.main(), 0)
+            self.assertTrue(run_all.bundle_complete("asm-9621"))
+        self.assertIn(("asm-9621", "embed"), self.steps.calls)
+
+    def test_voiceprint_table_must_be_whole(self):
+        # item 5: six bytes of header passed
+        p = os.path.join(self.out, "e.titanetsent.emb.npy")
+        json.dump(real_seg("e"), open(os.path.join(self.out, "e.titanetsent.seg.json"), "w"))   # one window
+        with self.s.guard():
+            self.start()
+            for name, data, ok in (("whole", npy(1), True), ("magic only", b"\x93NUMPY", False),
+                                   ("header only", npy(1)[:-8], False), ("cut short", npy(1)[:-1], False),
+                                   ("a row too many", npy(2), False), ("not a table", npy(1).replace(b"(1, 2)", b"(2,)  "), False),
+                                   ("bad header", npy(1).replace(b"{", b"["), False)):
+                with self.subTest(name):
+                    open(p, "wb").write(data)
+                    self.assertIs(run_all.emb_ok("e"), ok)
+
+    def test_a_failed_video_is_not_all_done(self):
+        # item 14: "all done", exit 0, and nothing in the report until the last try
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        with self.s.guard():
+            self.start(fail={"asr"})
+            self.assertEqual(run_all.main(), run_all.UNFINISHED)
+            u = json.load(open(os.path.join(self.out, "unresolved.json")))
+            self.assertEqual(([x["id"] for x in u["retrying"]], u["failed"]), (["a"], []))
+            self.assertEqual(u["retrying"][0]["step"], "asr")
+            self.assertNotIn("all done", self.logs)
+            self.start()
+            self.assertEqual(run_all.main(), 0)
+            u = json.load(open(os.path.join(self.out, "unresolved.json")))
+            self.assertEqual(u["retrying"], [])
+            self.assertIn("all done", self.logs)
+
+    def test_a_failed_later_step_is_reported_and_tried_once_a_run(self):
+        for vid in ("a", "b"):
+            self.s.add_video(2027, vid, "Senate Session 01/06/2027")
+        steno = os.path.join(self.s.diar, "work", "steno")
+        os.makedirs(steno)
+        open(os.path.join(steno, "steno_2027-01-06.txt"), "w").write("fixture\n")
+        with self.s.guard():
+            self.start(fail={("a", "guests")})             # and "dictionary" writes nothing (FakeSteps)
+            self.assertEqual(run_all.main(), run_all.UNFINISHED)
+            u = json.load(open(os.path.join(self.out, "unresolved.json")))
+            self.assertEqual([(x["id"], x["step"]) for x in u["steps_failed"]],
+                             [("a", "dictionary"), ("a", "guests"), ("b", "dictionary")])
+            self.assertEqual(self.steps.calls.count(("a", "guests")), 1)
+            self.assertEqual(self.steps.calls.count(("b", "dictionary")), 1)
+            self.assertTrue(run_all.SH.is_done("a"))       # the video itself is finished
+
+    def test_run_records_carry_the_data_key(self):
+        # a joint hearing was recorded as chamber "senate", kind 1, with no session_year
+        self.s.add_video(2027, "j", "Joint Legislative Budget Hearing 02/03/2027")
+        for fail in ({"asr"}, ()):                         # a failed video has no metadata file yet
+            with self.subTest(fail=fail), self.s.guard():
+                self.start(fail=fail)
+                run_all.main()
+                row = [json.loads(l) for l in open(os.path.join(self.out, "runs.jsonl"))][-1]
+                self.assertEqual({k: row[k] for k in run_all.KEY_FIELDS},
+                                 {"chamber": "joint", "kind": "hearing", "source_id": "yt:j", "event_date": "2027-02-03",
+                                  "calendar_year": 2027, "session_year": 2027, "term_year": 1})
 
     # --- loud, even with nothing to do ----------------------------------------------------------
     def test_unreadable_root_reported_with_an_empty_queue(self):

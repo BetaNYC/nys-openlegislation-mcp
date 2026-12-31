@@ -470,6 +470,8 @@ DOWNLOAD = (    # nightly.sh's meaning() of download.py's exit code
 )
 BATCH = (
     (re.compile(r"finished \(see the unresolved line in run_all\.log\)"), "OK"),
+    # which videos, and how bad it is, is the Transcription line's to say
+    (re.compile(r"ended with some videos not finished \(see the unresolved line in run_all\.log\)"), "WARN"),
     (re.compile(r"FAILED \(exit \d+\)"), "FAIL"),
 )
 COPY = (        # assembly_fetch.py's result line
@@ -631,7 +633,8 @@ def senate_nightly(job, now, zone, start) -> Result:
 
 
 RUN_RESULTS = ("ok", "failed", "toobig", "unsent")      # run_all.py's record() results
-UNRESOLVED_LISTS = ("failed", "over_max_hours", "too_big", "unsent", "no_audio", "unreadable_roots")
+UNRESOLVED_LISTS = ("failed", "over_max_hours", "too_big", "unsent", "no_audio", "no_info", "steps_failed",
+                    "unreadable_roots")
 
 
 def audio_batch(job, now, zone, start) -> Result:
@@ -691,7 +694,8 @@ def audio_batch(job, now, zone, start) -> Result:
             done += 1
             meta = read_json(os.path.join(out, f"{vid}.meta.json"))
             meta = meta if isinstance(meta, dict) else {}
-            kind = meta.get("kind") or QUEUE_KIND.get(row.get("kind"), "kind unknown")
+            kind = row.get("kind")                    # the data key's word; an older row has a number
+            kind = meta.get("kind") or QUEUE_KIND.get(kind, kind if isinstance(kind, str) else None)
             key = f"{plain(meta.get('chamber') or row.get('chamber'), 'chamber unknown')} {plain(kind, 'kind unknown')}"
             by[key] = by.get(key, 0) + 1
         elif res == "failed":
@@ -712,6 +716,10 @@ def audio_batch(job, now, zone, start) -> Result:
         r.flag("FAIL", f"{len(u['unreadable_roots'])} folder(s) unreadable")
     if u.get("no_audio"):
         r.flag("WARN", f"{len(u['no_audio'])} with no audio file")
+    if u.get("no_info"):
+        r.flag("WARN", f"{len(u['no_info'])} with no .info.json")
+    if u.get("steps_failed"):
+        r.flag("WARN", f"{len(u['steps_failed'])} guest-name or dictionary step(s) failed, will retry")
     root = job.get("audio_root")
     if root:
         skip = {x for x in gave_up if isinstance(x, str)} | {x for x in u.get("too_big") or [] if isinstance(x, str)} | {

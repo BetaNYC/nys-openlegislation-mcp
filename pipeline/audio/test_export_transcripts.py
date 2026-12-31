@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import testkit  # noqa: E402,F401  (no bytecode writes)
-from testkit import Scratch  # noqa: E402
+from testkit import Scratch, npy  # noqa: E402
 import export_transcripts as ex  # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "test", "fixtures", "machine-transcripts")
@@ -80,7 +80,7 @@ class Source:
         write(o(".asr.json"), {"id": vid, "model": "whisper-large-v3-turbo (mlx)", **(asr_extra or {}), "words": words})
         os.utime(o(".asr.json"), (ASR_TIME, ASR_TIME))
         with open(o(".titanetsent.emb.npy"), "wb") as f:
-            f.write(b"\x93NUMPY fixture")
+            f.write(npy())
         write(o(".titanetsent.seg.json"), [])
         if turns is not None:
             write(o(".named.thr0.6.json"), {"result": {}, "turns": turns})

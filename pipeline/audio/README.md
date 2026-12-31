@@ -22,7 +22,7 @@ settings and the markers. In Python (`folders.py`) an unset folder falls back to
 placeholder only so that modules import; nothing runs or is created there. YouTube sign-in is used only when
 `COOKIES` names a cookie file; there is no default, and without it the log says "COOKIES not set:
 downloading without sign-in". The scripts
-are tested offline (see "Tests and the rehearsal"), not yet in CI. Nothing here is in the npm
+are tested offline (see "Tests and the rehearsal"), in CI too. Nothing here is in the npm
 package.
 
 ## Why
@@ -179,8 +179,9 @@ differs between clips (3-9 s), so it has to be measured per clip, not assumed.
 
 ## Run record: out/runs.jsonl
 
-Every video `run_all.py` finishes, fails or caps adds one line: id, chamber, kind, date, hours of
-audio, minutes taken, result (`ok`, `failed`, `toobig`, `unsent`) and, on a failure, the step and the reason.
+Every video `run_all.py` finishes, fails or caps adds one line: id, the data key from its metadata
+(`chamber`, `kind`, `source_id`, `event_date`, `calendar_year`, `session_year`, `term_year`; lines from
+before 2027 have a numeric `kind` and a bare `date` instead), hours of audio, minutes taken, result (`ok`, `failed`, `toobig`, `unsent`) and, on a failure, the step and the reason.
 It is the record to learn from: which kinds of video fail, how long each kind takes per hour of
 audio, and what to fix next.
 
@@ -193,9 +194,11 @@ reaches, such as the NAS (`SHARED=host:/path`, or a local path):
 - `done/<id>`: finished on some machine. Each machine keeps a copy in `out/done/` and swaps new
   entries both ways before each video, so it skips anything finished anywhere. At start it adds
   everything it has already finished and delivered.
-- `claims/<id>/<machine>`: a machine is working on it. The folder is made with `mkdir`, which only
-  one machine can win. A machine that restarts picks its own claim back up; a claim older than
-  24 hours (a machine that crashed or was turned off) can be taken over.
+- `claims/<id>/<machine>@<time>`: a machine is working on it. The folder is made with `mkdir`, which
+  only one machine can win. A machine that restarts picks its own claim back up, which renews it; a
+  claim older than 24 hours (a machine that crashed or was turned off) can be taken over. Both rename
+  the owner's file, which works once, so two machines never both get it and the old owner is out.
+- A video marked done whose outputs on this machine are not whole is claimed for repair the same way.
 
 If the shared folder cannot be reached, the machine says so once in the log and keeps working
 from its own copy. It uses plain `ssh` and `sh`, not `rsync`: a NAS's rsync service may refuse
@@ -277,13 +280,21 @@ The cookie file is optional and only used when `COOKIES` names it. There is no d
 - At start the batch reconciles what older versions left: a finished video with no metadata or
   manifest gets them, once. An Assembly clip with voiceprints but no metadata (an interrupted
   run) is queued again. Words (`asr.json`) are kept only if the file is whole.
+- Finished is judged on the files. A video whose words, voiceprints, names or metadata are missing or
+  not whole is queued, whatever its done mark says. One marked done with nothing of it here is another
+  machine's, and is left alone.
 - A failed video is tried again at later runs, `MAX_ATTEMPTS` times in all (default 3);
   `out/<id>.failed` holds the count, the step and the reason. An old marker counts as one try.
 - Every run ends with one `unresolved:` line in `run_all.log` and `out/unresolved.json`: videos
   that failed every try, videos over `MAX_HOURS`, videos too big for this machine, unsent results,
-  years a helper left out and folders it could not read. It is written even with nothing to do.
-- Every step output must be whole before anything is certified: words with a word list, a NumPy
-  voiceprint file with its segment list, named turns. A half-written file is redone, never
+  saved videos with no audio or no `.info.json`, guest-name and dictionary steps that failed, years a
+  helper left out and folders it could not read. Videos that failed and will be tried again are listed
+  apart (`retrying`). It is written even with nothing to do.
+- Exit 0 means everything here is finished; 7, the run ended and something on that list is not
+  (videos over `MAX_HOURS` or too big are left to another machine and do not count). The log says "all
+  done" only when nothing is left to try again.
+- Every step output must be whole before anything is certified: words with a word list, a complete
+  NumPy voiceprint table with one row per segment, named turns. A half-written file is redone, never
   published. An Assembly clip an older version marked done before its metadata is repaired from
   the archive, or queued again if its outputs are incomplete.
 - A helper's copies are tried `MAX_DELIVERY_ATTEMPTS` times (default 5), then listed as unsent.
@@ -294,7 +305,7 @@ The cookie file is optional and only used when `COOKIES` names it. There is no d
 
 ### The data key in each new metadata file
 
-Each new `out/<id>.meta.json` (`meta_version` 2) carries the key from the 2027-2028 plan:
+Each new `out/<id>.meta.json` (`meta_version` 3) carries the key from the 2027-2028 plan:
 `session_year` (the odd year the two-year Legislature started: Dec 31, 2026 is 2025; Jan 6, 2027
 and Dec 31, 2028 are 2027), `event_date` (New York date), `calendar_year` (the year of that date;
 never called bare `year`), `chamber` (`senate`, `assembly`, or `joint` for a joint legislative
@@ -302,7 +313,9 @@ hearing), `kind` (`floor`, `committee`, `hearing`, `event`), `source_id` (`yt:<i
 `granicus:<clip>`) and `term_year` (1 or 2). An unknown date gives null year fields, never a
 guess. `datakey.py` takes the years from the shared session clock,
 `pipeline/common/session_clock.py` (#197): copy `session_clock.py` next to `datakey.py` on each
-machine, or the batch stops at once. Older metadata files are not rewritten.
+machine, or the batch stops at once. Older metadata files are upgraded to version 3 at the next start:
+their known values are kept, old bare fields move under `legacy`, and a date that was only a guess is no
+longer given as the date.
 
 ## Machine transcripts: the export (#199)
 
@@ -412,7 +425,7 @@ importer on the Python export; without `npm ci` it fails, `ALLOW_MISSING_TOOLS=1
 
 ## Tests and the rehearsal (offline)
 
-    python3 -m unittest discover -s pipeline/audio -p 'test_*.py'     # every test, about 10 s
+    python3 -m unittest discover -s pipeline/audio -p 'test_*.py'     # every test, about 90 s
     python3 pipeline/audio/rehearse.py                                # the scheduler rehearsal alone
 
 `testkit.py` gives each test a scratch "home" with both folders, recording stubs first on `PATH`
@@ -422,7 +435,8 @@ Inside `scratch.guard()` any write outside the scratch folder, any network conne
 real network tool raises an error. That guard covers only the test's own Python process, so every
 real wrapper a test runs (`nightly.sh`, `download.py`, ...) runs inside the macOS sandbox
 (`sandbox-exec`): it cannot write outside the scratch folder or open a network connection,
-whatever it is configured to do. The tests inject the failures the nightly job has to survive:
+whatever it is configured to do. Without that sandbox (not macOS, so CI too) those tests are skipped
+with the reason, never run in the open, and `rehearse.py` refuses to start. The tests inject the failures the nightly job has to survive:
 a partial listing, a bot check, low disk, an unreadable folder, a failed transfer, an interruption
 between steps, and two starts at once.
 

@@ -26,6 +26,7 @@ pipeline/audio/nightly.sh
 pipeline/audio/pieces.py
 pipeline/audio/preflight.py
 pipeline/audio/run_all.py
+pipeline/audio/second_look.sh
 pipeline/audio/shared_state.py
 pipeline/audio/titles.py
 pipeline/audio/transcribe.sh

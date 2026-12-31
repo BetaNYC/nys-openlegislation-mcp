@@ -38,6 +38,10 @@ class FakeSteps:
         o = lambda ext: os.path.join(self.out, f"{vid}{ext}")
         if step == "asr":
             json.dump({"id": vid, "words": []}, open(o(".asr.json"), "w"))
+        if step in ("asr", "sound"):
+            os.makedirs(os.path.join(self.out, "..", "work", f"{vid}.pieces"), exist_ok=True)
+            for f in (f"{vid}.wav", f"{vid}.wav.json", f"{vid}.pieces/current.wav", f"{vid}.pieces/0001.json"):
+                open(os.path.join(self.out, "..", "work", f), "w").write("fixture")
         elif step == "embed":
             open(o(".titanetsent.emb.npy"), "wb").write(npy())
             json.dump(real_seg(vid), open(o(".titanetsent.seg.json"), "w"))
@@ -78,6 +82,27 @@ class Batch(unittest.TestCase):
         with self.s.guard():
             self.start()
             self.assertEqual(self.ids(), ["a"])
+
+    def test_converted_sound_is_cleared_only_when_the_video_is_finished(self):
+        self.s.add_video(2027, "-a", "Senate Session 01/06/2027")
+        work, o = os.path.join(self.s.diar, "work"), os.path.join(self.out, "-a.titanetsent.emb.npy")
+        kept = lambda: sorted(f for _, _, fs in os.walk(work) for f in fs)
+        with self.s.guard():
+            self.start(fail=["name"])
+            run_all.main()
+            self.assertEqual(kept(), ["-a.wav", "-a.wav.json", "0001.json", "current.wav"])   # still needed
+            self.start()
+            run_all.TRIED.clear()
+            run_all.main()
+            self.assertEqual(kept(), ["0001.json"])
+            self.assertTrue(run_all.audio_file("2027", "-a"))                                 # the original stays
+            os.truncate(o, 6)                              # its voiceprints broke later: the sound is made again,
+            os.replace(o.replace("titanetsent.emb.npy", "manifest.json"), o + ".aside")
+            run_all.SH = shared_state.Shared("", os.path.join(self.out, "done2"), self.logs.append, me="test")
+            self.steps.calls.clear()
+            run_all.main()                                 # and the words are not
+        self.assertEqual([s for v, s in self.steps.calls if s in ("asr", "sound", "embed")], ["sound", "embed"])
+        self.assertEqual(kept(), ["0001.json"])
 
     def test_every_year_folder_on_the_main_machine(self):
         for y in (2025, 2026, 2027, 2028):

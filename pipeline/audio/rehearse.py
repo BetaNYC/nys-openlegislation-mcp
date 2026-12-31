@@ -56,6 +56,8 @@ args = [a for a in sys.argv[1:] if not a.startswith("--")]
 vid = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else (args[0] if args else "")
 out = lambda ext: os.path.join("out", vid + ext)
 if step == "asr.py":
+    os.makedirs("work", exist_ok=True)
+    open(os.path.join("work", vid + ".wav"), "w").write("rehearsal stub")
     json.dump({"id": vid, "model": "rehearsal-stub", "words": [{"s": 0.5, "e": 2.25, "w": "Fixture words.", "p": 1}]},
               open(out(".asr.json"), "w"))
 elif step == "embed_sentences.py":

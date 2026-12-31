@@ -574,6 +574,8 @@ system ran out of memory.
 
 - `work/<id>.wav.json` says which sound file a converted WAV came from (by content). Another file under
   the same id is converted and transcribed anew. A WAV with no such record is converted again: that takes seconds, and gives the same bytes, so saved pieces still count.
+- The converted WAV is only for the steps to read, about 115 MB an hour. `run_all.py` removes it when the video is finished, and makes it
+  again if a step needs it. The original sound file is never touched.
 - `asr.json` names its sound file (`source_sha256`; a file of the same size and time is taken as the same one, not read again); the voiceprints and the named turns name the
   `asr.json` they were made from (`asr_sha256`), and `.seg.json` the `.npy` written with it. The batch
   uses a step's output again only while these fit. An unfinished video whose sound file was replaced is

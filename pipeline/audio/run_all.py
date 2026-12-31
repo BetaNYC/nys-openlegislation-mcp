@@ -887,6 +887,30 @@ def mark_failed(vid):
 
 
 # --- one video ------------------------------------------------------------------------------------
+def words_and_voices(vid, year, src, *more):
+    """The words, then the voiceprints: each only if it is not whole yet."""
+    asr = [PY, "asr.py", vid, year, "--src", src, *more]
+    if (not words_ok(vid) or vid in REPLACED) and not run(asr, vid, "asr"):
+        return False
+    if emb_ok(vid):
+        return True
+    # clear_sound() took the converted sound of a video that was finished once: make it again
+    if not os.path.exists(f"{H}/work/{vid}.wav") and not run(asr + ["--convert-only"], vid, "sound"):
+        return False
+    return run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed")
+
+
+def clear_sound(vid):
+    """A finished video needs its converted sound no more (about 115 MB an hour). It is made again from the
+    original, with the same bytes, whenever a step needs it. The original and the saved pieces stay."""
+    v = glob.escape(vid)
+    for f in glob.glob(f"{H}/work/{v}.wav") + glob.glob(f"{H}/work/{v}.wav.json") + glob.glob(f"{H}/work/{v}.pieces/*.wav"):
+        try:
+            os.remove(f)
+        except OSError as e:
+            log(f"WARN {vid}: its converted sound stays: {e}")
+
+
 def process(pick):
     kind, year, date, vid, title = pick
     t0 = time.time()
@@ -898,11 +922,7 @@ def process(pick):
     if assembly.is_assembly(vid):
         c = ASM[vid]
         hours = c["hours"]
-        ok = (
-            (words_ok(vid) and not replaced
-             or run([PY, "asr.py", vid, year, "--src", c["audio"], "--chamber", "assembly"], vid, "asr"))
-            and run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed")
-        )
+        ok = words_and_voices(vid, year, c["audio"], "--chamber", "assembly")
         note = " (assembly)"
     else:
         hours = video_meta(year, vid)[3]
@@ -912,8 +932,7 @@ def process(pick):
         if used_steno:
             args += ["--steno", steno]
         ok = (
-            (words_ok(vid) and not replaced or run([PY, "asr.py", vid, year, "--src", audio_file(year, vid) or ""], vid, "asr"))
-            and (emb_ok(vid) or run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed"))
+            words_and_voices(vid, year, audio_file(year, vid) or "")
             # "--" before the id: YouTube ids can start with "-", which argparse reads as an option
             and run([PY] + args + ["--", vid], vid, "name")
         )
@@ -930,6 +949,8 @@ def process(pick):
         mark_failed(vid)
     elif result == "ok" and os.path.exists(out(vid, ".failed")):
         os.replace(out(vid, ".failed"), out(vid, ".failed.tmp"))      # its tries are over: a later redo starts afresh
+    if result not in ("failed", "toobig"):
+        clear_sound(vid)
     mins = round((time.time() - t0) / 60, 1)
     record(vid, hours, mins, result)
     log(f"{result} {vid} {mins} min{note}")

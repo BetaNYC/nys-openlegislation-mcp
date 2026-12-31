@@ -96,6 +96,8 @@ def main(argv):
     for a in it:
         if a in ("--src", "--chamber"):
             opts[a[2:]] = next(it)
+        elif a == "--convert-only":                 # make work/<id>.wav again for a later step, no words
+            opts[a[2:]] = True
         else:
             args.append(a)
     if not args:
@@ -114,8 +116,6 @@ def main(argv):
         from assembly import PROMPT
     else:
         PROMPT = SENATE_PROMPT
-    import mlx_whisper
-    clear_gpu_cache = limit_gpu_cache()
     wav = f"{diar}/work/{vid}.wav"
     out = f"{diar}/out/{vid}.asr.json"
     source = {}
@@ -126,6 +126,10 @@ def main(argv):
         if not wav_made_from(wav, source):
             convert(src, wav, source)
         source["source_seconds"] = round(pieces.wav_seconds(wav), 1)
+    if "convert-only" in opts:
+        return
+    import mlx_whisper
+    clear_gpu_cache = limit_gpu_cache()
 
     def whisper_words(path):
         try:

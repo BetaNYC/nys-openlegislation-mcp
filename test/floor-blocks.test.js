@@ -196,6 +196,11 @@ test("a bill never takes the vote of the next one, read under another label or a
   [["S747", "voted", undefined], ["A1020", "voted", "passed, Ayes 61"]]);
 });
 
+test("a count in capitals is read like any other", () => {
+  assert.deepEqual(seen(page("THE SECRETARY: Calendar Number 649, Senate Print 8272, by Senator Stec, an act to amend the Executive Law.", VOTE("AYES, 60."))),
+    [["S8272", "voted", "passed, Ayes 60"]]);
+});
+
 test("a later vote in the block is not the bill's: a nomination after it, or anything after an earlier vote is reconsidered", () => {
   // 2026-04-27, 3759: S2022 passed 59-0; a nomination, 38-21, came later that day.
   assert.deepEqual(seen(page("THE SECRETARY: Calendar Number 709, Senate Print 2022, by Senator Cooney, an act to amend the Social Services Law.", VOTE("Ayes, 59."),

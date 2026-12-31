@@ -163,8 +163,8 @@ function statusOf(body: string): BlockStatus {
 function tallyIn(body: string, from: number): { tally: string; end: number } | undefined {
   LABEL.lastIndex = from;
   const turn = body.slice(from, LABEL.exec(body)?.index ?? body.length);
-  const twice = [...turn.matchAll(new RegExp(AYES_TWICE, "g"))].at(-1);
-  const t = [...turn.matchAll(new RegExp(TALLY, "g")), ...turn.matchAll(/Ayes,\s*(\d+)\.(?!\s*Nays)/g)].sort((x, y) => x.index - y.index).at(-1);
+  const twice = [...turn.matchAll(new RegExp(AYES_TWICE, "gi"))].at(-1);
+  const t = [...turn.matchAll(new RegExp(TALLY, "gi")), ...turn.matchAll(/Ayes,\s*(\d+)\.(?!\s*Nays)/gi)].sort((x, y) => x.index - y.index).at(-1);
   // Unless it closes with a full count: "Ayes, 61. Ayes, 60. Nays, 1." is 60 to 1.
   if (t && t[2] === undefined && twice && t.index > twice.index && t.index < twice.index + twice[0].length) {
     return { tally: `Ayes ${twice[1]}, Ayes ${twice[2]} (as printed; the second is likely the nays)`, end: from + twice.index + twice[0].length };
@@ -180,7 +180,9 @@ function resultOf(body: string): { result: string; end: number } | undefined {
   const [t] = [TALLY.exec(body), AYES_TWICE.exec(body), AYES_ONLY.exec(body)].filter((m) => m !== null).sort((x, y) => x.index - y.index);
   const announced = ANNOUNCED.exec(body);
   if (!t || (announced && t.index > announced.index)) return undefined;
-  let found = tallyIn(body, t.index)!;
+  const first = tallyIn(body, t.index);
+  if (!first) return undefined;
+  let found = first;
   let outcome: string | null = null; // the chair does not always repeat it after a correction
   for (;;) {
     const o = OUTCOME.exec(body.slice(found.end, found.end + 300));

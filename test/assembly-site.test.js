@@ -429,6 +429,7 @@ test("get_legislature_schedule: Senate committee meetings, and the agendas it ha
   db3.exec("DELETE FROM sync_state");
   try {
     const half = await senateOnly();
+    assert.match(text(await call("get_legislature_schedule", { date: "2026-03-02", days: 7 })), /Verify critical information at legislation\.nysenate\.gov/);
     assert.equal(half.items.filter((i) => i.kind === "senate_committee_meeting").length, 3);
     assert.match(half.betanyc.note, /^INCOMPLETE: this copy has no nyassembly\.gov data/);
     // The site's rows are still in this copy, without their dates: none is shown.

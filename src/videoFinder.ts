@@ -337,7 +337,7 @@ export type BillVideoAnswer = {
   /** BetaNYC's machine transcripts that name the bill by any of its numbers; null when the copy has none. */
   machine: MachineMentions | null;
   notes: string[];
-  sources: { live: boolean; localCopy: boolean; localTypes: LocalType[]; assemblySite: string | null; assemblyTranscripts: string | null; youtube: boolean; assemblyIndex: boolean; /** Senate links timed from machine transcripts. */ machineTimes: boolean };
+  sources: { live: boolean; localCopy: boolean; localTypes: LocalType[]; assemblySite: string | null; assemblyTranscripts: string | null; youtube: boolean; assemblyIndex: boolean; /** Senate links that came with the machine transcripts, timed or not. */ machineTimes: boolean };
 };
 
 type Obj = Record<string, any>;
@@ -634,7 +634,8 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
     if (found) e.video.push(found.video);
   }
   if (ev.all().some((e) => e.kind === "committee_meeting" && e.chamber === "senate" && e.video.length)) notes.push(COMMITTEE_TIMES_NOTE);
-  const machineTimes = ev.all().some((e) => e.chamber === "senate" && (e.video.some((v) => v.starts_at) || e.moments?.some((m) => m.video)));
+  // So far a Senate event's video can only have come from the machine transcripts' recordings.
+  const machineTimes = ev.all().some((e) => e.chamber === "senate" && (e.video.length > 0 || e.moments?.some((m) => m.video)));
 
   // 6. The Assembly: votes from the copy of its bill pages, agendas, floor transcripts and video.
   const { from, to } = sessionWindow(session);

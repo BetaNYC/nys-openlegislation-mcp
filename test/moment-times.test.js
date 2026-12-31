@@ -268,12 +268,12 @@ test("ends_at: never the vote of another bill read in between, nor a count that 
   assert.equal(end(other, [114, 119, "Read the last section. Call the roll. Announce the results. The bill is passed."]), undefined, "another reading");
 });
 
-test("no note on timed moments, and no source line for them, when no moment has a time", { skip }, async () => {
+test("no note on timed moments when no moment has a time, and the untimed link still names its source", { skip }, async () => {
   const { p, text } = await find("S78");
+  assert.match(text, /Machine transcripts: made by BetaNYC/, "the untimed link still names where it came from");
   const day = p.events.find((e) => e.date === "2026-03-03");
   assert.ok(day.moments.length && day.video.length && !day.moments.some((m) => m.video), JSON.stringify(day));
   assert.doesNotMatch(p.notes.join(" "), /moments\.video opens/);
-  assert.doesNotMatch(text, /^Machine transcripts: made by BetaNYC/m);
 });
 
 // ── Last review round ─────────────────────────────────────────────────────────

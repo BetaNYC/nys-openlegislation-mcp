@@ -370,7 +370,7 @@ async function legislatureSchedule(date: string | undefined, days: number | unde
     sourceName: "Open Legislation API (Senate committee meetings)", publisher: "New York State Senate", sourceUrl: VERIFY_AT,
     kind: "snapshot", asOf: agendas.asOf, changedByBetanyc: localChanges(null, ["schedule"]),
   }).text;
-  if (!hasSite) return respond(payload, { local: true, footer: () => [senateLine] }, page);
+  if (!hasSite) return respond(payload, { local: true, footer: () => [senateLine, agendas.note, CAVEAT] }, page);
   return siteAnswer(payload, oldest(dates.filter((d, i) => d && parts[i] !== "committee-hearings")), page, undefined, undefined, senateLine ? [senateLine] : []);
 }
 

@@ -40,7 +40,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { closeSync, createReadStream, existsSync, lstatSync, openSync, readFileSync, readSync, renameSync, symlinkSync, unlinkSync } from "node:fs";
+import { createReadStream, existsSync, lstatSync, readFileSync, renameSync, symlinkSync, unlinkSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { isMain } from "./is-main.js";
 
@@ -369,6 +369,24 @@ export async function sqliteCheck(path, pragma = "quick_check") {
   }
 }
 
+/** Why a file cannot be served as the corpus, or null: a whole SQLite database (quick_check) that
+ * holds bills and the sync_state every corpus has. Opened read-only. */
+export async function notACorpus(path) {
+  try {
+    if (!lstatSync(path).isFile()) return "not a file";
+    const problems = await sqliteCheck(path);
+    if (problems.length) return `quick_check: ${problems[0]}`;
+    const db = await openDb(path);
+    try {
+      return db.prepare("SELECT 1 FROM bills LIMIT 1").get() && db.prepare("SELECT 1 FROM sync_state LIMIT 1").get() ? null : "no bills or no sync_state";
+    } finally {
+      db.close();
+    }
+  } catch (err) {
+    return err.message;
+  }
+}
+
 /**
  * Point `link` at `target` atomically: make the symlink under a temporary name in the same
  * folder, then rename(2) it over `link`. Readers see the old file or the new one, never neither.
@@ -441,31 +459,14 @@ async function main(argv) {
       return problems.length ? 1 : 0;
     }
     case "swap": {
-      // The target must be a plain file name (no folder part) of a regular SQLite database beside
-      // the link, not the link itself, another link, a folder or a manifest: anything else leaves
-      // corpus.db dangling or looping, with no copy to serve. The name checked is the name installed.
+      // The target must be the plain file name of a corpus beside the link, not the link itself
+      // (in any case: Corpus.db is corpus.db on some disks), another link, a folder or a manifest:
+      // anything else leaves corpus.db with no copy to serve. The name checked is the name installed.
       const [link, name] = pos;
-      const plain = typeof name === "string" && /^[A-Za-z0-9._-]+\.db$/.test(name) && name !== basename(link ?? "");
-      const target = plain ? join(dirname(link), name) : null;
-      let database = false;
-      if (target) {
-        try {
-          if (lstatSync(target).isFile()) {
-            const head = Buffer.alloc(16);
-            const fd = openSync(target, "r");
-            try {
-              readSync(fd, head, 0, 16, 0);
-            } finally {
-              closeSync(fd);
-            }
-            database = head.toString("latin1") === "SQLite format 3\0";
-          }
-        } catch {
-          database = false;
-        }
-      }
-      if (!link || !database) {
-        console.error(`corpus-release: swap: ${name} is not a corpus database beside ${link}; nothing changed`);
+      const plain = link && /^[A-Za-z0-9._-]+\.db$/.test(name ?? "") && name.toLowerCase() !== basename(link).toLowerCase();
+      const why = plain ? await notACorpus(join(dirname(link), name)) : "not the plain name of another .db file";
+      if (why) {
+        console.error(`corpus-release: swap: ${name} is not a corpus database beside ${link} (${why}); nothing changed`);
         return 1;
       }
       swapSymlink(link, name);

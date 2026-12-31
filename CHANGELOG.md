@@ -25,8 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **A rollback can no longer point the live copy at the wrong file.** `corpus-release.js swap` took any file beside
-  `corpus.db`, such as the manifest, and then no question could be answered. It now takes only the plain name of a
-  SQLite database. The README gives the right file name, `<build_id>.db`.
+  `corpus.db`, such as the manifest, and then no question could be answered. It now opens the
+  file first, and takes only a whole corpus. The README gives the right file name, `<build_id>.db`.
 - **The January rollover rehearsal fails when a night job fails.** It passed as long as the downloader and the batch
   ended, whatever their result. Each night must now say "finished", the morning export must be clean, and the
   rehearsal asks the server itself for the first session day's machine transcript (#209). In the

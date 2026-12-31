@@ -323,7 +323,7 @@ test("get_law_tree with location_id opens one document; depth picks the levels",
   const cut = json(r).betanyc.cut;
   assert.match(cut.note, /^This answer was [\d,]+ bytes, more than the 25,000 bytes .*Call get_law_tree with a location_id from this answer, or a smaller depth\.$/s);
   assert.ok(cut.lists.length > 0);
-  assert.match(text(r), /\n---\nBetaNYC modified this data/, "the source lines are kept");
+  assert.match(text(r), /\n---\nBetaNYC cut this answer to fit: [^\n]+\nBetaNYC modified this data/, "the source lines are kept, after the cut is said (#52)");
 });
 
 test("get_law_tree gives slim documents when every field does not fit, and says so", { skip }, async () => {
@@ -353,7 +353,7 @@ test("capAnswer cuts an answer over the budget, keeps its source lines, and says
   assert.match(cut.note, /The whole calendar is at https:\/\/legislation\.nysenate\.gov\/\.$/);
   assert.equal(cut.texts_shortened, 1);
   assert.match(json(r).items[0].a, /x…$/);
-  assert.match(text(r), /\n\n---\nSource line\nCaveat$/);
+  assert.match(text(r), /\n\n---\nBetaNYC cut this answer to fit: its data says what was left out\.\nSource line\nCaveat$/);
 });
 
 test("capAnswer passes on errors and answers under the budget unchanged", () => {

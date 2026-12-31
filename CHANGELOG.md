@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bill, law section or Assembly committee now say `Link to this record:` with that record's own page, above the
   source line, and a list says to use each result's own `url`. `get_bill_votes` gains `url`. Bills answered from
   the local copy had no `url` at all in `get_bill`, `search_bills` and `list_bills`; they have it now.
+- **Each answer names only what BetaNYC did to that answer** (#52). The source line listed every change BetaNYC may
+  make to any answer, so a law section spoke of vote lists. It now says only what applies, such as "links to
+  nysenate.gov". `about_data` keeps the full list, and an answer cut to fit says so in its last lines too.
+- **The `\n` markers in law text are said to be the Senate's own** (#51): in `get_law_section`'s description, and in
+  `betanyc.note` when the text shown has any. The text itself is unchanged.
 
 ### Added
 

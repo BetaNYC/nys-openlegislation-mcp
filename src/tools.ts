@@ -338,7 +338,8 @@ const DOMAIN_TOOLS: Tool[] = [
       "Get the text of a specific section within an NYS law body. " +
       "Use get_law_tree to find the location ID for the section you need. " +
       "The record's nysenate_url is a verified citation link for SECTION and ARTICLE " +
-      "documents and null for other types: cite it when present, never build one by hand.",
+      "documents and null for other types: cite it when present, never build one by hand. " +
+      "The \\n markers in the text are the Senate's own line breaks, passed on as sent.",
     inputSchema: {
       additionalProperties: false,
       type: "object",

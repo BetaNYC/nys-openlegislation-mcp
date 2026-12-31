@@ -686,6 +686,9 @@ function longest(v: unknown, what: "array" | "string"): number {
   return 0;
 }
 
+/** The footer line of an answer the backstop cut. */
+export const CUT_LINE = "BetaNYC cut this answer to fit: its data says what was left out.";
+
 /** At most this many cut lists are named in betanyc.cut.lists; the rest are counted. */
 const CUT_LISTS_NAMED = 12;
 
@@ -704,7 +707,8 @@ export function capAnswer(name: string, result: CallToolResult): CallToolResult 
   if (total <= ANSWER_BUDGET) return result;
   const at = text.indexOf(FOOTER_SEP);
   const body = at >= 0 ? text.slice(0, at) : text;
-  const footer = at >= 0 ? text.slice(at) : "";
+  // The source line was written before this cut, so the cut is said beside it (#52).
+  const footer = at >= 0 ? `${FOOTER_SEP}${CUT_LINE}\n${text.slice(at + FOOTER_SEP.length)}` : "";
   const how = NARROW[name] ?? NARROW_DEFAULT;
   let parsed: unknown = null;
   try {

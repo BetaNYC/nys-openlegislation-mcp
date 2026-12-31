@@ -242,7 +242,7 @@ test("capAnswer keeps the JSON whole: lists cut to fit, each named with shown an
   assert.ok(out.items.length > 50 && out.items.length < 400);
   assert.deepEqual(out.betanyc.cut.lists, [{ path: "items", shown: out.items.length, total: 400 }]);
   assert.match(out.betanyc.cut.note, /the JSON is complete, but what is listed under lists was left out/);
-  assert.match(text(r), /\n\n---\nSource line$/);
+  assert.match(text(r), /\n\n---\nBetaNYC cut this answer to fit: [^\n]+\nSource line$/);
 });
 
 // ── Members ──────────────────────────────────────────────────────────────────────

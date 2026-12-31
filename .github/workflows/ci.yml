@@ -20,7 +20,8 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    # stack/**: a pull request stacked on another one is tested too, before it reaches main.
+    branches: [main, "stack/**"]
     paths:
       - "**/*.ts"
       - "**/*.js"

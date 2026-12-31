@@ -962,7 +962,11 @@ def redo(vid):
         src, hours = clip["audio"], clip["hours"]
     elif year:
         src, hours = audio_file(year, vid), video_meta(year, vid)[3]
-    if SEND_TO:
+    if not vid.strip():
+        why = "no id given"
+    elif not clip and folders.problem(["SENATE_AUDIO_ROOT"], env=ENV):
+        why = folders.problem(["SENATE_AUDIO_ROOT"], env=ENV)
+    elif SEND_TO:
         why = "this is a helper; run it on the main machine"
     elif not os.path.exists(out(vid, ".asr.json")):
         why = "it has no words here; the next batch does it anyway"
@@ -986,8 +990,8 @@ def redo(vid):
     for f in [f for f in first if os.path.exists(f)] + [f for f in bundle_files(vid) if f not in stays]:
         os.replace(f, os.path.join(aside, os.path.basename(f)))
     old, new = read_json(out(vid, ".meta.json")), fresh_meta(vid)
-    if old and new:
-        write_json_atomic(out(vid, ".meta.json"), merge_meta({k: v for k, v in old.items() if k != "hours"}, new))
+    if new:
+        write_json_atomic(out(vid, ".meta.json"), merge_meta({k: v for k, v in (old or {}).items() if k != "hours"}, new))
     os.replace(out(vid, ".asr.json"), os.path.join(aside, f"{vid}.asr.json"))
     log(f"redo {vid}: its files are in {aside}; the next batch does it again")
     return 0
@@ -1011,7 +1015,7 @@ def main(again=None):
             log("another batch is already running on this machine (run_all.lock); exiting")
             return BUSY
         try:
-            return redo(again) if again else _main()
+            return _main() if again is None else redo(again)
         finally:
             fcntl.flock(lockf, fcntl.LOCK_UN)
 

@@ -858,6 +858,16 @@ class Batch(unittest.TestCase):
             self.assertEqual(run_all.main(), 0)
             self.assertEqual(json.load(open(os.path.join(self.out, "a.meta.json")))["hours"], 2.0)
 
+    def test_a_redo_without_metadata_is_still_done_again(self):
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027", hours=2)
+        with self.s.guard():
+            self.start()
+            self.assertEqual(run_all.main(), 0)
+            os.replace(os.path.join(self.out, "a.meta.json"), os.path.join(self.s.root, "a.meta.json"))
+            self.assertEqual(run_all.main("a"), 0)
+            self.assertEqual(run_all.main(), 0)
+            self.assertTrue(os.path.exists(os.path.join(self.out, "a.asr.json")))
+
     def test_a_redo_the_batch_would_leave_out_moves_nothing(self):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027", hours=2)
         sound = os.path.join(self.s.audio, "2027", "a.m4a")
@@ -886,6 +896,8 @@ class Batch(unittest.TestCase):
             self.assertEqual(run_all.main(), 0)
             before = sorted(os.listdir(self.out))
             self.assertEqual(run_all.main("nobody"), 1)
+            self.assertEqual(run_all.main(""), 1)             # an unset $ID must not start the whole batch
+            self.assertEqual(run_all.main(" "), 1)
             os.replace(os.path.join(self.s.audio, "2027", "a.m4a"), os.path.join(self.s.root, "a.m4a"))
             self.assertEqual(run_all.main("a"), 1)            # no sound file
             with open(os.path.join(d, "captions.vtt"), "w") as f:

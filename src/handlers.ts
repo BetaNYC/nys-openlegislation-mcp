@@ -112,6 +112,7 @@ import {
   localGetCommittee,
   localListAgendas,
   localGetAgenda,
+  localSenateMeetings,
   localListCalendars,
   localGetCalendar,
   localListFloorTranscripts,
@@ -299,24 +300,28 @@ function addDays(iso: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-const KIND_ORDER = ["public_hearing", "assembly_committee_agenda", "assembly_floor_calendar"];
+const KIND_ORDER = ["public_hearing", "senate_committee_meeting", "assembly_committee_agenda", "assembly_floor_calendar"];
 
 /** get_legislature_schedule (#99, #100). */
 async function legislatureSchedule(date: string | undefined, days: number | undefined, page: Page): Promise<CallToolResult> {
-  if (!(await hasScheduleData())) {
+  const from = date ?? nyToday();
+  const to = addDays(from, (days ?? 14) - 1);
+  const senate = await localSenateMeetings(from, to);
+  const hasSite = await hasScheduleData();
+  if (!hasSite && !senate) {
     return toolError(
       "This server's local copy has no nyassembly.gov data (session days, hearings, Assembly agendas and floor " +
         "calendars). It is built by scripts/fetch-assembly-site.js (see the README); BetaNYC's hosted server has it."
     );
   }
-  const from = date ?? nyToday();
-  const to = addDays(from, (days ?? 14) - 1);
-  const years = (await sessionDays()) ?? new Map<number, string[]>();
+  const years = (hasSite && (await sessionDays())) || new Map<number, string[]>();
   const inRange = [...years.values()].flat().filter((d) => d >= from && d <= to);
   const all: ScheduleItem[] = [
-    ...((await siteHearings(from, to)) ?? []),
-    ...((await siteAgendas(from, to)) ?? []),
-    ...((await siteFloorCalendars(from, to)) ?? []),
+    ...(senate?.items ?? []),
+    // A half-read site has rows but no dates to give for them: leave them out, as the note says.
+    ...((hasSite && (await siteHearings(from, to))) || []),
+    ...((hasSite && (await siteAgendas(from, to))) || []),
+    ...((hasSite && (await siteFloorCalendars(from, to))) || []),
   ].sort((a, b) => String(a.date).localeCompare(String(b.date)) || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
   const items = all.slice(page.offset, page.offset + page.limit);
   const known = [...years.keys()].sort();
@@ -333,17 +338,30 @@ async function legislatureSchedule(date: string | undefined, days: number | unde
     total: all.length,
     betanyc: {
       note:
+        (hasSite ? "" : "INCOMPLETE: this copy has no nyassembly.gov data, so session days, hearings, and the Assembly's agendas and floor calendars are not listed. ") +
+        (senate ? "" : "INCOMPLETE: this copy has no Senate agendas, so Senate committee meetings are not listed. ") +
         "sessionDays are the scheduled session days on the Legislature's joint session calendar " +
         "(nyassembly.gov/leg/calendar/) that fall in the range; inSession (for a single day) is null when BetaNYC has no " +
         `session calendar for that year (it has ${known.length ? known.join(", ") : "none"}). Public hearings come from the ` +
         "Legislature's joint hearing calendar (Senate hearings appear only when listed there) and Assembly committees' " +
         "hearings pages; the Open Legislation API has a hearing only once its transcript is out (list_hearing_transcripts). " +
+        "Senate committee meetings come from the Senate's agendas, one entry per notice; get_agenda has their bills. A newer " +
+        "notice (newerNotices) can add a meeting, or move or postpone this one: its notes say which. Times are New York time; time is null when " +
+        "the agenda gives none (often \"off the floor\"). " +
+        (senate?.summaries.length ? `Not listed: the meetings in Senate agendas ${senate.summaries.join(", ")}, which get_agenda has. ` : "") +
+        "A committee or hearing not here may not be posted yet. " +
         "Assembly committee agendas and floor calendars are the ones BetaNYC read while the site posted them; for the " +
-        "Senate's, use list_agendas and list_calendars. A floor calendar lists its bills' print numbers; get_bill has each bill.",
+        "Senate's floor calendars, use list_calendars. A floor calendar lists its bills' print numbers; get_bill has each bill.",
       read: Object.fromEntries(parts.map((p, i) => [p, dates[i]])),
     },
   });
-  return siteAnswer(payload, oldest(dates.filter((d, i) => d && parts[i] !== "committee-hearings")), page);
+  const agendas = await corpusDateFor("agendas");
+  const senateLine = senate && provenance({
+    sourceName: "Open Legislation API (Senate committee meetings)", publisher: "New York State Senate", sourceUrl: VERIFY_AT,
+    kind: "snapshot", asOf: agendas.asOf, changedByBetanyc: LOCAL_CHANGES,
+  }).text;
+  if (!hasSite) return respond(payload, { local: true, footer: [senateLine] }, page);
+  return siteAnswer(payload, oldest(dates.filter((d, i) => d && parts[i] !== "committee-hearings")), page, undefined, undefined, senateLine ? [senateLine] : []);
 }
 
 /** How a search_bills term was sent to the Senate's search when it was changed (#77). */
@@ -518,9 +536,9 @@ export async function answer(payload: unknown, from: "live" | CorpusDate, page?:
 
 /** An answer from BetaNYC's copy of nyassembly.gov (#98, #99, #100): the same shape as answer(),
  * with nyassembly.gov as the source, the date that part of the site was read, and its own caveat. */
-export async function siteAnswer(payload: unknown, asOf: string | null, page?: Page, order?: string, emptyHint?: string | null): Promise<CallToolResult> {
+export async function siteAnswer(payload: unknown, asOf: string | null, page?: Page, order?: string, emptyHint?: string | null, moreSources: string[] = []): Promise<CallToolResult> {
   const p = provenance({ ...ASSEMBLY_SITE_SOURCE, kind: "snapshot", asOf: asOf ?? undefined, changedByBetanyc: ASSEMBLY_SITE_CHANGES });
-  return respond(payload, { local: true, footer: [p.text, ASSEMBLY_SITE_CAVEAT] }, page, order, emptyHint);
+  return respond(payload, { local: true, footer: [p.text, ...moreSources, ASSEMBLY_SITE_CAVEAT] }, page, order, emptyHint);
 }
 
 /** The line that links the record itself. The source line below it links the dataset's home page, and an

@@ -105,7 +105,7 @@ export async function getCommittee(
 export type MeetingRow = CommitteeMeeting & { earlierAddenda?: Array<{ addendum: string; meeting: CommitteeMeeting["meeting"] }> };
 
 /** Addendum order: "" (the agenda itself), then A, B, ... Z, AA. */
-const addendumRank = (a: string | undefined) => [String(a ?? "").length, String(a ?? "")] as const;
+export const addendumRank = (a: string | undefined) => [String(a ?? "").length, String(a ?? "")] as const;
 const laterAddendum = (a: CommitteeMeeting, b: CommitteeMeeting) => {
   const [la, sa] = addendumRank(a.addendum);
   const [lb, sb] = addendumRank(b.addendum);

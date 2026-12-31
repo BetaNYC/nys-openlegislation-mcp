@@ -376,6 +376,77 @@ test("get_legislature_schedule: upcoming public hearings, Assembly agendas and f
   assert.equal(ag.items[0].committee, "Ethics and Guidance");
 });
 
+// BetaNYC/mcp-server#185: the Senate's meetings, from the agendas in the copy.
+test("get_legislature_schedule: Senate committee meetings, and the agendas it has only a summary of", { skip }, async () => {
+  const db = new Database(CORPUS);
+  db.exec("CREATE TABLE IF NOT EXISTS agendas (year INTEGER NOT NULL, agenda_no INTEGER NOT NULL, week_of TEXT, raw_json TEXT, detail_level TEXT, PRIMARY KEY (year, agenda_no))");
+  const bill = (n) => ({ billId: { basePrintNoStr: n } });
+  const addendum = (id, modifiedDateTime, meeting, bills) => ({ addendumId: id, modifiedDateTime, meeting, bills: { items: bills.map(bill) } });
+  const add = db.prepare("INSERT INTO agendas (year, agenda_no, week_of, raw_json) VALUES (?, ?, ?, ?)");
+  add.run(2026, 90, "2026-03-02", JSON.stringify({ id: { number: 90, year: 2026 }, committeeAgendas: { items: [
+    { committeeId: { chamber: "SENATE", name: "Health" }, addenda: { items: [
+      addendum("A", "2026-03-01T10:00:00", { chair: "Chair One", location: "Room 9", meetingDateTime: "2026-03-04T10:30:00", notes: "\nmoved\n" }, ["S1-2025", "S3-2025"]), // the later one, listed first
+      addendum("", "2026-02-26T10:00:00", { chair: "Chair One", location: "Room 1", meetingDateTime: "2026-03-03T09:00:00", notes: "" }, ["S1-2025", "S2-2025"]),
+    ] } },
+    { committeeId: { chamber: "SENATE", name: "Rules" }, addenda: { items: [addendum("", "2026-03-02T10:00:00", { chair: "", location: "332 CAP", meetingDateTime: "2026-03-05T00:00:00", notes: "OFF THE FLOOR" }, [])] } },
+  ] } }));
+  add.run(2026, 91, "2026-03-09", JSON.stringify({ id: { number: 91, year: 2026 }, totalCommittees: 3 }));
+  db.close();
+  const r = await call("get_legislature_schedule", { date: "2026-03-02", days: 7 });
+  const p = json(r);
+  const base = { kind: "senate_committee_meeting", committee: "Health", chair: "Chair One", agendaId: { year: 2026, number: 90 } };
+  assert.deepEqual(p.items, [
+    { ...base, date: "2026-03-03", time: "09:00", place: "Room 1", notes: null, billCount: 2, addendum: null, published: "2026-02-26T10:00:00", newerNotices: [{ addendum: "A", date: "2026-03-04" }] },
+    { ...base, date: "2026-03-04", time: "10:30", place: "Room 9", notes: "moved", billCount: 2, addendum: "A", published: "2026-03-01T10:00:00" },
+    { ...base, date: "2026-03-05", time: null, committee: "Rules", chair: null, place: "332 CAP", notes: "OFF THE FLOOR", billCount: 0, addendum: null, published: "2026-03-02T10:00:00" },
+  ]);
+  assert.match(p.betanyc.note, /move or postpone this one/);
+  // A meeting moved out of the days asked for still says so.
+  assert.deepEqual(json(await call("get_legislature_schedule", { date: "2026-03-03", days: 1 })).items[0].newerNotices, [{ addendum: "A", date: "2026-03-04" }]);
+  assert.doesNotMatch(p.betanyc.note, /Not listed/);
+  assert.match(text(r), /Open Legislation API \(Senate committee meetings\)/);
+  const later = json(await call("get_legislature_schedule", { date: "2026-03-11", days: 1 }));
+  assert.match(later.betanyc.note, /Not listed: the meetings in Senate agendas 2026 no\. 91, which get_agenda has/);
+
+  // Moved weeks later, and the first agenda edited after its addendum: the letter says which is newer.
+  const db2 = new Database(CORPUS);
+  db2.prepare("INSERT INTO agendas (year, agenda_no, week_of, raw_json) VALUES (?, ?, ?, ?)").run(2026, 92, "2026-04-06", JSON.stringify({ committeeAgendas: { items: [
+    { committeeId: { name: "Aging" }, addenda: { items: [
+      addendum("A", "2026-04-03T10:00:00", { meetingDateTime: "2026-05-05T09:00:00", notes: "" }, []),
+      addendum("", "2026-04-08T10:00:00", { meetingDateTime: "2026-04-07T09:00:00", notes: "" }, []),
+    ] } },
+  ] } }));
+  db2.close();
+  const day = async (date) => json(await call("get_legislature_schedule", { date, days: 1 })).items.filter((i) => i.committee === "Aging");
+  assert.deepEqual((await day("2026-04-07"))[0].newerNotices, [{ addendum: "A", date: "2026-05-05" }]);
+  const moved = await day("2026-05-05");
+  assert.equal(moved.length, 1);
+  assert.equal(moved[0].newerNotices, undefined);
+  // Half a copy answers with what it has, and says what is missing.
+  const db3 = new Database(CORPUS);
+  const keys = db3.prepare("SELECT key, value FROM sync_state").all();
+  const senateOnly = async () => json(await call("get_legislature_schedule", { date: "2026-03-02", days: 7 }));
+  db3.exec("DELETE FROM sync_state");
+  try {
+    const half = await senateOnly();
+    assert.equal(half.items.filter((i) => i.kind === "senate_committee_meeting").length, 3);
+    assert.match(half.betanyc.note, /^INCOMPLETE: this copy has no nyassembly\.gov data/);
+    // The site's rows are still in this copy, without their dates: none is shown.
+    const spring = json(await call("get_legislature_schedule", { date: "2026-12-14", days: 31 }));
+    assert.deepEqual([spring.sessionDays, spring.items.filter((i) => i.kind !== "senate_committee_meeting")], [[], []]);
+  } finally {
+    for (const k of keys) db3.prepare("INSERT INTO sync_state (key, value) VALUES (?, ?)").run(k.key, k.value);
+  }
+  const agendaRows = db3.prepare("SELECT year, agenda_no, week_of, raw_json FROM agendas").all();
+  db3.exec("DELETE FROM agendas");
+  try {
+    assert.match((await senateOnly()).betanyc.note, /^INCOMPLETE: this copy has no Senate agendas/);
+  } finally {
+    for (const g of agendaRows) db3.prepare("INSERT INTO agendas (year, agenda_no, week_of, raw_json) VALUES (?, ?, ?, ?)").run(g.year, g.agenda_no, g.week_of, g.raw_json);
+    db3.close();
+  }
+});
+
 test("get_legislature_schedule refuses a date that is not YYYY-MM-DD and more than 31 days", { skip }, async () => {
   for (const args of [{ date: "2027-02-30" }, { date: "January 6" }, { days: 32 }, { days: 0 }, { days: 1.5 }]) {
     await assert.rejects(callTool(null, "get_legislature_schedule", args).then((r) => { if (r.isError) throw new Error(text(r)); return r; }), undefined, JSON.stringify(args));

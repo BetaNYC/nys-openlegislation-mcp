@@ -10,6 +10,7 @@ import { existsSync, realpathSync, statSync } from "fs";
 import { fileURLToPath } from "url";
 import { basename, dirname, join } from "path";
 import { toFts5 } from "./searchTerms.js";
+import { addendumRank } from "./committees.js";
 import { currentSessionYear, sessionYearOf } from "./sessionClock.js";
 import { forSession, memberSummary, midSessionNote, FORMER_MEMBERS_NOTE } from "./members.js";
 import {
@@ -750,6 +751,60 @@ export function localListAgendas(year: number, limit = 50, offset = 0) {
 
 export function localGetAgenda(year: number, agendaNo: number) {
   return oneDetailed("agenda", "agendas", "year=? AND agenda_no=?", year, agendaNo);
+}
+
+/**
+ * Senate committee meetings in [from, to], from the full agendas in the copy: one per notice (the
+ * agenda, or an addendum to it), with the newer notices for that committee. `summaries`: agendas for those weeks the copy has
+ * only a summary of, so their meetings cannot be listed. Null with no copy, or none of the agendas in it.
+ */
+export function localSenateMeetings(from: string, to: string) {
+  return queryCorpus((db) => {
+    if (!db.prepare("SELECT 1 FROM agendas LIMIT 1").get()) return null;
+    // Six months back: an addendum can move a meeting weeks past its agenda's own week.
+    const rows = db.prepare(
+      "SELECT year, agenda_no, raw_json, week_of BETWEEN date(?, '-6 days') AND ? AS this_week FROM agendas WHERE week_of BETWEEN date(?, '-6 months') AND date(?, '+7 days') ORDER BY year, agenda_no"
+    ).all(from, to, from, to) as Array<{ year: number; agenda_no: number; raw_json: string; this_week: number }>;
+    const items: Array<Record<string, unknown> & { date: string; kind: string }> = [];
+    const summaries: string[] = [];
+    for (const r of rows) {
+      const committees = JSON.parse(r.raw_json).committeeAgendas?.items;
+      if (!Array.isArray(committees)) {
+        // A week's meetings are in the seven days from week_of.
+        if (r.this_week) summaries.push(`${r.year} no. ${r.agenda_no}`);
+        continue;
+      }
+      for (const c of committees) {
+        // Rules can meet every day of a week, each day its own addendum; another committee's addendum can
+        // move or postpone the meeting, which only its notes say. So each notice is listed, never merged.
+        const notices = ((c.addenda?.items ?? []) as any[])
+          .map((a) => ({ a, at: String(a.meeting?.meetingDateTime ?? ""), published: String(a.modifiedDateTime ?? ""), rank: addendumRank(a.addendumId) }))
+          // By letter, not by date: the Senate can edit the first agenda after it posts an addendum.
+          .sort((x, y) => x.rank[0] - y.rank[0] || (x.rank[1] < y.rank[1] ? -1 : 1));
+        notices.forEach(({ a, at, published }, i) => {
+          const [date, time] = at.split("T");
+          if (!date || date < from || date > to) return;
+          const notes = String(a.meeting.notes ?? "").trim();
+          const newer = notices.slice(i + 1).map((n) => ({ addendum: n.a.addendumId || null, date: n.at.slice(0, 10) || null }));
+          items.push({
+            kind: "senate_committee_meeting",
+            date,
+            time: !time || time.startsWith("00:00") ? null : time.slice(0, 5), // midnight: the agenda gives no time
+            committee: c.committeeId?.name ?? null,
+            chair: a.meeting.chair || null,
+            place: a.meeting.location || null,
+            notes: notes.length > 600 ? `${notes.slice(0, 600)}… (get_agenda has the rest)` : notes || null,
+            billCount: a.bills?.items?.length ?? 0,
+            agendaId: { year: r.year, number: r.agenda_no },
+            addendum: a.addendumId || null,
+            published: published || null,
+            ...(newer.length ? { newerNotices: newer } : {}),
+          });
+        });
+      }
+    }
+    return { items, summaries };
+  });
 }
 
 // ─── Calendars ────────────────────────────────────────────────────────────────

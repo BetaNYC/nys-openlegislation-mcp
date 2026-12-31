@@ -43,7 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The transcription batch checks that a video is really finished, and says when a night is not.** One good file no
   longer hides missing ones, a saved video without its details file is reported, and a half-finished video marked
   done is repaired. Failed videos and failed name checks are listed the same night, and the batch then ends with its
-  own exit code (7) instead of "all done". Two machines can no longer both take over one video. The pipeline's
+  own exit code (7) instead of "all done". Two machines can no longer both take over one video, and a helper leaves finished videos alone. The pipeline's
   tests now run in CI. In the repository's scripts only, not the package.
 
 ## [4.3.0] - 2026-12-29

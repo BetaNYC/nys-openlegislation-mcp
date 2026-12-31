@@ -551,6 +551,20 @@ class Batch(unittest.TestCase):
             self.assertEqual(self.ids(), ["a"])            # the main machine: a named file and no words
             self.start(SEND_TO="main:out/", SHARED=os.path.join(self.s.root, "nas"))
             self.assertEqual(self.ids(), [])               # a helper: the main machine's copy
+            self.whole("a", ".titanetsent.emb.npy")        # and what a try of its own left behind
+            self.assertEqual(self.ids(), [])
+
+    def test_metadata_alone_is_no_proof_of_another_machine(self):
+        # review round 1: a done mark and only the metadata left were skipped for ever, and not reported
+        root = os.path.join(self.s.root, "archive")
+        self.s.add_clip(root, "sessions", "2027-01-06", 9622)
+        self.s.add_video(2027, "sen", "Senate Session 01/06/2027")
+        with self.s.guard():
+            self.start(ASSEMBLY=root)
+            for vid in ("sen", "asm-9622"):
+                self.whole(vid, ".asr.json", ".titanetsent.emb.npy", ".titanetsent.seg.json", run_all.NAMED)
+                run_all.SH.mark_done(vid)
+            self.assertEqual(sorted(self.ids()), ["asm-9622", "sen"])
 
     def test_an_output_that_goes_bad_is_seen(self):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027")
@@ -563,7 +577,7 @@ class Batch(unittest.TestCase):
 
     def test_archived_without_info_json_is_reported(self):
         # item 3: the batch listed *.info.json files, so this video was in no queue and no report
-        for vid, content in (("gone", None), ("half", '{"id": ')):
+        for vid, content in (("gone", None), ("half", '{"id": '), ("list", "[1]")):
             self.s.add_video(2027, vid, "Senate Session 01/06/2027")
             info = os.path.join(self.s.audio, "2027", f"{vid}.info.json")
             os.replace(info, os.path.join(self.s.root, vid)) if content is None else open(info, "w").write(content)
@@ -571,7 +585,7 @@ class Batch(unittest.TestCase):
             self.start()
             self.assertEqual(run_all.main(), run_all.UNFINISHED)
         u = json.load(open(os.path.join(self.out, "unresolved.json")))
-        self.assertEqual(u["no_info"], ["gone", "half"])
+        self.assertEqual(u["no_info"], ["gone", "half", "list"])
 
     def test_a_done_mark_with_half_outputs_is_repaired_through_the_shared_list(self):
         # item 4: queued every night, and refused by the shared claims every night
@@ -595,7 +609,10 @@ class Batch(unittest.TestCase):
             self.start()
             for name, data, ok in (("whole", npy(1), True), ("magic only", b"\x93NUMPY", False),
                                    ("header only", npy(1)[:-8], False), ("cut short", npy(1)[:-1], False),
-                                   ("a row too many", npy(2), False), ("not a table", npy(1).replace(b"(1, 2)", b"(2,)  "), False),
+                                   ("a row too many", npy(2), False), ("no width", npy(1, 0), False),
+                                   ("whole numbers", npy(1).replace(b"<f4", b"<i4"), False),
+                                   ("column by column", npy(1).replace(b"False", b"True "), False),
+                                   ("another NumPy version", npy(1).replace(b"NUMPY\x01", b"NUMPY\x09"), False), ("not a table", npy(1).replace(b"(1, 2)", b"(2,)  "), False),
                                    ("bad header", npy(1).replace(b"{", b"["), False)):
                 with self.subTest(name):
                     open(p, "wb").write(data)
@@ -616,6 +633,34 @@ class Batch(unittest.TestCase):
             u = json.load(open(os.path.join(self.out, "unresolved.json")))
             self.assertEqual(u["retrying"], [])
             self.assertIn("all done", self.logs)
+
+    def test_a_failure_no_later_run_will_try_does_not_keep_the_night_open(self):
+        # review round 1: exit 7 every night for ever, for a video this machine will never take again
+        root = os.path.join(self.s.root, "archive")
+        d = self.s.add_clip(root, "sessions", "2027-01-06", 9623, captions="yes")      # its captions have come
+        with open(os.path.join(d, "captions.vtt"), "w") as f:
+            f.write("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n" + "word " * 9000 + "\n")
+        self.s.add_video(2027, "big", "Senate Session 01/06/2027")
+        self.s.add_video(2027, "again", "Senate Session 01/07/2027")
+        for tries in (1, 3):
+            with self.subTest(tries=tries), self.s.guard():
+                self.start(ASSEMBLY=root)
+                for vid in ("big", "asm-9623"):
+                    json.dump({"attempts": tries, "step": "asr"}, open(os.path.join(self.out, f"{vid}.failed"), "w"))
+                open(os.path.join(self.out, "big.toobig"), "w").write("asr 20 GB > 16 GB\n")
+                self.assertEqual(run_all.main(), 0)
+                u = json.load(open(os.path.join(self.out, "unresolved.json")))
+                self.assertEqual((u["failed"], u["retrying"], u["too_big"]), ([], [], ["big"]))
+                self.assertIn("all done", self.logs)
+
+    def test_a_stop_before_the_first_video_still_reports_failures(self):
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        json.dump({"attempts": 1}, open(os.path.join(self.out, "a.failed"), "w"))
+        open(os.path.join(self.s.diar, "STOP"), "w").close()
+        with self.s.guard():
+            self.start()
+            self.assertEqual(run_all.main(), run_all.UNFINISHED)
+        self.assertEqual([x["id"] for x in json.load(open(os.path.join(self.out, "unresolved.json")))["retrying"]], ["a"])
 
     def test_a_failed_later_step_is_reported_and_tried_once_a_run(self):
         for vid in ("a", "b"):

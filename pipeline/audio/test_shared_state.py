@@ -58,9 +58,13 @@ class SharedList(unittest.TestCase):
         self.assertFalse(self.b.claim("-old"))
 
     def test_one_old_claim_and_many_takers(self):
-        for n in range(5):
+        # an empty folder is what a machine stopped between mkdir and its file leaves (review round 1)
+        for n in range(20):
             vid = f"race{n}"
-            self.assertTrue(self.a.claim(vid))
+            if n % 2:
+                self.assertTrue(self.a.claim(vid))
+            else:
+                os.mkdir(os.path.join(self.shared, "claims", vid))
             self.age(vid)
             got = []
             crowd = [Shared(self.shared, os.path.join(self.t.name, f"d{i}"), log=lambda m: None, me=f"m{i}") for i in range(6)]
@@ -80,6 +84,17 @@ class SharedList(unittest.TestCase):
             os.utime(os.path.join(d, name), (time.time() - ago,) * 2)
         self.assertFalse(self.a.claim("v1"))
         self.assertTrue(self.b.claim("v1"))
+        # review round 1: a machine that still runs the older version goes on if its own bare file is there
+        self.assertFalse(os.path.exists(os.path.join(d, "alpha")))
+
+    def test_an_empty_claim_taken_over_and_dropped_again(self):
+        # the taker stopped at the same spot: the folder can still be taken, once, a day later
+        d = os.path.join(self.shared, "claims", "v2")
+        os.makedirs(os.path.join(d, ".empty0"))
+        self.assertFalse(self.a.claim("v2"))
+        self.age("v2")
+        self.assertTrue(self.a.claim("v2"))
+        self.assertFalse(self.b.claim("v2"))
 
     def test_repair_is_claimed_once_though_marked_done(self):
         self.a.mark_done("asm-3")

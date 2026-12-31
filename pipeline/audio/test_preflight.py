@@ -95,6 +95,19 @@ class Preflight(unittest.TestCase):
         self.assertEqual(self.go()[1]["batch_years"], "FAIL")
         self.assertEqual(self.go("--role", "helper")[1]["batch_years"], "PASS")
 
+    def test_a_helper_can_pass(self):
+        # a helper has no nightly job (it never downloads from YouTube) and no archive job
+        os.rename(os.path.join(self.jobs, "nightly.plist"), os.path.join(self.s.root, "nightly.plist.off"))
+        self.job("transcribe", {**self.folders, "SEND_TO": "main:out/", "SHARED": self.s.root})
+        code, lines, text = self.go("--role", "helper", "--archive-job", "")
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.go("--archive-job", "")[1]["nightly_installed"], "FAIL")       # the main machine
+        self.assertEqual(self.go("--role", "helper", "--transcribe-job", "/no/such.plist")[1]["nightly_installed"], "FAIL")
+        os.rename(os.path.join(self.s.root, "nightly.plist.off"), os.path.join(self.jobs, "nightly.plist"))
+        code, lines, text = self.go("--role", "helper")
+        self.assertEqual((code, lines["nightly_installed"]), (1, "FAIL"), text)
+        self.assertIn("never downloads from YouTube", text)
+
     def test_long_session(self):
         self.job("transcribe", {"MAX_HOURS": "4", "ASSEMBLY": self.mirror})
         self.assertEqual(self.go()[1]["long_session"], "FAIL")

@@ -82,9 +82,7 @@ import datetime as dt
 import fcntl
 import glob
 import json
-import math
 import os
-import re
 import subprocess
 import sys
 import time
@@ -107,6 +105,7 @@ TRIED = set()       # ids that failed in this run: not picked again until the ne
 OVER_CAP = {}       # id -> {"id", "chamber", "hours", "source"} skipped for MAX_HOURS this run
 LEFT_OUT = {}       # calendar year -> count left out by a helper's YEARS
 UNREADABLE = []     # roots that could not be read this run
+WANTED = set()      # ids this machine still has to finish, by its last look: queued, or out of tries
 STEP_FAILED = {}    # (id, step) -> reason: a step after the video was finished that failed this run
 WHOLE = {}          # id -> the size and time of its output files when they were last found whole
 SH = None           # shared_state.Shared, made in main()
@@ -180,30 +179,29 @@ def words_ok(vid):
     return isinstance(d, dict) and isinstance(d.get("words"), list)
 
 
-def npy_shape(path):
-    """The shape of a NumPy file that holds every byte its header promises, else None. (The batch
-    itself runs without NumPy: this reads the documented .npy header.)"""
+def voiceprint_rows(path):
+    """How many voiceprints a file holds, or None unless it is what embed_sentences.py saves, whole: a
+    NumPy 1.0 file, a table of float32 row by row, with every byte its header promises. (The batch
+    itself runs without NumPy, so this reads the header.)"""
     try:
         with open(path, "rb") as f:
-            if f.read(6) != b"\x93NUMPY":
+            if f.read(8) != b"\x93NUMPY\x01\x00":
                 return None
-            n = 2 if f.read(2)[:1] == b"\x01" else 4             # version 1 has a two-byte header length
-            head = ast.literal_eval(f.read(int.from_bytes(f.read(n), "little")).decode("latin-1"))
-            item = int(re.fullmatch(r"[<>|=][fiu](\d+)", head["descr"])[1])
-            shape = head["shape"]
-            whole = os.fstat(f.fileno()).st_size == f.tell() + item * math.prod(shape)
+            head = ast.literal_eval(f.read(int.from_bytes(f.read(2), "little")).decode("latin-1"))
+            rows, width = head["shape"]
+            whole = (head["descr"] == "<f4" and head["fortran_order"] is False and rows > 0 and width > 0
+                     and os.fstat(f.fileno()).st_size == f.tell() + 4 * rows * width)
     except (OSError, ValueError, SyntaxError, TypeError, KeyError):
         return None
-    return shape if whole else None
+    return rows if whole else None
 
 
 def emb_ok(vid):
-    """Voiceprints are whole: a complete NumPy table with one row per window of the segment record
+    """Voiceprints are whole: a complete table with one row per window of the segment record
     embed_sentences.py writes next to it (an object whose "windows" is a list)."""
     seg = read_json(out(vid, ".titanetsent.seg.json"))
     windows = seg.get("windows") if isinstance(seg, dict) else None
-    shape = npy_shape(out(vid, ".titanetsent.emb.npy"))
-    return isinstance(windows, list) and shape is not None and len(shape) == 2 and shape[0] == len(windows)
+    return isinstance(windows, list) and voiceprint_rows(out(vid, ".titanetsent.emb.npy")) == len(windows)
 
 
 def named_ok(vid):
@@ -233,11 +231,17 @@ def done_ids(year):
 UNDATED = "0000-00-00"   # no stated date: sorts last, never names a transcript file
 
 
+def info_json(year, vid):
+    """What yt-dlp saved about the video, or {} when that is missing or not an object."""
+    info = read_json(f"{A}/{year}/{vid}.info.json")
+    return info if isinstance(info, dict) else {}
+
+
 def video_info(year, vid):
     """(kind name, date or None, date source, title, hours) from the video's info.json. The date
     comes from the title only. The upload date is a guess (a session is often uploaded the next
     day): it is never the date, never picks an official transcript (upload_guess() reads it)."""
-    info = read_json(f"{A}/{year}/{vid}.info.json", {})
+    info = info_json(year, vid)
     t = info.get("title", "")
     day = titles.title_date(t)
     return titles.title_kind(t), day, ("title" if day else None), t, (info.get("duration") or 0) / 3600
@@ -245,7 +249,7 @@ def video_info(year, vid):
 
 def upload_guess(year, vid):
     """yt-dlp's upload date, labeled a guess wherever it is written down."""
-    return titles.upload_date(read_json(f"{A}/{year}/{vid}.info.json", {}))
+    return titles.upload_date(info_json(year, vid))
 
 
 def video_meta(year, vid):
@@ -302,13 +306,15 @@ def bundle_complete(vid):
 
 
 def finished(vid):
-    """Nothing left to do here: whole on this machine, or marked done by the machine that has it. A done
-    mark next to only some of the outputs proves nothing (an old version, a lost file): not finished.
-    (A helper keeps copies of the main machine's named files, so there that file alone is no work of its own.)"""
+    """Nothing left to do here: whole on this machine, or marked done by the machine that has it.
+    On the main machine a done mark next to only some of the files proves nothing (an old version, a
+    lost file): not finished. A result a helper sent is whole here before it is marked done.
+    A helper's own folder says nothing about a done video: its result is on the main machine, and what
+    is here may be a copied named file, metadata made from that, or a try that was cut off."""
     if bundle_complete(vid):
         return True
-    own = (".asr.json", ".titanetsent.emb.npy", ".titanetsent.seg.json") + (() if SEND_TO else (NAMED,))
-    return SH.is_done(vid) and not any(os.path.exists(out(vid, e)) for e in own)
+    return SH.is_done(vid) and (bool(SEND_TO) or not any(os.path.exists(out(vid, e)) for e in (
+        ".asr.json", ".titanetsent.emb.npy", ".titanetsent.seg.json", NAMED, ".meta.json", ".manifest.json")))
 
 
 def audio_file(year, vid):
@@ -334,14 +340,15 @@ def queue():
     LEFT_OUT.clear()
     NO_AUDIO.clear()
     NO_INFO.clear()
+    WANTED.clear()
     for year in year_dirs():
         for vid in sorted(done_ids(year)):            # the download archive, not the files that happen to be here
-            if finished(vid) or give_up(vid) or os.path.exists(out(vid, ".toobig")):
+            if finished(vid) or os.path.exists(out(vid, ".toobig")):
                 continue
             if not audio_file(year, vid):
                 NO_AUDIO.append(vid)                  # downloaded, but no audio file: say so
                 continue
-            if not read_json(f"{A}/{year}/{vid}.info.json"):
+            if not info_json(year, vid):
                 NO_INFO.append(vid)
                 continue
             if YEARS and year not in YEARS:
@@ -352,10 +359,13 @@ def queue():
                 OVER_CAP[vid] = {"id": vid, "chamber": "senate", "hours": round(hours, 2),
                                  "source": audio_file(year, vid)}
                 continue
+            WANTED.add(vid)
+            if give_up(vid):
+                continue
             items.append((kind, year, date, vid, t))
     for c in assembly.clips(ASM_ROOTS, None, ASM_CAPTIONS) if ASM_ROOTS else []:
         vid = c["id"]
-        if finished(vid) or give_up(vid) or os.path.exists(out(vid, ".toobig")):
+        if finished(vid) or os.path.exists(out(vid, ".toobig")):
             continue
         if YEARS and c["year"] not in YEARS:
             LEFT_OUT[c["year"]] = LEFT_OUT.get(c["year"], 0) + 1
@@ -364,6 +374,9 @@ def queue():
             OVER_CAP[vid] = {"id": vid, "chamber": "assembly", "hours": round(c["hours"], 2), "source": c["audio"]}
             continue
         ASM[vid] = c
+        WANTED.add(vid)
+        if give_up(vid):
+            continue
         items.append((c["kind"], c["year"], c["date"], vid, c["title"]))
     # floor first, newest year first, newest date first
     items.sort(key=lambda x: (x[0], -int(x[1] or 0), -int((x[2] or "0").replace("-", "") or 0)))
@@ -585,7 +598,7 @@ def fresh_meta(vid, old=None):
                 **datakey.record_key(chamber=titles.chamber_of(t, "assembly"), kind=titles.title_kind(t),
                                      event_date=day, vid=vid)}
     year = find_year(vid)
-    if not year:
+    if not year or not info_json(year, vid):
         return None
     kind, day, src, t, hours = video_info(year, vid)
     meta = {"meta_version": META_VERSION, "id": vid, "title": t, "hours": round(hours, 2), "date_source": src,
@@ -744,15 +757,25 @@ def unsent():
     return [vid for vid in ids if not delivered(vid)]
 
 
-def report_unresolved():
-    """out/unresolved.json, LONG_BACKLOG and one log line. Written every run, even with no work."""
+def failures():
+    """(out of tries, to be tried again): the videos with a .failed marker that are still this machine's
+    to finish. One that is not wanted any more (too big for this machine, an Assembly clip whose captions
+    came) is in neither. With a folder that cannot be read nobody can tell, so every marker counts."""
     failed, retrying = [], []
     for f in sorted(glob.glob(f"{H}/out/*.failed")):
         vid = os.path.basename(f)[: -len(".failed")]
-        if not finished(vid):
-            d = read_json(f)
-            (failed if attempts(vid) >= MAX_ATTEMPTS else retrying).append({"id": vid, "attempts": attempts(vid),
-                           **({k: d.get(k) for k in ("step", "reason", "at")} if isinstance(d, dict) else {})})
+        if finished(vid) or os.path.exists(out(vid, ".toobig")) or not (vid in WANTED or UNREADABLE):
+            continue
+        d = read_json(f)
+        (failed if attempts(vid) >= MAX_ATTEMPTS else retrying).append({
+            "id": vid, "attempts": attempts(vid),
+            **({k: d.get(k) for k in ("step", "reason", "at")} if isinstance(d, dict) else {})})
+    return failed, retrying
+
+
+def report_unresolved():
+    """out/unresolved.json, LONG_BACKLOG and one log line. Written every run, even with no work."""
+    failed, retrying = failures()
     waiting = unsent()
     toobig = [os.path.basename(f)[: -len(".toobig")] for f in sorted(glob.glob(f"{H}/out/*.toobig"))]
     steps = [{"id": vid, "step": step, "reason": why} for (vid, step), why in sorted(STEP_FAILED.items())]
@@ -858,6 +881,8 @@ def _main():
         log("FAIL a helper (SEND_TO set) needs SHARED: the main machine takes every year, and only the"
             " shared claims stop both machines from working on the same video; not started")
         return 2
+    if SH is None or getattr(SH, "done_dir", None) != f"{H}/out/done":
+        SH = shared_state.Shared(SHARED, f"{H}/out/done", log)      # before any report: it asks what is done
     why = folders.problem(["SENATE_AUDIO_ROOT"], env=ENV)
     if why:
         log(f"FAIL Senate audio folder: {why}; nothing run")
@@ -865,8 +890,6 @@ def _main():
         UNREADABLE.append(A)
         report_unresolved()
         return 2
-    if SH is None or getattr(SH, "done_dir", None) != f"{H}/out/done":
-        SH = shared_state.Shared(SHARED, f"{H}/out/done", log)
     log(f"run_all start (years: {','.join(sorted(YEARS)) or 'all'}{', helper' if SEND_TO else ''}"
         f"{', shared list' if SH.shared else ''})")
     if YEARS_IGNORED:
@@ -886,6 +909,7 @@ def _main():
         if os.path.exists(STOP):
             os.remove(STOP)
             log("stopped (STOP file)")
+            queue()                         # a last look, so the report knows what is still wanted
             break
         if not SEND_TO:
             verify_missing()
@@ -901,7 +925,7 @@ def _main():
                 if not rescanned:
                     rescanned = True        # the last download may have landed after the scan
                     continue
-                again = [v for v in TRIED if attempts(v) < MAX_ATTEMPTS] + [
+                again = failures()[1] + [
                     v for v in unsent() if read_json(out(v, ".delivery.json"), {}).get("attempts", 0) < MAX_DELIVERY]
                 log(f"queue empty; {len(again)} failed or unsent, to be tried again at the next run" if again else "all done")
                 break

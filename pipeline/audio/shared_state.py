@@ -98,20 +98,24 @@ class Shared:
         # The owner is the newest file in claims/<id>. Renewing or taking over renames exactly the file
         # that was read, to a name with a new time in it: a rename works once, so when two machines go
         # for one old claim, or its owner comes back at that moment, only one of them gets it.
-        # ponytail: a claim folder left empty (stopped between mkdir and its file) has no file to
-        # rename; two machines could both take it after CLAIM_HOURS, in the same instant.
+        # A folder left empty (stopped between mkdir and its file) has no file to rename, so there a
+        # second mkdir decides: .empty<n>, n counting those already there. It is never removed, so of the
+        # machines that saw the same empty folder only one can make it.
+        # Any other owner's file is put aside (.was-<name>): an older version looks only for its own.
         d, me = shlex.quote("./" + vid), shlex.quote(self.me)   # "./": an id can start with "-"
         done = "" if repair else f"if [ -e ../done/{shlex.quote(vid)} ]; then echo done; exit; fi; "
         out = self._sh(
             f"cd {shlex.quote(self.path)}/claims || exit 1; me={me}; new=\"$me@$(date +%s).$$\"; {done}"
             f"if mkdir {d} 2>/dev/null; then : > {d}/\"$new\"; echo new; exit; fi; "
             f"[ -d {d} ] || exit 1; "
-            f"cur=$(ls -At {d} | head -n 1); how=busy; "
+            f"all=$(ls -At {d}); cur=$(printf '%s\\n' \"$all\" | grep -v '^[.@]' | head -n 1); how=busy; "
             f"case \"$cur\" in \"$me\"|\"$me\"@*) how=mine;; "
             f"*) [ -z \"$(find {d} -maxdepth 0 -mmin +{CLAIM_HOURS * 60})\" ] || how=stale;; esac; "
             f"if [ $how = busy ]; then echo busy; "
-            f"elif [ -z \"$cur\" ]; then : > {d}/\"$new\"; echo $how; "
-            f"elif mv {d}/\"$cur\" {d}/\"$new\" 2>/dev/null; then echo $how; else echo busy; fi")
+            f"elif if [ -z \"$cur\" ]; then mkdir {d}/.empty$(printf '%s\\n' \"$all\" | grep -c '^\\.empty') && : > {d}/\"$new\"; "
+            f"else mv {d}/\"$cur\" {d}/\"$new\"; fi 2>/dev/null; then echo $how; "
+            f"for f in $(ls {d}); do [ \"$f\" = \"$new\" ] || [ ! -f {d}/\"$f\" ] || mv {d}/\"$f\" {d}/.was-\"$f\"; done; "
+            f"else echo busy; fi")
         if out is None:
             return True
         out = out.strip()

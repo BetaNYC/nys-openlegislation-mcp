@@ -633,7 +633,7 @@ def senate_nightly(job, now, zone, start) -> Result:
 
 
 RUN_RESULTS = ("ok", "failed", "toobig", "unsent")      # run_all.py's record() results
-UNRESOLVED_LISTS = ("failed", "over_max_hours", "too_big", "unsent", "no_audio", "no_info", "steps_failed",
+UNRESOLVED_LISTS = ("failed", "retrying", "over_max_hours", "too_big", "unsent", "no_audio", "no_info", "steps_failed",
                     "unreadable_roots")
 
 
@@ -658,7 +658,7 @@ def audio_batch(job, now, zone, start) -> Result:
         if alive(r, "batch", job.get("batch_lock"), log_t, now, quiet_of(job)):
             r.running, r.activity = True, log_t
             r.notes.append("still running")
-    done, failed, by = 0, 0, {}
+    done, failed, by = 0, [], {}
     items, unreadable = [], 0
     try:
         text = read_text(os.path.join(out, "runs.jsonl"))
@@ -699,15 +699,18 @@ def audio_batch(job, now, zone, start) -> Result:
             key = f"{plain(meta.get('chamber') or row.get('chamber'), 'chamber unknown')} {plain(kind, 'kind unknown')}"
             by[key] = by.get(key, 0) + 1
         elif res == "failed":
-            failed += 1
+            failed.append(vid)
     r.counts["transcribed"] = done
     r.breakdown["transcribed"] = ", ".join(f"{k} {v}" for k, v in sorted(by.items()))
-    r.counts["failed"] = failed
+    r.counts["failed"] = len(failed)
     r.counts["capped"] = len(u.get("over_max_hours") or []) + len(u.get("too_big") or [])
     gave_up = [x.get("id") if isinstance(x, dict) else x for x in u.get("failed") or []]
     r.counts["unsent"] = len(u.get("unsent") or [])
     if failed:
-        r.flag("WARN", f"{failed} failed, will retry")
+        r.flag("WARN", f"{len(failed)} failed, will retry")
+    earlier = [x for x in u.get("retrying") or [] if (x.get("id") if isinstance(x, dict) else x) not in failed]
+    if earlier:
+        r.flag("WARN", f"{len(earlier)} failed on an earlier night, will retry")
     if gave_up:
         r.flag("FAIL", f"{len(gave_up)} failed every try")
     if r.counts["unsent"]:

@@ -170,7 +170,7 @@ test("more than ten recordings: the newest ten first, and the answer says how ma
 test("find_bill_video over the size budget keeps the 'more recordings' note (passages are cut first)", { skip }, async () => {
   const { callTool } = await import("../dist/handlers.js");
   const { ANSWER_BUDGET } = await import("../dist/limits.js");
-  const out = (await callTool(null, "find_bill_video", { print_no: "S12", session_year: 2027 })).content[0].text;
+  const out = (await callTool(null, "find_bill_video", { print_no: "S12", session_year: 2027 })).content.map((c) => c.text).join("\n\n---\n");
   assert.ok(Buffer.byteLength(out, "utf8") <= ANSWER_BUDGET, `answer is ${Buffer.byteLength(out, "utf8")} bytes`);
   assert.match(out, /4 more recordings name this bill/);
   assert.doesNotMatch(out, /\[Cut: this answer was/, "cut by trimming passages, not by chopping the JSON");
@@ -178,7 +178,7 @@ test("find_bill_video over the size budget keeps the 'more recordings' note (pas
 
 test("find_bill_video with only machine-transcript matches never says nothing was found anywhere", { skip }, async () => {
   const { callTool } = await import("../dist/handlers.js");
-  const out = (await callTool(null, "find_bill_video", { print_no: "S6953", session_year: 2027 })).content[0].text;
+  const out = (await callTool(null, "find_bill_video", { print_no: "S6953", session_year: 2027 })).content.map((c) => c.text).join("\n\n---\n");
   const body = JSON.parse(out.split("\n\n---\n")[0]);
   assert.ok(body.machine_transcripts.length > 0);
   assert.doesNotMatch(out, /was found in any source this server has/);
@@ -187,7 +187,7 @@ test("find_bill_video with only machine-transcript matches never says nothing wa
 
 test("find_video_by_date with only a machine transcript that day never says nothing was found", { skip }, async () => {
   const { callTool } = await import("../dist/handlers.js");
-  const out = (await callTool(null, "find_video_by_date", { date: "2027-02-01" })).content[0].text;
+  const out = (await callTool(null, "find_video_by_date", { date: "2027-02-01" })).content.map((c) => c.text).join("\n\n---\n");
   const body = JSON.parse(out.split("\n\n---\n")[0]);
   assert.equal(body.machine_transcripts.length, 1);
   assert.doesNotMatch(body.notes.join(" "), /^Nothing found/m);
@@ -211,7 +211,7 @@ test("machine path: an unconfirmed hit is a possible match, and the answer never
   const c = await machineBillMentions("S", "5432", 2027);
   assert.deepEqual(c.possible.map((i) => i.recording.source_id), ["yt:mtPoss00002"]);
   const { callTool } = await import("../dist/handlers.js");
-  const out = (await callTool(null, "find_bill_video", { print_no: "S4321", session_year: 2027 })).content[0].text;
+  const out = (await callTool(null, "find_bill_video", { print_no: "S4321", session_year: 2027 })).content.map((c) => c.text).join("\n\n---\n");
   const body = JSON.parse(out.split("\n\n---\n")[0]);
   assert.equal(body.machine_transcripts_possible.length, 1);
   assert.doesNotMatch(out, /was found in any source this server has/);
@@ -224,7 +224,7 @@ test("machine path: an unconfirmed hit is a possible match, and the answer never
 test("find_video_by_date over the size budget: recordings of this day, with a count note, never 'name this bill'", { skip }, async () => {
   const { callTool } = await import("../dist/handlers.js");
   const { ANSWER_BUDGET } = await import("../dist/limits.js");
-  const out = (await callTool(null, "find_video_by_date", { date: "2027-05-03" })).content[0].text;
+  const out = (await callTool(null, "find_video_by_date", { date: "2027-05-03" })).content.map((c) => c.text).join("\n\n---\n");
   assert.ok(Buffer.byteLength(out, "utf8") <= ANSWER_BUDGET, `answer is ${Buffer.byteLength(out, "utf8")} bytes`);
   assert.doesNotMatch(out, /name this bill/);
   assert.match(out, /Machine transcripts: 60 recordings of this day; \d+ listed in machine_transcripts, \d+ more not listed in this answer\./);
@@ -232,9 +232,9 @@ test("find_video_by_date over the size budget: recordings of this day, with a co
 
 test("every answer with machine transcripts carries their count in the footer", { skip }, async () => {
   const { callTool } = await import("../dist/handlers.js");
-  const day = (await callTool(null, "find_video_by_date", { date: "2027-02-01" })).content[0].text;
+  const day = (await callTool(null, "find_video_by_date", { date: "2027-02-01" })).content.map((c) => c.text).join("\n\n---\n");
   assert.match(day.split("\n\n---\n")[1], /Machine transcripts: 1 recording of this day; 1 listed in machine_transcripts\./);
-  const bill = (await callTool(null, "find_bill_video", { print_no: "S6953", session_year: 2027 })).content[0].text;
+  const bill = (await callTool(null, "find_bill_video", { print_no: "S6953", session_year: 2027 })).content.map((c) => c.text).join("\n\n---\n");
   assert.match(bill.split("\n\n---\n")[1], /Machine transcripts: 2 recordings name this bill; 2 listed in machine_transcripts\./);
 });
 

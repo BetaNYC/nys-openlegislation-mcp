@@ -80,8 +80,8 @@ const { callTool } = await import("../dist/handlers.js");
 const vfBill = await import("../dist/billDiscussion.js");
 const { passagesIn, mentionsLoosely } = vfBill;
 const KEY = "test-key";
-const text = (r) => r.content[0].text;
-const payload = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const payload = (r) => JSON.parse(r.content[0].text);
 const realSleep = timing.sleep;
 const realGap = timing.minGapMs;
 beforeEach(() => { mock.restoreAll(); timing.sleep = async () => {}; timing.minGapMs = 0; });
@@ -505,7 +505,7 @@ test("find_bill_video: a bill with more events than one answer holds is paged by
   for (;;) {
     assert.ok(++calls < 20, "paging ends");
     const r = await callTool(null, "find_bill_video", { print_no: "S777", session_year: 2027, ...(offset ? { offset } : {}) });
-    assert.ok(Buffer.byteLength(r.content[0].text, "utf8") <= ANSWER_BUDGET);
+    assert.ok(Buffer.byteLength(r.content.map((c) => c.text).join(""), "utf8") <= ANSWER_BUDGET);
     const p = payload(r);
     assert.equal(p.betanyc.cut, undefined, "never cut by the backstop");
     seen.push(...p.events.map((e) => e.date));

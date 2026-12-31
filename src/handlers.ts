@@ -80,8 +80,9 @@ import { isSummaryRecord, withSummaryNote, billTextOmitted, BILL_TEXT_OMITTED_NO
 import {
   ANSWER_BUDGET,
   BUDGET_WORDS,
-  FOOTER_SEP,
-  byteLength,
+  answerBytes,
+  answerJson,
+  dataAnswer,
   billRows,
   billRecord,
   slimVoteMembers,
@@ -501,7 +502,7 @@ export const LOCAL_SEARCH_ORDER =
   "Order: BetaNYC's own local search (its match score is in betanyc.search_score), not the Senate's search; the Senate's results and their order can differ.";
 
 /**
- * One data answer (#33, #34): the payload as JSON, then which results it shows (lists) and, for a
+ * One data answer (#33, #34, #140): the payload as JSON in one text block, then in the next which results it shows (lists) and, for a
  * local list, whose order it is, then the source with its link and how current it is (shared
  * provenance(): the fetch time for a live call; for the local corpus, the date of that type of
  * data, corpusDates.ts: the sync time only for the types the sync refreshes), saying what
@@ -567,14 +568,14 @@ async function respond(
       recordLinkLine(pl),
       ...src.footer,
     ].filter(Boolean);
-    return `${pretty ? JSON.stringify(pl, null, 2) : JSON.stringify(pl)}${FOOTER_SEP}${lines.join("\n")}`;
+    return dataAnswer(pretty ? JSON.stringify(pl, null, 2) : JSON.stringify(pl), lines.join("\n"));
   };
-  let text = build(payload, page, true);
+  let r = build(payload, page, true);
   // #76: over the budget, the same JSON without indentation; then a list keeps the results that
   // fit and says how to get the rest. Anything still over is cut by capAnswer.
-  if (byteLength(text) > ANSWER_BUDGET) text = build(payload, page, false);
-  if (byteLength(text) > ANSWER_BUDGET) text = fitList(payload, page, build) ?? text;
-  return { content: [{ type: "text", text }] };
+  if (answerBytes(r) > ANSWER_BUDGET) r = build(payload, page, false);
+  if (answerBytes(r) > ANSWER_BUDGET) r = fitList(payload, page, build) ?? r;
+  return r;
 }
 
 /** A list answer with as many of its results as fit ANSWER_BUDGET (at least one), or null when
@@ -582,8 +583,8 @@ async function respond(
 function fitList(
   payload: unknown,
   page: Page | undefined,
-  build: (pl: unknown, pg: Page | undefined, pretty: boolean, cutNote?: string) => string
-): string | null {
+  build: (pl: unknown, pg: Page | undefined, pretty: boolean, cutNote?: string) => CallToolResult
+): CallToolResult | null {
   const items = (payload as { items?: unknown })?.items;
   if (!Array.isArray(items) || items.length < 2) return null;
   const n = items.length;
@@ -597,7 +598,7 @@ function fitList(
   let hi = n - 1;
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
-    if (byteLength(withK(mid)) <= ANSWER_BUDGET) lo = mid;
+    if (answerBytes(withK(mid)) <= ANSWER_BUDGET) lo = mid;
     else hi = mid - 1;
   }
   return withK(lo);
@@ -1245,11 +1246,10 @@ async function callToolUncapped(
           return videoAnswer({ printNo: r.printNo, session: r.session, ...(r.twins.length ? { same_bill: r.twins } : {}), events: r.events.slice(from, last), ...(r.calendar_only.length ? { calendar_only: r.calendar_only } : {}), notes: [...paged, ...r.notes] }, r.sources, m?.items ?? [], m?.more ?? 0,
             { kind: "bill", possible: m?.possible ?? [], possibleMore: m?.possibleMore ?? 0, captions });
         };
-        const textOf = (a: CallToolResult) => (a.content[0] as { text: string }).text;
         // Later events have a next page and recordings do not, so events give way first: a part fits
         // when it also lists every recording, unless even one event leaves no room for them all.
-        const allRecordings = (a: CallToolResult) => ((JSON.parse(textOf(a).split(FOOTER_SEP)[0]) as { machine_transcripts?: unknown[] }).machine_transcripts?.length ?? 0) >= (m?.items.length ?? 0);
-        const inBudget = (a: CallToolResult) => byteLength(textOf(a)) <= ANSWER_BUDGET;
+        const allRecordings = (a: CallToolResult) => ((JSON.parse(answerJson(a)) as { machine_transcripts?: unknown[] }).machine_transcripts?.length ?? 0) >= (m?.items.length ?? 0);
+        const inBudget = (a: CallToolResult) => answerBytes(a) <= ANSWER_BUDGET;
         const whole = await part(Math.max(0, total - from));
         if (total - from <= 1 || (inBudget(whole) && allRecordings(whole))) return whole;
         const one = await part(1);
@@ -1462,7 +1462,7 @@ export async function findBillDiscussion(apiKey: ApiKey, printNo: string, sessio
   ];
   let r = await render(steps[0]);
   for (const lim of steps.slice(1)) {
-    if (byteLength(r.content.map((c) => (c.type === "text" ? c.text : "")).join("")) <= ANSWER_BUDGET) break;
+    if (answerBytes(r) <= ANSWER_BUDGET) break;
     r = await render(lim);
   }
   return r;
@@ -1565,7 +1565,7 @@ async function memberProfile(apiKey: ApiKey, memberId: number, chamber: "senate"
     lines.push(provenance({ ...ASSEMBLY_SITE_SOURCE, kind: "snapshot", asOf: siteAsOf ?? undefined, changedByBetanyc: ASSEMBLY_SITE_CHANGES }).text);
   }
   lines.push(CAVEAT);
-  return { content: [{ type: "text", text: `${JSON.stringify(payload, null, 2)}${FOOTER_SEP}${lines.join("\n")}` }] };
+  return dataAnswer(JSON.stringify(payload, null, 2), lines.join("\n"));
 }
 
 /** search_remarks (#126): the member checked, then their own turns in the transcripts, as
@@ -1603,7 +1603,7 @@ async function searchRemarks(apiKey: ApiKey, memberId: number, chamber: "senate"
   lines.push(CAVEAT);
   // Matching transcripts left unread: a short list is all in the ones read, never all there are (bench loop 3).
   const paging = pagingLine(payload, page, !found.live)?.replace(/: all (there are|the local copy has)\.$/, found.more ? ": all in the transcripts read; other matching transcripts were not read (see the note)." : "$&");
-  return { content: [{ type: "text", text: `${JSON.stringify(payload, null, 2)}${FOOTER_SEP}${[paging, ...lines].filter(Boolean).join("\n")}` }] };
+  return dataAnswer(JSON.stringify(payload, null, 2), [paging, ...lines].filter(Boolean).join("\n"));
 }
 
 const LOCAL_TYPE_LABEL: Record<LocalType, string> = {
@@ -1650,7 +1650,7 @@ async function videoAnswer(
   if (!machine.length && !possible.length && !captions) {
     lines.push(CAVEAT);
     const body = { ...payload, betanyc: { video: VIDEO_RULES_NOTE } };
-    return { content: [{ type: "text", text: `${JSON.stringify(body, null, 2)}${FOOTER_SEP}${lines.join("\n")}` }] };
+    return dataAnswer(JSON.stringify(body, null, 2), lines.join("\n"));
   }
   // An absence sentence never sits beside machine-transcript matches (#177 review, round 2).
   const notes = payload.notes.map((n) => (machine.length || possible.length ? machineAwareNote(n, machine.length > 0) : captionAwareNote(n)));
@@ -1662,7 +1662,7 @@ async function videoAnswer(
   // The count lines are in the footer, which the size backstop (capAnswer) never cuts, so a cut
   // body still says how many recordings there are (#177 review, round 3).
   let caps = captions;
-  const build = (items: MachineItem[], more: number, maybe: MachineItem[], maybeMore: number): string => {
+  const build = (items: MachineItem[], more: number, maybe: MachineItem[], maybeMore: number): CallToolResult => {
     const counts = [
       ...(caps ? [captionsCountLine(caps, kind)] : []),
       ...(items.length + more > 0 ? [machineCountLine(items.length, more, kind)] : []),
@@ -1680,27 +1680,27 @@ async function videoAnswer(
         ...(caps ? { assembly_captions: captionsNote(caps) } : {}),
       },
     };
-    return `${JSON.stringify(body, null, 2)}${FOOTER_SEP}${foot.join("\n")}`;
+    return dataAnswer(JSON.stringify(body, null, 2), foot.join("\n"));
   };
-  let text = build(machine, machineMore, possible, possibleMore);
+  let r = build(machine, machineMore, possible, possibleMore);
   // The captions give way first, one step at a time, so what the answer held before them stays whole.
   for (const [videos, per, chars, bills] of [[8, 1, 300, 40], [8, 1, 160, 20], [5, 1, 120, 10], [3, 1, 120, 10], [1, 1, 120, 5]] as const) {
-    if (!captions || byteLength(text) <= ANSWER_BUDGET) break;
+    if (!captions || answerBytes(r) <= ANSWER_BUDGET) break;
     caps = shrinkCaptions(captions, videos, per, chars, bills);
-    text = build(machine, machineMore, possible, possibleMore);
+    r = build(machine, machineMore, possible, possibleMore);
   }
   for (const [chars, per] of [[400, 3], [400, 1], [200, 1], [100, 1]] as const) {
-    if (byteLength(text) <= ANSWER_BUDGET) break;
-    text = build(shrink(machine, chars, per), machineMore, shrink(possible, chars, per), possibleMore);
+    if (answerBytes(r) <= ANSWER_BUDGET) break;
+    r = build(shrink(machine, chars, per), machineMore, shrink(possible, chars, per), possibleMore);
   }
   // Possible matches go first, then confirmed recordings past the first (counted as "more").
-  for (let k = possible.length - 1; k >= 0 && byteLength(text) > ANSWER_BUDGET; k--) {
-    text = build(shrink(machine, 100, 1), machineMore, shrink(possible.slice(0, k), 100, 1), possibleMore + possible.length - k);
+  for (let k = possible.length - 1; k >= 0 && answerBytes(r) > ANSWER_BUDGET; k--) {
+    r = build(shrink(machine, 100, 1), machineMore, shrink(possible.slice(0, k), 100, 1), possibleMore + possible.length - k);
   }
-  for (let k = machine.length - 1; k >= 1 && byteLength(text) > ANSWER_BUDGET; k--) {
-    text = build(shrink(machine.slice(0, k), 100, 1), machineMore + machine.length - k, [], possibleMore + possible.length);
+  for (let k = machine.length - 1; k >= 1 && answerBytes(r) > ANSWER_BUDGET; k--) {
+    r = build(shrink(machine.slice(0, k), 100, 1), machineMore + machine.length - k, [], possibleMore + possible.length);
   }
-  return { content: [{ type: "text", text }] };
+  return r;
 }
 
 /** An event never says its Senate video is not linked beside a machine transcript that links it

@@ -32,7 +32,7 @@ function mockFetch(...replies) {
   return calls;
 }
 
-const text = (r) => r.content[0].text;
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
 
 test("every request names the package and version, and carries a timeout", async () => {
   const calls = mockFetch(ok({ result: { a: 1 } }));

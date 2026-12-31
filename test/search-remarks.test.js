@@ -58,9 +58,9 @@ if (Database) {
 
 const { callTool } = await import("../dist/handlers.js");
 const rm = await import("../dist/remarks.js");
-const text = (r) => r.content[0].text;
-const payload = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
-const footer = (r) => text(r).split("\n\n---\n")[1];
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const payload = (r) => JSON.parse(r.content[0].text);
+const footer = (r) => r.content[1]?.text;
 beforeEach(() => mock.restoreAll());
 afterEach(() => mock.restoreAll());
 

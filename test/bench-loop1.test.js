@@ -65,9 +65,9 @@ beforeEach(() => { mock.restoreAll(); timing.sleep = async () => {}; });
 afterEach(() => { mock.restoreAll(); timing.sleep = realSleep; });
 
 const KEY = "test-key";
-const text = (r) => r.content[0].text;
-const bytes = (r) => Buffer.byteLength(text(r), "utf8");
-const json = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const bytes = (r) => Buffer.byteLength(r.content.map((c) => c.text).join(""), "utf8");
+const json = (r) => JSON.parse(r.content[0].text);
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 /** Mock fetch with one envelope for every request. */
@@ -236,7 +236,7 @@ test("get_calendar: a section the calendar does not have is refused, naming the 
 test("capAnswer keeps the JSON whole: lists cut to fit, each named with shown and total", () => {
   const items = Array.from({ length: 400 }, (_, i) => ({ id: i, title: `Item ${i} `.repeat(10) }));
   const body = JSON.stringify({ items, size: 400 }, null, 2);
-  const r = limits.capAnswer("get_committee", { content: [{ type: "text", text: `${body}\n\n---\nSource line` }] });
+  const r = limits.capAnswer("get_committee", { content: [{ type: "text", text: body }, { type: "text", text: "Source line" }] });
   assert.ok(bytes(r) <= ANSWER_BUDGET);
   const out = json(r);
   assert.ok(out.items.length > 50 && out.items.length < 400);

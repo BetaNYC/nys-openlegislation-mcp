@@ -89,9 +89,9 @@ if (Database) {
 
 const { callTool } = await import("../dist/handlers.js");
 const { hideResolutions } = await import("../dist/machineTranscripts.js");
-const text = (r) => r.content[0].text;
-const payload = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
-const footer = (r) => text(r).split("\n\n---\n")[1] ?? "";
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const payload = (r) => JSON.parse(r.content[0].text);
+const footer = (r) => r.content[1]?.text ?? "";
 beforeEach(() => mock.method(globalThis, "fetch", async (u) => { throw new Error(`no network in tests: ${u}`); }));
 afterEach(() => mock.restoreAll());
 const ask = async (print_no, session_year = 2027) => callTool(null, "find_bill_video", { print_no, session_year });

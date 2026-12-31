@@ -42,8 +42,8 @@ if (Database) {
 }
 
 const { callTool } = await import("../dist/handlers.js");
-const text = (r) => r.content[0].text;
-const payload = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const payload = (r) => JSON.parse(r.content[0].text);
 // Every row of a list, page by page: a list over the answer budget gives the rows that fit (#76).
 async function allRows(args) {
   const items = [];

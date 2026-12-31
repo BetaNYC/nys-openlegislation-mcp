@@ -40,8 +40,8 @@ const { ASSEMBLY_NOT_READ } = await import("../dist/assembly.js");
 const { timing } = await import("../dist/http.js");
 
 const KEY = "test-key";
-const text = (r) => r.content[0].text;
-const json = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const json = (r) => JSON.parse(r.content[0].text);
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const A6453 = fixture("bill-A6453-2025-assembly-committees").body.result;
 const S11 = fixture("bill-S11-2025-no-fulltext").body.result;

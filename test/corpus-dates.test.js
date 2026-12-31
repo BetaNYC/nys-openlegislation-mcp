@@ -83,8 +83,8 @@ beforeEach(() => {
 });
 afterEach(() => mock.restoreAll());
 
-const text = (r) => r.content[0].text;
-const payloadOf = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const payloadOf = (r) => JSON.parse(r.content[0].text);
 // Shared module 1.5.2: what BetaNYC did to the local copy, its date, and the official record.
 const LOCAL_HEAD = String.raw`^BetaNYC modified this data: a copy of the Senate's Open Legislation data that BetaNYC saved and indexed on this machine(?:; [^\n]+)?\. This copy should not be considered the official record\. `;
 const TAIL = String.raw` Official record: Open Legislation API \(New York State Senate\), https:\/\/legislation\.nysenate\.gov\/$`;

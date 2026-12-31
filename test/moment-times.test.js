@@ -62,7 +62,7 @@ const find = async (print_no) => {
   const r = await callTool(null, "find_bill_video", { print_no, session_year: 2025 });
   const text = r.content.map((c) => c.text).join("\n");
   assert.ok(Buffer.byteLength(text) <= ANSWER_BUDGET, `${print_no}: ${Buffer.byteLength(text)} bytes`);
-  return { p: JSON.parse(r.content[0].text.split("\n\n---\n")[0]), text };
+  return { p: JSON.parse(r.content[0].text), text };
 };
 const seconds = (url) => Number(/[?&]t=(\d+)/.exec(url)?.[1]);
 const clock = (s) => s.split(":").reduce((a, x) => a * 60 + Number(x), 0);

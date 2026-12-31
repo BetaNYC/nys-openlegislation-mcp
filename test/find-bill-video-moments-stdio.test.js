@@ -63,7 +63,7 @@ async function withServer(fn) {
   }
 }
 
-const body = (r) => JSON.parse(r.content[0].text.split("\n\n---\n")[0]);
+const body = (r) => JSON.parse(r.content[0].text);
 
 test("find_bill_video over stdio, no key: S10642's 2026-06-04 floor session carries its two moments", { skip }, async () => {
   await withServer(async (client) => {

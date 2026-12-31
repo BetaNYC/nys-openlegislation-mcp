@@ -55,7 +55,7 @@ export async function runEval() {
           return { ok: true, status: 200, headers: new Headers(), json: async () => ({ success: true, message: "", ...expand(step.fixture) }) };
         };
         const r = await callTool(key, step.tool, step.args);
-        const text = r.content?.[0]?.text ?? "";
+        const text = (r.content ?? []).map((x) => x.text ?? "").join("\n");
         const c = step.check ?? {};
         const fail = (s) => failures.push(`${step.tool}: ${s}`);
         if (Boolean(r.isError) !== Boolean(c.error)) fail(`isError ${Boolean(r.isError)}, expected ${Boolean(c.error)}: ${text.slice(0, 200)}`);
@@ -71,7 +71,7 @@ export async function runEval() {
         }
         if (c.json) {
           let payload;
-          try { payload = JSON.parse(text.split("\n\n---\n")[0]); } catch { fail("answer has no JSON payload"); }
+          try { payload = JSON.parse(r.content[0].text); } catch { fail("answer has no JSON payload"); }
           for (const [path, want] of Object.entries(c.json)) {
             const got = at(payload, path);
             if (got !== want) fail(`${path} = ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);

@@ -32,9 +32,9 @@ const limits = await import("../dist/limits.js");
 const { ANSWER_BUDGET } = limits;
 const { timing } = await import("../dist/http.js");
 
-const text = (r) => r.content[0].text;
-const bytes = (r) => Buffer.byteLength(text(r), "utf8");
-const json = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const bytes = (r) => Buffer.byteLength(r.content.map((c) => c.text).join(""), "utf8");
+const json = (r) => JSON.parse(r.content[0].text);
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 // ── Large records, from recorded ones ───────────────────────────────────────────
@@ -345,7 +345,7 @@ test("get_law_tree: a location_id not in the law is refused (keyless)", { skip }
 
 test("capAnswer cuts an answer over the budget, keeps its source lines, and says how to ask for less", () => {
   const body = JSON.stringify({ items: [{ a: LONG(60_000, "x") }] }, null, 2);
-  const r = limits.capAnswer("get_calendar", { content: [{ type: "text", text: `${body}\n\n---\nSource line\nCaveat` }] });
+  const r = limits.capAnswer("get_calendar", { content: [{ type: "text", text: body }, { type: "text", text: "Source line\nCaveat" }] });
   assert.ok(bytes(r) <= ANSWER_BUDGET, `${bytes(r)}`);
   // One long text: the JSON stays whole, the text is shortened, and the note says so.
   const cut = json(r).betanyc.cut;
@@ -357,7 +357,7 @@ test("capAnswer cuts an answer over the budget, keeps its source lines, and says
 });
 
 test("capAnswer passes on errors and answers under the budget unchanged", () => {
-  const small = { content: [{ type: "text", text: "{}\n\n---\nSource" }] };
+  const small = { content: [{ type: "text", text: "{}" }, { type: "text", text: "Source" }] };
   assert.equal(limits.capAnswer("get_bill", small), small);
   const err = { content: [{ type: "text", text: LONG(60_000, "e") }], isError: true };
   assert.equal(limits.capAnswer("get_bill", err), err);

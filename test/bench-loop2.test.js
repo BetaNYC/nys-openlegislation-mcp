@@ -62,9 +62,9 @@ beforeEach(() => { mock.restoreAll(); timing.sleep = async () => {}; });
 afterEach(() => { mock.restoreAll(); timing.sleep = realSleep; });
 
 const KEY = "test-key";
-const text = (r) => r.content[0].text;
-const bytes = (r) => Buffer.byteLength(text(r), "utf8");
-const json = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const bytes = (r) => Buffer.byteLength(r.content.map((c) => c.text).join(""), "utf8");
+const json = (r) => JSON.parse(r.content[0].text);
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 function serveBody(body) {
@@ -185,7 +185,7 @@ test("capAnswer never rewrites a cut note the tool already wrote: it is kept who
   const first = { note: "First cut.", lists: Array.from({ length: 30 }, (_, i) => ({ list: `L${i}`, shown: 1, total: 9 })) };
   const items = Array.from({ length: 400 }, (_, i) => ({ id: i, title: `Item ${i} `.repeat(10) }));
   const body = JSON.stringify({ items, betanyc: { cut: first } });
-  const r = limits.capAnswer("get_agenda", { content: [{ type: "text", text: `${body}\n\n---\nSource line` }] });
+  const r = limits.capAnswer("get_agenda", { content: [{ type: "text", text: body }, { type: "text", text: "Source line" }] });
   assert.ok(bytes(r) <= ANSWER_BUDGET);
   const out = json(r);
   assert.deepEqual(out.betanyc.cut.earlier, first, "the tool's own cut note, whole");

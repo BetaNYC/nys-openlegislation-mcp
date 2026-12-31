@@ -50,7 +50,7 @@ node eval.mjs --out results-$(date +%F).txt --pair gsr2-q8:gsr2-fp32
 ```
 
 `embed.mjs --limit 5` embeds five passages for a quick check without a full run. On
-office-mac (Apple M4) a full 480 run takes about 4 minutes for small R2 at int8 and about
+an Apple M4 Mac a full 480 run takes about 4 minutes for small R2 at int8 and about
 22 minutes for R2 149M at fp32. The two caps and six setups together took about two hours.
 
 ### Checking a port or an upgrade against 2026-12-13

@@ -9,7 +9,7 @@
 import { billSearchPath, LATEST_FIRST } from "./bills.js";
 import { apiFetch, billUrl, buildUrl, type ApiKey, type PaginatedResult } from "./api.js";
 import { queryCorpus, sessionOf } from "./db.js";
-import { bareCommittee, normCommittee } from "./assemblySite.js";
+import { AS_OF, asOfEnd, bareCommittee, normCommittee, siteReadIn } from "./assemblySite.js";
 
 type Obj = Record<string, any>;
 export type House = "senate" | "assembly";
@@ -61,7 +61,9 @@ export function localCommitteeBills(session: number, house: House, committee: st
     const has = (table: string) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table));
     // The rosters too, so a committee with no bills is 0 bills, never an unknown name.
     const senate = house === "senate" && has("committees") ? (db.prepare("SELECT name FROM committees WHERE session_year = ? AND chamber = 'SENATE'").all(year) as Obj[]).map((r) => String(r.name)) : [];
-    const site = house === "assembly" && has("assembly_committees") ? (db.prepare("SELECT DISTINCT name FROM assembly_committees WHERE name IS NOT NULL").all() as Obj[]).map((r) => String(r.name)) : [];
+// The site lists today's committees, so its roster is used only for the session it was read in: an older
+    // session had other names, and 0 bills under today's name would be wrong.
+    const site = house === "assembly" && has("assembly_committees") && siteReadIn(db, "committees", year) ? (db.prepare(AS_OF("assembly_committees", "AND t.name IS NOT NULL")).all(asOfEnd(year)) as Obj[]).map((r) => String(r.name)) : [];
     const want = plainName(committee);
     const mine = [...inBills, ...senate, ...site].filter((n) => plainName(n) === want);
     if (!mine.length) return { names: [...new Set([...inBills, ...senate].filter((n) => plainName(n) === normCommittee(n)))].sort() };

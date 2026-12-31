@@ -12,6 +12,7 @@ import { billSearchPath, getBillForVotes, LATEST_FIRST, votesOf } from "./bills.
 import { apiFetch, billUrl, buildUrl, type ApiKey, type PaginatedResult } from "./api.js";
 import { queryCorpus, sessionOf } from "./db.js";
 import { failure } from "./coverage.js";
+import { AS_OF, asOfEnd, siteReadIn } from "./assemblySite.js";
 
 type Obj = Record<string, any>;
 export const VOTES = ["aye", "nay", "excused", "absent", "abstained"] as const;
@@ -107,13 +108,8 @@ const fullKey = (s: string | null): string => plain(s ?? "").toLowerCase().split
  * session, or its name is not exactly one member's: a new Legislature can choose a new Speaker. */
 function speakerOf(db: any, year: number, roster: Seat[]): number | null {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'assembly_leadership'").get()) return null;
-  const lastRead = (db.prepare("SELECT value FROM sync_state WHERE key = 'fetched_at_assembly_leadership'").get() as Obj | undefined)?.value;
-  const readThen = [lastRead, ...(db.prepare("SELECT DISTINCT observed_at AS at FROM assembly_leadership").all() as Obj[]).map((r) => r.at)]
-    .some((at) => at && sessionOf(Number(String(at).slice(0, 4))) === year);
-  if (!readThen) return null;
-  // The latest version of each key as of that session's end.
-  const named = db.prepare(`SELECT t.name FROM assembly_leadership t WHERE t.title = 'Speaker' AND t.removed = 0 AND t.name IS NOT NULL
-    AND t.version = (SELECT MAX(version) FROM assembly_leadership u WHERE u.key = t.key AND u.observed_at < ?)`).all(`${year + 2}-01-01`) as Obj[];
+  if (!siteReadIn(db, "leadership", year)) return null;
+  const named = db.prepare(AS_OF("assembly_leadership", "AND t.title = 'Speaker' AND t.name IS NOT NULL")).all(asOfEnd(year)) as Obj[];
   const ids = new Set(roster.filter((m) => named.some((r) => fullKey(r.name) === fullKey(m.full))).map((m) => m.id));
   return named.length === 1 && ids.size === 1 ? [...ids][0] : null;
 }
@@ -130,17 +126,17 @@ export function assemblyVotesOf(session: number, memberId: number, vote: Vote | 
     // in the Assembly that session could be meant: a member listed by surname alone could be.
     const seats = db.prepare("SELECT DISTINCT member_id AS id, short_name AS name, full_name AS full FROM members WHERE session_year = ? AND chamber = 'ASSEMBLY'").all(year) as Seat[];
     const roster = seats.map((r) => ({ id: r.id, full: r.full, ...nameParts(r.name ?? "") }));
-    const couldBe = (printed: string) => {
+    const fits = (printed: string) => {
       const x = nameParts(printed);
-      const same = roster.filter((r) => r.surname === x.surname);
-      const fit = same.filter((r) => x.initials.startsWith(r.initials) || r.initials.startsWith(x.initials));
-      return fit.length ? fit : same; // initials that fit no one: any of them
+      return roster.filter((r) => r.surname === x.surname && (x.initials.startsWith(r.initials) || r.initials.startsWith(x.initials)));
     };
+    // Initials that fit no one: it could be anyone with the surname, so it is listed for each and counted for none.
+    const couldBe = (printed: string) => (fits(printed).length ? fits(printed) : roster.filter((r) => r.surname === nameParts(printed).surname));
     const mayBeMine = loose.filter((r) => couldBe(r.name).some((x) => x.id === memberId)).map((r) => r.name);
     const by_initial = mayBeMine.filter((n) => {
-      const [first, ...others] = couldBe(n);
+      const [first, ...others] = fits(n);
       const { initials } = nameParts(n);
-      return initials !== "" && !others.length && (first.initials || plain(first.full ?? "").toUpperCase())[0] === initials[0];
+      return initials !== "" && first !== undefined && !others.length && (first.initials || plain(first.full ?? "").toUpperCase())[0] === initials[0];
     });
     // The Speaker's own floor votes are printed as "Mr. Speaker", so they are named, and not counted.
     const speakerId = speakerOf(db, year, seats);

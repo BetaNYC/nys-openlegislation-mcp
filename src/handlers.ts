@@ -1523,7 +1523,10 @@ async function memberBills(apiKey: ApiKey, memberId: number, chamber: "senate" |
 async function committeeBills(apiKey: ApiKey, year: number, house: House, committee: string, page: Page, hint: string | null): Promise<CallToolResult> {
   const local = await localCommitteeBills(year, house, committee, page.limit, page.offset);
   if (local && "names" in local) {
-    return toolError(`list_bills: no ${house} committee is named '${committee}' in session ${sessionOf(year)}. The ${house}'s committees: ${local.names.join("; ")}.`);
+    // The Senate's roster is kept for each session. The Assembly's is not, so only the bills can say.
+    return toolError(house === "senate"
+      ? `list_bills: no senate committee is named '${committee}' in session ${sessionOf(year)}. The senate's committees: ${local.names.join("; ")}.`
+      : `list_bills: no bill of session ${sessionOf(year)} is in an assembly committee named '${committee}'. The assembly's committees with bills that session: ${local.names.join("; ")}.`);
   }
   if (!local && !apiKey) return toolError(`list_bills: the local copy has no bills of session ${sessionOf(year)}, and there is no API key to ask the Senate's API.`);
   const found = local ?? (await liveCommitteeBills(apiKey, year, house, committee, page.limit, page.offset));

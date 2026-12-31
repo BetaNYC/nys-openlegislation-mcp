@@ -76,6 +76,17 @@ type Row = Record<string, any>;
 const CURRENT = (table: string, where = "") =>
   `SELECT t.* FROM ${table} t WHERE t.version = (SELECT MAX(version) FROM ${table} u WHERE u.key = t.key) AND t.removed = 0 ${where}`;
 
+/** Whether a part of the site was read during a session: what it says is not evidence about any other. */
+export function siteReadIn(db: any, part: string, year: number): boolean {
+  const last = (db.prepare("SELECT value FROM sync_state WHERE key = ?").get(`fetched_at_assembly_${part}`) as { value: string } | undefined)?.value;
+  const versions = db.prepare(`SELECT DISTINCT observed_at AS at FROM assembly_${part}`).all() as { at: string | null }[];
+  return [last, ...versions.map((r) => r.at)].some((at) => at && sessionOf(Number(at.slice(0, 4))) === year);
+}
+/** The latest version of every key as of a session's end, not removed. The parameter is asOfEnd(year). */
+export const AS_OF = (table: string, where = "") =>
+  `SELECT t.* FROM ${table} t WHERE t.version = (SELECT MAX(version) FROM ${table} u WHERE u.key = t.key AND u.observed_at < ?) AND t.removed = 0 ${where}`;
+export const asOfEnd = (year: number): string => `${year + 2}-01-01`;
+
 const tableExists = (db: any, name: string) =>
   Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name));
 

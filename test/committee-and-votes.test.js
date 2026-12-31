@@ -47,8 +47,8 @@ if (Database) {
     CREATE TABLE assembly_votes (session_year INTEGER, print_no TEXT, kind TEXT, seq INTEGER, committee TEXT, chair TEXT, vote_date TEXT, yeas INTEGER, nays INTEGER, action TEXT, label TEXT, read_at TEXT, source_url TEXT, record_hash TEXT, PRIMARY KEY (session_year, print_no, kind, seq));
     CREATE TABLE assembly_vote_members (session_year INTEGER, print_no TEXT, kind TEXT, seq INTEGER, position INTEGER, name TEXT, vote TEXT, remote INTEGER DEFAULT 0, member_id INTEGER, PRIMARY KEY (session_year, print_no, kind, seq, position));
     CREATE TABLE assembly_leadership (key TEXT, version INTEGER, removed INTEGER DEFAULT 0, title TEXT, name TEXT, observed_at TEXT);
-    CREATE TABLE assembly_committees (key TEXT, version INTEGER, removed INTEGER DEFAULT 0, grp TEXT, name TEXT);
-    INSERT INTO assembly_committees VALUES ('a', 1, 0, 'Standing Committees', 'Economic Development, Job Creation, Commerce and Industry'), ('b', 1, 0, 'Standing Committees', 'Ethics and Guidance');
+    CREATE TABLE assembly_committees (key TEXT, version INTEGER, removed INTEGER DEFAULT 0, grp TEXT, name TEXT, observed_at TEXT);
+    INSERT INTO assembly_committees VALUES ('a', 1, 0, 'Standing Committees', 'Economic Development, Job Creation, Commerce and Industry', '2026-12-13T22:27:35-05:00'), ('b', 1, 0, 'Standing Committees', 'Ethics and Guidance', '2026-12-13T22:27:35-05:00'), ('c', 1, 0, 'Standing Committees', 'Tourism, Parks, Arts and Sports Development', '2026-12-13T22:27:35-05:00');
     INSERT INTO assembly_leadership VALUES ('majority|Speaker', 1, 0, 'Speaker', 'Carl E. Heastie, Jr.', '2026-12-13T22:27:35-05:00');
   `);
   const ins = db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, status_desc, committee, raw_json, detail_level) VALUES (2025, ?, ?, ?, ?, ?, ?, 'summary')");
@@ -334,4 +334,20 @@ test("a member who left is said to have left, in the voting record too; and the 
   add((db) => { seat(db, 2025, 40, "GONE", "Pat Gone"); });
   assert.match((await voter(2025, 40)).betanyc.note, /no longer serving; the votes they cast this session are still listed/);
   assert.match(await refused("list_bills", { committee: "Cookies", chamber: "senate" }), /no senate committee is named 'Cookies' in session 2025\. The senate's committees: /);
+});
+
+// ── Review round 2 ────────────────────────────────────────────────────────────
+
+test("initials that conflict are listed, never counted: Rivera JA is not RIVERA JD", { skip }, async () => {
+  add((db) => { seat(db, 2017, 1488, "RIVERA JD", "Jonathan Rivera"); floorVote(db, 2017, ["Rivera JA"]); });
+  const p = await voter(2017, 1488);
+  assert.deepEqual([p.total, p.not_matched], [0, [{ name: "Rivera JA", votes: 1 }]]);
+});
+
+test("today's Assembly committees are not used for an older session: its own names are given, not 0 bills", { skip }, async () => {
+  const committee = "Tourism, Parks, Arts and Sports Development";
+  add((db) => db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, status_desc, committee, raw_json, detail_level) VALUES (2009, 'A1', 'A1', 't', 'In Assembly Committee', 'Tourism, Arts And Sports Development', ?, 'summary')")
+    .run(JSON.stringify(bill("A1", "IN_ASSEMBLY_COMM", "Tourism, Arts And Sports Development", [act("2009-01-10", "ASSEMBLY", "REFERRED TO TOURISM, ARTS AND SPORTS DEVELOPMENT")]))));
+  assert.match(await refused("list_bills", { committee, chamber: "assembly", session_year: 2009 }), /no bill of session 2009 is in an assembly committee named 'Tourism, Parks.*'\. The assembly's committees with bills that session: Tourism, Arts And Sports Development\./);
+  assert.equal((await run("list_bills", { committee, chamber: "assembly" })).p.total, 0, "the session it was read in");
 });

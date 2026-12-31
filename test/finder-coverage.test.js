@@ -324,6 +324,20 @@ test("remarks, mixed year: past a page of matches the copy holds, and a partial 
   assert.match(found.answered_from.senate_floor, /^local copy and Open Legislation API.*\(partial\)$/);
 });
 
+test("source lines, one live and one local: passages are said to be picked only by the source that gave them", { skip }, async () => {
+  const lines = (r) => { const t = r.content.map((c) => c.text).join("\n").split("\n").filter((l) => l.startsWith("BetaNYC modified this data")); return { live: t.find((l) => /as the Senate's Open Legislation API returns it/.test(l)), local: t.find((l) => /saved and indexed on this machine/.test(l)) }; };
+  const member = { memberId: 1, shortName: "KRUEGER", fullName: "L Krueger", chamber: "SENATE", sessionYear: 2027, districtCode: 28 };
+  const calls = [["search_remarks", { member_id: 1, chamber: "senate", session_year: 2027, kind: "floor", topic: "transit" }], ["find_bill_discussion", { print_no: "S1", session_year: 2027 }]];
+  for (const [tool, args] of calls) {
+    // The copy has a passage; the live search finds nothing.
+    serve((u) => (/\/members\//.test(u.pathname) ? ok({ success: true, message: "", responseType: "member", result: member }) : /\/search$/.test(u.pathname) ? emptySearch(u) : failed()));
+    const { live, local } = lines(await callTool(KEY, tool, args));
+    assert.ok(live && local, tool);
+    assert.match(local, /picked out the passages/, tool);
+    assert.doesNotMatch(live, /picked out the passages/, tool);
+  }
+});
+
 // #177 review (D, LOW): a year the copy covers "fully" is full only as of the copy's date. A year
 // not over by then is labeled with that date (or "date unknown"), never plain "local copy".
 test("coverage: a fully covered year that was not over when the copy was made carries the copy's as-of date", async () => {
@@ -399,6 +413,7 @@ test("remarks with until: a page of matches after the cutoff does not hide an el
   const found = await findRemarks(KEY, { chamber: "senate", shortName: "KRUEGER", session: 2027, kinds: ["floor"], until: "2028-02-28" });
   assert.ok(pages.length >= 2, `pages: ${pages.join(",")}`);
   assert.ok(found.remarks.some((r) => r.date === "2028-01-12T11:00"));
+  assert.equal(found.more, false, "the search was read to its end, so nothing is said to be unread");
 });
 
 test("remarks: a transcript answer with no text is unread, not a transcript without the member's turns", { skip }, async () => {
@@ -452,5 +467,6 @@ test("remarks: matches left after three pages of the Senate's search are said", 
   });
   const found = await findRemarks(KEY, { chamber: "senate", shortName: "KRUEGER", session: 2027, kinds: ["floor"], until: "2028-02-28" });
   assert.equal(pages, 3);
+  assert.equal(found.more, true);
   assert.match(found.notes.join(" "), /more matches for 2028 were left unread after three pages of the Senate's search/);
 });

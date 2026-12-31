@@ -443,7 +443,7 @@ class Failures(Base):
         for job in cfg["jobs"]:
             if job["name"] == "Transcription":
                 job["batch_lock"] = lock
-        self.write(os.path.join(self.s.diar, "out", "unresolved.json"), json.dumps({"at": "2027-01-06T20:00:00", "failed": []}))
+        self.write(os.path.join(self.s.diar, "out", "unresolved.json"), json.dumps({"at": "2027-01-06T14:00:00", "failed": []}))
         self.write(os.path.join(self.s.diar, "out", "runs.jsonl"), "")
         tonight = [x[20:] for x in self.read_log()[6:9]] + ["download: finished"]     # after discovery, copy, steps
         out, log = [], []

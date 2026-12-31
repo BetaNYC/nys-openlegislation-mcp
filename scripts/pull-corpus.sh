@@ -327,6 +327,7 @@ log "decompressed corpus matches its SHA-256"
 
 helper quick-check "$RAW" || die 1 "PRAGMA quick_check failed on $BUILD_ID; nothing changed"
 log "quick_check ok"
+helper serves "$RAW" || die 1 "the server cannot read $BUILD_ID; nothing changed"
 inside="$(helper current-build "$RAW")"
 case "$inside" in *"\"build_id\":\"$BUILD_ID\""*) ;; *) die 1 "the corpus inside says $inside, not $BUILD_ID" ;; esac
 

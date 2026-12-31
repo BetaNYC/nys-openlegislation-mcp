@@ -650,8 +650,16 @@ class Unexportable(Exception):
     pass
 
 
+def sound_file(year_dir, vid):
+    """The sound file the batch uses in this year folder (run_all.audio_file: the first kind that is not empty)."""
+    return next((p for e in AUDIO_EXTS if os.path.isfile(p := os.path.join(year_dir, f"{vid}.{e}"))
+                 and os.path.getsize(p)), None)
+
+
 def senate_info(audio, vid):
-    for p in sorted(glob.glob(os.path.join(audio, "[12][0-9][0-9][0-9]", f"{glob.escape(vid)}.info.json")), reverse=True):
+    """Its info.json: the newest year folder's, one that has its sound too before one that has not (as run_all.py)."""
+    found = sorted(glob.glob(os.path.join(audio, "[12][0-9][0-9][0-9]", f"{glob.escape(vid)}.info.json")), reverse=True)
+    for p in sorted(found, key=lambda p: not sound_file(os.path.dirname(p), vid)) if len(found) > 1 else found:
         info = read_json(p)
         if isinstance(info, dict):
             return info
@@ -696,9 +704,8 @@ def other_sound(vid, out_dir, audio, roots, meta):
     if vid.startswith("asm-"):
         sha = ((clip_media(roots, meta.get("clip_dir")).get("files") or {}).get("mp3") or {}).get("sha256")
         return "media.json names another sound file than the words were made from" if sha and sha != asr["source_sha256"] else None
-    files = [p for y in glob.glob(os.path.join(audio, "[12][0-9][0-9][0-9]")) for e in AUDIO_EXTS
-             if os.path.isfile(p := os.path.join(y, f"{vid}.{e}"))]
     try:
+        files = [p for y in glob.glob(os.path.join(audio, "[12][0-9][0-9][0-9]")) if (p := sound_file(y, vid))]
         if files and not any(pieces.is_that_sound(p, asr) for p in files):
             return "its sound file is not the one the words were made from"
     except OSError:

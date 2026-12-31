@@ -846,6 +846,37 @@ class Batch(unittest.TestCase):
             self.assertEqual(run_all.main(), 0)
             self.assertEqual(json.load(open(meta))["hours"], 2.0)
 
+    def test_a_redo_takes_the_length_from_the_year_folder_with_the_sound(self):
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027", hours=2)
+        stale = os.path.join(self.s.year_dir(2028), "a.info.json")            # left behind, no sound next to it
+        info = json.load(open(os.path.join(self.s.audio, "2027", "a.info.json")))
+        json.dump(info | {"duration": 3600}, open(stale, "w"))
+        with self.s.guard():
+            self.start()
+            self.assertEqual(run_all.main(), 0)
+            self.assertEqual(run_all.main("a"), 0)
+            self.assertEqual(run_all.main(), 0)
+            self.assertEqual(json.load(open(os.path.join(self.out, "a.meta.json")))["hours"], 2.0)
+
+    def test_a_redo_the_batch_would_leave_out_moves_nothing(self):
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027", hours=2)
+        sound = os.path.join(self.s.audio, "2027", "a.m4a")
+        with self.s.guard():
+            self.start()
+            self.assertEqual(run_all.main(), 0)
+            before = sorted(os.listdir(self.out))
+            self.start(MAX_HOURS="1")
+            self.assertEqual(run_all.main("a"), 1)
+            self.start()
+            os.chmod(sound, 0)
+            try:
+                if not os.access(sound, os.R_OK):                              # root reads everything
+                    self.assertEqual(run_all.main("a"), 1)
+            finally:
+                os.chmod(sound, 0o644)
+            self.assertEqual(sorted(os.listdir(self.out)), before)
+            self.assertEqual(run_all.main("a"), 0)
+
     def test_a_redo_that_nothing_would_follow_is_refused(self):
         root = os.path.join(self.s.root, "archive")
         d = self.s.add_clip(root, "sessions", "2027-01-06", 9630)

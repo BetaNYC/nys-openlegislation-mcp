@@ -761,7 +761,9 @@ def failures():
     """(out of tries, to be tried again): the videos with a .failed marker that are still this machine's
     to finish. One that is not wanted any more (too big for this machine, an Assembly clip whose captions
     came) is in neither. With a folder that cannot be read nobody can tell, so there every marker counts,
-    except for a clip that a folder this run did read has, and does not want done."""
+    except for a clip that a folder this run did read has, and does not want done.
+    A video that waits for a claim with no machine's name in it (stopped between making the claim file
+    and writing the name) is to be tried again too: nobody is working on it."""
     failed, retrying, known = [], [], set()
     if UNREADABLE and A not in UNREADABLE:            # the Senate side was read, and these roots
         known = {c["id"] for c in assembly.clips(ASM_ROOTS, None, "all", need_audio=False)}
@@ -774,6 +776,10 @@ def failures():
         (failed if attempts(vid) >= MAX_ATTEMPTS else retrying).append({
             "id": vid, "attempts": attempts(vid),
             **({k: d.get(k) for k in ("step", "reason", "at")} if isinstance(d, dict) else {})})
+    listed = {x["id"] for x in failed + retrying}
+    retrying += [{"id": vid, "attempts": attempts(vid), "step": "claim",
+                  "reason": f"its claim names no machine; free again {shared_state.CLAIM_HOURS} h after it was made"}
+                 for vid in sorted((SH.unnamed & WANTED) - listed) if not finished(vid)]
     return failed, retrying
 
 

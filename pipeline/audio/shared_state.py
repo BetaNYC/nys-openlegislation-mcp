@@ -9,6 +9,9 @@ about 61 videos the other had already finished. Now both share a folder (SHARED,
                          can never both claim the same video, and one that restarts can pick its own
                          video back up (which renews it). Every machine must run this same version:
                          stop every worker, then update them all together.
+                         Not solved: a machine that stalls on one video for over CLAIM_HOURS and then
+                         wakes up can still deliver it after another machine took it over. That must be
+                         solved before a second machine is used.
 
 SHARED is "host:/path" (reached over ssh) or a plain local path. Each machine keeps a copy of the
 done list in out/done/ and swaps it with the shared one (new entries only, both ways), so a
@@ -34,6 +37,7 @@ class Shared:
         self.done_dir = done_dir
         self.log = log
         self.reachable = True
+        self.unnamed = set()      # ids whose newest claim file, not yet old, names no machine
         os.makedirs(done_dir, exist_ok=True)
         if ":" in self.shared and not self.shared.startswith("/"):
             self.host, self.path = self.shared.split(":", 1)
@@ -109,13 +113,14 @@ class Shared:
             f"if [ -n \"$n\" ]; then seen={d}/own.$n; who=$(cat \"$seen\"); else seen={d}; who=$all; fi; "
             f"if [ -z \"$all\" ]; then how=new; elif [ \"$who\" = {me} ]; then how=mine; "
             f"elif [ -n \"$(find \"$seen\" -maxdepth 0 -mmin +{CLAIM_HOURS * 60})\" ]; then how=stale; "
-            f"else echo busy; exit; fi; "
+            f"elif [ -n \"$n\" ] && [ -z \"$who\" ]; then echo unnamed; exit; else echo busy; exit; fi; "
             f"next={d}/own.$((${{n:-0}} + 1)); "
             f"if (set -C; printf '%s\\n' {me} > \"$next\") 2>/dev/null; then echo $how; "
             f"elif [ -e \"$next\" ]; then echo busy; else exit 1; fi")
         if out is None:
             return True
         out = out.strip()
+        (self.unnamed.add if out == "unnamed" else self.unnamed.discard)(vid)
         if out == "done":
             self.mark_done(vid)
         if out == "stale":

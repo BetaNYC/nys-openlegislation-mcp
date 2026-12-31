@@ -134,10 +134,13 @@ def load_ledger(path: str) -> set[str]:
     try:
         with open(path) as f:
             lines = json.load(f)
-        return {key(*line.split("\t")) for line in lines}
+        pairs = [line.split("\t") for line in lines] if isinstance(lines, list) else [[]]
+        if all(len(p) == 2 and tokens(p[0]) and tokens(p[1]) for p in pairs):
+            return {key(*p) for p in pairs}
     except (OSError, ValueError, TypeError, AttributeError):
-        raise SystemExit(f"the ledger of exported pairs ({path}) cannot be read: it must be a JSON list of "
-                         "\"heard<tab>correct\" lines. Restore or fix it; nothing written") from None
+        pass
+    raise SystemExit(f"the ledger of exported pairs ({path}) cannot be read: it must be a JSON list of "
+                     "\"heard<tab>correct\" lines. Restore or fix it; nothing written")
 
 
 def ledger_lost(dict_dir: str, exported: set[str]) -> bool:

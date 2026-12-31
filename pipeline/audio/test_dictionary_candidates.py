@@ -53,9 +53,9 @@ def test_real_mishearings_are_kept():
 def test_one_number_written_two_ways_is_dropped():
     # #166: the pairs of the first Deepgram run, and Whisper's "10 000 185"
     for heard, record in [("one ninety four d", "194d"), ("thirty fifty one b", "3051b"), ("06 03", "june 3"),
-                          ("10 000 185", "10185"), ("10 000 32 a", "Number 10032A"), ("10 167", "Print 10167"), ("5 000 000", "five million"),
-                          ("vi", "6"), ("80s", "eighties"), ("2030s", "the 2030"), ("six and a half", "6 5"), ("two of", "2"),
-                          ("two thousand twenty six", "2026"), ("one oh five", "105"), ("3 15", "Room 315")]:
+                          ("10 000 185", "10185"), ("10 000 32 a", "Number 10032A"), ("10 167", "Print 10167"), ("9 000 8c", "9008C"),
+                          ("vi", "6"), ("80s", "eighties"), ("six and a half", "6 5"), ("and a half", "5"), ("two of", "2"),
+                          ("two thousand twenty six", "2026"), ("one hundred twenty", "120"), ("the 100", "a hundred")]:
         assert d.classify(T(heard), T(record)) is None, (heard, record)
 
 
@@ -65,10 +65,72 @@ def test_another_number_or_print_letter_always_stays():
                           ("80806", "8803"), ("7239", "7156"), ("8311", "Print 8311A"), ("5053", "Print Number 5053B"), ("8311", "8311A"), ("8311", "8311 a"),
                           ("3051", "3051D"),
                           ("10 000 32", "10032A"), ("bill 3051", "bill 3051B"), ("1951B", "2051B"), ("51", "2051"), ("26", "2026"),
-                          ("10 07", "10 007"), ("fifteen twenty", "35"), ("100 million", "100"), ("65", "six and a half")]:
+                          ("10 07", "10 007"), ("fifteen twenty", "35"), ("100 million", "100"), ("65", "six and a half"), ("January 23", "December 3"), ("01 15", "November 5"),
+                          ("63", "June 3"), ("520", "May 20"), ("January 11", "November 1"), ("1,000,200", "1,200"), ("5,000,500", "5,500"),
+                          ("10 000 001", "10001"), ("one hundred two five", "107"), ("two thousand two six", "2008"), ("100 and 20", "10020"),
+                          ("12 through 15", "1215"), ("bill 3051", "calendar 3051"), ("1st a", "1a"), ("first a", "1a")]:
         h, r = T(heard), T(record)
         assert d.classify(h, r), (heard, record)
         assert not d.not_for_a_person(h, r, frozenset()), (heard, record)
+
+
+def test_no_two_different_numbers_or_dates_are_ever_the_same():
+    """Every calendar date and a spread of numbers, each in every way it may be said or written."""
+    import datetime
+    units = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+    tens = "- - twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+    def said(n):
+        if n < 100:
+            return units[n] if n < 20 else (tens[n // 10] + (" " + units[n % 10] if n % 10 else ""))
+        big, word = (1000, "thousand") if n >= 1000 else (100, "hundred")
+        return f"{said(n // big)} {word}" + (f" {said(n % big)}" if n % big else "")
+
+    forms = []                                             # (what it is, how it is written)
+    for k in range(366):
+        day = datetime.date(2028, 1, 1) + datetime.timedelta(k)
+        what, month = ("date", day.month, day.day), day.strftime("%B")
+        forms += [(what, f"{month} {day.day}"), (what, f"{month} {day.day}th"), (what, f"{month} {said(day.day)}"), (what, day.strftime("%m %d"))]
+    # 10,000,185 is left out: Whisper writes S10185 that way ("10 000 185")
+    values = [*range(0, 130), 200, 205, 250, 315, 520, 999, 1000, 1001, 1010, 1015, 1100, 1200, 1215, 1520, 1951, 2008, 2015, 2020, 2026, 2051,
+              3051, 5005, 5500, 8311, 8646, 9001, 9008, 9080, 9800, 10001, 10007, 10020, 10032, 10185, 10320, 10999, 11001, 100000, 100020, 1000200, 5000500]
+    for v in values:
+        forms += [(v, str(v)), (v, f"{v:,}"), (v, f"Print {v}")]
+        if v < 100000:
+            forms.append((v, said(v)))
+        if 100 <= v < 10000 and v % 100 >= 10:
+            forms.append((v, f"{said(v // 100)} {said(v % 100)}"))
+        if v // 1000 in (9, 10) and v % 1000:
+            forms.append((v, f"{v // 1000} 000 {v % 1000}"))
+        if v >= 100:
+            forms += [((v, c), f"{v}{c}") for c in "abd"] + [((v, "b"), f"{v:,} b")]
+        if v < 100:
+            forms += [((v, "half"), f"{said(v)} and a half"), ((v, "half"), f"{v} and a half"), (("ordinal", v), f"{v}th")]
+    # "11 5" is left out: it is how the tokenizer writes 11.5
+    forms += [(("odd", w), w) for w in (
+        "half", "a half", "in half", "one hundred two five", "two thousand two six", "100 and 20", "12 through 15", "first a", "1st a", "501c",
+        "10 000 001", "1 000 0200", "eighties", "one two", "twenty hundred", "two hundred hundred", "1 15", "007", "5 million", "26 2026")]
+    sides = [(what, T(w)) for what, w in forms]
+    wrong, right = [], 0
+    for i, (wa, a) in enumerate(sides):
+        for wb, b in sides[i + 1:]:
+            if d.same_number(a, b):
+                right += wa == wb
+                if wa != wb:
+                    wrong.append((a, b))
+    assert not wrong, (len(wrong), wrong[:10])
+    assert right > 500, right                              # and it still finds the same ones
+
+
+def test_a_pair_split_at_another_place_is_not_spacing():
+    for heard, record in [("1 15", "11 5"), ("five", "five million"), ("one", "one hundred")]:
+        assert d.classify(T(heard), T(record)), (heard, record)
+
+
+def test_only_a_real_citation_is_a_501c():
+    for heard, record, noise in [("501c3", "501", True), ("501c3s", "501 s", True), ("501c3s", "the 501 s", True), ("501c", "501", False),
+                                 ("501c3", "501 a", False), ("501c3", "501 s", False), ("501c", "501c3", False)]:
+        assert d.not_for_a_person(T(heard), T(record), frozenset()) is noise, (heard, record)
 
 
 def test_grammar_and_cut_off_pairs_do_not_reach_a_person():
@@ -235,7 +297,7 @@ def test_a_dry_run_says_the_ledger_is_lost_and_a_bad_ledger_stops():
     assert how == "ran" and "missing or empty" in text, text
     how, text = run()
     assert how == "stopped" and "missing or empty" in text, text
-    for bad in ('["no tab here"]', '{broken', '[1]'):
+    for bad in ('["no tab here"]', '{broken', '[1]', '["\\t"]', '["!!!\\tcalendar"]', '["count of\\t..."]', '{"a\\tb": 1}', '["a\\tb\\tc"]', '"a\\tb"', 'null'):
         open(os.path.join(home, "out", "dictionary-exported.json"), "w").write(bad)
         how, text = run()
         assert how == "stopped" and "cannot be read" in text, (bad, text)

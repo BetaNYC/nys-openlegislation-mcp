@@ -9,15 +9,11 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 /** The source line every eval answer must end with. Every eval answer is live, so only the live
- * wording passes: what BetaNYC did (as about_data says it for "live"), the fetch time in New York
+ * wording passes: what BetaNYC did to that answer (src/changes.ts), the fetch time in New York
  * time to the minute, and the official record at https://legislation.nysenate.gov/. Group 1 is
  * the minute. */
 export const LIVE_SOURCE_LINE = new RegExp(
-  "^BetaNYC modified this data: passed on as the Senate's Open Legislation API returns it, with additions that change no value " +
-    "\\(the API's paging totals, links to nysenate\\.gov, an empty vote list for a bill with no votes, and a note " +
-    "where the API lacks what was asked, such as an Assembly bill's votes or sponsor memo\\) and, to keep answers " +
-    "small, some fields left out and long text given in parts, as each answer's betanyc notes say\\. " +
-    "Member records are read as of the session asked, and member lists are cut to summaries\\. " +
+  "^BetaNYC modified this data: passed on as the Senate's Open Legislation API returns it(?:;|, without) [^\\n]+?\\. " +
     "This copy should not be considered the official record\\. " +
     "Fetched from the source for this answer at (\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}) E[SD]T \\(New York time\\)\\. " +
     "Official record: Open Legislation API \\(New York State Senate\\), https://legislation\\.nysenate\\.gov/$",
@@ -59,7 +55,7 @@ export async function runEval() {
           return { ok: true, status: 200, headers: new Headers(), json: async () => ({ success: true, message: "", ...expand(step.fixture) }) };
         };
         const r = await callTool(key, step.tool, step.args);
-        const text = r.content?.[0]?.text ?? "";
+        const text = (r.content ?? []).map((x) => x.text ?? "").join("\n");
         const c = step.check ?? {};
         const fail = (s) => failures.push(`${step.tool}: ${s}`);
         if (Boolean(r.isError) !== Boolean(c.error)) fail(`isError ${Boolean(r.isError)}, expected ${Boolean(c.error)}: ${text.slice(0, 200)}`);
@@ -75,7 +71,7 @@ export async function runEval() {
         }
         if (c.json) {
           let payload;
-          try { payload = JSON.parse(text.split("\n\n---\n")[0]); } catch { fail("answer has no JSON payload"); }
+          try { payload = JSON.parse(r.content[0].text); } catch { fail("answer has no JSON payload"); }
           for (const [path, want] of Object.entries(c.json)) {
             const got = at(payload, path);
             if (got !== want) fail(`${path} = ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);

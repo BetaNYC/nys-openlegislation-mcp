@@ -50,9 +50,9 @@ if (Database) {
 
 const { callTool } = await import("../dist/handlers.js");
 const { timedLink } = await import("../dist/machineTranscripts.js");
-const text = (r) => r.content[0].text;
-const payload = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
-const footer = (r) => text(r).split("\n\n---\n")[1] ?? "";
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const payload = (r) => JSON.parse(r.content[0].text);
+const footer = (r) => r.content[1]?.text ?? "";
 beforeEach(() => mock.method(globalThis, "fetch", async (u) => { throw new Error(`no network in tests: ${u}`); }));
 afterEach(() => mock.restoreAll());
 const ids = (p) => (p.machine_transcripts ?? []).map((m) => m.recording.source_id).sort();
@@ -185,7 +185,7 @@ test("a committee event points only at a recording of its own committee (4.1.0 r
   assert.equal(status("Education", "Joint Standing Committee on Finance and Higher Education - 06/02/26"), "not linked");
   assert.equal(status("Finance", "Joint Senate Standing Committee Meeting - 06/10/2025"), "not linked");
   // Words after the list, or inside a longer name, name no committee.
-  const { titleNames } = await import("../dist/handlers.js");
+  const { titleNames } = await import("../dist/momentTimes.js");
   const list = "Joint Senate Standing Committee on Finance and Transportation";
   for (const [title, committee, want] of [
     [`${list} \u2013 Health and Safety Briefing`, "Health", false], [`${list} \u2013 Health and Safety Briefing`, "Transportation", true],

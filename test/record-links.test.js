@@ -23,7 +23,7 @@ const BILL = { basePrintNo: "S7694", printNo: "S7694", session: 2025, votes: { i
 for (const tool of ["get_bill", "get_bill_votes"]) {
   test(`${tool} links the bill itself, before the dataset's link`, async () => {
     mockFetch(BILL);
-    const [json, footer] = (await callTool("test-key", tool, { print_no: "S7694", session_year: 2025 })).content[0].text.split("\n\n---\n");
+    const [json, footer] = (await callTool("test-key", tool, { print_no: "S7694", session_year: 2025 })).content.map((c) => c.text);
     assert.equal(JSON.parse(json).url, S7694);
     assert.ok(footer.startsWith(`Link to this record: ${S7694}\n`), footer);
     assert.ok(footer.includes("Official record: Open Legislation API"), "the source line stays");
@@ -33,7 +33,7 @@ for (const tool of ["get_bill", "get_bill_votes"]) {
 test("a law section links its own page", async () => {
   mockFetch({ lawId: "PEN", locationId: "125.25", docType: "SECTION", text: "x" });
   const r = await callTool("test-key", "get_law_section", { law_id: "PEN", location_id: "125.25" });
-  assert.match(r.content[0].text, /^Link to this record: https:\/\/www\.nysenate\.gov\/legislation\/laws\/PEN\/125\.25$/m);
+  assert.match(r.content[1].text, /^Link to this record: https:\/\/www\.nysenate\.gov\/legislation\/laws\/PEN\/125\.25$/m);
 });
 
 test("a list points to each result's own url; no link is made up", () => {

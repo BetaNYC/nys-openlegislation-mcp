@@ -32,9 +32,9 @@ const limits = await import("../dist/limits.js");
 const { ANSWER_BUDGET } = limits;
 const { timing } = await import("../dist/http.js");
 
-const text = (r) => r.content[0].text;
-const bytes = (r) => Buffer.byteLength(text(r), "utf8");
-const json = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const bytes = (r) => Buffer.byteLength(r.content.map((c) => c.text).join(""), "utf8");
+const json = (r) => JSON.parse(r.content[0].text);
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 // ── Large records, from recorded ones ───────────────────────────────────────────
@@ -323,7 +323,7 @@ test("get_law_tree with location_id opens one document; depth picks the levels",
   const cut = json(r).betanyc.cut;
   assert.match(cut.note, /^This answer was [\d,]+ bytes, more than the 25,000 bytes .*Call get_law_tree with a location_id from this answer, or a smaller depth\.$/s);
   assert.ok(cut.lists.length > 0);
-  assert.match(text(r), /\n---\nBetaNYC modified this data/, "the source lines are kept");
+  assert.match(text(r), /\n---\nBetaNYC cut this answer to fit: [^\n]+\nBetaNYC modified this data/, "the source lines are kept, after the cut is said (#52)");
 });
 
 test("get_law_tree gives slim documents when every field does not fit, and says so", { skip }, async () => {
@@ -345,7 +345,7 @@ test("get_law_tree: a location_id not in the law is refused (keyless)", { skip }
 
 test("capAnswer cuts an answer over the budget, keeps its source lines, and says how to ask for less", () => {
   const body = JSON.stringify({ items: [{ a: LONG(60_000, "x") }] }, null, 2);
-  const r = limits.capAnswer("get_calendar", { content: [{ type: "text", text: `${body}\n\n---\nSource line\nCaveat` }] });
+  const r = limits.capAnswer("get_calendar", { content: [{ type: "text", text: body }, { type: "text", text: "Source line\nCaveat" }] });
   assert.ok(bytes(r) <= ANSWER_BUDGET, `${bytes(r)}`);
   // One long text: the JSON stays whole, the text is shortened, and the note says so.
   const cut = json(r).betanyc.cut;
@@ -353,11 +353,11 @@ test("capAnswer cuts an answer over the budget, keeps its source lines, and says
   assert.match(cut.note, /The whole calendar is at https:\/\/legislation\.nysenate\.gov\/\.$/);
   assert.equal(cut.texts_shortened, 1);
   assert.match(json(r).items[0].a, /x…$/);
-  assert.match(text(r), /\n\n---\nSource line\nCaveat$/);
+  assert.match(text(r), /\n\n---\nBetaNYC cut this answer to fit: its data says what was left out\.\nSource line\nCaveat$/);
 });
 
 test("capAnswer passes on errors and answers under the budget unchanged", () => {
-  const small = { content: [{ type: "text", text: "{}\n\n---\nSource" }] };
+  const small = { content: [{ type: "text", text: "{}" }, { type: "text", text: "Source" }] };
   assert.equal(limits.capAnswer("get_bill", small), small);
   const err = { content: [{ type: "text", text: LONG(60_000, "e") }], isError: true };
   assert.equal(limits.capAnswer("get_bill", err), err);

@@ -337,10 +337,10 @@ function buildIdIn(text) {
   return /release (corpus-\d{4}-\d{2}-\d{2}-[0-9a-f]{7}(?:-\d+)?)/.exec(text)?.[1] ?? null;
 }
 
-/** The JSON body of a data answer (the text before its source lines), or null. */
+/** The JSON body of a data answer (its first text block), or null. */
 function body(answer) {
   try {
-    return JSON.parse(answer.text.split("\n\n---")[0]);
+    return JSON.parse(answer.content[0].text);
   } catch {
     return null;
   }

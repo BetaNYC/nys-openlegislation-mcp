@@ -122,8 +122,8 @@ const rows = (db, sql, ...p) => db.prepare(sql).all(...p);
 const { callTool } = await import("../dist/handlers.js");
 const { timing } = await import("../dist/http.js");
 const asmTs = await import("../dist/assembly.js");
-const text = (r) => r.content[0].text;
-const payload = (r) => JSON.parse(text(r).slice(0, text(r).indexOf("\n---")).trim());
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const payload = (r) => JSON.parse(r.content[0].text);
 const realSleep = timing.sleep;
 beforeEach(() => { mock.restoreAll(); timing.sleep = async () => {}; });
 afterEach(() => { mock.restoreAll(); timing.sleep = realSleep; });
@@ -391,6 +391,15 @@ test("get_bill_votes A6453-2025: no votes in the API; the Assembly's three commi
   assert.equal(p.betanyc.note, undefined);
 });
 
+test("get_bill_votes, no votes field in the API's record: an empty list is claimed only when the answer's list is empty", { skip }, async () => {
+  const body = structuredClone(fixture("bill-A6453-2025-assembly-committees").body);
+  delete body.result.votes;
+  mock.method(globalThis, "fetch", async () => ({ ok: true, status: 200, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) }));
+  const said = async () => { const r = await callTool("test-key", "get_bill_votes", { print_no: "A6453", session_year: 2025 }); return [payload(r).items.length, /an empty vote list, as the API gave none/.test(r.content.map((c) => c.text).join("\n"))]; };
+  await corpusWithPages();
+  assert.deepEqual(await said(), [3, false], "the Assembly's votes are in it");
+});
+
 test("get_bill_votes with no API key: the Assembly's votes from the copy, the Senate's said to be missing", { skip }, async () => {
   await corpusWithPages();
   const r = await callTool(null, "get_bill_votes", { print_no: "A6453", session_year: 2025 });
@@ -478,7 +487,7 @@ test("about_data names nyassembly.gov for get_bill_votes and get_bill", { skip }
   assert.match(text(r), /modified/i);
   const ds = JSON.parse(readFileSync(join(ROOT, "DATA-SOURCES.json"), "utf8"));
   const src = ds.sources.find((s) => s.id === "nyassembly");
-  assert.deepEqual(src.tools.sort(), ["find_bill_video", "find_video_by_date", "get_bill", "get_bill_votes"]); // + the video finder (#123)
+  assert.deepEqual(src.tools.sort(), ["find_bill_video", "find_video_by_date", "get_bill", "get_bill_votes", "get_member_bills"]); // + the video finder (#123), voting records (#127)
   assert.equal(src.changes.changed, true);
 });
 

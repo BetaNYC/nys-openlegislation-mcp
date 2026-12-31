@@ -221,7 +221,7 @@ test(
   async () => {
     const calls = installFetchMock();
     const res = await callTool(null, "get_bill", { print_no: "S1234", session_year: 2025 });
-    const text = res.content[0].text;
+    const text = res.content.map((c) => c.text).join("\n\n---\n");
     assert.notEqual(res.isError, true, text);
     assert.equal(calls.length, 0, "a corpus hit must not reach the API");
 
@@ -247,7 +247,7 @@ test(
   { skip: hasSqlite ? false : "better-sqlite3 unavailable — cannot build a fixture corpus" },
   async () => {
     const res = await callTool("test-key", "get_bill", { print_no: "S1234", session_year: 2025 });
-    const payload = JSON.parse(res.content[0].text.split("\n\n---\n")[0]);
+    const payload = JSON.parse(res.content[0].text);
     assert.match(payload.source, /^local corpus \(synced .+\)$/);
     assert.equal(payload.freshness, undefined, "a keyed response must not gain a new field");
   }
@@ -258,7 +258,7 @@ test(
 test("an empty local result in keyless mode does NOT read as a true negative", async () => {
   const calls = installFetchMock();
   const res = await callTool(null, "get_bill", { print_no: "S99999", session_year: 2025 });
-  const text = res.content[0].text;
+  const text = res.content.map((c) => c.text).join("\n\n---\n");
 
   assert.equal(calls.length, 0, "keyless mode must not attempt a live call");
   assert.doesNotMatch(
@@ -291,7 +291,7 @@ test("the same empty local result WITH a key still falls through to the live API
 test("a live-only tool called without a key gives a named error, not a generic failure", async () => {
   const calls = installFetchMock();
   const res = await callTool(null, "get_bill_votes", { print_no: "S1234", session_year: 2025 });
-  const text = res.content[0].text;
+  const text = res.content.map((c) => c.text).join("\n\n---\n");
 
   assert.equal(res.isError, true, text);
   assert.equal(calls.length, 0, "a keyless live call must not reach the network");

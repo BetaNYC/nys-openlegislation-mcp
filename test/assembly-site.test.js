@@ -261,8 +261,8 @@ process.env.NYS_CORPUS_DB = CORPUS;
 delete process.env.NYS_LEGISLATION_API_KEY;
 const { callTool } = await import("../dist/handlers.js");
 const { ANSWER_BUDGET } = await import("../dist/limits.js");
-const text = (r) => r.content[0].text;
-const json = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const json = (r) => JSON.parse(r.content[0].text);
 const call = async (name, args) => {
   const r = await callTool(null, name, args);
   assert.ok(Buffer.byteLength(text(r)) <= ANSWER_BUDGET, `${name} answer is under the budget`);

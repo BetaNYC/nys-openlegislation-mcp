@@ -13,8 +13,8 @@ const { callTool } = await import("../dist/handlers.js");
 const { timing } = await import("../dist/http.js");
 timing.minGapMs = 0;
 const KEY = "test-key";
-const text = (r) => r.content[0].text;
-const payload = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const payload = (r) => JSON.parse(r.content[0].text);
 const DEC_2026 = new Date("2026-12-13T12:00:00-05:00");
 afterEach(() => { mock.timers.reset(); mock.restoreAll(); });
 

@@ -7,7 +7,7 @@ the npm package: the root `package.json` `files` list leaves `eval/` out.
 
 | File | What it is |
 |---|---|
-| `known-moments.json` | Moments a person checked against the Senate's captions or a machine transcript, with video times (the gold set, #160) |
+| `known-moments.json` | Moments a person checked against the Senate's captions or a machine transcript, with video times (the gold set, #160). `test/moment-times.test.js` holds `find_bill_video` to them, within 30 seconds, in every test run. When a person checks a new moment, add it here and its recording to `test/fixtures/moments/record.mjs` |
 | `prototype-dev.json` | The prototype's floor blocks for the dev set: S8646A, S10642, S6995 and the 32 Internet and Technology bills (35 bills) |
 | `prototype-holdout.json` | The same for the holdout set: 98 bills from four other committees, a seeded sample |
 | `adjudicated.json` | Every place the server and the prototype differ, other than by rule, with the transcript's words and who is right |

@@ -19,13 +19,22 @@ import { withBillUrl } from "./api.js";
 /** The most UTF-8 bytes of text one answer carries. */
 export const ANSWER_BUDGET = 25_000;
 
-/** Between an answer's JSON and its source lines (handlers.ts `answer`). Pretty JSON never holds
- * a blank line, and JSON strings escape their newlines, so this marks the end of the JSON. */
-export const FOOTER_SEP = "\n\n---\n";
+/** A data answer (#140): the JSON alone in the first text block, so a strict parser can read it, and
+ * its source lines in the next. BetaNYC's notices, when there are any, come after both (index.ts). */
+export function dataAnswer(json: string, footer: string): CallToolResult {
+  return { content: [{ type: "text", text: json }, { type: "text", text: footer }] };
+}
+
+/** The JSON a data answer holds. */
+export const answerJson = (r: CallToolResult): string => (r.content[0].type === "text" ? r.content[0].text : "");
 
 export function byteLength(s: string): number {
   return Buffer.byteLength(s, "utf8");
 }
+
+/** The bytes of all of an answer's text. */
+export const answerBytes = (r: CallToolResult | null): number =>
+  (r?.content ?? []).reduce((n, c) => n + (c.type === "text" ? byteLength(c.text) : 0), 0);
 
 /** The budget in words, for notes. */
 export const BUDGET_WORDS = `${ANSWER_BUDGET.toLocaleString("en-US")} bytes`;
@@ -173,8 +182,6 @@ export function withTextPage<T>(record: T, field: string, offset: number, size: 
   return { ...record, [field]: text, betanyc: { ...betanyc, text_page: page } } as T;
 }
 
-const textOf = (r: CallToolResult | null): string =>
-  r ? r.content.map((c) => (c.type === "text" ? c.text : "")).join("") : "";
 
 /**
  * Render an answer with the largest page of text that fits ANSWER_BUDGET. `render(size)` builds
@@ -186,7 +193,7 @@ export async function fitText(render: (size: number) => Promise<CallToolResult |
   let size = start;
   let r = await render(size);
   for (let i = 0; i < 6 && r; i++) {
-    const over = byteLength(textOf(r)) - ANSWER_BUDGET;
+    const over = answerBytes(r) - ANSWER_BUDGET;
     if (over <= 0 || size <= 500) return r;
     size = Math.max(500, size - over - 200);
     r = await render(size);
@@ -353,7 +360,7 @@ export async function fitDepth(full: number, render: (depth: number, slim: boole
   for (let d = top; d >= lowest; d--) {
     for (const slim of [false, true]) {
       const r = await render(d, slim);
-      if (byteLength(textOf(r)) <= ANSWER_BUDGET) return r;
+      if (answerBytes(r) <= ANSWER_BUDGET) return r;
     }
   }
   return render(lowest, true);
@@ -604,7 +611,7 @@ export function longestRecordList(record: unknown, kind: "agenda" | "calendar"):
  * items that fit, saying which lists lost items and how to get them. Never cut JSON.
  */
 export async function fitRecord(record: unknown, kind: "agenda" | "calendar", offset: number, render: (payload: unknown) => Promise<CallToolResult | null>, id: Obj = {}): Promise<CallToolResult | null> {
-  const fits = (r: CallToolResult | null) => !r || byteLength(textOf(r)) <= ANSWER_BUDGET;
+  const fits = (r: CallToolResult | null) => !r || answerBytes(r) <= ANSWER_BUDGET;
   let r = await render(record);
   if (fits(r)) return r;
   const slim = slimRecord(record, kind);
@@ -687,25 +694,27 @@ function longest(v: unknown, what: "array" | "string"): number {
   return 0;
 }
 
+/** The footer line of an answer the backstop cut. */
+export const CUT_LINE = "BetaNYC cut this answer to fit: its data says what was left out.";
+
 /** At most this many cut lists are named in betanyc.cut.lists; the rest are counted. */
 const CUT_LISTS_NAMED = 12;
 
 /**
  * The backstop for every data answer (#76; bench 2026-12-23): an answer over ANSWER_BUDGET keeps
- * its source lines and stays whole, valid JSON. Every list longer than some number of items is
+ * its source lines (its second block) and stays whole, valid JSON. Every list longer than some number of items is
  * cut to that many (the most that fits), then, only if that is not enough, every long text is
  * shortened. betanyc.cut says the answer was cut, from how many bytes, which lists lost items
  * (shown of total) and how to ask for less. Errors and answers under the budget are passed on
- * unchanged. A body that is not a JSON object falls back to cutting the text, which says so.
+ * unchanged. What cannot be cut that way is sent as the first part of its text, inside JSON that says so.
  */
 export function capAnswer(name: string, result: CallToolResult): CallToolResult {
-  if (result.isError || result.content.length !== 1 || result.content[0].type !== "text") return result;
-  const text = result.content[0].text;
-  const total = byteLength(text);
+  if (result.isError || result.content[0]?.type !== "text") return result;
+  const total = answerBytes(result);
   if (total <= ANSWER_BUDGET) return result;
-  const at = text.indexOf(FOOTER_SEP);
-  const body = at >= 0 ? text.slice(0, at) : text;
-  const footer = at >= 0 ? text.slice(at) : "";
+  const body = answerJson(result);
+  // The source line was written before this cut, so the cut is said beside it (#52).
+  const footer = [CUT_LINE, ...result.content.slice(1).map((c) => (c.type === "text" ? c.text : ""))].join("\n");
   const how = NARROW[name] ?? NARROW_DEFAULT;
   let parsed: unknown = null;
   try {
@@ -734,8 +743,8 @@ export function capAnswer(name: string, result: CallToolResult): CallToolResult 
         ...(prior ? { earlier: prior } : {}),
       };
       const betanyc = isObj(out.betanyc) ? out.betanyc : {};
-      const t = `${JSON.stringify({ ...out, betanyc: { ...betanyc, cut } })}${footer}`;
-      return byteLength(t) <= ANSWER_BUDGET ? t : null;
+      const t = JSON.stringify({ ...out, betanyc: { ...betanyc, cut } });
+      return byteLength(t) + byteLength(footer) <= ANSWER_BUDGET ? t : null;
     };
     const maxLen = longest(root, "array");
     const maxChars = longest(root, "string");
@@ -748,7 +757,7 @@ export function capAnswer(name: string, result: CallToolResult): CallToolResult 
         if (render(mid, Infinity)) lo = mid;
         else hi = mid - 1;
       }
-      return { ...result, content: [{ type: "text", text: render(lo, Infinity)! }] };
+      return { ...result, ...dataAnswer(render(lo, Infinity)!, footer) };
     }
     // Else one item per list and the longest texts that fit.
     const k = 1;
@@ -760,14 +769,23 @@ export function capAnswer(name: string, result: CallToolResult): CallToolResult 
         if (render(k, mid)) lo = mid;
         else hi = mid - 1;
       }
-      return { ...result, content: [{ type: "text", text: render(k, lo)! }] };
+      return { ...result, ...dataAnswer(render(k, lo)!, footer) };
     }
   }
-  const note = (kept: number) =>
-    `\n…\n[Cut: this answer was ${total.toLocaleString("en-US")} bytes, more than the ${BUDGET_WORDS} ` +
-    `this server sends at once, so only the first ${kept.toLocaleString("en-US")} bytes of its data are ` +
-    `shown, and the JSON above is incomplete. ${how}]`;
-  const room = Math.max(0, ANSWER_BUDGET - byteLength(footer) - byteLength(note(total)) - 8);
-  const kept = cutToBytes(body, room);
-  return { ...result, content: [{ type: "text", text: `${kept}${note(byteLength(kept))}${footer}` }] };
+  const part = (kept: string): string => JSON.stringify({
+    betanyc: {
+      cut: {
+        note: `This answer was ${total.toLocaleString("en-US")} bytes, more than the ${BUDGET_WORDS} this server sends at once, so ` +
+          `first_part holds only the first ${byteLength(kept).toLocaleString("en-US")} bytes of its data, as text. ${how}`,
+      },
+    },
+    first_part: kept,
+  });
+  // A quote inside the text takes two bytes in JSON, so shrink by what is over until it fits.
+  let kept = cutToBytes(body, Math.max(0, ANSWER_BUDGET - byteLength(footer) - byteLength(part("")) - 8));
+  for (let over = 1; over > 0 && kept; ) {
+    over = byteLength(part(kept)) + byteLength(footer) - ANSWER_BUDGET;
+    if (over > 0) kept = cutToBytes(kept, Math.max(0, byteLength(kept) - over));
+  }
+  return { ...result, ...dataAnswer(part(kept), footer) };
 }

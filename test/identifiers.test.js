@@ -11,7 +11,7 @@ import { timing } from "../dist/http.js";
 
 const { callTool } = await import("../dist/handlers.js");
 const KEY = "test-key";
-const text = (r) => r.content[0].text;
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
 const realSleep = timing.sleep;
 const realGap = timing.minGapMs;
 
@@ -104,7 +104,7 @@ test("identifiers are trimmed: ' S11 ' asks for S11 and gets the recorded bill",
   const r = await callTool(KEY, "get_bill", { print_no: " S11 ", session_year: 2025 });
   assert.equal(urls[0].pathname, "/api/3/bills/2025/S11");
   assert.equal(r.isError, undefined);
-  assert.equal(JSON.parse(text(r).split("\n\n---\n")[0]).basePrintNo, "S11");
+  assert.equal(JSON.parse(r.content[0].text).basePrintNo, "S11");
 });
 
 test("a committee name with spaces and a comma is still one segment", async () => {

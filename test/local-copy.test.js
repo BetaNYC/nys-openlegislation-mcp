@@ -102,11 +102,11 @@ test("the local copy finds a bill typed with an amendment letter, a space, lower
   const { localPrintNo, sessionOf } = await import("../dist/db.js");
   for (const [print_no, session_year] of [["S11", 2025], ["S11A", 2025], ["s11b", 2025], ["S 11", 2025], ["S11", 2026], ["s11a", 2026]]) {
     const r = await callTool(null, "get_bill", { print_no, session_year }); // no key: the local copy only
-    const p = JSON.parse(r.content[0].text.split("\n\n---\n")[0]);
+    const p = JSON.parse(r.content[0].text);
     assert.equal(p.basePrintNo, "S11", `${print_no} ${session_year}: ${r.content[0].text.slice(0, 200)}`);
   }
   const r = await callTool(null, "get_committee", { committee_name: "finance", chamber: "senate", session_year: 2026 });
-  assert.equal(JSON.parse(r.content[0].text.split("\n\n---\n")[0]).name, "Finance");
+  assert.equal(JSON.parse(r.content[0].text).name, "Finance");
 
   assert.equal(localPrintNo(" a10051a "), "A10051");
   assert.equal(localPrintNo("J1075"), "J1075", "a resolution without a letter is unchanged");
@@ -134,6 +134,6 @@ test("the local copy lists its hearings, newest first (it sorted by a column the
   assert.ok(!rows("PRAGMA table_info(hearing_transcripts)").some((c) => c.name === "date"), "the real table has no date column");
   const { callTool } = await import("../dist/handlers.js");
   const r = await callTool(null, "list_hearing_transcripts", { year: 2025 }); // no key: the local copy only
-  const p = JSON.parse(r.content[0].text.split("\n\n---\n")[0]);
+  const p = JSON.parse(r.content[0].text);
   assert.deepEqual(p.items.map((h) => h.filename), ["New.txt", "Old.txt", "ListOnly.txt"], r.content[0].text.slice(0, 300));
 });

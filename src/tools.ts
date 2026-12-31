@@ -232,7 +232,8 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "list_bills",
     description:
       "List the bills in a NYS legislative session year. Live, earliest published first (the API's order); " +
-      "from the local copy, newest published first. Each answer says whose order it is.",
+      "from the local copy, newest published first. Each answer says whose order it is. " +
+      "With committee and chamber: the bills now in, or held in, that committee, latest move first.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -241,6 +242,8 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "number",
           description: "Session year (odd year, e.g. 2025). Defaults to the current session.",
         },
+        committee: { type: "string", description: "Committee name, e.g. Codes; needs chamber" },
+        chamber: { type: "string", enum: ["senate", "assembly"], description: "The committee's house" },
         limit: { type: "number", description: "Max results (default 25, max 500)" },
         offset: { type: "number", description: "Results to skip (default 0)" },
       },
@@ -338,7 +341,8 @@ const DOMAIN_TOOLS: Tool[] = [
       "Get the text of a specific section within an NYS law body. " +
       "Use get_law_tree to find the location ID for the section you need. " +
       "The record's nysenate_url is a verified citation link for SECTION and ARTICLE " +
-      "documents and null for other types: cite it when present, never build one by hand.",
+      "documents and null for other types: cite it when present, never build one by hand. " +
+      "The \\n markers in the text are the Senate's own line breaks, passed on as sent.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -418,8 +422,9 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_member_bills",
     description:
-      "Bills a member sponsored, co-sponsored or multi-sponsored (Assembly) in a session, with status and link. " +
-      "Co- and multi-sponsors need the live API.",
+      "Bills a member sponsored, co-sponsored, multi-sponsored (Assembly) or voted on in a session, with status and link. " +
+      "Role voter is the member's voting record: how they voted on each bill, in committee and on the floor. " +
+      "Co- and multi-sponsors, and senators' votes, need the live API.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -427,9 +432,10 @@ const DOMAIN_TOOLS: Tool[] = [
         member_id: { type: "number", description: "Member ID (list_members, search_members)" },
         chamber: { type: "string", enum: ["senate", "assembly"] },
         session_year: { type: "number", description: "Session year (odd year, e.g. 2025). Defaults to the current session." },
-        role: { type: "string", enum: ["sponsor", "cosponsor", "multisponsor"], description: "Default sponsor" },
+        role: { type: "string", enum: ["sponsor", "cosponsor", "multisponsor", "voter"], description: "Default sponsor" },
+        vote: { type: "string", enum: ["aye", "nay", "excused", "absent", "abstained"], description: "With role voter: only bills with this vote" },
         include_resolutions: { type: "boolean", description: "Default false" },
-        limit: { type: "number", description: "Max results (default 25, max 100)" },
+        limit: { type: "number", description: "Max results (default 25, max 100; voter: 10, max 25)" },
         offset: { type: "number", description: "Results to skip (default 0)" },
       },
       required: ["member_id", "chamber"],
@@ -803,7 +809,7 @@ const DOMAIN_TOOLS: Tool[] = [
     description:
       "Where a bill came up in either house, by its Senate or Assembly number, with video: each committee meeting, floor session and hearing, oldest " +
       "first, with date, place, the record and a video link (time-stamped where known) or where the video lives. " +
-      "Senate floor sessions list moments: where the bill was read in the transcript (page:line, status, vote, speakers).",
+      "Senate floor sessions list moments: where the bill was read in the transcript (page:line, status, vote, speakers, video link at that second).",
     inputSchema: {
       additionalProperties: false,
       type: "object",

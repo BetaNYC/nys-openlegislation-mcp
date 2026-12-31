@@ -379,7 +379,8 @@ and every file says so.
   Health/Medicaid" and "- Health"), so the Senate's and the Assembly's videos of one joint
   hearing share a `sitting_id`, and "Education" and "Higher Education", "Aging" and "Health and
   Aging", "Cities 1" and "Cities 2" stay apart. A title with no topic joins only other such
-  titles; on a day whose other sittings have a topic it is listed for a person to decide. A joint
+  titles; on a day whose other sittings have a topic it is listed for a person to decide, unless it was
+  published before they came: then it stays. A joint
   meeting of one house's committees ("Joint Senate Standing Committee Meeting") is that house's,
   and always a sitting apart from a meeting of one of those committees alone.
   Published ordinals never change (`<folder>/sittings.json`): a title seen before keeps its

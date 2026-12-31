@@ -504,6 +504,10 @@ transcription. A helper machine never downloads from YouTube.
    repo (mode 600); otherwise delete that key. Load it. Keep `AbandonProcessGroup` set: without it launchd stops the
    downloader and the batch when `nightly.sh` exits.
    `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist`
+   To look again for videos posted late, make `StartCalendarInterval` a list with a second time, such as
+   23:00. The second start downloads what is new. If the first batch is still running, no second one
+   starts: that batch takes the new videos too. The morning status judges the last start of the night,
+   and counts what both found and downloaded. Keep the first time in its `schedule`.
 3. Check the setup: `python3 preflight.py --jobs-dir <launchd folder> --archive-job <archive job>` (add
    `--transcribe-job <batch job>` if a separate batch job is installed). Every line should say PASS.
 4. Test it now: `launchctl kickstart gui/$(id -u)/<label>`, then

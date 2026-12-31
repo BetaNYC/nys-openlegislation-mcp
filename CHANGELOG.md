@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The nightly video job can look twice a night.** Give it a second start time. The morning status counts what both
+  runs found and downloaded; it counted only the last. In the repository's scripts only, not the package.
+
 ## [4.4.0] - 2026-12-31
 
 ### Changed in the answers

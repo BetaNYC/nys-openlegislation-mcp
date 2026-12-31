@@ -198,6 +198,23 @@ class GoodNight(Base):
         self.assertIn("downloaded 1", arch)
         self.assertIn("floor 1", arch)
 
+    def test_a_second_look_the_same_night_does_not_hide_the_first(self):
+        """The job may start twice a night. The last start is judged; found and downloaded cover both."""
+        log = self.read_log()
+        second = ["2027-01-06 23:00:01 nightly start",
+                  "2027-01-06 23:00:20 discovery: ok, listed 60 videos in 1 page(s); new: %s; undated: 0",
+                  "2027-01-06 23:00:21 nightly: steps started",
+                  "2027-01-06 23:00:22 batch: already running; not started",
+                  "2027-01-06 23:05:00 download: finished"]
+        for new, found in (("none", 3), ("2027: 1", 4)):
+            self.nightly_log(log[:-1] + [l.replace("%s", new) for l in second] + log[-1:])
+            nightly = self.line(self.report()[1], "Senate nightly")
+            self.assertTrue(nightly.startswith("OK"), nightly)
+            self.assertIn(f"found {found}, downloaded 2", nightly)      # both files came before 23:00
+        # A second look that dies is still a failure, though the first was fine.
+        self.nightly_log(log + second[:1])
+        self.assertTrue(self.line(self.report()[1], "Senate nightly").startswith("FAIL"))
+
     def test_writes_the_log_and_posts_nothing(self):
         self.report()
         self.report()

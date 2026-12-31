@@ -670,7 +670,12 @@ def senate_nightly(job, now, zone, start) -> Result:
         r.running = True
         r.activity = max(t for _, t, _ in r.steps)
         r.notes.append(f"{' and '.join(n for n, _, _ in r.steps)} still running")
+    # The job may start twice a night (a second look for late videos): the last run is judged, all are counted.
+    night = next((rows[n][0] for n in starts if rows[n][0] >= start), r.last)
     if found is not None:
+        found += sum(int(x) for t, m, _ in rows[:i] if t >= night and m.startswith("discovery:")
+                     for p, _, _ in DISCOVERY if (mm := p.fullmatch(m)) and "new" in mm.groupdict()
+                     for x in re.findall(r"\d{4}: (\d+)", mm["new"]))
         r.counts["found"] = found                 # no whole discovery line: found is unknown, not 0
     root = job.get("audio_root")
     if root:
@@ -684,7 +689,7 @@ def senate_nightly(job, now, zone, start) -> Result:
             for f in names:
                 if f.endswith(AUDIO_EXT) and nonempty_file(os.path.join(d, f)):
                     t = r.stamp("audio", os.path.join(d, f))
-                    if t is not None and t >= r.last:
+                    if t is not None and t >= night:
                         downloaded += 1
             have = ids_in(os.path.join(d, "done.txt"), "done") | skipped_for_good(os.path.join(d, "skip.txt"))
             left = ids_in(os.path.join(d, "urls.txt")) - have

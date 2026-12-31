@@ -42,6 +42,20 @@ class Titles(unittest.TestCase):
         self.assertEqual(chamber_of("Joint Legislative Budget Hearing – 2027 Session 01/06/27", "senate"), "joint")
         self.assertEqual(chamber_of("Senate Session 01/06/2027", "senate"), "senate")
 
+    def test_a_joint_meeting_of_one_houses_committees_is_that_houses(self):
+        for t in ("Joint Standing Committee on Finance and Cultural Affairs, Tourism, Parks and Recreation - 06/02/26",
+                  "Joint Senate Standing Committee on Finance, Transportation and Corporations - 06/03/2026",
+                  "Joint Senate Standing Committee Meeting - 06/11/2025 - 12:00PM"):
+            self.assertEqual(chamber_of(t, "senate"), "senate", t)
+        # both houses, or a listing that may be: the 2019 MTA hearing (the outside comment on #241)
+        for t in ("Joint Legislative Hearing on 2026 Exec. Budget Proposal: Housing - 02/25/2026",
+                  "Joint Public Hearing: Metropolitan Transportation Authority - 11/12/2019",
+                  "Joint \u2013 Senate Standing Committee on Transportation - 11/12/2019",
+                  "Joint Senate Standing Committee on Transportation, public hearing with Assembly committees - 11/12/2019",
+                  "Joint Standing Committee on Housing with the Assembly - 01/06/2027"):
+            self.assertEqual(chamber_of(t, "senate"), "joint", t)
+        self.assertEqual(chamber_of("Joint Senate Standing Committee on Finance - 01/06/2027", "assembly"), "joint")
+
     def test_upload_date(self):
         self.assertEqual(upload_date({"upload_date": "20270106"}), D(2027, 1, 6))
         self.assertIsNone(upload_date({}))

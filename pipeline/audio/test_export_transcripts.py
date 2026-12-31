@@ -577,6 +577,20 @@ class SittingKey(unittest.TestCase):
         self.assertEqual(r["exported"], ["yt:financeCmte"])
         self.assertEqual([u["id"] for u in r["unexportable"]], ["bareCmte001"])
 
+    # #241: old metadata says "joint"; the record says senate, stays public and apart from the others
+    def test_a_joint_meeting_of_senate_committees_is_a_senate_sitting_of_its_own(self):
+        for vid, t in (("financeOnly", "Senate Standing Committee on Finance - 01/13/2027"),
+                       ("transpOnly1", "Senate Standing Committee on Transportation - 01/13/2027"),
+                       ("jointNamed1", "Joint Senate Standing Committee on Finance, Transportation and Corporations - 01/13/2027"),
+                       ("jointBare01", "Joint Senate Standing Committee Meeting - 01/13/2027")):
+            self.src.senate(vid, t, "2027-01-13", "committee", "joint" if vid.startswith("joint") else "senate", 600, [one_turn()])
+        r = self.src.run(now="2027-01-14T04:15:00-05:00")
+        self.assertEqual(r["unexportable"], [])
+        recs = [self.src.exported(f"yt:{v}") for v in ("financeOnly", "transpOnly1", "jointNamed1", "jointBare01")]
+        self.assertEqual({x["data_key"]["chamber"] for x in recs}, {"senate"})
+        self.assertEqual({tuple(x["data_key"]["chambers"]) for x in recs}, {("senate",)})
+        self.assertEqual(len({x["sitting_id"] for x in recs}), 4)
+
     def test_two_parts_of_one_floor_session_are_one_sitting(self):
         self.src.senate("floorPart01", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()])
         self.src.senate("floorPart02", "Senate Session 01/06/2027 Part 2", "2027-01-06", "floor", "senate", 600, [one_turn()])

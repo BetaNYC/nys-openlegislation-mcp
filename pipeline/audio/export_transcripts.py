@@ -704,8 +704,11 @@ def build(vid, out_dir, audio, assembly_roots, pipeline_commit, meta=None):
         raise Unexportable(f"source id: the metadata says {meta['source_id']}, the file name {sid}")
     if not title or len(title) > 300:
         raise Unexportable("no title (or one over 300 characters)")
+    chamber, source = meta.get("chamber"), "assembly" if sid.startswith("granicus:") else "senate"
+    if chamber == "joint" and titles.joint_committees(title, source):
+        chamber = source     # metadata written before #241 says "joint" for two committees of one house
     try:
-        key = session_clock.data_key({"event_date": meta["event_date"], "chamber": meta.get("chamber"), "kind": meta.get("kind"),
+        key = session_clock.data_key({"event_date": meta["event_date"], "chamber": chamber, "kind": meta.get("kind"),
                                       "session_type": meta.get("session_type"), "source_id": sid, "title": title})
     except ValueError as e:
         raise Unexportable(f"data key: {e}") from None
@@ -806,10 +809,19 @@ def _tokens(text: str) -> frozenset:
     return frozenset(out)
 
 
+JOINT_COMMITTEES = frozenset({"(joint committees)"})   # no title word has parentheses
+
+
+def is_joint_committees(title: str) -> bool:
+    return titles.joint_committees(title, "senate") or titles.joint_committees(title, "assembly")
+
+
 def topic(title: str) -> frozenset:
     """The words of a title that say which sitting it is: no kind words, months, dates, years, part
-    numbers or continuation words ("Continued", "Pt. 2", "Part II"). Other numbers stay."""
-    return _tokens(_normal(title))
+    numbers or continuation words ("Continued", "Pt. 2", "Part II"). Other numbers stay. A joint
+    meeting of one house's committees says so, also when its title names none of them: it is never
+    the meeting of one of those committees, and never a title that could be any sitting (#241)."""
+    return _tokens(_normal(title)) | (JOINT_COMMITTEES if is_joint_committees(title) else frozenset())
 
 
 def phrases(title: str) -> frozenset:
@@ -824,11 +836,12 @@ def same_sitting(a: str, b: str) -> bool:
     """Two titles name one sitting when their topic words are the same, or when every listed topic of
     one is a listed topic of the other (a joint hearing filmed as "Health/Medicaid" by one chamber
     and "Health" by the other). One topic merely holding the other's words is not enough:
-    "Education" and "Higher Education", "Aging" and "Health and Aging" are two hearings."""
+    "Education" and "Higher Education", "Aging" and "Health and Aging" are two hearings. Nor is one
+    committee in common: Finance can meet alone and with two others on one day."""
     ta, tb = topic(a), topic(b)
     if ta == tb:
         return True
-    if not ta or not tb:
+    if not ta or not tb or is_joint_committees(a) or is_joint_committees(b):
         return False
     pa, pb = phrases(a), phrases(b)
     return bool(pa) and bool(pb) and (pa <= pb or pb <= pa)

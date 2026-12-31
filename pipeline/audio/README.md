@@ -289,7 +289,7 @@ Each new `out/<id>.meta.json` (`meta_version` 2) carries the key from the 2027-2
 `session_year` (the odd year the two-year Legislature started: Dec 31, 2026 is 2025; Jan 6, 2027
 and Dec 31, 2028 are 2027), `event_date` (New York date), `calendar_year` (the year of that date;
 never called bare `year`), `chamber` (`senate`, `assembly`, or `joint` for a joint legislative
-hearing), `kind` (`floor`, `committee`, `hearing`, `event`), `source_id` (`yt:<id>` or
+hearing; two Senate committees meeting together are `senate`), `kind` (`floor`, `committee`, `hearing`, `event`), `source_id` (`yt:<id>` or
 `granicus:<clip>`) and `term_year` (1 or 2). An unknown date gives null year fields, never a
 guess. `datakey.py` takes the years from the shared session clock,
 `pipeline/common/session_clock.py` (#197): copy `session_clock.py` next to `datakey.py` on each
@@ -379,7 +379,9 @@ and every file says so.
   Health/Medicaid" and "- Health"), so the Senate's and the Assembly's videos of one joint
   hearing share a `sitting_id`, and "Education" and "Higher Education", "Aging" and "Health and
   Aging", "Cities 1" and "Cities 2" stay apart. A title with no topic joins only other such
-  titles; on a day whose other sittings have a topic it is listed for a person to decide.
+  titles; on a day whose other sittings have a topic it is listed for a person to decide. A joint
+  meeting of one house's committees ("Joint Senate Standing Committee Meeting") is that house's,
+  and always a sitting apart from a meeting of one of those committees alone.
   Published ordinals never change (`<folder>/sittings.json`): a title seen before keeps its
   sitting, a bridging title ("Health/Medicaid") joins one sitting (the closest, else the earliest)
   and never merges two, and a new sitting that day takes the next ordinal. A `sittings.json` that

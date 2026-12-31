@@ -1714,7 +1714,12 @@ export function withMachineVideo(e: VideoEvent, items: MachineItem[]): VideoEven
   if (!e.where_video_lives?.includes(SENATE_VIDEO_WHERE)) return e;
   // A day has many committee meetings: only a recording whose title names this committee is this one's.
   const plain = (s: string) => ` ${s.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim()} `;
-  const sameCommittee = (title: string) => e.kind !== "committee_meeting" || (!!e.committee && plain(title).includes(` on${plain(e.committee)}`));
+  // A joint meeting's title lists its committees, some by their first words only ("Corporations"); each one
+  // named gets the link (#241). "Higher Education" and "New York City Education" do not name Education.
+  const named = (title: string, committee: string) => plain(title).includes(` on${plain(committee)}`) ||
+    (/^ joint (?:senate )?standing committee/.test(plain(title)) &&
+      new RegExp(` on (?:.* )?(?<! (?:higher|city|mental) )${plain(committee.split(",")[0]).trim()} `).test(plain(title)));
+  const sameCommittee = (title: string) => e.kind !== "committee_meeting" || (!!e.committee && named(title, e.committee));
   const here = items.some((i) => i.sitting.event_date === e.date && FINDER_KIND[i.sitting.kind] === e.kind && i.sitting.chambers.includes("senate") && sameCommittee(i.recording.title));
   if (!here) return e;
   return {

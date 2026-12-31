@@ -174,5 +174,15 @@ test("a committee event points only at a recording of its own committee (4.1.0 r
   assert.equal(status("Rules", "Senate Standing Committee on Elections - 01/12/2026"), "not linked");
   assert.equal(status("Education", "Senate Standing Committee on Higher Education - 01/12/2026"), "not linked");
   assert.equal(status("Energy And Telecommunications", "Senate Standing Committee on Energy & Telecommunications - 01/12/2026"), "see machine_transcripts");
+  // A joint meeting (#241): every committee its title names, and no other.
+  const joint = "Joint Senate Standing Committee on Finance, Transportation and Corporations - 06/03/2026";
+  for (const c of ["Finance", "Transportation", "Corporations, Authorities And Commissions"]) assert.equal(status(c, joint), "see machine_transcripts", c);
+  assert.equal(status("Rules", joint), "not linked");
+  assert.equal(status("Cultural Affairs, Tourism, Parks And Recreation", "Joint Standing Committee on Finance and Cultural Affairs, Tourism, Parks and Recreation - 06/02/26"), "see machine_transcripts");
+  assert.equal(status("Veterans, Homeland Security And Military Affairs", "Joint Standing Committee on Finance - Veterans Homeland Security and Military Affairs - 06/02/26"), "see machine_transcripts");
+  assert.equal(status("Investigations And Government Operations", "Joint Standing Committee on Finance Investigations and Government Operations - 06/02/26"), "see machine_transcripts");
+  assert.equal(status("Higher Education", "Joint Standing Committee on Finance and Higher Education - 06/02/26"), "see machine_transcripts");
+  assert.equal(status("Education", "Joint Standing Committee on Finance and Higher Education - 06/02/26"), "not linked");
+  assert.equal(status("Finance", "Joint Senate Standing Committee Meeting - 06/10/2025"), "not linked");
   assert.deepEqual(withMachineVideo(event("Elections"), items("Senate Standing Committee on Elections - 01/12/2026")).missing, []);
 });

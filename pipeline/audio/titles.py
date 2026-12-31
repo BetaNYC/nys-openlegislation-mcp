@@ -67,7 +67,21 @@ def upload_date(info: dict) -> dt.date | None:
         return None
 
 
+_JOINT_COMMITTEES = re.compile(r"\s*joint\s+(?:(senate|assembly)\s+)?standing\s+committee(.*)", re.I)
+
+
+def joint_committees(title: str, source: str) -> bool:
+    """True for two or more committees of one house meeting together: "Joint Standing Committee on
+    Finance and Transportation", "Joint Senate Standing Committee Meeting" (#241). A hearing, or a
+    title that also names the other house, is not one."""
+    m = _JOINT_COMMITTEES.match(title or "")
+    other = "assembly" if source == "senate" else "senate"
+    return bool(m) and (m[1] or source).lower() == source and not re.search(rf"\b(?:hearing|legislat|{other})", m[2], re.I)
+
+
 def chamber_of(title: str, source: str) -> str:
     """"joint" for a joint legislative hearing (both houses), else the source's chamber."""
+    if joint_committees(title, source):
+        return source
     t = (title or "").lower()
     return "joint" if t.startswith("joint ") or "joint legislative" in t else source

@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A joint meeting of two or more Senate committees is a Senate meeting (#241).** Its machine transcript was filed
+  under both the Senate and the Assembly. Now it is the Senate's, apart from a meeting one of those committees held
+  alone that day, and every committee its title names points to the video, not only the first. A joint legislative
+  hearing stays under both houses. The 11 recordings already published change with the next export.
 - **Long videos cut into 30-minute pieces join up correctly.** Where two pieces heard the same words
   differently, the join could mix the two ("I cannot vote" could lose its "cannot"), swap words, or keep
   made-up text over clear speech. It now keeps one piece's reading whole, the clearer one, in spoken order. A

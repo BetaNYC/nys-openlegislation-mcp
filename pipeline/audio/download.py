@@ -188,7 +188,8 @@ class Year:
         """What the batch needs and an archived video does not have, or None."""
         if not has_audio(self.dir, vid):
             return "no audio file (missing or empty)"
-        if not read_json(os.path.join(self.dir, f"{vid}.info.json")):
+        info = read_json(os.path.join(self.dir, f"{vid}.info.json"))
+        if not (isinstance(info, dict) and info):
             return "no .info.json (missing or unreadable)"
         return None
 
@@ -244,6 +245,8 @@ def download_all(root, years, ytdlp="yt-dlp", cookies="", max_attempts=5, min_fr
     elif not ck:
         log("COOKIES file not found: downloading without sign-in")
     codes = []
+    # Only a year with no list from the start can be an archive year; a list that goes away is lost.
+    listless = {y for y in year_folders(root) if not os.path.lexists(os.path.join(root, y, "urls.txt"))}
     try:
         codes.append(drain([Year(root, y, max_attempts) for y in years or year_folders(root)],
                            [ytdlp, *ck], min_free_gb, pace, sleep, runner))
@@ -251,7 +254,7 @@ def download_all(root, years, ytdlp="yt-dlp", cookies="", max_attempts=5, min_fr
         # However the downloads ended (bot check, low disk, a kill), every year gets its report. The
         # folders are listed again: discovery may have made one, or added to one, in the meantime.
         for y in years or year_folders(root):
-            codes.append(report(Year(root, y, max_attempts), asked=bool(years)))
+            codes.append(report(Year(root, y, max_attempts), may_be_archive=not years and y in listless))
     return min(codes, key=WORST_FIRST.index)
 
 
@@ -298,15 +301,15 @@ def drain(years, ytdlp, min_free_gb, pace, sleep, runner) -> int:
     return code
 
 
-def report(yr, asked) -> int:
+def report(yr, may_be_archive) -> int:
     """The last look at one year: what is left, and its unresolved.txt."""
     y, listed = yr.year, yr.urls()
-    if (listed is None and not asked and int(y) < datakey.now_ny().year
+    if (listed is None and may_be_archive and int(y) < datakey.now_ny().year
             and not os.path.lexists(os.path.join(yr.dir, "urls.txt"))
             and os.path.exists(os.path.join(yr.dir, "done.txt"))):
         # a past year with a download archive and no list (what get_2025.sh leaves): an archive year,
-        # nothing to drain. The current year, a year asked for, or a list that is there but cannot be
-        # read never gets this pass.
+        # nothing to drain. The current year, a year asked for, a list that is there but cannot be read,
+        # or one that was there when the run began never gets this pass.
         log(f"{y}: archive year (done.txt, no urls.txt); skipped")
         return OK
     if not listed:

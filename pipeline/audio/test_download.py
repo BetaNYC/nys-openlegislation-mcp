@@ -343,6 +343,13 @@ class Downloader(unittest.TestCase):
                 self.assertEqual(open(os.path.join(d, "unresolved.txt")).read(), "old1\t5 tries\n")
                 self.assertFalse(os.path.exists(os.path.join(d, "retry.log")))
 
+    def test_a_past_list_lost_while_downloading_is_not_an_archive_year(self):
+        # review round 1: with done.txt there, the past year then looked like one that never had a list
+        d = self.queue(2026, "p1")
+        urls = os.path.join(d, "urls.txt")
+        self.assertEqual(self.in_process(lambda _: os.rename(urls, urls + ".gone")), download.FAILED)
+        self.assertFalse(os.path.exists(os.path.join(d, "retry.log")))
+
     def test_a_video_added_while_downloading_is_pending(self):
         # item 13: to this year's list, to an older one, and to a year that did not exist at the start
         for n, year in enumerate((2027, 2026, 2028)):
@@ -379,7 +386,7 @@ class Downloader(unittest.TestCase):
         # programs exited 0
         d = self.queue(2027, "a1")
         self.assertEqual(self.in_process(), download.OK)
-        for content in (None, "", '{"id": '):
+        for content in (None, "", '{"id": ', "[1]", "{}"):
             with self.subTest(content=content):
                 info = os.path.join(d, "a1.info.json")
                 os.replace(info, info + ".moved") if content is None else open(info, "w").write(content)

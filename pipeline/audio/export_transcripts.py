@@ -132,6 +132,7 @@ from zoneinfo import ZoneInfo
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "common"))   # in the repository
 sys.path.insert(0, HERE)                                  # copied next to the scripts on a machine
+import pieces  # noqa: E402  (which sound file words were made from)
 import session_clock  # noqa: E402
 import titles  # noqa: E402  (the date a title names)
 
@@ -649,16 +650,17 @@ class Unexportable(Exception):
 
 
 def senate_info(audio, vid):
-    for p in sorted(glob.glob(os.path.join(audio, "[12][0-9][0-9][0-9]", f"{glob.escape(vid)}.info.json")), reverse=True):
-        info = read_json(p)
-        if isinstance(info, dict):
-            return info
-    return {}
+    """Its info.json, from the year folder the batch works from."""
+    d = pieces.source_dir(audio, vid)
+    info = read_json(os.path.join(d, f"{vid}.info.json")) if d else None
+    return info if isinstance(info, dict) else {}
 
 
 def clip_media(roots, clip_dir):
-    for root in roots:
-        m = read_json(os.path.join(root, clip_dir, "media.json")) if clip_dir else None
+    """Its media.json: the first root's that has its sound file too (the one the batch works from), else the first's."""
+    dirs = [os.path.join(root, clip_dir) for root in roots] if clip_dir else []
+    for d in sorted(dirs, key=lambda d: not os.path.exists(os.path.join(d, "audio.mp3"))) if len(dirs) > 1 else dirs:
+        m = read_json(os.path.join(d, "media.json"))
         if isinstance(m, dict):
             return m
     return {}
@@ -685,6 +687,27 @@ def slack(seconds):
     return max(60.0, 0.02 * seconds)
 
 
+def other_sound(vid, out_dir, audio, roots, meta):
+    """Why this video waits because its words were made from another sound than the one published with them,
+    or None. The words name their sound file (asr.py); words from before that do not, and pass as always."""
+    asr = read_json(os.path.join(out_dir, vid + ".asr.json"))
+    if not asr.get("source_sha256"):
+        return None
+    if vid.startswith("asm-"):
+        sha = ((clip_media(roots, meta.get("clip_dir")).get("files") or {}).get("mp3") or {}).get("sha256")
+        return "media.json names another sound file than the words were made from" if sha and sha != asr["source_sha256"] else None
+    try:
+        src = pieces.source_sound(audio, vid)
+        if src and not pieces.is_that_sound(src, asr):
+            return "its sound file is not the one the words were made from"
+    except OSError:
+        return "its sound file cannot be read"
+    listed, heard = number(senate_info(audio, vid).get("duration")), number(asr.get("source_seconds"))
+    if listed and heard and abs(listed - heard) > slack(heard):
+        return f"its info.json says {listed:g} s, the sound the words were made from is {heard:g} s long"
+    return None
+
+
 def build(vid, out_dir, audio, assembly_roots, pipeline_commit, meta=None):
     """(the export record for one finished video (sitting_id filled in later), the media fields whose
     source is missing), or Unexportable. A missing source: no info.json timestamp (published_at), no
@@ -704,8 +727,11 @@ def build(vid, out_dir, audio, assembly_roots, pipeline_commit, meta=None):
         raise Unexportable(f"source id: the metadata says {meta['source_id']}, the file name {sid}")
     if not title or len(title) > 300:
         raise Unexportable("no title (or one over 300 characters)")
+    chamber, source = meta.get("chamber"), "assembly" if sid.startswith("granicus:") else "senate"
+    if chamber == "joint" and titles.joint_committees(title, source):
+        chamber = source     # metadata written before #241 says "joint" for two committees of one house
     try:
-        key = session_clock.data_key({"event_date": meta["event_date"], "chamber": meta.get("chamber"), "kind": meta.get("kind"),
+        key = session_clock.data_key({"event_date": meta["event_date"], "chamber": chamber, "kind": meta.get("kind"),
                                       "session_type": meta.get("session_type"), "source_id": sid, "title": title})
     except ValueError as e:
         raise Unexportable(f"data key: {e}") from None
@@ -806,10 +832,20 @@ def _tokens(text: str) -> frozenset:
     return frozenset(out)
 
 
-def topic(title: str) -> frozenset:
+JOINT_COMMITTEES = frozenset({"(joint committees)"})   # no title word has parentheses
+
+
+def is_joint_committees(title: str, chamber: str | None) -> bool:
+    """Only in a sitting of one house: a "joint" record is both houses' meeting, whatever its title."""
+    return chamber in ("senate", "assembly") and titles.joint_committees(title, chamber)
+
+
+def topic(title: str, chamber: str | None = None) -> frozenset:
     """The words of a title that say which sitting it is: no kind words, months, dates, years, part
-    numbers or continuation words ("Continued", "Pt. 2", "Part II"). Other numbers stay."""
-    return _tokens(_normal(title))
+    numbers or continuation words ("Continued", "Pt. 2", "Part II"). Other numbers stay. A joint
+    meeting of one house's committees says so, also when its title names none of them: it is never
+    the meeting of one of those committees, and never a title that could be any sitting (#241)."""
+    return _tokens(_normal(title)) | (JOINT_COMMITTEES if is_joint_committees(title, chamber) else frozenset())
 
 
 def phrases(title: str) -> frozenset:
@@ -820,15 +856,16 @@ def phrases(title: str) -> frozenset:
     return frozenset(p for p in (_tokens(x) for x in re.split(r"[/,;]|\s[-\u2013\u2014]\s", _normal(title))) if p)
 
 
-def same_sitting(a: str, b: str) -> bool:
+def same_sitting(a: str, b: str, chamber: str | None = None) -> bool:
     """Two titles name one sitting when their topic words are the same, or when every listed topic of
     one is a listed topic of the other (a joint hearing filmed as "Health/Medicaid" by one chamber
     and "Health" by the other). One topic merely holding the other's words is not enough:
-    "Education" and "Higher Education", "Aging" and "Health and Aging" are two hearings."""
-    ta, tb = topic(a), topic(b)
+    "Education" and "Higher Education", "Aging" and "Health and Aging" are two hearings. Nor is one
+    committee in common: Finance can meet alone and with two others on one day."""
+    ta, tb = topic(a, chamber), topic(b, chamber)
     if ta == tb:
         return True
-    if not ta or not tb:
+    if not ta or not tb or is_joint_committees(a, chamber) or is_joint_committees(b, chamber):
         return False
     pa, pb = phrases(a), phrases(b)
     return bool(pa) and bool(pb) and (pa <= pb or pb <= pa)
@@ -839,13 +876,13 @@ SITTING_KEY = re.compile(r"^[a-z]+:\d{4}-\d{2}-\d{2}:[a-z_-]+:[a-z_-]+$")
 
 
 def published_sittings(base_dir, base_files):
-    """[(key, ordinal, title)] of the records in the baseline generation."""
+    """[(key, ordinal, title, source id)] of the records in the baseline generation."""
     out = []
     for name in sorted(base_files or {}):
         rec = read_json(os.path.join(base_dir, name))
         try:
             chamber, day, kind, stype, n = rec["sitting_id"].rsplit(":", 4)
-            out.append((f"{chamber}:{day}:{kind}:{stype}", int(n), rec["media"]["title"]))
+            out.append((f"{chamber}:{day}:{kind}:{stype}", int(n), rec["media"]["title"], rec["source_id"]))
         except (TypeError, KeyError, ValueError, AttributeError):
             continue
     return out
@@ -853,7 +890,7 @@ def published_sittings(base_dir, base_files):
 
 def seed_ordinals(published):
     days = {}
-    for key, n, title in published:
+    for key, n, title, _ in published:
         slots = days.setdefault(key, [])
         while len(slots) < n:
             slots.append([])
@@ -884,7 +921,7 @@ def load_ordinals(out, published, any_generation, rebuild=False):
         if not SITTING_KEY.match(k) or not isinstance(v, list) or \
                 not all(isinstance(slot, list) and all(isinstance(t, str) for t in slot) for slot in v):
             raise BadState(f"{path}: the entry {k!r} is not a list of title lists: {fix}")
-    for key, n, _ in published:
+    for key, n, _, _ in published:
         if key not in days or n > len(days[key]):
             raise BadState(f"{path} does not hold the published sitting {key}:{n}: {fix}")
     return {k: [list(t) for t in v] for k, v in days.items()}
@@ -894,46 +931,53 @@ def save_ordinals(out, days):
     write_atomic(os.path.join(out, SITTINGS_FILE), encode({"format": 1, "days": days}))
 
 
-def _rank(t, seen):
+def _rank(t, seen, chamber):
     """How closely title t matches a sitting's titles: 0 the same title, 1 the same topic, 2 a listed
     topic in common (same_sitting), None no match."""
     if t in seen:
         return 0
-    if any(topic(t) == topic(x) for x in seen):
+    if any(topic(t, chamber) == topic(x, chamber) for x in seen):
         return 1
-    if any(same_sitting(t, x) for x in seen):
+    if any(same_sitting(t, x, chamber) for x in seen):
         return 2
     return None
 
 
-def sittings(records: dict, unexportable: list, ordinals: dict = None):
+def sittings(records: dict, unexportable: list, ordinals: dict = None, published: list = ()):
     """Fill in each record's sitting_id. Recordings with the same chamber, day, kind and session type
     are one sitting when same_sitting() says so ("Senate Session 01/06/2027", its "- Continued" and
     its "Pt. 2" are one floor sitting; the Senate's and the Assembly's videos of one joint hearing
     are one sitting). A title with no topic words joins only other such titles; when that day also
-    has sittings with a topic, it could be any of them, so it is unexportable and a person decides.
+    has sittings with a topic (in this run or given before), it could be any of them, so it is
+    unexportable and a person decides. Only the very recording the last generation (`published`)
+    holds in one of that day's sittings keeps it: another video with the same plain title does not.
     Published ordinals never change (`ordinals`, kept in <out>/sittings.json and updated here): a
     title seen before keeps its sitting; another title joins the sitting it matches best (the same
     topic before a shared listed topic; the earliest of equals), so a bridging title such as
     "Health/Medicaid" joins one sitting and never merges two; a title matching none takes the next
     ordinal. Within a run, single-topic titles go first (alphabetically), then topic lists."""
     ordinals = {} if ordinals is None else ordinals
+    was = {(sid, key): n for key, n, _, sid in published}
     groups = {}
     for sid, rec in records.items():
         k = rec["data_key"]
         groups.setdefault((k["chamber"], k["event_date"], k["kind"], k["session_type"]), []).append(sid)
     for (chamber, day, kind, stype), sids in groups.items():
         title = {sid: records[sid]["media"]["title"] for sid in sids}
-        bare = [sid for sid in sorted(sids) if not topic(title[sid])]
-        if bare and len(bare) < len(sids):
+        key = f"{chamber}:{day}:{kind}:{stype}"
+        slots = ordinals.setdefault(key, [])
+        # a recording published while it was alone that day stays: a video posted later never takes it back (#209)
+        bare = [sid for sid in sorted(sids) if not topic(title[sid], chamber) and (sid, key) not in was]
+        if bare and any(topic(t, chamber) for t in [*title.values(), *(t for seen in slots for t in seen)]):
             unexportable.extend((sid, "its title names no topic and other sittings that day do; a person decides which")
                                 for sid in bare)
             sids = [sid for sid in sids if sid not in bare]
-        key = f"{chamber}:{day}:{kind}:{stype}"
-        slots = ordinals.setdefault(key, [])
-        order = sorted(sids, key=lambda s: (len(phrases(title[s])), " ".join(sorted(topic(title[s]))), s))
+        order = sorted(sids, key=lambda s: (len(phrases(title[s])), " ".join(sorted(topic(title[s], chamber))), s))
         where = {}
         for sid in order:                       # a title seen before stays where it is
+            if not topic(title[sid], chamber) and (sid, key) in was:
+                where[sid] = was[sid, key] - 1
+                continue
             hits = [n for n, seen in enumerate(slots) if title[sid] in seen]
             if hits:
                 where[sid] = min(hits)
@@ -942,7 +986,7 @@ def sittings(records: dict, unexportable: list, ordinals: dict = None):
                 continue
             best = None
             for n, seen in enumerate(slots):
-                r = _rank(title[sid], seen)
+                r = _rank(title[sid], seen, chamber)
                 if r is not None and (best is None or r < best[0]):
                     best = (r, n)
             if best is None:
@@ -1184,7 +1228,7 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
     pending, transient, problems, records, missing = [], set(), [], {}, {}
     for vid in ids:
         meta = read_json(os.path.join(out_dir, vid + ".meta.json"))
-        why = pending_reason(out_dir, vid)
+        why = pending_reason(out_dir, vid) or other_sound(vid, out_dir, audio, roots, meta)
         unknown = bool(why)
         if not why:
             review, why = date_review(out_dir, vid)
@@ -1227,11 +1271,12 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
 
     any_generation = bool(prev) or bool(base["unknown"]) or any(
         g.startswith("mt-") and os.path.isdir(os.path.join(out, g)) for g in os.listdir(out))
-    ordinals = load_ordinals(out, published_sittings(prev_dir, prev_files), any_generation, rebuild=rebuild_sittings)
+    published = published_sittings(prev_dir, prev_files)
+    ordinals = load_ordinals(out, published, any_generation, rebuild=rebuild_sittings)
     if rebuild_sittings:
         log(f"export: sittings.json rebuilt from {prev or 'nothing (no readable generation)'}")
     late = []
-    sittings(records, late, ordinals)
+    sittings(records, late, ordinals, published)
     vid_of = {session_clock.source_id_of(v): v for v in ids if _sid_ok(v)}
     problems += [(vid_of.get(sid, sid), why) for sid, why in late]
     unexportable = [{"id": v, "reason": why} for v, why in sorted(problems)]

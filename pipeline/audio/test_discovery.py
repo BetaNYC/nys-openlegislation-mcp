@@ -105,13 +105,80 @@ class Discovery(unittest.TestCase):
         self.assertEqual(self.go(lister, page_size=10, overlap=4), 0)
         self.assertEqual(lister.calls, [(1, 10)])
 
+    def known(self, vid, year=2026):
+        os.makedirs(os.path.join(self.s.audio, str(year)), exist_ok=True)
+        with open(os.path.join(self.s.audio, str(year), "urls.txt"), "a") as f:
+            f.write(f"https://www.youtube.com/watch?v={vid}\n")
+
     def test_never_reaching_a_known_video_is_an_error(self):
-        os.makedirs(os.path.join(self.s.audio, "2026"))
-        open(os.path.join(self.s.audio, "2026", "urls.txt"), "w").write("https://www.youtube.com/watch?v=gone\n")
+        self.known("gone")
         rows = [(f"v{i}", "Senate Session 01/06/2027") for i in range(30)]
-        code = self.go(Lister(rows), page_size=10, max_pages=2)
+        code = self.go(Lister(rows, count=None), page_size=10, max_pages=2)   # no proof of the end
         self.assertNotEqual(code, 0)
         self.assertIn("v19", self.urls(2027))     # what was listed is still filed
+
+    def test_a_gap_longer_than_the_page_budget_is_closed(self):
+        # #247 item 10: 700 new videos; the same ten pages were read every night, forever
+        self.known("known")
+        rows = [(f"n{i:03d}", "Senate Session 01/06/2027") for i in range(700)] + \
+               [("known", "Senate Session 12/01/2026")]
+        lister = Lister(rows)
+        self.assertEqual(self.go(lister, page_size=60, max_pages=10), discover.OK)
+        self.assertEqual(lister.calls[-1], (1, None))
+        self.assertEqual(self.urls(2027).count("watch?v="), 700)
+
+    def test_a_full_listing_that_fails_after_the_budget_keeps_the_pages(self):
+        self.known("known")
+        rows = [(f"n{i:03d}", "Senate Session 01/06/2027") for i in range(700)] + \
+               [("known", "Senate Session 12/01/2026")]
+
+        class NoFull(Lister):
+            def __call__(self, start, end):
+                return super().__call__(start, end) if end else ([], False, "ERROR: Read timed out", None)
+        self.assertEqual(self.go(NoFull(rows), page_size=60, max_pages=10), discover.FAILED)
+        self.assertEqual(self.urls(2027).count("watch?v="), 600)
+        lister = Lister(rows)                     # the next night goes straight to the full listing
+        self.assertEqual(self.go(lister, page_size=60, max_pages=10), discover.OK)
+        self.assertEqual(lister.calls, [(1, None)])
+        self.assertEqual(self.urls(2027).count("watch?v="), 700)
+
+    def test_killed_after_filing_leaves_no_false_boundary(self):
+        # #247 item 1: 150 new videos, page 2 fails, and the run dies after filing page 1 and before
+        # its last write; the next night took page 1 for the old boundary and stopped there
+        self.known("known")
+        rows = [(f"n{i:03d}", "Senate Session 01/06/2027") for i in range(150)] + \
+               [("known", "Senate Session 12/01/2026")]
+        real = discover._write_json
+
+        def dies(path, data):
+            if self.urls(2027):                   # the videos are on the list: this is the last write
+                raise KeyboardInterrupt
+            real(path, data)
+        discover._write_json = dies
+        try:
+            with self.assertRaises(KeyboardInterrupt):
+                self.go(Lister(rows[:60]), page_size=60, overlap=5)
+        finally:
+            discover._write_json = real
+        self.assertEqual(self.urls(2027).count("watch?v="), 60)
+        self.assertEqual(self.go(Lister(rows), page_size=60, overlap=5), discover.OK)
+        self.assertEqual(self.urls(2027).count("watch?v="), 150)
+
+    def test_unreadable_state_trusts_no_boundary(self):
+        # the unconfirmed list was in the file: with it lost, page 1's new videos look like the boundary
+        for vid in ("known", "n000"):
+            self.known(vid)
+        with open(os.path.join(self.s.audio, "discovery.json"), "w") as f:
+            f.write('{"unconfirmed": ["n0')
+        rows = [(f"n{i:03d}", "Senate Session 01/06/2027") for i in range(150)] + \
+               [("known", "Senate Session 12/01/2026")]
+        self.assertEqual(self.go(Lister(rows), page_size=60, overlap=5), discover.OK)
+        self.assertEqual(self.urls(2027).count("watch?v="), 149)      # n000 was listed already
+
+    def test_a_listing_that_repeats_an_id_can_be_complete(self):
+        # #205: yt-dlp counts the entries it walked, a repeated id twice; the first listing never passed
+        self.assertEqual(self.go(Lister(THREE + THREE[:1])), discover.OK)
+        self.assertEqual(self.urls(2026).count("oldID"), 1)
 
     def test_short_page_before_a_known_video_is_not_the_end(self):
         # #177 review (Lane A HIGH): 80 new videos, page 2 comes back empty with exit 0. Nothing

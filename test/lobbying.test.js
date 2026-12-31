@@ -192,8 +192,8 @@ test("over the network: a failed download exits non-zero and leaves the download
 
 const { callTool } = await import("../dist/handlers.js");
 const { normalizeBillNo } = await import("../dist/lobbying.js");
-const text = (r) => r.content[0].text;
-const body = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const body = (r) => JSON.parse(r.content[0].text);
 
 test("print numbers are read as COELIG filings write them", () => {
   assert.deepEqual(normalizeBillNo("S568-B"), { base: "S568", version: "B" });

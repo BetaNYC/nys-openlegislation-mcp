@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import folders
 folders.require(["SENATE_DIARIZE_HOME"])
 import numpy as np, soundfile as sf, sherpa_onnx
+import pieces
 
 vid = sys.argv[1]; emb = sys.argv[2] if len(sys.argv) > 2 else "titanet"
 H = folders.diarize_home()
@@ -39,7 +40,8 @@ for s in segs:
         a = b
 V = np.stack(vecs); V /= np.linalg.norm(V, axis=1, keepdims=True)
 np.save(f"{H}/out/{vid}.{emb}.emb.npy", V)
-json.dump({"id": vid, "emb": emb, "audio_min": round(len(samples)/sr/60, 1), "seg_seconds": round(t_seg, 1),
+json.dump({"id": vid, "emb": emb, "model_sha256": pieces.file_sha256(f"{H}/models/{EMB}"),
+           "npy_sha256": pieces.file_sha256(f"{H}/out/{vid}.{emb}.emb.npy"), "audio_min": round(len(samples)/sr/60, 1), "seg_seconds": round(t_seg, 1),
            "total_seconds": round(time.time()-t0, 1),
            "sherpa_turns": [[round(s.start, 2), round(s.end, 2), s.speaker] for s in segs],
            "sherpa_speakers": len({s.speaker for s in segs}), "windows": wins},

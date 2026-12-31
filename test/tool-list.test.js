@@ -53,7 +53,9 @@ test("every tool is annotated: read-only, with openWorldHint and a title", () =>
 // 2026-12-23: +400 for get_agenda's committee and offset and get_calendar's section and offset
 // (bench loop 1): 363 characters, rounded up to the next 100.
 // Shared module 1.7.0 says how to get the short and the full answers (about 250 characters).
-const BUDGET_CHARS = 37_700;
+// 2026-12-31: +600 for list_bills' committee and chamber and get_member_bills' voter role and vote (#131, #127):
+// 539 characters over, rounded up to the next 100. Two new tools would have cost about 1,500.
+const BUDGET_CHARS = 38_300;
 
 test("tool definitions plus server instructions stay within the size budget", () => {
   const size = toolListSize(TOOLS, SERVER_INSTRUCTIONS);

@@ -22,7 +22,7 @@ settings and the markers. In Python (`folders.py`) an unset folder falls back to
 placeholder only so that modules import; nothing runs or is created there. YouTube sign-in is used only when
 `COOKIES` names a cookie file; there is no default, and without it the log says "COOKIES not set:
 downloading without sign-in". The scripts
-are tested offline (see "Tests and the rehearsal"), not yet in CI. Nothing here is in the npm
+are tested offline (see "Tests and the rehearsal"), in CI too. Nothing here is in the npm
 package.
 
 ## Why
@@ -114,6 +114,12 @@ one open pull request there (it opens one when none is open). Rules:
   is any other person's name are left out; the dictionary holds no staff or witness names.
 - A pair is added once. Pairs already in either file are skipped, and every exported pair is
   remembered in `out/dictionary-exported.json`, so a row a person deletes never comes back.
+  If that file is lost or cannot be read, nothing is added until it is restored. A row a person respelled
+  ("Hoylman-Sigal") is the same row.
+- One number written two ways, grammar pairs and phrases cut in the middle are left out. Never left
+  out: a legislator's name, a vote word, and two numbers that differ in any digit or in the print
+  letter ("8311" / "8311A" stays, and so does "26" / "2026").
+- Legislators' names are spelled as in `terms.csv`, with their hyphens and apostrophes.
 
 First run, 2026-12-19, 46 floor sessions: 320 new pairs, such as "counter" / "calendar",
 "homeroom" / "home rule", "gennaris" / "Gianaris" and "Kansas City" / "Canzoneri".
@@ -179,8 +185,9 @@ differs between clips (3-9 s), so it has to be measured per clip, not assumed.
 
 ## Run record: out/runs.jsonl
 
-Every video `run_all.py` finishes, fails or caps adds one line: id, chamber, kind, date, hours of
-audio, minutes taken, result (`ok`, `failed`, `toobig`, `unsent`) and, on a failure, the step and the reason.
+Every video `run_all.py` finishes, fails or caps adds one line: id, the data key from its metadata
+(`chamber`, `kind`, `source_id`, `event_date`, `calendar_year`, `session_year`, `term_year`; lines from
+before 2027 have a numeric `kind` and a bare `date` instead), hours of audio, minutes taken, result (`ok`, `failed`, `toobig`, `unsent`) and, on a failure, the step and the reason.
 It is the record to learn from: which kinds of video fail, how long each kind takes per hour of
 audio, and what to fix next.
 
@@ -193,9 +200,19 @@ reaches, such as the NAS (`SHARED=host:/path`, or a local path):
 - `done/<id>`: finished on some machine. Each machine keeps a copy in `out/done/` and swaps new
   entries both ways before each video, so it skips anything finished anywhere. At start it adds
   everything it has already finished and delivered.
-- `claims/<id>/<machine>`: a machine is working on it. The folder is made with `mkdir`, which only
-  one machine can win. A machine that restarts picks its own claim back up; a claim older than
-  24 hours (a machine that crashed or was turned off) can be taken over.
+- `claims/<id>/own.<n>`: a machine is working on it. The file with the highest number names the machine.
+  A machine that restarts picks its own claim back up; a claim older than 24 hours (a machine that
+  crashed or was turned off) can be taken over. Either way it creates the next number, which only one
+  machine can do, so two never both get it.
+- **Updating:** every machine must run the same version. Stop every worker first, then update all
+  machines together. What an older version left in `claims/` is safe to find: a machine picks its own
+  claim back up when its file is the only one there, and anything else waits until it is 24 hours old.
+- **Not solved, and to be solved before a second machine is used:** a machine that stalls for over 24
+  hours on one video and then wakes up can still deliver it after another machine took it over.
+- A machine stopped in the instant between making its claim file and writing its name in it leaves a
+  claim that names nobody. The video waits until that claim is 24 hours old; until then the batch lists
+  it under `retrying` (step `claim`) and does not say "all done".
+- A video marked done whose outputs on this machine are not whole is claimed for repair the same way.
 
 If the shared folder cannot be reached, the machine says so once in the log and keeps working
 from its own copy. It uses plain `ssh` and `sh`, not `rsync`: a NAS's rsync service may refuse
@@ -226,11 +243,15 @@ video is still found. Known means: in any year's `urls.txt`, `done.txt` or `skip
 - First listing on a folder (nothing known yet): the whole channel in one yt-dlp call (no paging,
   so a 6,000-video channel takes one night, not eleven). It counts as complete (exit 0) only on
   positive evidence of the end: yt-dlp reports the entry count, which it fills in for a channel only
-  once its walk ran out of entries, and the walk listed that many videos. A short or empty listing
+  once its walk ran out of entries, and the walk listed that many entries. A short or empty listing
   proves nothing, even twice at the same spot: the run files what it saw, exits 1 and records
   `first_listing` (`incomplete`, how many it saw) in `discovery.json`; the next run lists the whole
   channel again. A video deleted in between does not matter. Limit: if YouTube itself stopped
   serving the channel's pages early, yt-dlp would count what it got.
+- A gap of more than `MAX_PAGES` pages (default 10, so 600 videos) back to the last known video: the
+  same run lists the whole channel in one call, judged the same way.
+- New ids are saved in `discovery.json` (`unconfirmed`) before they go on any list, so a run killed
+  halfway cannot make its own new videos look like the last known one.
 
 ## Downloads: retries, the shared lock and the cooldown
 
@@ -243,8 +264,12 @@ queue still finishes on a January night. A failed video is not skipped for good:
 - A permanent error (private, removed or unavailable video) goes to `<year>/skip.txt` as
   `<id><TAB><reason>`. A bare id there was written by the old downloader, which skipped timeouts
   too, so it goes back to bounded retries.
-- A video on `done.txt` with no audio file (`m4a`, `webm`, `opus`, ...) is listed in
-  `<year>/unresolved.txt`; the batch counts it as `no_audio`.
+- A video on `done.txt` with no audio file (`m4a`, `webm`, `opus`, ...), or with no readable
+  `<id>.info.json`, is listed in `<year>/unresolved.txt`: yt-dlp will not fetch it again by itself.
+- However a run ends (a bot check, low disk, a stop), every year is looked at once more and its
+  `unresolved.txt` is written. A video discovery added in the meantime makes it exit 1 (pending). A
+  `urls.txt` that is missing, empty or unreadable is exit 5, as is a crash: what is left is unknown,
+  and the last `unresolved.txt` is kept.
 - Low disk (`MIN_FREE_GB`, default 5) stops it before the next download (exit 4).
 
 Two downloaders on one YouTube login invite a bot check. Every job that downloads with the same
@@ -253,7 +278,8 @@ login holds `YOUTUBE_LOCK` (an exclusive file lock; keep the file on a local dis
 check a back-off of 2, 4, 8, then 12 hours. A job that finds the lock held exits 10; during a
 cooldown, 11. Another program can join in without code changes:
 `python3 youtube_lock.py --job channel-archive -- <its command>`. `get_2025.sh` re-runs itself
-that way.
+that way. Stopping the job stops its download too. If the job is killed outright, its download may go
+on, and the lock stays held until that ends.
 
 The cookie file is optional and only used when `COOKIES` names it. There is no default path.
 
@@ -268,13 +294,22 @@ The cookie file is optional and only used when `COOKIES` names it. There is no d
 - At start the batch reconciles what older versions left: a finished video with no metadata or
   manifest gets them, once. An Assembly clip with voiceprints but no metadata (an interrupted
   run) is queued again. Words (`asr.json`) are kept only if the file is whole.
+- Finished is judged on the files. A video whose words, voiceprints, names or metadata are missing or
+  not whole is queued on the main machine, whatever its done mark says. One marked done with nothing of
+  it here is another machine's, and is left alone; a helper leaves every video marked done alone.
 - A failed video is tried again at later runs, `MAX_ATTEMPTS` times in all (default 3);
   `out/<id>.failed` holds the count, the step and the reason. An old marker counts as one try.
 - Every run ends with one `unresolved:` line in `run_all.log` and `out/unresolved.json`: videos
   that failed every try, videos over `MAX_HOURS`, videos too big for this machine, unsent results,
-  years a helper left out and folders it could not read. It is written even with nothing to do.
-- Every step output must be whole before anything is certified: words with a word list, a NumPy
-  voiceprint file with its segment list, named turns. A half-written file is redone, never
+  saved videos with no audio or no `.info.json`, guest-name and dictionary steps that failed, years a
+  helper left out and folders it could not read. Videos that failed and will be tried again are listed
+  apart (`retrying`), and only while this machine will really try them: not one that is too big for it, or
+  an Assembly clip whose captions have come since. It is written even with nothing to do.
+- Exit 0 means everything here is finished; 7, the run ended and something on that list is not
+  (videos over `MAX_HOURS` or too big are left to another machine and do not count). The log says "all
+  done" only when nothing is left to try again.
+- Every step output must be whole before anything is certified: words with a word list, a complete
+  NumPy voiceprint table (float32) with one row per segment, named turns. A half-written file is redone, never
   published. An Assembly clip an older version marked done before its metadata is repaired from
   the archive, or queued again if its outputs are incomplete.
 - A helper's copies are tried `MAX_DELIVERY_ATTEMPTS` times (default 5), then listed as unsent.
@@ -285,15 +320,17 @@ The cookie file is optional and only used when `COOKIES` names it. There is no d
 
 ### The data key in each new metadata file
 
-Each new `out/<id>.meta.json` (`meta_version` 2) carries the key from the 2027-2028 plan:
+Each new `out/<id>.meta.json` (`meta_version` 3) carries the key from the 2027-2028 plan:
 `session_year` (the odd year the two-year Legislature started: Dec 31, 2026 is 2025; Jan 6, 2027
 and Dec 31, 2028 are 2027), `event_date` (New York date), `calendar_year` (the year of that date;
 never called bare `year`), `chamber` (`senate`, `assembly`, or `joint` for a joint legislative
-hearing), `kind` (`floor`, `committee`, `hearing`, `event`), `source_id` (`yt:<id>` or
+hearing; two Senate committees meeting together are `senate`), `kind` (`floor`, `committee`, `hearing`, `event`), `source_id` (`yt:<id>` or
 `granicus:<clip>`) and `term_year` (1 or 2). An unknown date gives null year fields, never a
 guess. `datakey.py` takes the years from the shared session clock,
 `pipeline/common/session_clock.py` (#197): copy `session_clock.py` next to `datakey.py` on each
-machine, or the batch stops at once. Older metadata files are not rewritten.
+machine, or the batch stops at once. Older metadata files are upgraded to version 3 at the next start:
+their known values are kept, old bare fields move under `legacy`, and a date that was only a guess is no
+longer given as the date.
 
 ## Machine transcripts: the export (#199)
 
@@ -379,7 +416,10 @@ and every file says so.
   Health/Medicaid" and "- Health"), so the Senate's and the Assembly's videos of one joint
   hearing share a `sitting_id`, and "Education" and "Higher Education", "Aging" and "Health and
   Aging", "Cities 1" and "Cities 2" stay apart. A title with no topic joins only other such
-  titles; on a day whose other sittings have a topic it is listed for a person to decide.
+  titles; on a day whose other sittings have a topic it is listed for a person to decide, unless that same
+  recording was published before they came: then it stays (another video with the same title does not). A joint
+  meeting of one house's committees ("Joint Senate Standing Committee Meeting") is that house's,
+  and always a sitting apart from a meeting of one of those committees alone.
   Published ordinals never change (`<folder>/sittings.json`): a title seen before keeps its
   sitting, a bridging title ("Health/Medicaid") joins one sitting (the closest, else the earliest)
   and never merges two, and a new sitting that day takes the next ordinal. A `sittings.json` that
@@ -403,7 +443,7 @@ importer on the Python export; without `npm ci` it fails, `ALLOW_MISSING_TOOLS=1
 
 ## Tests and the rehearsal (offline)
 
-    python3 -m unittest discover -s pipeline/audio -p 'test_*.py'     # every test, about 10 s
+    python3 -m unittest discover -s pipeline/audio -p 'test_*.py'     # every test, about 90 s
     python3 pipeline/audio/rehearse.py                                # the scheduler rehearsal alone
 
 `testkit.py` gives each test a scratch "home" with both folders, recording stubs first on `PATH`
@@ -413,7 +453,8 @@ Inside `scratch.guard()` any write outside the scratch folder, any network conne
 real network tool raises an error. That guard covers only the test's own Python process, so every
 real wrapper a test runs (`nightly.sh`, `download.py`, ...) runs inside the macOS sandbox
 (`sandbox-exec`): it cannot write outside the scratch folder or open a network connection,
-whatever it is configured to do. The tests inject the failures the nightly job has to survive:
+whatever it is configured to do. Without that sandbox (not macOS, so CI too) those tests are skipped
+with the reason, never run in the open, and `rehearse.py` refuses to start. The tests inject the failures the nightly job has to survive:
 a partial listing, a bot check, low disk, an unreadable folder, a failed transfer, an interruption
 between steps, and two starts at once.
 
@@ -521,6 +562,42 @@ and audio path, for the machine that takes long videos, and counted in the `unre
 `preflight.py` fails a job that sets `MAX_HOURS` without naming `LONG_BACKLOG`. A failed step now logs its exit code; "killed by signal 9" usually means the
 system ran out of memory.
 
+### What is used again, and what is not (#246)
+
+- `work/<id>.wav.json` says which sound file a converted WAV came from (by content). Another file under
+  the same id is converted and transcribed anew. A WAV with no such record is converted again: that takes seconds, and gives the same bytes, so saved pieces still count.
+- `asr.json` names its sound file (`source_sha256`; a file of the same size and time is taken as the same one, not read again); the voiceprints and the named turns name the
+  `asr.json` they were made from (`asr_sha256`), and `.seg.json` the `.npy` written with it. The batch
+  uses a step's output again only while these fit. An unfinished video whose sound file was replaced is
+  transcribed anew.
+- A **finished** video whose sound file was replaced is not done again by itself: its published
+  transcript, guest check and dictionary candidates belong to the old sound. It is listed as
+  `sound_replaced` each night, the batch exits 7, the morning status warns, and the export holds it as
+  pending, so what is published stays, until a person either puts the old file back or starts it. To
+  start it, on the main machine:
+
+  1. Put the new sound file in place, and for a Senate video its own `<id>.info.json` (the length is read
+     there). For an Assembly clip, put the new `audio.mp3` with its own `media.json`: the export compares the
+     two, and the command refuses a pair that does not fit.
+  2. If a batch is running, let it end: the command does not run next to one. To end it early,
+     `touch <SENATE_DIARIZE_HOME>/STOP` and wait. Not when none is running: that file would stop the next one.
+  3. In `<SENATE_DIARIZE_HOME>`, with the nightly job's settings (`SENATE_DIARIZE_HOME`,
+     `SENATE_AUDIO_ROOT`, `ASSEMBLY`):
+
+         .venv/bin/python run_all.py --redo <id>
+
+  4. If it was cut off, run it again from step 2. When it says "the next batch does it again", it is done.
+
+  It moves the video's files to `out/replaced/<id>-<time>/` and deletes nothing. The next batch makes them
+  anew.
+- Finished files from before 2027 have no such records. They are taken as they are and never redone for it.
+- Voiceprints are compared only with others of the same voice model (`model_sha256` in `.seg.json`,
+  `_model` in a voiceprint library). A library made with another model is not used, and `run_all.log`
+  says so; `name.py --save-lib` stops rather than mix two. Files with no record count as the TitaNet
+  model used until now (`OLD_MODEL` in `name.py`), which made them all.
+- An `[unclear]` marker gets no voiceprint. A long one, or one between two voices, is a turn with no voice
+  and no name.
+
 To keep a shared machine usable, set `MAX_RSS_GB` (for example `7`). Each step then runs in its
 own process group, and if the group uses more memory than that (each process's memory footprint,
 which includes GPU memory; RSS does not, #222), the step is stopped and the
@@ -615,4 +692,6 @@ verified) and, for floor sessions, `out/<id>.dict.json` (dictionary candidates).
 - Plan (2026-12-18, to confirm when the MCP read side is built): show guest names only when verified (step 5).
 - Packaging, and running these tests in CI.
 - Long videos on a 16 GB machine are cut into pieces (`LONG_AUDIO=pieces`, #195). Hearings of up to 8.4 hours have
-  run; a ten-hour one has not yet.
+  run; a ten-hour one has not yet. To close #246 a person runs one from start to end and checks: it ends
+  with every piece saved, memory stays under the limit, the last words fall at the end of the sound, times
+  match the video near the start, middle and end, and no `[unclear]` covers speech.

@@ -14,16 +14,92 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bill, law section or Assembly committee now say `Link to this record:` with that record's own page, above the
   source line, and a list says to use each result's own `url`. `get_bill_votes` gains `url`. Bills answered from
   the local copy had no `url` at all in `get_bill`, `search_bills` and `list_bills`; they have it now.
+- **The JSON of a data answer is now alone in its first text block** (#140), so a program can parse it as it is. The
+  source lines, which followed it after a `---` line, are the second block, also when the answer is cut to fit the
+  size limit. The three shared tools (`whats_changed`, `about_betanyc`, `about_data`) keep their own format. An
+  error is plain sentences marked `isError`, not JSON. A notice from BetaNYC, when there is one, is a last block on
+  any of them. **If you built on this server: read every text block, not only the first.** The source, the date
+  and the paging line are no longer in the first one.
+- **Each answer names only what BetaNYC did to that answer** (#52). The source line listed every change BetaNYC may
+  make to any answer, so a law section spoke of vote lists. It now says only what applies, such as "links to
+  nysenate.gov". `about_data` keeps the full list, and an answer cut to fit says so in its last lines too.
+- **The `\n` markers in law text are said to be the Senate's own** (#51): in `get_law_section`'s description, and in
+  `betanyc.note` when the text shown has any. The text itself is unchanged.
 
 ### Added
 
+- **Assembly floor transcripts that post late are found (#203).** The Assembly posts them a median 15 days after the
+  day, and up to 173, often after BetaNYC read the bill's page. The weekly corpus build now looks again, one page for
+  each floor day still without a link. `scripts/audit-late-transcripts.js` lists the days with a recording and no
+  official transcript, by session year. In the repository's scripts only, not the package.
+- **`list_bills` lists the bills now in, or held in, a committee** (#131): give `committee` and `chamber`. It covers both
+  houses and every session in the local copy, latest move first, and says as of when. Each bill has its last action,
+  and says when this committee held or defeated it.
+- **`get_member_bills` gives a member's voting record** (#127): `role: "voter"`, or a `vote` (aye, nay, excused,
+  absent, or for senators abstained). Each bill lists every vote the member cast on it, in committee and on the floor. A senator's record is
+  complete as far as the Senate's API goes, and needs an API key. An Assemblymember's comes from BetaNYC's copy of
+  nyassembly.gov, and the answer says how many roll calls that copy has and which names could not be matched.
+  `get_member_profile` links it.
+- **`find_bill_video` opens Senate video at the second a bill comes up** (#181, #182, #184), even where the machine
+  transcript misheard the bill's number: S8646A's debate of January 12, 2026 now has a link. Each floor moment has its own
+  `video`, found by lining up the official transcript with BetaNYC's machine transcript of the same video. A
+  committee meeting's link opens where the bill's number is said. `sure` says how good the match is, and an unsure time is not
+  given. Seven moments checked by a person are now a test, each within 30 seconds (#160). See
+  [docs/moment-times.md](docs/moment-times.md).
 - `get_legislature_schedule` lists Senate committee meetings, from the Senate's agendas in the local copy, next to
   the session days, hearings and Assembly agendas (BetaNYC/mcp-server#185). Each notice
   has its time, place, chair, notes, bill count and agenda number for `get_agenda`, and names any newer notice, which
   can move or postpone the meeting. When the copy has only a summary of an agenda, the answer names it.
 
+### Security
+
+- **zod 4.6.7** (was 3.25), for a high-severity advisory: a very long list in a tool's input could use up the server's
+  memory (GHSA-mrhx-c7xc-m3w5). The tools' inputs and the wording of their errors are the same, but a year
+  such as 1.5 now gets its sentence once, not twice. Needs
+  `@modelcontextprotocol/sdk` 1.23.0 or newer, the first that works with zod 4.
+
 ### Fixed
 
+- **A refusal by the Assembly's site ends its part of the whole corpus build.** After a 403, a 429 or a robot check in
+  one step, the later Assembly steps still asked. Now they do not. It stays a warning, and the Senate's data is
+  published. In the repository's workflow only, not the package.
+- **`get_law_tree` with an enormous `depth` no longer freezes the server.** A depth of 10^16 or more started a count that
+  never ended. The depth is now capped at the law's own, and the usual
+  size limit applies.
+- **The list of misheard words for a person to check holds less noise (#250, #166, #167).** One number written two
+  ways ("7158 A" and "Print 7158A"), grammar pairs and phrases cut in the middle are left out. Legislators' names keep
+  the hyphens and apostrophes of `terms.csv`. A row a person respelled is not added again, and nothing is added while
+  the record of past rows is missing. In the repository's scripts only, not the package.
+- **A rollback can no longer point the live copy at the wrong file.** `corpus-release.js swap` took any file beside
+  `corpus.db`, such as the manifest, and then no question could be answered. It now opens the
+  file first, and takes only a whole corpus. The README gives the right file name, `<build_id>.db`.
+- **The January rollover rehearsal fails when a night job fails.** It passed as long as the downloader and the batch
+  ended, whatever their result. Each night must now say "finished", the morning export must be clean, and the
+  rehearsal asks the server itself for the first session day's machine transcript (#209). In the
+  repository's scripts only, not the package.
+- **A published recording with a plain title stays public (#209).** A title such as "New York State Senate Public
+  Hearing" was taken back when a second hearing, with a subject in its title, was added for the same day.
+- **A joint meeting of two or more Senate committees is a Senate meeting (#241).** Its machine transcript was filed
+  under both the Senate and the Assembly. Now it is the Senate's, apart from a meeting one of those committees held
+  alone that day, and every committee its title names points to the video, not only the first. A joint legislative
+  hearing stays under both houses. The 11 recordings already published change with the next export.
+- **The count on a Senate floor moment is the one read aloud for that bill** (`result` in `moments`, `find_bill_video`).
+  A bill could get the count of the next bill, when the chair read that one or the clerk corrected a reading, or a
+  nomination's later that day: S8272 was read out as 60 to 0 on May 13, 2026, and was given as 54 to 6. The clerk's
+  corrections now count too: when "Ayes, 61" is followed by "Excuse me. Ayes, 60. Nays, 1", the last count is
+  given. In 134 floor transcripts from 2025 and 2026, 43 of 3,853 readings had another bill's count or one the clerk
+  corrected, and 13 readings were missing. **The official roll call can still differ** from what was read aloud, and
+  the answer now says so: `get_bill_votes` has the official one.
+- **Finder fixes from the last review round that never reached this version.**
+  - `find_bill_video`: when the Senate's list of a year's transcripts is asked (the local copy lacks one of the bill's
+    days), a second sitting on a day the copy has is now added too. When the copy has every day, the list is not asked,
+    as before. A sitting whose transcript reads the bill no longer says it is "not known to name the bill".
+  - Floor moments: "Senate Print 1-A of 2025" and "Senate Print 1, which we passed in June 2025" are the 2025 bill, not
+    this session's; a number read with no house named never takes the house of the next bill's sponsor.
+  - `search_remarks`: with `until`, a page of later matches no longer hides an earlier one; a transcript that comes back
+    with no text is named as not read; matches left unread after three pages are said.
+  - A search that answers one page and then fails names both of its sources, marked partial.
+  - A transcript link of an unknown kind on an Assembly bill page is set aside for a person to see, not dropped.
 - **Long videos cut into 30-minute pieces join up correctly.** Where two pieces heard the same words
   differently, the join could mix the two ("I cannot vote" could lose its "cannot"), swap words, or keep
   made-up text over clear speech. It now keeps one piece's reading whole, the clearer one, in spoken order. A
@@ -35,6 +111,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it finished, still running if it holds its lock, a failure if it failed or ended with no end line. A batch
   ended early by a STOP file is now a warning, not OK. In the
   repository's scripts only, not the package.
+- **The nightly download no longer loses videos or calls an unfinished night finished.** Discovery saves its new
+  videos before listing them, so a crash cannot hide older ones, and it closes a gap of more than 600 videos the same
+  night. The downloader reports a list that went missing, a video added while it ran, a saved video without its
+  details file, and every video that ran out of tries, whatever stopped it. Stopping it also stops the download it
+  started. In the repository's scripts only, not the package.
+- **The transcription batch checks that a video is really finished, and says when a night is not.** One good file no
+  longer hides missing ones, a saved video without its details file is reported, and a half-finished video marked
+  done is repaired. Failed videos and failed name checks are listed the same night, and the batch then ends with its
+  own exit code (7) instead of "all done". Two machines can no longer both take over one video, and a helper leaves finished videos alone. The pipeline's
+  tests now run in CI. In the repository's scripts only, not the package.
+- **A replaced recording is noticed.** The batch used the old sound, words and voices when a video's sound file was
+  replaced under the same id. Each step now records what it was made from. An unfinished video is transcribed anew;
+  a finished one is reported and not published with the new sound's details, and a person starts it with
+  `run_all.py --redo <id>`. Finished videos from before are left as they are. `[unclear]` markers no longer get a voice of their own, and voiceprints of two different voice
+  models are never compared. In the repository's scripts only, not the package.
+- **The morning check reads the right night.** The end of last night's download no longer hides that tonight's died.
+  Each nightly run now marks its log lines with its own id, so an end line is matched to its run. A download hung since
+  an earlier night is a failure every morning.
+  One long video is a warning while the batch holds its lock, and a failure once the batch wrote nothing for a day. A
+  night on which no download worked is a warning. A second start that stopped at
+  once no longer leaves a warning, and one bad Assembly clip file no longer stops the day check or the batch. In
+  the repository's scripts only, not the package.
 
 ## [4.3.0] - 2026-12-29
 

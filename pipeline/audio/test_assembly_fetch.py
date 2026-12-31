@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import assembly
 import assembly_fetch as af
+from testkit import sandbox
 
 SOUND = b"sound" * 100
 FULL = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n" + "WORD " * 9000 + "\n"
@@ -293,7 +295,7 @@ class Nightly(unittest.TestCase):
         with open(os.path.join(diar, "dictionary_pr.sh"), "w") as f:
             f.write("#!/bin/sh\necho 'dictionary: no new candidates'\n")
         os.chmod(os.path.join(diar, "dictionary_pr.sh"), 0o755)
-        r = subprocess.run(["/bin/zsh", "-f", os.path.join(diar, "nightly.sh")], capture_output=True, text=True, timeout=60,
+        r = subprocess.run(sandbox(["/bin/zsh", "-f", os.path.join(diar, "nightly.sh")], t.name), capture_output=True, text=True, timeout=60,
                            env={"PATH": "/usr/bin:/bin", "HOME": t.name, "SENATE_DIARIZE_HOME": diar,
                                 "SENATE_AUDIO_ROOT": audio, "PIPELINE_PYTHON": sys.executable, **env})
         for _ in range(100):                       # the batch runs in the background
@@ -309,6 +311,21 @@ class Nightly(unittest.TestCase):
         code, ran, _ = self.night(ASSEMBLY_ARCHIVE="nas:/x")
         self.assertEqual(code, 0)
         self.assertLess(ran.index("assembly_fetch.py"), ran.index("run_all.py"))
+
+    def test_one_run_id_on_the_start_and_every_end_line(self):
+        # the morning status matches end lines to their run by it; the text before it is as it was
+        texts = [self.night(ASSEMBLY_ARCHIVE="nas:/x")[2], self.night(ASSEMBLY_ARCHIVE="nas:/x")[2]]
+        ids = []
+        for text in texts:
+            found = {}
+            for what in ("nightly start", "nightly: steps started", "download: finished",
+                         "batch: finished (see the unresolved line in run_all.log)"):
+                m = re.search(rf"^\S+ \S+ {re.escape(what)} \[run (\S+)\]$", text, re.M)
+                self.assertTrue(m, (what, text))
+                found[m[1]] = what
+            self.assertEqual(len(found), 1, text)
+            ids += found
+        self.assertNotEqual(*ids)
 
     def test_not_set_up_means_no_copy(self):
         code, ran, _ = self.night()

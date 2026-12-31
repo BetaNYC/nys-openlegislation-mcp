@@ -185,9 +185,9 @@ test("without transcript text the file's bills and links are kept, not its text"
 // ── The tools, from this local copy ───────────────────────────────────────────
 
 const { callTool } = await import("../dist/handlers.js");
-const text = (r) => r.content[0].text;
-const payload = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
-const footer = (r) => text(r).split("\n\n---\n")[1];
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const payload = (r) => JSON.parse(r.content[0].text);
+const footer = (r) => r.content[1]?.text;
 
 test("list_floor_transcripts chamber assembly: the copy's files for the year, labeled with where they came from", { skip }, async () => {
   const r = await callTool(null, "list_floor_transcripts", { chamber: "assembly", year: 2026 });

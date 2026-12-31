@@ -38,7 +38,7 @@ function mockFetch(...pages) {
   return calls;
 }
 
-const payload = (r) => JSON.parse(r.content[0].text.slice(0, r.content[0].text.indexOf("\n---")).trim());
+const payload = (r) => JSON.parse(r.content[0].text);
 
 test("asks the agenda meetings endpoint for the whole session, never /committees/…/meetings", async () => {
   const calls = mockFetch(FIXTURE);
@@ -67,7 +67,7 @@ test("keeps only the named committee's meetings, matching the name without case"
   const times = p.items.map((m) => m.meeting.meetingDateTime);
   assert.deepEqual(times, [...times].sort());
   assert.match(p.betanyc.note, /get_agenda/);
-  assert.match(r.content[0].text, /^Showing results 1–2 of 2: the last page\.$/m);
+  assert.match(r.content[1].text, /^Showing results 1–2 of 2: the last page\.$/m);
 });
 
 test("limit and offset page through the committee's meetings", async () => {
@@ -77,7 +77,7 @@ test("limit and offset page through the committee's meetings", async () => {
   const allRules = FIXTURE.result.items.filter((m) => m.committeeId.name === "Rules");
   assert.equal(p.total, 3);
   assert.deepEqual(p.items, [allRules[1]]);
-  assert.match(r.content[0].text, /^Showing results 2–2 of 3\. For the next 1, call again with offset 2\.$/m);
+  assert.match(r.content[1].text, /^Showing results 2–2 of 3\. For the next 1, call again with offset 2\.$/m);
 });
 
 test("a limit over 100 is lowered to 100", async () => {
@@ -85,7 +85,7 @@ test("a limit over 100 is lowered to 100", async () => {
   const r = await callTool(KEY, "get_committee_meetings", { committee_name: "Rules", chamber: "senate", limit: 101 });
   assert.notEqual(r.isError, true);
   assert.equal(calls[0].searchParams.get("limit"), "1000");
-  assert.match(r.content[0].text, /limit lowered to 100, the most this tool returns/);
+  assert.match(r.content[1].text, /limit lowered to 100, the most this tool returns/);
 });
 
 test("reads every page of the session until offsetEnd reaches total", async () => {

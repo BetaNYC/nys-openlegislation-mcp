@@ -34,7 +34,8 @@
  *   node scripts/lib/corpus-release.js current-build <db>
  *   node scripts/lib/corpus-release.js check-newer <manifest.json> <db>
  *   node scripts/lib/corpus-release.js quick-check <db>
- *   node scripts/lib/corpus-release.js swap <link> <target>
+ *   node scripts/lib/corpus-release.js serves <db>   (the columns the server reads; run quick-check first)
+ *   node scripts/lib/corpus-release.js swap <link> <target> [--checked]   (--checked: quick_check just passed on it)
  *   node scripts/lib/corpus-release.js prune-plan <releases.json> <new-tag> [--now=ISO]
  *   node scripts/lib/corpus-release.js text-flags <db>
  */
@@ -369,6 +370,25 @@ export async function sqliteCheck(path, pragma = "quick_check") {
   }
 }
 
+/** Why a file cannot be served as the corpus, or null: a whole SQLite database (quick_check, unless
+ * `checked`: the caller just ran it on these bytes) with rows in the columns the server reads first
+ * (src/db.ts, CORE_TABLES). Opened read-only. */
+export async function notACorpus(path, { checked = false } = {}) {
+  try {
+    if (!lstatSync(path).isFile()) return "not a file";
+    const problems = checked ? [] : await sqliteCheck(path);
+    if (problems.length) return `quick_check: ${problems[0]}`;
+    const db = await openDb(path);
+    try {
+      return db.prepare("SELECT session_year, print_no, raw_json FROM bills LIMIT 1").get() && db.prepare("SELECT key, value FROM sync_state LIMIT 1").get() ? null : "no bills or no sync_state";
+    } finally {
+      db.close();
+    }
+  } catch (err) {
+    return err.message;
+  }
+}
+
 /**
  * Point `link` at `target` atomically: make the symlink under a temporary name in the same
  * folder, then rename(2) it over `link`. Readers see the old file or the new one, never neither.
@@ -440,21 +460,23 @@ async function main(argv) {
       for (const p of problems) console.error(p);
       return problems.length ? 1 : 0;
     }
+    case "serves": {
+      const why = await notACorpus(pos[0], { checked: true });
+      if (why) console.error(why);
+      return why ? 1 : 0;
+    }
     case "swap": {
-      // The target must be a regular database file beside the link, not the link itself, another
-      // link or a folder: anything else leaves corpus.db dangling or looping, with no copy to serve.
-      const target = resolve(dirname(pos[0] ?? "."), pos[1] ?? "");
-      let regular = false;
-      try {
-        regular = lstatSync(target).isFile();
-      } catch {
-        regular = false;
-      }
-      if (!pos[0] || !pos[1] || resolve(pos[0]) === target || dirname(target) !== resolve(dirname(pos[0])) || !regular) {
-        console.error(`corpus-release: swap: ${pos[1]} is not a corpus file beside ${pos[0]}; nothing changed`);
+      // The target must be the plain file name of a corpus beside the link, not the link itself
+      // (in any case: Corpus.db is corpus.db on some disks), another link, a folder or a manifest:
+      // anything else leaves corpus.db with no copy to serve. The name checked is the name installed.
+      const [link, name] = pos;
+      const plain = link && /^[A-Za-z0-9._-]+\.db$/.test(name ?? "") && name.toLowerCase() !== basename(link).toLowerCase();
+      const why = plain ? await notACorpus(join(dirname(link), name), { checked: flags.checked !== undefined }) : "not the plain name of another .db file";
+      if (why) {
+        console.error(`corpus-release: swap: ${name} is not a corpus database beside ${link} (${why}); nothing changed`);
         return 1;
       }
-      swapSymlink(pos[0], pos[1]);
+      swapSymlink(link, name);
       return 0;
     }
     case "prune-plan": {

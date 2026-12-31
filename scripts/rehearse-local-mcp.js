@@ -181,7 +181,7 @@ const NEW_TITLE = "Rehearsal bill (synthetic): the 2027 S11 is a different bill 
 const NEW_BILL = synthBill(2027, "S11", NEW_TITLE, [["2027-01-06", "REFERRED TO HEALTH"], ["2028-01-10", "ADVANCED TO THIRD READING CAL.1"]]);
 const NEW_DATES = ["2027-01-06", "2028-01-10"];
 const BILL_2029_TITLE = "Rehearsal bill (synthetic): the 2029 S11, first day of the 2029-2030 Legislature";
-const BILL_2029 = synthBill(2029, "S11", BILL_2029_TITLE, [["2029-01-01", "REFERRED TO RULES"]]);
+const BILL_2029 = synthBill(2029, "S11", BILL_2029_TITLE, [["2029-01-01", "REFERRED TO RULES"], ["2029-01-09", "ADVANCED TO THIRD READING CAL.2"]]);
 const B_ONLY_TITLE = "Rehearsal bill (synthetic): only generation B has S12";
 const B_ONLY = synthBill(2027, "S12", B_ONLY_TITLE, [["2027-01-07", "REFERRED TO FINANCE"]]);
 const FAKE_API = scratchPath("preload", "fake-api.mjs");
@@ -337,10 +337,10 @@ function buildIdIn(text) {
   return /release (corpus-\d{4}-\d{2}-\d{2}-[0-9a-f]{7}(?:-\d+)?)/.exec(text)?.[1] ?? null;
 }
 
-/** The JSON body of a data answer (the text before its source lines), or null. */
+/** The JSON body of a data answer (its first text block), or null. */
 function body(answer) {
   try {
-    return JSON.parse(answer.text.split("\n\n---")[0]);
+    return JSON.parse(answer.content[0].text);
   } catch {
     return null;
   }
@@ -575,6 +575,9 @@ const CLOCKS = QUICK
       ["2028-12-31T23:30:00-05:00", 2027], ["2029-01-01T00:30:00-05:00", 2029],
     ];
 const TITLE_OF = { 2025: OLD_BILL.title, 2027: NEW_TITLE, 2029: BILL_2029_TITLE };
+// The finder's events come from floor and committee actions, never from a referral alone. 2027 and
+// 2029 have one such action each, so their event days are known exactly.
+const VIDEO_EXACT = { 2027: ["2028-01-10"], 2029: ["2029-01-09"] };
 
 for (const tz of ZONES) {
   for (const [frozen, session] of CLOCKS) {
@@ -584,9 +587,17 @@ for (const tz of ZONES) {
       const bill = await s.call("get_bill", { print_no: "S11" });
       check(`clock ${at}: get_bill S11 with no year is the session ${session} bill`, isBill(bill, session, TITLE_OF[session]), bill.text.slice(0, 300));
       const video = await s.call("find_bill_video", { print_no: "S11" });
-      check(`clock ${at}: find_bill_video S11 with no year answers for session ${session}`, !video.isError && body(video)?.session === session, video.text.slice(0, 300));
+      // The right label is not enough: the events must be that session's bill's own action days.
+      const vd = (body(video)?.events ?? []).map((e) => e.date).sort();
+      check(`clock ${at}: find_bill_video S11 with no year answers for session ${session}, with only that bill's events`,
+        !video.isError && body(video)?.session === session && vd.length > 0 &&
+        (VIDEO_EXACT[session] ? JSON.stringify(vd) === JSON.stringify(VIDEO_EXACT[session]) : vd.every((d) => OLD_DATES.includes(d))), `${body(video)?.session} ${vd.join(",")}`);
       const day = await s.call("find_video_by_date", { date: "2027-01-06", chamber: "senate", kind: "floor_session" });
-      check(`clock ${at}: find_video_by_date 2027-01-06 gives the one Senate floor session`, !day.isError && body(day)?.events?.length === 1, day.text.slice(0, 300));
+      // The tool's own answer, not only the query under it (#209): the official event, and beside it the
+      // imported machine transcript, labeled, of session year 2027.
+      check(`clock ${at}: find_video_by_date 2027-01-06 gives the one Senate floor session and its machine transcript (session year 2027)`,
+        !day.isError && body(day)?.events?.length === 1 && machineIds(day) === "yt:fixtureSen1" && labeled(day) &&
+        body(day)?.machine_transcripts?.[0]?.sitting?.session_year === 2027, day.text.slice(0, 300));
       const about = await s.call("about_data", { topic: "all" });
       check(`clock ${at}: about_data names generation A; the server reports version ${PKG_VERSION}`, buildIdIn(about.text) === GEN_A && s.version === PKG_VERSION, `${buildIdIn(about.text)} ${s.version}`);
       // search_bills with no year searches every session (its documented contract), whatever the clock.
@@ -750,7 +761,8 @@ check("promote: a good generation B installs", r.status === 0 && GEN_B !== GEN_A
 }
 // The runbook's own command. A doubled prefix (corpus-corpus-…) is refused and changes nothing.
 const swap = (target) => run(process.execPath, [join(ROOT, "scripts", "lib", "corpus-release.js"), "swap", scratchPath("data", "corpus.db"), target], childEnv({ frozen: BUILD_DAY_B }), "swap");
-for (const [what, target] of [["a file that is not there", `corpus-${GEN_A}.db`], ["the link itself", "corpus.db"], ["a folder outside the data folder", "../release-a"]]) {
+for (const [what, target] of [["a file that is not there", `corpus-${GEN_A}.db`], ["the link itself", "corpus.db"], ["a folder outside the data folder", "../release-a"],
+  ["a path with a folder part", `missing/../${GEN_A}.db`], ["the manifest beside the database", `${GEN_A}.manifest.json`]]) {
   r = swap(target);
   check(`rollback: ${what} is refused, corpus.db unchanged`, r.status === 1 && linkTarget() === `${GEN_B}.db`, r.out.slice(-200));
 }

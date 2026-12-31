@@ -17,6 +17,7 @@ How it works:
      found these were noise. So are "bill's" / "bill is", "ny" / "new york", ordinals ("1st" /
      "first"), votes and titles ("the sponsor" / "the senator"), and pairs that do not sound
      alike ("thank" / "through"): those are the transcript's formal wording, not a mishearing.
+     export_dictionary.py leaves out more (not_for_a_person): it knows the legislators' names.
   4. What is left is grouped by pair and counted. Each pair keeps its times (for listening) and
      the transcript's page and line of its first example.
 
@@ -33,6 +34,7 @@ import argparse
 import collections
 import dataclasses
 import difflib
+import functools
 import json
 import os
 import re
@@ -145,10 +147,17 @@ _UNITS = {"zero": 0, "oh": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five":
 _TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60,
          "seventy": 70, "eighty": 80, "ninety": 90}
 _SCALES = {"hundred": 100, "thousand": 1000, "million": 1_000_000}
-_HOMOPHONES = {"to": "2", "too": "2", "for": "4", "won": "1", "ate": "8"}
 _ORDINAL = re.compile(r"^(\d+)(st|nd|rd|th)$")
 _PRINT = re.compile(r"^[a-z]?\d{1,5}[a-z]?$")
 _NUMBER_JOINERS = {"and", "a", "point", "percent", "dollars", "dollar", "number", "no"}
+# Words that may stand beside a number on one side only: "Print 7158A" / "7158 a", "two of" / "2".
+_NUMBER_NOUNS = {"print", "bill", "calendar", "room"}
+_NUMBER_LABELS = _NUMBER_NOUNS | {"number", "the", "of", "is", "this", "by", "in"}
+_ROMAN = {"ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9"}
+_MONTHS = {m: i for i, m in enumerate("january february march april may june july august september "
+                                           "october november december".split(), 1)}
+_DECADES = {"twenties": "20", "thirties": "30", "forties": "40", "fifties": "50", "sixties": "60",
+            "seventies": "70", "eighties": "80", "nineties": "90"}
 _ORDINAL_WORDS = {"first": "1", "second": "2", "third": "3", "fourth": "4", "fifth": "5",
                   "sixth": "6", "seventh": "7", "eighth": "8", "ninth": "9", "tenth": "10"}
 
@@ -190,54 +199,104 @@ def numeric_side(toks: tuple[str, ...]) -> bool:
     return bool(core) and all(_is_numberish(t) or _PRINT.match(t) for t in core)
 
 
-def digit_readings(toks: tuple[str, ...]) -> set[str]:
-    """Every digit string the tokens could stand for: as written, as a sum ("one hundred twenty"
-    = 120) and group by group ("eighty six forty six" = 8646)."""
-    core = [_ORDINAL.sub(r"\1", t) for t in toks if t not in _NUMBER_JOINERS]
-    readings: set[str] = set()
-    concat, total, current, groups = "", 0, 0, []
-    pending: int | None = None
-    for t in core:
-        if any(c.isdigit() for c in t):
-            d = re.sub(r"\D", "", t)
-            concat += d
-            groups.append(d)
-            continue
-        if t in _TENS:
-            if pending is not None:
-                groups.append(str(pending))
-            pending = _TENS[t]
-            current += _TENS[t]
-        elif t in _UNITS:
-            v = _UNITS[t]
-            if pending is not None and v < 10:
-                groups.append(str(pending + v))
-                pending = None
-            else:
-                if pending is not None:
-                    groups.append(str(pending))
-                    pending = None
-                groups.append(str(v))
-            current += v
-        elif t in _SCALES:
-            current = max(current, 1) * _SCALES[t]
-            if _SCALES[t] >= 1000:
-                total, current = total + current, 0
-    if pending is not None:
-        groups.append(str(pending))
-    if concat:
-        readings.add(concat)
-    if groups:
-        readings.add("".join(groups))
-    if total + current:
-        readings.add(str(total + current))
-    return readings
+def _under_100(words: tuple[str, ...]) -> int | None:
+    """"seven", "nineteen", "forty", "forty six"."""
+    if len(words) == 1 and words[0] != "oh":
+        return _TENS.get(words[0], _UNITS.get(words[0]))
+    if len(words) == 2 and words[0] in _TENS and 0 < _UNITS.get(words[1], 0) < 10 and words[1] != "oh":
+        return _TENS[words[0]] + _UNITS[words[1]]
+    return None
+
+
+def _spoken(words: tuple[str, ...]) -> int | None:
+    """A whole number said in full ("one hundred and twenty", "two thousand twenty six"), or as a bill
+    number is read, in two parts ("one ninety four", "eighty six forty six")."""
+    total, rest = 0, words
+    if "thousand" in rest:
+        k = rest.index("thousand")
+        head = _under_100(rest[:k])
+        if not head:
+            return None
+        total, rest = head * 1000, rest[k + 1:]
+    if len(rest) > 1 and rest[1] == "hundred" or rest[:1] == ("hundred",) and not total:
+        head = 1 if rest[0] in ("a", "hundred") else _UNITS.get(rest[0], 0)
+        if not 0 < head < 10:
+            return None
+        total, rest = total + head * 100, rest[1 if rest[0] == "hundred" else 2:]
+        rest = rest[1:] if len(rest) > 1 and rest[0] == "and" else rest
+    if total:
+        tail = _under_100(rest) if rest else 0
+        return None if tail is None or (rest and not tail) else total + tail
+    if (whole := _under_100(rest)) is not None:
+        return whole
+    for k in (1, 2):
+        a, b = _under_100(rest[:k]), _under_100(rest[k:])
+        if a and b and b >= 10:
+            return a * 100 + b
+    return None
+
+
+def _day(month: int, words: tuple[str, ...]) -> set[tuple]:
+    day = int(m[1]) if len(words) == 1 and (m := re.fullmatch(r"(\d{1,2})(?:st|nd|rd|th)?", words[0])) else _under_100(words)
+    return {("date", month, day)} if day and 1 <= month <= 12 and day <= (29 if month == 2 else 30 if month in (4, 6, 9, 11) else 31) else set()
+
+
+@functools.lru_cache(maxsize=4096)
+def _readings(toks: tuple[str, ...]) -> set[tuple]:
+    """What one side can stand for, in the few forms the real sessions hold; empty for anything else.
+    Kinds that cannot be mixed up (a date, a decade, an ordinal, a count) carry their own mark. Digits in
+    groups ("10 167", "10 000 185") are not read: tokens() dropped what stood between them, and "1-101" or
+    "1.125" is no thousands comma."""
+    if toks == ("and", "a", "half"):
+        return {("cut-off half",)}                         # "five | and a half": 5.5, cut by the line-up
+    if toks == ("5",):
+        return {("cut-off half",), ("number", "5", "")}
+    while toks and toks[0] in _NUMBER_LABELS:
+        toks = toks[1:]
+    while toks and toks[-1] in _NUMBER_LABELS:
+        toks = toks[:-1]
+    text = " ".join(toks)
+    if text.endswith(" and a half"):
+        n = _readings(toks[:-3])
+        return {("half", x[1]) for x in n if x[0] == "number" and not x[2] and len(x[1]) < 3}
+    if toks and toks[0] in _MONTHS:
+        return _day(_MONTHS[toks[0]], toks[1:])
+    if text in _ROMAN:
+        return {("number", _ROMAN[text], "")}
+    if text in _DECADES or re.fullmatch(r"[2-9]0s", text):
+        return {("decade", _DECADES.get(text) or text[:2])}
+    if text in _ORDINAL_WORDS or _ORDINAL.match(text):
+        return {("ordinal", _ORDINAL_WORDS.get(text) or _ORDINAL.sub(r"\1", text))}
+    letter = ""
+    if len(toks) > 1 and re.fullmatch(r"[a-z]", toks[-1]):
+        toks, letter = toks[:-1], toks[-1]                 # "7158 a", "one ninety four d"
+    elif toks and (m := re.fullmatch(r"(\d+)([a-z])", toks[-1])):
+        toks, letter = toks[:-1] + (m[1],), m[2]
+    text = " ".join(toks)
+    if re.fullmatch(r"\d+", text):
+        return {("number", text, letter)}
+    if not letter and (m := re.fullmatch(r"(\d\d) (\d\d)", text)):
+        return _day(int(m[1]), (m[2],))                    # "06 03"
+    if not letter and (m := re.fullmatch(r"(\d{1,2}) 5", text)):
+        return {("half", m[1])}                            # 6.5
+    n = _spoken(toks)
+    return {("number", str(n), letter)} if n is not None and (not letter or n >= 100) else set()
+
+
+def same_number(heard: tuple[str, ...], record: tuple[str, ...]) -> bool:
+    """One number written two ways: "one ninety four d" / "194d", "7158 a" / "7158A", "06 03" /
+    "June 3". It only saves a person some reading, and a wrong yes loses a real correction: a form not
+    listed in _readings() is not the same."""
+    h, r = ({t for t in side if t in _NUMBER_NOUNS} for side in (heard, record))
+    return not (h and r and h != r) and bool(_readings(heard) & _readings(record))
 
 
 def _same_word(h: str, r: str) -> bool:
     """True when two tokens differ only by an ending: "moved" / "moves", "vaccine" / "vaccines"."""
     if h == r:
         return True
+    if any(c.isdigit() for c in h + r):
+        return False                                       # "3051" / "3051d" is another print, not an ending
     for x, y in ((h, r), (r, h)):
         if any(x + s == y for s in _SUFFIXES):
             return True
@@ -272,7 +331,7 @@ def sounds_alike(heard: tuple[str, ...], record: tuple[str, ...]) -> bool:
 
 def _abbreviation(a: tuple[str, ...], b: tuple[str, ...]) -> bool:
     """"ny" / "new york", "etc" / "et cetera": one side is the other's initials or short form."""
-    if len(a) == 1 and len(b) > 1:
+    if len(a) == 1 and len(b) > 1 and a[0].isalpha() and not _is_numberish(a[0]):
         return a[0] == "".join(t[0] for t in b) or "".join(b).startswith(a[0])
     return False
 
@@ -287,9 +346,13 @@ def _possessive(heard: tuple[str, ...], record: tuple[str, ...]) -> bool:
 def classify(heard: tuple[str, ...], record: tuple[str, ...],
              names: frozenset[str] = frozenset()) -> str | None:
     """'bill-number', 'number', 'name' or 'word'; None means noise."""
-    if "".join(heard) == "".join(record):
+    if not heard or not record:
+        return None                                        # punctuation only
+    numbers = [any(any(c.isdigit() for c in t) or _is_numberish(t) or t == "half" for t in side) for side in (heard, record)]
+    split = any(numbers) and len(heard) > 1 and len(record) > 1      # "1 15" / "11 5" are other numbers
+    if not split and "".join(heard) == "".join(record):
         return None                                        # spacing
-    if _expand(heard).replace(" ", "") == _expand(record).replace(" ", ""):
+    if not split and _expand(heard).replace(" ", "") == _expand(record).replace(" ", ""):
         return None                                        # contraction
     if _possessive(heard, record) or _possessive(record, heard):
         return None                                        # "bill's" / "bill is"
@@ -302,9 +365,7 @@ def classify(heard: tuple[str, ...], record: tuple[str, ...],
     hn = numeric_side(heard) or numeric_side(tuple(_ORDINAL_WORDS.get(t, t) for t in heard))
     rn = numeric_side(record) or numeric_side(tuple(_ORDINAL_WORDS.get(t, t) for t in record))
     if hn or rn:
-        h_alt = tuple(_ORDINAL_WORDS.get(t, _HOMOPHONES.get(t, t)) for t in heard)
-        r_alt = tuple(_ORDINAL_WORDS.get(t, _HOMOPHONES.get(t, t)) for t in record)
-        if numeric_side(h_alt) and numeric_side(r_alt) and digit_readings(h_alt) & digit_readings(r_alt):
+        if same_number(heard, record):
             return None                                    # number formatting
         if any(_PRINT.match(t) and len(re.sub(r"\D", "", t)) >= 3 for t in record):
             return "bill-number"
@@ -312,9 +373,67 @@ def classify(heard: tuple[str, ...], record: tuple[str, ...],
             return "number"
     if any(t in names for t in record):
         return "name"
+    if all(numbers):
+        return "number"                                    # two numbers need not sound alike to differ
     if not sounds_alike(heard, record):
         return None                                        # not a mishearing: the record's wording
     return "word"
+
+
+# Words that carry the grammar only: a pair that differs in these, or in an ending, is style.
+LIGHT = frozenset({"a", "an", "the", "of", "to", "in", "on", "be", "been", "is", "are", "was", "were", "has", "have",
+                   "had", "will", "would", "shall"})
+VOTES = frozenset({"aye", "ayes", "nay", "nays", "no", "yes", "vote", "votes"})
+# A right side made of these alone ("when" / "what") says nothing a dictionary can hold.
+FUNCTION_WORDS = (SMALL - VOTES - {"senator", "senate", "sponsor", "president", "chair", "may"}) | {
+    "into", "over", "through", "until", "till", "without", "when", "where", "never", "ever", "other", "than"}
+# "This act shall take | effect", "to amend the | tax law": a formula cut in the middle by the line-up.
+CUT_OFF = frozenset({"a", "an", "the", "and", "shall", "take"})
+FORMULA = (SMALL - VOTES) | {"act", "amend", "read", "section", "last", "take"}
+# The clerk's fixed phrases: "bills pass" for "the bill is passed" is misheard, not another tense.
+FLOOR_PHRASE = re.compile(r"\b(?:bill is passed|announce the|reports of|laws of|discharge from|was read and)\b")
+# Two spellings of one word.
+STYLE = {"itd": "it would", "thatll": "that will", "therell": "there will", "whove": "who have", "gotta": "got to",
+         "versus": "v", "miss": "ms", "until": "till", "etc": "et cetera", "yep": "yup", "geez": "jeez"}
+_IRREGULAR = {w: g.split()[0] for g in (
+    "say said", "send sent", "spend spent", "show showed shown", "give gave given giving", "get got gotten getting",
+    "take took taken taking", "go went gone", "bring brought", "buy bought", "woman women", "man men", "make made making",
+    "know knew known", "see saw seen", "write wrote written writing", "speak spoke spoken", "come came coming",
+    "think thought", "tell told", "find found", "leave left", "hear heard", "hold held", "lose lost", "meet met", "pay paid",
+    "run ran", "sit sat", "stand stood", "begin began begun", "do did done", "child children") for w in g.split()}
+
+
+def _one_word(h: str, r: str) -> bool:
+    """_same_word(), "policies" / "policy" and "said" / "say"."""
+    return (_same_word(h, r) or (h in _IRREGULAR and _IRREGULAR[h] == _IRREGULAR.get(r))
+            or any(x.endswith("ies") and y == x[:-3] + "y" for x, y in ((h, r), (r, h))))
+
+
+def not_for_a_person(heard: tuple[str, ...], record: tuple[str, ...], names: frozenset[str] | set[str]) -> bool:
+    """Whether a pair that classify() kept is still no use to a person: grammar, a small word, or a
+    formula cut in half (#167, #250). `names`: every name to protect. Never true for a name, a vote
+    word, or two different numbers; when unsure, the row stays."""
+    if not heard or not record:
+        return True
+    if any(t in names for t in record):
+        return False
+    if same_number(heard, record):
+        return True
+    citation = re.fullmatch(r"501c\d{1,2}(s?)", " ".join(heard))
+    if citation and [t for t in record if t != "the"] == ["501", *citation[1]]:
+        return True                                        # "501(c)(3)s" / "501 s": the stage-note rule cut "(c)(3)"
+    if (heard, record) == (("number",), ("no",)):
+        return True                                        # "Number" / "No."
+    if VOTES & set(record) or any(any(c.isdigit() for c in t) or _is_numberish(t) for t in heard + record):
+        return False
+    if all(t in FUNCTION_WORDS for t in record):
+        return True
+    if FLOOR_PHRASE.search(" ".join(record)):
+        return False
+    if record[-1] in CUT_OFF and all(t in FORMULA for t in record):
+        return True
+    h, r = ([w for t in side for w in STYLE.get(t, CONTRACTIONS.get(t, t)).split() if w not in LIGHT] for side in (heard, record))
+    return bool(h) and bool(r) and ("".join(h) == "".join(r) or (len(h) == len(r) and all(map(_one_word, h, r))))
 
 
 # --------------------------------------------------------------------------- names

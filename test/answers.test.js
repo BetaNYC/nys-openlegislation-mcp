@@ -26,7 +26,7 @@ function mockFetch(envelope) {
   return calls;
 }
 
-const text = (r) => r.content[0].text;
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
 // Shared module 1.5.2: what BetaNYC did (as about_data says it for "live"), the fetch time in New
 // York time to the minute, and the official record's link (eval/run.js holds the pattern).
 const { LIVE_SOURCE_LINE: SOURCE_LIVE } = await import("../eval/run.js");
@@ -47,7 +47,7 @@ test("a live answer names the source, links to it, and gives the retrieval time"
     const m = SOURCE_LIVE.exec(text(r));
     assert.ok(m, `${name} has no source line: ${text(r).slice(-400)}`);
     assert.ok([nyMinute(before), nyMinute(Date.now())].includes(m[1]), `${name}: fetched at ${m[1]}`);
-    assert.ok(text(r).split("\n\n---\n")[0].trim().startsWith("{"), "the JSON payload comes first");
+    assert.ok(r.content[0].text.startsWith("{") && r.content[0].text.endsWith("}"), "the first block is the JSON alone");
   }
 });
 

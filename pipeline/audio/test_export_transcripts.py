@@ -6,6 +6,7 @@ The source data here is pipeline-shaped (out/<id>.meta.json, .asr.json, .named.t
 reproduce lane G's fixtures in test/fixtures/machine-transcripts/, so the Python export can be
 compared with them and imported by the Node importer (cross-language test: missing node or
 better-sqlite3 FAILS; ALLOW_MISSING_TOOLS=1 makes it a skip on a laptop without npm ci)."""
+import glob
 import json
 import os
 import re
@@ -19,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import testkit  # noqa: E402,F401  (no bytecode writes)
-from testkit import Scratch  # noqa: E402
+from testkit import Scratch, npy  # noqa: E402
 import export_transcripts as ex  # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "test", "fixtures", "machine-transcripts")
@@ -80,7 +81,7 @@ class Source:
         write(o(".asr.json"), {"id": vid, "model": "whisper-large-v3-turbo (mlx)", **(asr_extra or {}), "words": words})
         os.utime(o(".asr.json"), (ASR_TIME, ASR_TIME))
         with open(o(".titanetsent.emb.npy"), "wb") as f:
-            f.write(b"\x93NUMPY fixture")
+            f.write(npy())
         write(o(".titanetsent.seg.json"), [])
         if turns is not None:
             write(o(".named.thr0.6.json"), {"result": {}, "turns": turns})
@@ -577,6 +578,46 @@ class SittingKey(unittest.TestCase):
         self.assertEqual(r["exported"], ["yt:financeCmte"])
         self.assertEqual([u["id"] for u in r["unexportable"]], ["bareCmte001"])
 
+    # #241: old metadata says "joint"; the record says senate, stays public and apart from the others
+    def test_a_joint_meeting_of_senate_committees_is_a_senate_sitting_of_its_own(self):
+        for vid, t in (("financeOnly", "Senate Standing Committee on Finance - 01/13/2027"),
+                       ("transpOnly1", "Senate Standing Committee on Transportation - 01/13/2027"),
+                       ("jointNamed1", "Joint Senate Standing Committee on Finance, Transportation and Corporations - 01/13/2027"),
+                       ("jointBare01", "Joint Senate Standing Committee Meeting - 01/13/2027")):
+            self.src.senate(vid, t, "2027-01-13", "committee", "joint" if vid.startswith("joint") else "senate", 600, [one_turn()])
+        r = self.src.run(now="2027-01-14T04:15:00-05:00")
+        self.assertEqual(r["unexportable"], [])
+        recs = [self.src.exported(f"yt:{v}") for v in ("financeOnly", "transpOnly1", "jointNamed1", "jointBare01")]
+        self.assertEqual({x["data_key"]["chamber"] for x in recs}, {"senate"})
+        self.assertEqual({tuple(x["data_key"]["chambers"]) for x in recs}, {("senate",)})
+        self.assertEqual(len({x["sitting_id"] for x in recs}), 4)
+
+    def test_a_two_house_meeting_filmed_twice_stays_one_sitting(self):
+        self.src.senate("housingSen1", "Joint Standing Committee on Housing, Assembly - 01/13/2027", "2027-01-13", "committee", "joint", 600, [one_turn()])
+        self.src.senate("housingSen2", "Joint Committee on Housing - 01/13/2027", "2027-01-13", "committee", "joint", 600, [one_turn()])
+        self.src.run(now="2027-01-14T04:15:00-05:00")
+        a, b = (self.src.exported(f"yt:{v}") for v in ("housingSen1", "housingSen2"))
+        self.assertEqual((a["data_key"]["chamber"], a["sitting_id"]), ("joint", b["sitting_id"]))
+
+    def test_moving_the_joint_meetings_takes_nothing_back(self):
+        """The day as it was published before #241 (joint records apart, in the generation and in
+        sittings.json), then the first export with this code."""
+        plain, joint, named = ("plainCmte01", "jointBare02", "financeCmt2")
+        self.src.senate(plain, "Senate Standing Committee Meeting - 01/13/2027", "2027-01-13", "committee", "senate", 600, [one_turn()])
+        self.src.senate(joint, "Joint Senate Standing Committee Meeting - 01/13/2027", "2027-01-13", "committee", "joint", 600, [one_turn()])
+        self.src.senate("floorDay001", "Senate Session 01/13/2027", "2027-01-13", "floor", "senate", 600, [one_turn()])
+        real, ex.titles.joint_committees = ex.titles.joint_committees, lambda *a: False      # the rule before #241
+        try:
+            first = self.src.run(now="2027-01-14T04:15:00-05:00")
+        finally:
+            ex.titles.joint_committees = real
+        self.assertEqual(self.src.exported(f"yt:{joint}")["sitting_id"], "joint:2027-01-13:committee:regular:1")
+        self.src.senate(named, "Senate Standing Committee on Finance - 01/13/2027", "2027-01-13", "committee", "senate", 600, [one_turn()])
+        r = self.src.run(now="2027-01-15T04:15:00-05:00")
+        self.assertEqual((len(first["exported"]), r["retracted"], r["unexportable"]), (3, [], []))
+        self.assertEqual({v: self.src.exported(f"yt:{v}")["sitting_id"][-1] for v in (plain, joint, named)}, {plain: "1", joint: "2", named: "3"})
+        self.assertEqual(self.src.exported(f"yt:{joint}")["data_key"]["chamber"], "senate")
+
     def test_two_parts_of_one_floor_session_are_one_sitting(self):
         self.src.senate("floorPart01", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()])
         self.src.senate("floorPart02", "Senate Session 01/06/2027 Part 2", "2027-01-06", "floor", "senate", 600, [one_turn()])
@@ -724,6 +765,107 @@ class Round2(unittest.TestCase):
         man = load(os.path.join(self.src.latest(), "manifest.json"))
         self.assertEqual(len(man["files"]), 4)
         self.assertEqual(load(os.path.join(self.src.export_dir, "unexportable.json"))["kept"], r["kept"])
+
+    def test_words_from_another_sound_are_not_published_with_its_details(self):
+        # review: the old transcript went out with the new sound's hash and length
+        fixture_day(self.src)
+        sen, asm = "fixtureSen1", "asm-970001"
+        sound = os.path.join(self.src.s.year_dir(2027), sen + ".m4a")
+        media = glob.glob(os.path.join(self.src.archive, "sessions", "2027", "*c970001", "media.json"))[0]
+        info = os.path.join(self.src.s.year_dir(2027), sen + ".info.json")
+        write(sound, "the sound")
+        m = load(media)
+        m["files"]["mp3"]["sha256"] = "a" * 64
+        write(media, m)
+
+        def made_from(vid, sha, **more):
+            p = os.path.join(self.src.out, vid + ".asr.json")
+            write(p, load(p) | {"source_sha256": sha, "source_bytes": 9, "source_mtime_ns": 1, **more})
+            os.utime(p, (ASR_TIME, ASR_TIME))
+            self.src.rewrite_meta(vid)
+
+        def replace_sound():
+            with open(sound, "w") as f:
+                f.write("new sound")
+
+        def other_kind_beside_it():                          # the old file stays, as a kind the batch looks at later
+            os.replace(sound, sound[:-3] + "webm")
+            replace_sound()
+
+        def replace_clip():
+            d = load(media)
+            d["files"]["mp3"].update(sha256="b" * 64, seconds=999)
+            write(media, d)
+        kept = [slurp(p, "rb") for p in (sound, media, info)]
+        n = 0
+        for recorded in (True, False):
+            if recorded:
+                made_from(sen, ex.sha256_hex(b"the sound"), source_seconds=600)
+                made_from(asm, "a" * 64)
+            else:                                            # words from before this was recorded: as always
+                for vid in (sen, asm):
+                    p = os.path.join(self.src.out, vid + ".asr.json")
+                    write(p, {k: v for k, v in load(p).items() if not k.startswith("source_")})
+                    os.utime(p, (ASR_TIME, ASR_TIME))
+                    self.src.rewrite_meta(vid)
+            for sid, change in (("yt:" + sen, replace_sound), ("yt:" + sen, other_kind_beside_it), ("yt:" + sen, lambda: write(info, load(info) | {"duration": 1200})),
+                                ("granicus:970001", replace_clip)):
+                with self.subTest(recorded=recorded, sid=sid):
+                    self.src.run()
+                    old = self.src.exported(sid)
+                    self.assertEqual(self.src.run()["kept"], [])
+                    change()
+                    n += 1
+                    self.src.change_turn("fixtureJnt1", f"Changed {n}.")
+                    r = self.src.run()
+                    self.assertEqual((r["retracted"], [k["source_id"] for k in r["kept"]]), ([], [sid] if recorded else []))
+                    self.assertEqual(self.src.exported(sid) == old, recorded or change in (replace_sound, other_kind_beside_it))
+                if os.path.exists(sound[:-3] + "webm"):
+                    os.rename(sound[:-3] + "webm", os.path.join(self.src.s.root, "aside.webm"))
+                for p, data in zip((sound, media, info), kept):
+                    with open(p, "wb") as f:
+                        f.write(data)
+
+    def test_replaced_sound_is_seen_with_its_info_json_in_another_folder(self):
+        # review: the folder with the info.json had no sound, so the sound was not looked at
+        self.src.senate("a", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()])
+        here, there = self.src.s.year_dir(2027), self.src.s.year_dir(2028)
+        words = os.path.join(self.src.out, "a.asr.json")
+        write(words, load(words) | {"source_sha256": ex.sha256_hex(b"old"), "source_bytes": 3, "source_mtime_ns": 1})
+        write(os.path.join(here, "a.m4a"), "old")
+        os.replace(os.path.join(here, "a.info.json"), os.path.join(there, "a.info.json"))
+        audio = os.path.dirname(here)
+        self.assertIsNone(ex.other_sound("a", self.src.out, audio, [], {}))
+        write(os.path.join(here, "a.m4a"), "new")
+        self.assertIn("not the one", ex.other_sound("a", self.src.out, audio, [], {}))
+        info = os.path.join(there, "a.info.json")
+        os.replace(info, os.path.join(self.src.s.root, "a.info.json"))              # none anywhere
+        self.assertIn("not the one", ex.other_sound("a", self.src.out, audio, [], {}))
+
+    def test_sound_and_details_come_from_one_year_folder(self):
+        self.src.senate("a", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()])
+        words = os.path.join(self.src.out, "a.asr.json")
+        write(words, load(words) | {"source_sha256": ex.sha256_hex(b"old"), "source_bytes": 3, "source_mtime_ns": 1})
+        info = load(os.path.join(self.src.s.year_dir(2027), "a.info.json"))
+        for y, sound in ((2027, "old"), (2028, "new")):
+            write(os.path.join(self.src.s.year_dir(y), "a.m4a"), sound)
+            write(os.path.join(self.src.s.year_dir(y), "a.info.json"), info | {"upload_date": f"{y}0201"})
+        audio, listed = os.path.dirname(self.src.s.year_dir(2027)), os.path.join(self.src.s.year_dir(2028), "done.txt")
+        self.assertEqual(ex.senate_info(audio, "a")["upload_date"], "20280201")
+        self.assertIn("not the one", ex.other_sound("a", self.src.out, audio, [], {}))
+        write(os.path.join(self.src.s.year_dir(2027), "done.txt"), "youtube a\n")       # 2028 is still downloading
+        write(listed, "")
+        self.assertEqual(ex.senate_info(audio, "a")["upload_date"], "20270201")
+        self.assertIsNone(ex.other_sound("a", self.src.out, audio, [], {}))
+
+    def test_a_clip_under_two_roots_is_read_where_its_sound_is(self):
+        roots = [os.path.join(self.src.s.root, r) for r in ("one", "two")]
+        for n, r in enumerate(roots):
+            os.makedirs(os.path.join(r, "c"))
+            write(os.path.join(r, "c", "media.json"), {"n": n})
+        self.assertEqual(ex.clip_media(roots, "c"), {"n": 0})
+        write(os.path.join(roots[1], "c", "audio.mp3"), "sound")
+        self.assertEqual(ex.clip_media(roots, "c"), {"n": 1})
 
     def test_not_marked_done_any_more_is_transient(self):
         fixture_day(self.src)
@@ -1366,6 +1508,43 @@ class Leftovers(unittest.TestCase):
         r = self.src.run(now="2027-01-30T04:15:00-05:00", allow_mass_retract=True)
         self.assertEqual(r["kept"], [])
         self.assertEqual(self.manifest()["retracted"], [{"source_id": "yt:manyVid0000", "generation": two}])
+
+    # a meeting posted later that day never takes back a published recording with a plain title
+    def test_a_published_plain_title_stays_when_a_named_meeting_joins_the_day(self):
+        self.src.senate("plainHear01", "New York State Senate Public Hearing - 01/13/2027", "2027-01-13", "hearing", "senate", 600, [one_turn()])
+        self.src.run()
+        sitting = self.src.exported("yt:plainHear01")["sitting_id"]
+        self.src.senate("namedHear01", "Senate Public Hearing on Housing - 01/13/2027", "2027-01-13", "hearing", "senate", 600, [one_turn()])
+        self.src.senate("plainHear02", "Senate Hearing - 01/13/2027", "2027-01-13", "hearing", "senate", 600, [one_turn()])
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertEqual((r["retracted"], r["exported"]), ([], ["yt:namedHear01"]))
+        self.assertEqual([u["id"] for u in r["unexportable"]], ["plainHear02"])      # never published: a person decides
+        self.assertEqual(self.src.exported("yt:plainHear01")["sitting_id"], sitting)
+        self.assertNotEqual(self.src.exported("yt:namedHear01")["sitting_id"], sitting)
+
+    def plain_day(self, *vids):
+        for vid, t in (("plainHear01", "New York State Senate Public Hearing"), ("plainHear02", "New York State Senate Public Hearing"),
+                       ("namedHear01", "Senate Public Hearing on Housing")):
+            if vid in vids:
+                self.src.senate(vid, f"{t} - 01/13/2027", "2027-01-13", "hearing", "senate", 600, [one_turn()])
+
+    def test_only_the_published_recording_keeps_its_plain_title_sitting(self):
+        self.plain_day("plainHear01")
+        self.src.run()
+        self.plain_day("plainHear02", "namedHear01")       # the same words in its title, but never published
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertEqual((r["retracted"], r["exported"]), ([], ["yt:namedHear01"]))
+        self.assertEqual([u["id"] for u in r["unexportable"]], ["plainHear02"])
+
+    def test_a_plain_title_waits_while_the_days_named_recording_is_missing(self):
+        self.plain_day("namedHear01")
+        self.src.run()
+        done = os.path.join(self.src.out, "done", "namedHear01")
+        os.rename(done, os.path.join(self.src.s.root, "x.done"))      # being copied again: kept, but not in this run
+        self.plain_day("plainHear01")
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertEqual([k["source_id"] for k in r["kept"]], ["yt:namedHear01"])
+        self.assertEqual(([u["id"] for u in r["unexportable"]], r["exported"]), (["plainHear01"], []))
 
     def test_all_kept_says_so(self):
         self.many(2)

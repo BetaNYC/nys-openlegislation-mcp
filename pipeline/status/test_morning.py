@@ -7,6 +7,8 @@ import datetime as dt
 import fcntl
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import time
@@ -347,6 +349,324 @@ class Failures(Base):
         self.assertIn("unsent 2", l)
         self.assertIn("capped 2", l)            # one over MAX_HOURS, one too big
         self.assertIn("unreadable", l)
+
+    def test_a_batch_that_left_videos_unfinished_is_a_warning(self):
+        # #247 item 14: run_all.py exits 7, not 0; the videos and steps are in its unresolved.json
+        log = open(os.path.join(self.s.diar, "nightly.log")).read().splitlines()
+        self.nightly_log(log[:-1] + ["2027-01-07 02:10:00 batch: ended with some videos not finished"
+                                     " (see the unresolved line in run_all.log)"])
+        self.write(os.path.join(self.s.diar, "out", "unresolved.json"), json.dumps(
+            {"at": "2027-01-07T02:09:59", "failed": [], "no_info": ["i1"], "sound_replaced": ["r1"], "steps_failed": [{"id": "s1"}, {"id": "s2"}]}))
+        code, lines = self.report()
+        self.assertTrue(self.line(lines, "Senate nightly").startswith("WARN"), lines)
+        l = self.line(lines, "Transcription")
+        self.assertIn("1 with no .info.json", l)
+        self.assertIn("1 finished with a sound file that was replaced since: needs a person", l)
+        self.assertIn("2 guest-name or dictionary step(s) failed", l)
+
+    def test_a_failure_from_an_earlier_night_is_a_warning(self):
+        # review round 1: the nightly line warned while Transcription said OK
+        path = os.path.join(self.s.diar, "out", "unresolved.json")
+        def unresolved(retrying):
+            self.write(path, json.dumps({"at": "2027-01-07T02:09:59", "failed": [], "retrying": retrying}))
+            return self.line(self.report()[1], "Transcription")
+        l = unresolved([{"id": "bbbbbbbbbbb"}, {"id": "e1"}])          # the first failed tonight (setUp)
+        self.assertTrue(l.startswith("WARN"), l)
+        self.assertIn("1 failed, will retry", l)
+        self.assertIn("1 failed on an earlier night, will retry", l)
+        self.assertNotIn("earlier night", unresolved([{"id": "bbbbbbbbbbb"}]))
+        self.write(os.path.join(self.s.diar, "out", "runs.jsonl"), "")
+        self.assertTrue(unresolved([{"id": "e1"}]).startswith("WARN"))
+        self.assertTrue(unresolved("e1").startswith("FAIL"))
+
+    def test_every_batch_line_nightly_sh_writes_is_understood(self):
+        src = open(os.path.join(HERE, "..", "audio", "nightly.sh")).read()
+        ends = [m.replace("$c", "3") for m in re.findall(r'log "(batch: [^"]+)"', src)]
+        self.assertEqual(len(ends), 4, ends)
+        for line in ends:
+            self.assertTrue(line == morning.BATCH_SHARED or morning.classify(line[7:], morning.BATCH), line)
+
+    def test_a_run_record_with_the_data_key(self):
+        # the kind is a word now; an older row has the queue's number (setUp)
+        with open(os.path.join(self.s.diar, "out", "runs.jsonl"), "a") as f:
+            f.write(json.dumps({"at": "2027-01-07T01:30:00", "id": "ddddddddddd", "chamber": "joint", "kind": "hearing",
+                                "result": "ok"}) + "\n")
+        self.assertIn("joint hearing 1", self.line(self.report()[1], "Transcription"))
+
+    # #207 -----------------------------------------------------------------------------------------
+    def test_last_nights_step_ending_late_is_not_tonights(self):
+        log = self.read_log()
+        lock = self.write(os.path.join(self.s.root, "free.lock"), "")
+        cfg = self.job("Senate nightly", download_lock=lock, batch_lock=lock)
+        for step, end in (("download", log[9]), ("batch", log[10])):
+            late = f"{NIGHT} 21:00:20 {end[20:]}"             # while tonight's discovery runs
+            self.nightly_log(log[:6] + [late] + [x for x in log[6:] if x != end])
+            l = self.line(self.report(cfg)[1], "Senate nightly")
+            self.assertTrue(l.startswith("FAIL"), (step, l))
+            self.assertIn(f"{step} not running", l)
+        # the batch starts only after the Assembly copy, which can take most of an hour
+        self.nightly_log(log[:7] + [f"{NIGHT} 21:20:00 {log[10][20:]}"] + log[7:10])
+        self.assertIn("batch not running", self.line(self.report(cfg)[1], "Senate nightly"))
+        # and one that went wrong is still told, next to tonight's good one
+        self.nightly_log(log[:7] + [f"{NIGHT} 21:20:00 batch: FAILED (exit 1)"] + log[7:])
+        l = self.line(self.report(cfg)[1], "Senate nightly")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("an earlier run's batch: FAILED (exit 1)", l)
+        self.assertNotIn("not running", l)
+
+    def test_one_long_video_is_not_a_stalled_batch(self):
+        log = self.read_log()
+        self.nightly_log(log[:10])                            # the download ended, the batch has not
+        lock = self.write(os.path.join(self.s.diar, "run_all.lock"), "")
+        cfg = self.job("Senate nightly", batch_lock=lock)
+        for job in cfg["jobs"]:
+            if job["name"] == "Transcription":
+                job["batch_lock"] = lock
+        run_log = os.path.join(self.s.diar, "run_all.log")
+        self.write(os.path.join(self.s.diar, "out", "unresolved.json"),
+                   json.dumps({"at": "2027-01-06T21:30:00", "failed": []}))
+        with open(lock) as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.write(run_log, "x\n", mtime="2027-01-07T00:30:00-05:00")      # 4.5 h ago, stall_hours 3
+            _, lines = self.report(cfg)
+            for name in ("Senate nightly", "Transcription"):
+                self.assertTrue(self.line(lines, name).startswith("WARN"), lines)
+                self.assertIn("on one video since 2027-01-07 00:30", self.line(lines, name))
+            self.nightly_log(log[:9])                         # a download that is quiet too is not excused
+            self.write(lock, json.dumps({"job": "senate-download"}))
+            cfg["jobs"][0]["download_lock"] = lock
+            self.assertIn("stalled", self.line(self.report(cfg)[1], "Senate nightly"))
+
+    def nights(self, batch_lines, mornings, daytime=False):
+        """The Senate nightly and Transcription lines on each of these mornings in January 2027, with one batch
+        that began on Jan 6 (daytime: before that night's start) and still holds its lock. Each later night's start finds it running, as run_all.py
+        and nightly.sh really log it."""
+        lock = self.write(os.path.join(self.s.diar, "run_all.lock"), "")
+        cfg = self.job("Senate nightly", batch_lock=lock)
+        for job in cfg["jobs"]:
+            if job["name"] == "Transcription":
+                job["batch_lock"] = lock
+        self.write(os.path.join(self.s.diar, "out", "unresolved.json"), json.dumps({"at": "2027-01-06T14:00:00", "failed": []}))
+        self.write(os.path.join(self.s.diar, "out", "runs.jsonl"), "")
+        tonight = [x[20:] for x in self.read_log()[6:9]] + ["download: finished"]     # after discovery, copy, steps
+        out, log = [], []
+        with open(lock) as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            for day in mornings:
+                eve = f"2027-01-{day - 1:02d}"
+                log += [f"{eve} 21:00:01 nightly start"] + [f"{eve} 21:0{n}:00 {x}" for n, x in enumerate(tonight, 1)]
+                busy = []
+                if day > 7 or daytime:
+                    log.append(f"{eve} 21:05:00 batch: already running; not started")
+                    busy = [f"2027-01-{d - 1:02d} 21:05:00 another batch is already running on this machine (run_all.lock); exiting"
+                            for d in range(7 if daytime else 8, day + 1)]
+                self.nightly_log(log)
+                self.write(os.path.join(self.s.diar, "run_all.log"),
+                           "".join(f"{x}\n" for x in sorted(batch_lines(day) + busy)),
+                           mtime=f"2027-01-{day:02d}T04:50:00-05:00" if not busy else f"{eve}T21:05:00-05:00")
+                _, lines = self.report(cfg, now=f"2027-01-{day:02d}T05:00:00-05:00")
+                out.append([self.line(lines, n) for n in ("Senate nightly", "Transcription")])
+        return out
+
+    def test_a_hung_batch_is_a_failure_by_the_second_morning(self):
+        # review round 1: each night's second start wrote to the batch's log, so it looked alive for ever
+        for began in ("2027-01-06 21:06:00", "2027-01-06 15:00:00"):      # tonight's batch, or a daytime one
+            with self.subTest(began=began):
+                first, *later = self.nights(lambda day: [f"{began} run_all start (years: all)", f"{began} start v1 [x]"], (7, 8, 9),
+                                            daytime="15:00" in began)
+                for l in first:
+                    self.assertTrue(l.startswith("WARN"), l)
+                    self.assertIn(f"on one video since {began[:16]}", l)
+                for morning_lines in later:
+                    for l in morning_lines:
+                        self.assertTrue(l.startswith("FAIL"), l)
+                        self.assertIn(f"batch stalled: nothing written since {began[:16]}", l)
+                self.good_night()
+
+    def test_a_batch_that_works_for_days_is_fine(self):
+        def busy(day):
+            return [f"2027-01-{d:02d} {h:02d}:30:00 ok v{d}{h} 50 min" for d in range(7, day + 1) for h in range(24) if d < day or h < 5]
+        for morning_lines in self.nights(busy, (7, 8, 9)):
+            for l in morning_lines:
+                self.assertTrue(l.startswith("OK"), l)
+                self.assertIn("still running", l)
+
+    def test_a_bad_end_after_a_good_one_counts(self):
+        # review round 1: last night's download ends just after tonight's discovery; tonight's then fails
+        log = self.read_log()
+        for step, good in (("download", log[9]), ("batch", log[10])):
+            rest = [x for x in log[6:] if x != good]
+            for first in (good[20:], {"download": "download: another job holds the lock; not started",
+                                      "batch": "batch: already running; not started"}[step]):
+                self.nightly_log(log[:6] + rest + [f"{NIGHT} 23:00:00 {first}", f"{NIGHT} 23:10:00 {step}: FAILED (exit 5)"])
+                l = self.line(self.report()[1], "Senate nightly")
+                self.assertTrue(l.startswith("FAIL"), (first, l))
+                self.assertIn(f"{step}: FAILED (exit 5)", l)
+
+    def with_ids(self, lines, run):
+        """As nightly.sh writes them: its own lines end with the run's id, those of the programs it starts do not."""
+        return [x if x[20:].startswith(("discovery:", "assembly copy:")) else f"{x} [run {run}]" for x in lines]
+
+    def test_the_run_id_says_whose_end_line_it_is(self):
+        # review round 2: last night's download ends just after tonight's discovery; tonight's dies, no end line
+        log = self.read_log()
+        old, new = self.with_ids(log[:5], "r1"), self.with_ids(log[5:], "r2")
+        self.nightly_log(old + new)
+        self.assertTrue(self.line(self.report()[1], "Senate nightly").startswith("OK"))
+        lock = self.write(os.path.join(self.s.root, "free.lock"), "")
+        cfg = self.job("Senate nightly", download_lock=lock, batch_lock=lock)
+        for n, step in ((4, "download"), (5, "batch")):       # its place in tonight's lines
+            for end, words in (("finished" if n == 4 else log[10][27:], ()), ("FAILED (exit 5)", (f"an earlier run's {step}: FAILED (exit 5)",))):
+                late = f"{NIGHT} 21:00:41 {step}: {end} [run r1]"
+                self.nightly_log(old[:3] + new[:3] + [late] + [x for k, x in enumerate(new) if k >= 3 and k != n])
+                l = self.line(self.report(cfg)[1], "Senate nightly")
+                for want in ("FAIL", f"{step} not running", *words):
+                    self.assertIn(want, l)
+
+    def hung_download(self, owner, last):
+        """The second morning of an earlier night's download that still holds the lock."""
+        self.good_night()
+        log = self.read_log()
+        self.nightly_log(log[:9] + [f"{NIGHT} 21:00:42 download: another job holds the lock; not started", log[10]])
+        lock = self.write(os.path.join(self.s.root, "youtube.lock"), json.dumps(
+            {"job": owner, "pid": 1, "started": int(dt.datetime.fromisoformat("2027-01-05T21:00:00-05:00").timestamp())}) + "\n")
+        dl = self.write(os.path.join(self.s.audio, "download.log"), (f"{last} get v1 (2027)\n" if last else "") +
+                        f"{NIGHT} 21:00:42 not starting: another YouTube job holds the lock: {{}}\n", mtime="2027-01-06T21:00:42-05:00")
+        cfg = self.job("Senate nightly", download_lock=lock, download_log=dl)
+        with open(lock) as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return self.line(self.report(cfg)[1], "Senate nightly")
+
+    def test_a_download_hung_since_an_earlier_night_is_a_failure(self):
+        # review round 2: a failure the first morning, then only "another job holds the lock", for ever
+        l = self.hung_download("senate-download", "2027-01-05 22:00:00")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("download stalled: nothing written since 2027-01-05 22:00", l)
+        for owner, last in (("senate-download", "2027-01-07 04:30:00"), ("channel-archive", "2027-01-05 22:00:00")):
+            l = self.hung_download(owner, last)               # still working; not ours to judge
+            self.assertTrue(l.startswith("WARN"), l)
+
+    # last review round ---------------------------------------------------------------------------
+    def test_another_jobs_lock_does_not_show_our_download_is_alive(self):
+        log = self.read_log()
+        self.nightly_log(log[:9] + log[10:])                  # tonight's download has no end line
+        for owner, status in (("senate-download", "OK"), ("channel-archive", "FAIL")):
+            lock = self.write(os.path.join(self.s.root, "youtube.lock"), json.dumps({"job": owner, "pid": 1, "started": 1}))
+            dl = self.write(os.path.join(self.s.audio, "download.log"), "2027-01-07 04:30:00 get v1 (2027)\n",
+                            mtime="2027-01-07T04:30:00-05:00")
+            with open(lock) as f:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                l = self.line(self.report(self.job("Senate nightly", download_lock=lock, download_log=dl))[1], "Senate nightly")
+            self.assertTrue(l.startswith(status), (owner, l))
+            self.assertEqual("download not running (another job holds its lock)" in l, status == "FAIL")
+
+    def test_a_hung_download_that_logged_nothing_is_judged_by_its_start(self):
+        l = self.hung_download("senate-download", None)
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("download stalled: nothing written since 2027-01-05 21:00", l)
+
+    def test_only_the_downloaders_permanent_skips_are_off_the_list(self):
+        y, log = self.s.year_dir(2027), self.read_log()
+        for vid in ("aaaaaaaaaaa", "bbbbbbbbbbb"):
+            self.write(os.path.join(y, f"{vid}.m4a"), "x", mtime="2027-01-05T21:30:00-05:00")
+        for reason, waiting in (("Video unavailable. This content isn't available, try again later.", 1),
+                                ("Private video. Sign in if you've been granted access to this video", 0)):
+            self.write(os.path.join(y, "skip.txt"), f"ccccccccccc\tERROR: [youtube] ccccccccccc: {reason}\n")
+            l = self.line(self.report()[1], "Senate nightly")
+            self.assertIn(f"still waiting {waiting}", l)
+            self.assertEqual("no download worked tonight" in l, bool(waiting))
+        # installed on its own, with only the files its README names: every skipped video counts as waiting
+        d = os.path.join(self.s.root, "alone")
+        os.makedirs(d)
+        for f in ("status/morning.py", "audio/datakey.py", "audio/titles.py", "audio/assembly.py", "common/session_clock.py"):
+            shutil.copy(os.path.join(HERE, "..", f), d)
+        r = subprocess.run([sys.executable, "-B", "-c", "import morning; print(morning.skipped_for_good('x'), morning.__file__)"],
+                           cwd=d, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout.split()[0]), (0, "set()"), r.stderr)
+
+    def test_the_launch_that_won_discovery_is_the_run(self):
+        # A logs its start first, B wins discovery, and A says that it stops after B's start
+        log = self.read_log()
+        a = self.with_ids([f"{NIGHT} 21:00:00 nightly start", f"{NIGHT} 21:00:03 nightly: another nightly run is in discovery;"
+                           " this one stops (nothing started)"], "a")
+        b = self.with_ids(log[5:], "b")
+        other = f"{NIGHT} 21:00:02 discovery: another discovery is running on this folder; not started"
+        self.nightly_log(log[:5] + [a[0], b[0], other, a[1]] + b[1:])
+        l = self.line(self.report()[1], "Senate nightly")
+        self.assertTrue(l.startswith("OK"), l)
+        self.assertIn("found 3", l)
+        # and the other way round
+        self.nightly_log(log[:5] + [b[0], a[0], other, a[1]] + b[1:])
+        self.assertTrue(self.line(self.report()[1], "Senate nightly").startswith("OK"))
+
+    def test_every_sound_file_the_downloader_saves_counts(self):
+        sys.path.insert(0, os.path.join(HERE, "..", "audio"))
+        import download
+        self.assertEqual({f".{e}" for e in download.AUDIO_EXTS} - set(morning.AUDIO_EXT), set())
+
+    def test_a_future_line_is_counted_once(self):
+        log = self.read_log()
+        self.nightly_log(log[:-1])
+        lock = self.write(os.path.join(self.s.diar, "run_all.lock"), "")
+        run_log = self.write(os.path.join(self.s.diar, "run_all.log"), "2027-01-07 04:00:00 start v1 [x]\n2027-01-07 09:00:00 ok v1\n",
+                             mtime="2027-01-07T04:59:00-05:00")
+        with open(lock) as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            l = self.line(self.report(self.job("Senate nightly", batch_lock=lock, batch_log=run_log))[1], "Senate nightly")
+        self.assertIn("batch log: 1 line(s) dated in the future", l)
+
+    def test_a_video_out_of_tries_is_not_said_to_be_retried(self):
+        path = os.path.join(self.s.diar, "out", "unresolved.json")          # it failed its last try tonight (setUp)
+        self.write(path, json.dumps({"at": "2027-01-07T02:09:59", "failed": [{"id": "bbbbbbbbbbb"}], "retrying": []}))
+        l = self.line(self.report()[1], "Transcription")
+        self.assertIn("1 failed every try", l)
+        self.assertNotIn("will retry", l)
+
+    def test_no_download_worked_reads_only_tonight_and_what_can_be_retried(self):
+        y, log = self.s.year_dir(2027), self.read_log()
+        for vid in ("aaaaaaaaaaa", "bbbbbbbbbbb"):
+            self.write(os.path.join(y, f"{vid}.m4a"), "x", mtime="2027-01-05T21:30:00-05:00")
+        pending, finished = log[9], f"{NIGHT} 22:41:00 download: finished"
+        self.nightly_log(self.with_ids(log[:5], "r1") + self.with_ids(log[5:9], "r2") + [f"{pending} [run r1]", f"{finished} [run r2]"]
+                         + self.with_ids(log[10:], "r2"))
+        self.assertNotIn("no download worked", self.line(self.report()[1], "Senate nightly"))      # last night's line
+        self.nightly_log(log)
+        self.assertIn("no download worked", self.line(self.report()[1], "Senate nightly"))
+        self.write(os.path.join(y, "unresolved.txt"), "ccccccccccc\t5 tries\t\terr\n")            # the one that waits
+        l = self.line(self.report()[1], "Senate nightly")
+        self.assertNotIn("no download worked", l)
+        self.assertIn("needs a person 1", l)
+
+    def test_no_download_worked_tonight_is_a_warning(self):
+        y = self.s.year_dir(2027)
+        for vid, when in (("aaaaaaaaaaa", "2027-01-06T21:30:00-05:00"), ("bbbbbbbbbbb", "2027-01-05T22:30:00-05:00")):
+            self.write(os.path.join(y, f"{vid}.m4a"), "x", mtime=when)
+        self.assertTrue(self.line(self.report()[1], "Senate nightly").startswith("OK"))      # one of two worked
+        self.write(os.path.join(y, "aaaaaaaaaaa.m4a"), "x", mtime="2027-01-05T21:30:00-05:00")
+        l = self.line(self.report()[1], "Senate nightly")
+        self.assertTrue(l.startswith("WARN"), l)
+        self.assertIn("no download worked tonight", l)
+
+    def test_a_second_launch_leaves_no_warning(self):
+        log = self.read_log()
+        self.nightly_log(log[:6] + [f"{NIGHT} 21:00:05 nightly start",
+                                    f"{NIGHT} 21:00:06 discovery: another discovery is running on this folder; not started",
+                                    f"{NIGHT} 21:00:06 nightly: another nightly run is in discovery; this one stops (nothing started)"]
+                         + log[6:])
+        l = self.line(self.report()[1], "Senate nightly")
+        self.assertTrue(l.startswith("OK"), l)
+
+    def test_a_bad_test_clock_is_a_config_error(self):
+        real = os.environ.get("PIPELINE_FAKE_NOW")
+        os.environ["PIPELINE_FAKE_NOW"] = "tomorrow"
+        said = []
+        try:
+            self.assertEqual(morning.main(["--config", self.config()], out=said.append), 2)
+        finally:
+            os.environ.pop("PIPELINE_FAKE_NOW")
+            if real is not None:
+                os.environ["PIPELINE_FAKE_NOW"] = real
+        self.assertIn("PIPELINE_FAKE_NOW", said[0])
 
     def test_low_disk_and_missing_destination(self):
         cfg = self.load_config()

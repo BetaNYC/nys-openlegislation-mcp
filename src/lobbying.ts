@@ -9,7 +9,7 @@
  */
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { provenance, toolError, type ChangedByBetanyc } from "./betanyc-tools.js";
-import { FOOTER_SEP, ANSWER_BUDGET, BUDGET_WORDS, byteLength } from "./limits.js";
+import { ANSWER_BUDGET, BUDGET_WORDS, answerBytes, dataAnswer } from "./limits.js";
 import { corpusDate } from "./corpusDates.js";
 import { getSyncState, localBillLobbying, localLobbyingSessions, type LobbyingRow, type LobbyingSession } from "./db.js";
 
@@ -108,17 +108,17 @@ async function lobbyingAnswer(payload: Record<string, unknown>, lines: string[])
     ? `The nightly sync does not update lobbying registrations: this copy was downloaded from data.ny.gov, or confirmed unchanged there, ${d.asOf}. To refresh it, ${d.refresh}.`
     : `The local copy does not record when its lobbying registrations were downloaded (the last download may not have finished). To refresh it, ${d.refresh}.`;
   const build = (pl: Record<string, unknown>, extra: string[] = []) =>
-    `${JSON.stringify(pl, null, 2)}${FOOTER_SEP}${[...lines, ...extra, p.text, when].join("\n")}`;
-  let text = build(payload);
+    dataAnswer(JSON.stringify(pl, null, 2), [...lines, ...extra, p.text, when].join("\n"));
+  let answer = build(payload);
   const items = payload.items as unknown[] | undefined;
-  if (byteLength(text) > ANSWER_BUDGET && Array.isArray(items) && items.length > 1) {
+  if (answerBytes(answer) > ANSWER_BUDGET && Array.isArray(items) && items.length > 1) {
     let k = items.length - 1;
-    while (k > 1 && byteLength(build({ ...payload, items: items.slice(0, k) }, ["x".repeat(200)])) > ANSWER_BUDGET) k--;
-    text = build({ ...payload, items: items.slice(0, k) }, [
+    while (k > 1 && answerBytes(build({ ...payload, items: items.slice(0, k) }, ["x".repeat(200)])) > ANSWER_BUDGET) k--;
+    answer = build({ ...payload, items: items.slice(0, k) }, [
       `Only the first ${k} of the ${items.length} filings on this page are shown, to keep the answer under ${BUDGET_WORDS}: ask with a smaller limit, or offset ${Number(payload.offset ?? 0) + k} for the next ones.`,
     ]);
   }
-  return { content: [{ type: "text", text }] };
+  return answer;
 }
 
 const sessionsLine = (ss: LobbyingSession[]) => ss.map((s) => s.session_year).join(", ") || "none";

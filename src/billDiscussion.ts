@@ -6,7 +6,8 @@
  *   (scripts/fetch-data.js --include-transcript-text); otherwise, with an API key, from the API's
  *   year-scoped transcript searches, /transcripts/{year}/search and /hearings/{year}/search
  *   (migration.html lists both; search_api.html documents `highlights`, the matching text with
- *   matches in <em>). One search per kind per year: four requests at most.
+ *   matches in <em>). One search per kind per year, up to three pages when the first are
+ *   transcripts the copy already holds: twelve requests at most.
  * - Assembly floor transcripts: the links from the local copy (#97), with the bill's anchor and
  *   the Assembly's video link and time stamp, as links only, and a passage when the copy keeps
  *   the file's text.
@@ -28,7 +29,7 @@ import {
   sessionOf,
   type AssemblyBillMention,
 } from "./db.js";
-import { planYears, yearSource, overallSource, failure, copyDate, type YearSource } from "./coverage.js";
+import { planYears, yearSource, partlyAnswered, overallSource, failure, copyDate, type YearSource } from "./coverage.js";
 
 /** The plain line for Assembly hearings (issue #103's wording). */
 export const ASSEMBLY_HEARINGS_LINE =
@@ -222,6 +223,10 @@ const datedNear = (head: string, tail: string): Dated[] => [...datedAfter(tail, 
 /** Whether the years beside a mention let it name a bill of `session`. With no session, none do. */
 const inSession = (years: Dated[], session?: number): boolean =>
   years.every((d) => session !== undefined && (sessionOf(d.year) === sessionOf(session) || (d.told && d.year > sessionOf(session))));
+
+/** Whether the words right after a print number make it another Legislature's bill ("-A of 2025",
+ * ", which we passed in June 2025"), for the floor's readings (floorBlocks.ts). */
+export const anotherSessions = (rest: string, session?: number): boolean => !inSession(datedAfter(rest), session);
 
 type Mention = { index: number; end: number; named: boolean; year: number | null; confirmed: boolean };
 
@@ -435,6 +440,7 @@ export async function findSenate(apiKey: ApiKey, printNo: string, session: numbe
     const leftOver: number[] = [];
     for (const p of plan) {
       let failed: string | null = null;
+      let answered = false; // at least one page of the live search came back
       if (p.live) {
         try {
           // When matches the copy already holds fill a page, ask the next one (at most three pages),
@@ -443,6 +449,7 @@ export async function findSenate(apiKey: ApiKey, printNo: string, session: numbe
           for (let pageNo = 0; pageNo < 3; pageNo++) {
             const res = await search(apiKey, senateSearchTerm(bill.chamber, bill.number), k.api, p.year, 10, offset);
             const items = (res.items ?? []) as Array<{ result?: Obj; highlights?: Record<string, unknown> }>;
+            answered = true;
             let dropped = 0;
             for (const it of items) {
               const rec = it.result ?? {};
@@ -458,13 +465,14 @@ export async function findSenate(apiKey: ApiKey, printNo: string, session: numbe
           failed = failure(err);
         }
       }
-      coverage[p.year] = yearSource(p, failed !== null);
+      coverage[p.year] = failed !== null && answered ? partlyAnswered(p) : yearSource(p, failed !== null);
       const c = local?.coverage?.[p.year];
       const bits: string[] = [];
       if (p.local) bits.push(`searched the text of the ${c?.withText ?? local?.perYear?.[p.year] ?? 0} ${k.words} transcript(s) in the local copy`);
       if (p.gap && !p.live) bits.push(`${p.gap.missing} of the ${p.gap.listed} ${k.words} transcripts listed for ${p.year} have no text in the local copy and were not searched`);
       if (p.live && !failed) bits.push(`asked the Senate's transcript search${p.local ? " for the rest" : ""} (its first 10 new matches; the passages are its own excerpts)${leftOver.includes(p.year) ? "; more matches were left unread" : ""}`);
-      if (failed) bits.push(`the Senate's search did not answer (${failed}), so ${p.local ? "the rest of " : ""}this year is missing from the answer`);
+      if (failed && answered) bits.push(`the Senate's search stopped answering part way (${failed}), so more matches from this year may be missing`);
+      else if (failed) bits.push(`the Senate's search did not answer (${failed}), so ${p.local ? "the rest of " : ""}this year is missing from the answer`);
       if (!p.local && !p.live) bits.push(`no ${k.words} transcript text in the local copy, so not searched`);
       parts.push(`${p.year}: ${bits.join("; ")}`);
     }

@@ -6,10 +6,14 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lstatSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { compareBuilds, compareRowCounts, compareTags, isCorpusTag, makeBuildId, pickLatestRelease, prunePlan, siteLatest, swapSymlink, tagNames, textFlags, validateManifest } from "../scripts/lib/corpus-release.js";
+
+const Database = await import("better-sqlite3").then((m) => m.default, () => null);
 
 const rel = (tag, published_at, { draft = false, prerelease = false, assets = true } = {}) => ({
   tag_name: tag,
@@ -125,6 +129,46 @@ test("swapSymlink replaces a symlink with a relative one in a single rename", ()
     swapSymlink(join(dir, "corpus.db"), "b.db");
     assert.equal(readlinkSync(join(dir, "corpus.db")), "b.db");
     assert.ok(lstatSync(join(dir, "corpus.db")).isSymbolicLink());
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the swap command takes only the plain name of a whole corpus beside the link", { skip: !Database && "better-sqlite3 is not installed" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "nys-swap-"));
+  try {
+    const make = (name, sql) => {
+      const db = new Database(join(dir, name));
+      db.exec(sql);
+      db.close();
+    };
+    const corpus = "CREATE TABLE bills (session_year INTEGER, print_no TEXT, raw_json TEXT); CREATE TABLE sync_state (key TEXT, value TEXT); INSERT INTO sync_state VALUES ('build_id', 'x');" +
+      "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500) INSERT INTO bills SELECT 2025, 'S' || i, hex(randomblob(200)) FROM n;";
+    make("a.db", corpus);
+    make("b.db", corpus);
+    make("other.db", "CREATE TABLE notes (x); INSERT INTO notes VALUES (1)");
+    make("nokey.db", corpus.replace("(key TEXT, value TEXT)", "(name TEXT, value TEXT)"));
+    make("oldbills.db", corpus.replace("raw_json TEXT", "raw TEXT"));
+    make("empty.db", "CREATE TABLE bills (x); CREATE TABLE sync_state (x)");
+    const whole = readFileSync(join(dir, "a.db"));
+    writeFileSync(join(dir, "cut.db"), whole.subarray(0, Math.floor(whole.length / 2)));
+    writeFileSync(join(dir, "header.db"), whole.subarray(0, 16));
+    writeFileSync(join(dir, "short.db"), whole.subarray(0, 15));
+    writeFileSync(join(dir, "a.manifest.json"), "{}");
+    const link = join(dir, "corpus.db");
+    swapSymlink(link, "a.db");
+    const swap = (name) => spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/lib/corpus-release.js", import.meta.url)), "swap", link, name], { encoding: "utf8" });
+    for (const bad of ["other.db", "nokey.db", "oldbills.db", "empty.db", "cut.db", "header.db", "short.db", "a.manifest.json", "missing/../b.db", "corpus.db", "Corpus.db", "gone.db"]) {
+      const r = swap(bad);
+      assert.equal(r.status, 1, bad);
+      assert.match(r.stderr, /is not a corpus database beside/);
+      assert.equal(readlinkSync(link), "a.db", bad);
+    }
+    // --checked leaves out only the whole-file check: the shape is looked at all the same
+    const checked = (name) => spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/lib/corpus-release.js", import.meta.url)), "swap", link, name, "--checked"]).status;
+    assert.equal(checked("nokey.db"), 1);
+    assert.equal(swap("b.db").status, 0);
+    assert.equal(readlinkSync(link), "b.db");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

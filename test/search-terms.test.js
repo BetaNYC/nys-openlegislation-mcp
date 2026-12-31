@@ -55,8 +55,8 @@ const realSleep = timing.sleep;
 beforeEach(() => { mock.restoreAll(); timing.sleep = async () => {}; });
 afterEach(() => { mock.restoreAll(); timing.sleep = realSleep; });
 
-const text = (r) => r.content[0].text;
-const payload = (r) => JSON.parse(text(r).slice(0, text(r).indexOf("\n---")).trim());
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const payload = (r) => JSON.parse(r.content[0].text);
 const printNos = (rows) => rows.items.map((i) => i.result.printNo);
 
 test("#77 e-commerce: the local copy answers with S10754, and nothing reaches the Senate's search", { skip }, async () => {

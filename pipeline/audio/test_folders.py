@@ -1,9 +1,10 @@
 """folders.py and folders.sh: one place for the two folders, env wins. The shell side (every scheduled
 job) has no default since 2026-12-22: unset, missing or empty folders stop the job, saying why."""
-import os, subprocess, sys, tempfile, unittest
+import json, os, subprocess, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import folders
+from testkit import sandbox
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -51,7 +52,7 @@ class Folders(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout), (0, ""))
 
     def nightly(self, env):
-        return subprocess.run(["/bin/zsh", "-f", os.path.join(HERE, "nightly.sh")], env=env,
+        return subprocess.run(sandbox(["/bin/zsh", "-f", os.path.join(HERE, "nightly.sh")], tempfile.gettempdir()), env=env,
                               capture_output=True, text=True, timeout=30)
 
     def test_nightly_with_old_job_settings_says_why(self):
@@ -76,20 +77,26 @@ class Folders(unittest.TestCase):
                  ("verify_guests.py", []), ("export_dictionary.py", []), ("dictionary_candidates.py", [])]
         for script, args in cases:
             home = tempfile.mkdtemp()
-            r = subprocess.run([sys.executable, os.path.join(HERE, script)] + args, cwd=home,
+            r = subprocess.run(sandbox([sys.executable, "-B", os.path.join(HERE, script)] + args, home), cwd=home,
                                env={"PATH": "/usr/bin:/bin", "HOME": home}, capture_output=True, text=True, timeout=60)
             self.assertEqual(r.returncode, 2, (script, r.stdout, r.stderr[-500:]))
             self.assertIn("SENATE_DIARIZE_HOME is not set", r.stderr, script)
             self.assertEqual(os.listdir(home), [], script)          # created nothing
         home, diar = tempfile.mkdtemp(), tempfile.mkdtemp()
         open(os.path.join(diar, ".pipeline-folder"), "w").write("pipeline\n")   # marker rule (A)
-        r = subprocess.run([sys.executable, os.path.join(HERE, "run_all.py")], cwd=home,
+        os.mkdir(os.path.join(diar, "out"))
+        open(os.path.join(diar, "out", "old1.failed"), "w").write('{"attempts": 9}')   # review round 1: broke the report
+        r = subprocess.run(sandbox([sys.executable, "-B", os.path.join(HERE, "run_all.py")], tempfile.gettempdir()), cwd=home,
                            env={"PATH": "/usr/bin:/bin", "HOME": home, "SENATE_DIARIZE_HOME": diar},
                            capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 2)
         self.assertIn("SENATE_AUDIO_ROOT is not set", r.stderr)
-        self.assertEqual((os.listdir(home), os.listdir(diar)), ([], [".pipeline-folder"]))
-        r = subprocess.run([sys.executable, os.path.join(HERE, "run_all.py")], cwd=home,
+        self.assertEqual(os.listdir(home), [])
+        # #247 item 15, #205: the morning status reads this file; the batch stopped before it wrote it
+        with open(os.path.join(diar, "out", "unresolved.json")) as f:
+            u = json.load(f)
+        self.assertEqual((len(u["unreadable_roots"]), [x["id"] for x in u["failed"]]), (1, ["old1"]))
+        r = subprocess.run(sandbox([sys.executable, "-B", os.path.join(HERE, "run_all.py")], tempfile.gettempdir()), cwd=home,
                            env={"PATH": "/usr/bin:/bin", "HOME": home, "SENATE_DIARIZE_HOME": os.path.join(home, "gone"),
                                 "SENATE_AUDIO_ROOT": diar}, capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 2)
@@ -125,14 +132,14 @@ class Folders(unittest.TestCase):
         for script in ("discover.py", "download.py", "run_all.py"):
             with self.subTest(script=script):
                 home = tempfile.mkdtemp()
-                r = subprocess.run([sys.executable, os.path.join(HERE, script)], cwd=home,
+                r = subprocess.run(sandbox([sys.executable, "-B", os.path.join(HERE, script)], tempfile.gettempdir()), cwd=home,
                                    env={"PATH": "/usr/bin:/bin", "HOME": home}, capture_output=True, text=True, timeout=60)
                 self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
                 self.assertIn("SENATE_", r.stderr)
                 self.assertNotIn("legislature-", r.stdout + r.stderr)
                 self.assertEqual(os.listdir(home), [])
                 unmarked = self.marked(None, "x")
-                r = subprocess.run([sys.executable, os.path.join(HERE, script)], cwd=home,
+                r = subprocess.run(sandbox([sys.executable, "-B", os.path.join(HERE, script)], tempfile.gettempdir()), cwd=home,
                                    env={"PATH": "/usr/bin:/bin", "HOME": home, "SENATE_AUDIO_ROOT": unmarked,
                                         "SENATE_DIARIZE_HOME": unmarked}, capture_output=True, text=True, timeout=60)
                 self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
@@ -142,7 +149,7 @@ class Folders(unittest.TestCase):
     def test_run_all_main_names_the_setting_and_makes_nothing(self):
         # review round 2, L5: main() made <HOME>/legislature-pipeline/out, then named the placeholder
         home = tempfile.mkdtemp()
-        r = subprocess.run([sys.executable, "-c", "import sys, run_all; run_all.configure(); sys.exit(run_all.main())"],
+        r = subprocess.run(sandbox([sys.executable, "-c", "import sys, run_all; run_all.configure(); sys.exit(run_all.main())"], home),
                            cwd=HERE, env={"PATH": "/usr/bin:/bin", "HOME": home, "PYTHONDONTWRITEBYTECODE": "1"},
                            capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
@@ -156,7 +163,7 @@ class Folders(unittest.TestCase):
             with self.subTest(script=script):
                 d = tempfile.mkdtemp()
                 open(os.path.join(d, script), "w").write(open(os.path.join(HERE, script)).read())
-                r = subprocess.run(["/bin/zsh", "-f", os.path.join(d, script)], capture_output=True, text=True, timeout=30,
+                r = subprocess.run(sandbox(["/bin/zsh", "-f", os.path.join(d, script)], d), capture_output=True, text=True, timeout=30,
                                    env={"PATH": "/usr/bin:/bin", "HOME": d, **extra})
                 self.assertEqual(r.returncode, 2, r.stderr)
                 self.assertIn("folders.sh", r.stderr)
@@ -168,7 +175,7 @@ class Folders(unittest.TestCase):
         base = {"PATH": "/usr/bin:/bin", "HOME": pipe, "MAIN": "main-host", "YEARS": "2025",
                 "SENATE_AUDIO_ROOT": audio, "SENATE_DIARIZE_HOME": pipe}
         for env, word in ((base, "MAIN_AUDIO_ROOT"), ({**base, "MAIN_AUDIO_ROOT": "/x"}, "MAIN_DIARIZE_HOME")):
-            r = subprocess.run(["/bin/zsh", "-f", os.path.join(HERE, "helper_loop.sh")], env=env,
+            r = subprocess.run(sandbox(["/bin/zsh", "-f", os.path.join(HERE, "helper_loop.sh")], tempfile.gettempdir()), env=env,
                                capture_output=True, text=True, timeout=30)
             self.assertEqual(r.returncode, 2, r.stderr)
             self.assertIn(word + " is not set", r.stderr)

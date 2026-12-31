@@ -20,7 +20,7 @@
  *   --level=N        zstd level (default 19; tests use a low level to stay quick)
  *   --now=<ISO>      Build time (tests only; default: now)
  *
- * Writes <outdir>/corpus-<build_id>.db, <outdir>/corpus-<build_id>.db.zst and
+ * Writes <outdir>/<build_id>.db, <outdir>/<build_id>.db.zst and
  * <outdir>/manifest.json. Needs better-sqlite3 and the zstd command. Exit 0 on success,
  * 1 on any failure (a failed integrity check included), 2 on a usage error.
  */

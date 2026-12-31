@@ -69,8 +69,8 @@ if (Database) {
 process.env.NYS_CORPUS_DB = CORPUS;
 const { inRing, inGeometry, nameMatches, nameWords, olderSource, memberWithParty } = await import("../dist/districts.js");
 const { callTool } = await import("../dist/handlers.js");
-const text = (r) => r.content[0].text;
-const body = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const body = (r) => JSON.parse(r.content[0].text);
 
 // ─── Geometry ─────────────────────────────────────────────────────────────────
 
@@ -208,7 +208,7 @@ test("find_district: a seat whose layer name matches gets the layer's party; one
   assert.equal(b.assembly.layer.name, "Nader J. Sayegh");
   assert.match(b.assembly.note, /does not match this copy's member .*Frank Jereis.*The layer is older: last edited 2026-08-07/);
   assert.match(b.betanyc.note, /current district plan only/);
-  const footer = text(r).split("\n\n---\n")[1];
+  const footer = r.content[1].text;
   assert.match(footer, /BetaNYC modified this data/);
   assert.match(footer, /Official record: NYS Senate Districts and NYS Assembly Districts \(New York State Office of Information Technology Services\), https:\/\/data\.gis\.ny\.gov\//);
   assert.match(footer, /Senate layer last edited 2026-08-28T10:06:19\.434Z; Assembly layer last edited/);

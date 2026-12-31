@@ -8,9 +8,14 @@ Naming methods:
   a) cues   : "Senator X" at the end of a turn -> next voice is X; "Thank you, Senator X"
               at the start of a turn -> previous voice was X; role phrases -> PRESIDING / SECRETARY / CHAIR / CLERK.
   b) steno  : align our words to the stenographer's text (names in caps) -> every word gets a name.
-  c) voiceprint library: compare each voice cluster's average embedding to saved voiceprints.
+  c) voiceprint library: compare each voice cluster's average embedding to saved voiceprints. Only
+     voiceprints of one voice model can be compared: a library made with another model than this video's
+     is not used (result "voice_library" says so), and --save-lib will not add to it. Files from before
+     the model was recorded (2026) were all made with the TitaNet model in OLD_MODEL and count as that.
+An "[unclear]" marker is nobody's speech. Between two words of one voice, and close to one of them, a short
+one stays in the text there; any other is a turn of its own with no voice and no name.
 """
-import argparse, collections, difflib, json, os, re, sys
+import argparse, collections, difflib, hashlib, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import folders
 folders.require()
@@ -23,14 +28,23 @@ ap.add_argument("--steno"); ap.add_argument("--save-lib"); ap.add_argument("--us
 ap.add_argument("--lib-thr", type=float, default=0.55); ap.add_argument("--quiet", action="store_true")
 A = ap.parse_args()
 
-asr = json.load(open(f"{H}/out/{A.id}.asr.json")); W = asr["words"]
+OLD_MODEL = "d51abcf31717ef28162f26acb9d44dd4127c3d44c9b8624f699f3425daca8e77"     # nemo_en_titanet_large.onnx
+def load_lib(path):
+    """(name -> [voiceprint, count], the voice model it was made with)."""
+    lib = dict(np.load(path, allow_pickle=True)); model = lib.pop("_model", None)
+    return lib, OLD_MODEL if model is None else str(model)
+
+asr_bytes = open(f"{H}/out/{A.id}.asr.json", "rb").read(); asr = json.loads(asr_bytes); W = asr["words"]
 seg = json.load(open(f"{H}/out/{A.id}.{A.emb}.seg.json")); V = np.load(f"{H}/out/{A.id}.{A.emb}.emb.npy")
 wins = seg["windows"]
+if seg.get("npy_sha256") not in (None, hashlib.sha256(open(f"{H}/out/{A.id}.{A.emb}.emb.npy", "rb").read()).hexdigest()):
+    sys.exit(f"{A.id}: the voiceprint file is not the one its .seg.json was written with; make both again")
+MODEL = seg.get("model_sha256") or (OLD_MODEL if A.emb.startswith("titanet") else f"not recorded ({A.emb})")
 members = json.load(open(f"{H}/work/members.json"))
 
 # ---------- 1. cluster the voice windows ----------
-Z = linkage(V, method="average", metric="cosine")
-lab = fcluster(Z, t=A.thr, criterion="distance") - 1
+# linkage needs two; a file of nothing but markers has none
+lab = fcluster(linkage(V, method="average", metric="cosine"), t=A.thr, criterion="distance") - 1 if len(V) > 1 else np.zeros(len(V), dtype=int)
 starts = np.array([w[0] for w in wins]); ends = np.array([w[1] for w in wins])
 # absorb: voices with < ABSORB seconds of windows join the nearest voice with >= 30 s
 ABS = float(os.environ.get("ABSORB", 10))
@@ -55,8 +69,15 @@ def win_at(t):
     return min(d)[1] if d else None
 
 for w in W:
-    j = win_at((w["s"] + w["e"]) / 2); w["c"] = int(lab[j]) if j is not None else -1
+    j = None if w.get("gap") else win_at((w["s"] + w["e"]) / 2); w["c"] = int(lab[j]) if j is not None else -1
     w["d"] = min(max(w["e"] - w["s"], 0.05), 2.0)
+holes = []      # markers that are nobody's
+for i, w in enumerate(W):
+    if not w.get("gap"): continue
+    a = next((x for x in reversed(W[:i]) if not x.get("gap")), None); b = next((x for x in W[i+1:] if not x.get("gap")), None)
+    # 3 s: the pause that starts a new turn. A marker with one on each side would be a turn of its own.
+    if a and b and a["c"] == b["c"] >= 0 and w["e"] - w["s"] < 3 and min(w["s"] - a["e"], b["s"] - w["e"]) < 3: w["c"] = a["c"]
+    else: holes.append(w)
 
 # ---------- 2. turns ----------
 turns = []
@@ -234,7 +255,7 @@ def report_partition(name, key):
     return {"system": name, "clusters": len(cl), "clusters_over_15s": big, "purity": round(pur, 3), "coverage": round(cov, 3)}
 
 res = {"id": A.id, "thr": A.thr, "emb": A.emb, "audio_min": seg["audio_min"], "asr_seconds": asr["asr_seconds"],
-       "diar_seconds": seg["total_seconds"], "clusters": int(lab.max() + 1),
+       "diar_seconds": seg["total_seconds"], "clusters": int(lab.max() + 1) if len(lab) else 0,
        "clusters_over_15s_speech": sum(1 for c, d in dur.items() if d > 15), "sherpa_builtin_speakers": seg["sherpa_speakers"]}
 
 def score_names(pred):
@@ -277,9 +298,11 @@ if truth:
 cent = {}
 for c in set(lab.tolist()):
     idx = np.where(lab == c)[0]; v = V[idx].mean(0); cent[c] = v / np.linalg.norm(v)
+if A.save_lib and os.path.exists(A.save_lib) and load_lib(A.save_lib)[1] != MODEL:
+    sys.exit(f"{A.save_lib} holds voiceprints of another voice model; save these to a new file")
 if A.save_lib and not truth:
     # no official transcript: learn voiceprints from cue-named senators (not guests or roles)
-    old = dict(np.load(A.save_lib, allow_pickle=True)) if os.path.exists(A.save_lib) else {}
+    old = load_lib(A.save_lib)[0] if os.path.exists(A.save_lib) else {}
     saved = {}
     for c, nm in cue_name.items():
         if not nm or nm.startswith("GUEST") or nm in ROLE or nm in ("CLERK", "PRESIDING", "SECRETARY", "CHAIR"): continue
@@ -288,7 +311,7 @@ if A.save_lib and not truth:
         v = V[js].sum(0); n = len(js)
         if nm in old: v = v + old[nm][0] * old[nm][1]; n += int(old[nm][1])
         old[nm] = np.array([v / n, n], dtype=object); saved[nm] = len(js)
-    np.savez(A.save_lib, **old); res["library_saved_from_cues"] = saved
+    np.savez(A.save_lib, _model=np.array(MODEL), **old); res["library_saved_from_cues"] = saved
 if A.save_lib and truth:
     # windows whose words are >=80% one truth person -> that person's voiceprint
     per = collections.defaultdict(list)
@@ -297,21 +320,22 @@ if A.save_lib and truth:
         if len(ws) < 4: continue
         top, n = collections.Counter(w["t"] for w in ws).most_common(1)[0]
         if n / len(ws) >= 0.8: per[top].append(j)
-    old = dict(np.load(A.save_lib, allow_pickle=True)) if os.path.exists(A.save_lib) else {}
+    old = load_lib(A.save_lib)[0] if os.path.exists(A.save_lib) else {}
     for k, js in per.items():
         v = V[js].sum(0); n = len(js)
         if k in old: v = v + old[k][0] * old[k][1]; n += int(old[k][1])
         old[k] = np.array([v / n, n], dtype=object)
-    np.savez(A.save_lib, **old)
+    np.savez(A.save_lib, _model=np.array(MODEL), **old)
     res["library_saved"] = {k: len(v) for k, v in per.items()}
 if A.use_lib:
-    L = dict(np.load(A.use_lib, allow_pickle=True)); keys = list(L)
-    M = np.stack([L[k][0] / np.linalg.norm(L[k][0]) for k in keys]).astype(np.float32)
-    lib_name = {}; lib_detail = {}
-    for c, v in cent.items():
-        sims = M @ v; o = np.argsort(-sims)
-        lib_detail[c] = [(keys[o[0]], round(float(sims[o[0]]), 3)), (keys[o[1]], round(float(sims[o[1]]), 3))]
-        if sims[o[0]] >= A.lib_thr and sims[o[0]] - sims[o[1]] >= 0.05: lib_name[c] = keys[o[0]]
+    L, lib_model = load_lib(A.use_lib); keys = list(L)
+    lib_name = {}
+    if lib_model != MODEL: res["voice_library"] = "not used: made with another voice model"
+    elif keys:
+        M = np.stack([L[k][0] / np.linalg.norm(L[k][0]) for k in keys]).astype(np.float32)
+        for c, v in cent.items():
+            sims = M @ v; o = np.argsort(-sims); second = sims[o[1]] if len(o) > 1 else -1.0
+            if sims[o[0]] >= A.lib_thr and sims[o[0]] - second >= 0.05: lib_name[c] = keys[o[0]]
     if truth: res["voiceprint_naming"] = score_names(lib_name)
     # combined: cue name if any, else voiceprint
     comb = {c: cue_name.get(c) or lib_name.get(c) for c in dur}
@@ -326,7 +350,9 @@ for t in turns:
         nm = lib_name.get(t["c"]); src = "voiceprint" if nm else None
     # GUEST names are heard, not checked: verify_guests.py checks them against official lists
     named_turns.append({"s": round(t["s"], 1), "e": round(t["e"], 1), "voice": t["c"], "name": nm, "name_source": src, "text": t["text"]})
-json.dump({"result": res, "turns": named_turns}, open(f"{H}/out/{A.id}.named.thr{A.thr}.json", "w"), indent=0)
+named_turns += [{"s": round(w["s"], 1), "e": round(w["e"], 1), "voice": None, "name": None, "name_source": None, "text": w["w"]} for w in holes]
+named_turns.sort(key=lambda t: t["s"])
+json.dump({"result": res, "asr_sha256": hashlib.sha256(asr_bytes).hexdigest(), "turns": named_turns}, open(f"{H}/out/{A.id}.named.thr{A.thr}.json", "w"), indent=0)
 res["cue_names_big_clusters"] = {str(c): [cue_name.get(c), round(d)] for c, d in sorted(dur.items(), key=lambda x: -x[1]) if d > 15}
 print(json.dumps(res, indent=1 if not A.quiet else None))
 if os.environ.get("DEBUG"):

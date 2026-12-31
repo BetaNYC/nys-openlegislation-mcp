@@ -76,6 +76,16 @@ export function withNysenateUrl<T extends object>(doc: T): T & { nysenate_url: s
   return { ...doc, nysenate_url: nysenateLawUrl(doc) };
 }
 
+/** #51: the Senate's law text has its line breaks as the two characters "\\n", passed on as sent. */
+export const LAW_TEXT_NOTE = "The \\n markers in text are the Senate's own, one for each line break; BetaNYC passes them on as sent.";
+
+/** The section with LAW_TEXT_NOTE, only when the text shown has such a marker. */
+export function withLawTextNote<T>(doc: T): T {
+  const d = doc as { text?: unknown; betanyc?: object } | null;
+  if (typeof d?.text !== "string" || !d.text.includes("\\n")) return doc;
+  return { ...d, betanyc: { ...(d.betanyc ?? {}), note: LAW_TEXT_NOTE } } as T;
+}
+
 // ─── API functions ────────────────────────────────────────────────────────────
 
 export async function listLaws(

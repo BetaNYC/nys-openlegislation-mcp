@@ -14,7 +14,7 @@ import { timing } from "../dist/http.js";
 
 const { callTool, pagingLine } = await import("../dist/handlers.js");
 const KEY = "test-key";
-const text = (r) => r.content[0].text;
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
 const realSleep = timing.sleep;
 const realGap = timing.minGapMs;
 beforeEach(() => { mock.restoreAll(); timing.sleep = async () => {}; timing.minGapMs = 0; });

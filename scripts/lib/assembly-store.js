@@ -11,6 +11,8 @@
 //                         a hash of the parsed page, and which sections the page held. A bill
 //                         with a row here and no votes is a bill nyassembly.gov showed no
 //                         Assembly votes for, which is not the same as a bill never read.
+//                         tried_at: when a page read before was last asked for again and gave
+//                         nothing usable (read_at is a read that worked).
 //   assembly_votes        one row per vote: kind 'floor' or 'committee', seq (its order on the
 //                         page), committee and chair (committee votes), vote_date (ISO), yeas and
 //                         nays as the caption prints them (AYE/NAY for a committee, YEA/NAY on the
@@ -31,7 +33,8 @@
 // and session_year is the odd year a session starts, so rows join to bills.
 
 import { recordHash } from "../assembly/html.js";
-import { sessionYearOf } from "./session-clock.js";
+import { ensureColumn } from "./corpus-schema.js";
+import { nyDate, sessionYearOf } from "./session-clock.js";
 
 export const ASSEMBLY_SCHEMA = `
   CREATE TABLE IF NOT EXISTS assembly_bill_reads (
@@ -42,6 +45,7 @@ export const ASSEMBLY_SCHEMA = `
     api_hash     TEXT,
     page_hash    TEXT,
     sections     TEXT,
+    tried_at     TEXT,
     PRIMARY KEY (session_year, print_no)
   );
 
@@ -91,6 +95,15 @@ export const ASSEMBLY_SCHEMA = `
 /** Create the Assembly tables when a corpus lacks them (idempotent). */
 export function ensureAssemblyTables(db) {
   db.exec(ASSEMBLY_SCHEMA);
+  ensureColumn(db, "assembly_bill_reads", "tried_at", "TEXT"); // a copy from before schema 6
+}
+
+/** Note when a bill's page was asked for and gave nothing usable (a page that worked has its read_at).
+ * Never for a refusal, which changes nothing. Kept as UTC; an older time never replaces a newer one. */
+export function markPageTried(db, session, printNo, at) {
+  const time = Date.parse(at);
+  if (Number.isNaN(time)) return;
+  db.prepare("UPDATE assembly_bill_reads SET tried_at = max(coalesce(tried_at, ''), ?) WHERE session_year = ? AND print_no = ?").run(new Date(time).toISOString(), sessionOf(session), basePrint(printNo));
 }
 
 /** The odd year a session starts (API Conventions, "Session years"). */
@@ -316,4 +329,47 @@ export function selectBills(db, { mode, since, session, now = new Date(), skipDa
   }
   if (mode === "backfill") out.sort((a, b) => a.printNo[0].localeCompare(b.printNo[0]) || Number(a.printNo.slice(1)) - Number(b.printNo.slice(1)));
   return out;
+}
+
+/** How far back a missing floor transcript is looked for (#203). Files have come up to 173 days late; the
+ * two weeks more give every day a look after its 180th day, whatever week it was last asked in. */
+export const LATE_TRANSCRIPT_DAYS = 194;
+
+/**
+ * The bills whose pages can show a late floor transcript's link (#203): for each Assembly floor vote day
+ * of the last `lookBackDays` that no transcript link is known for, the bill of that day asked for longest
+ * ago, in the shape selectBills gives, with `days`, the days it stands for. The next week another bill of
+ * the day stands for it, also after a page that failed. A page can show other days too, which may then be
+ * covered twice; a day never waits for another day's bill.
+ * A day is left alone when a page of one of its bills was asked for in the last week, read or not, so it is
+ * picked once a week however often this runs. The day asked for longest ago comes first, so pages that
+ * fail slowly never keep the others from their turn. The audit passes `waitDays: 0`, for every day that
+ * can be found at all. Only reads the corpus; its Assembly tables must exist.
+ */
+export function selectLateTranscriptBills(db, { now = new Date(), lookBackDays = LATE_TRANSCRIPT_DAYS, waitDays = 6.5 } = {}) {
+  const tried = db.prepare("SELECT 1 FROM pragma_table_info('assembly_bill_reads') WHERE name = 'tried_at'").get() ? "max(r.read_at, coalesce(r.tried_at, ''))" : "r.read_at";
+  const rows = db.prepare(`
+    SELECT DISTINCT v.session_year, v.print_no, v.vote_date, ${tried} AS asked_at, b.raw_json
+    FROM assembly_votes v JOIN assembly_bill_reads r USING (session_year, print_no) JOIN bills b USING (session_year, print_no)
+    WHERE v.kind = 'floor' AND v.vote_date >= ? AND NOT EXISTS (SELECT 1 FROM assembly_transcripts t WHERE t.date = v.vote_date)
+    ORDER BY MAX(${tried}) OVER (PARTITION BY v.vote_date), v.vote_date, asked_at, v.print_no
+  `).all(new Date(Date.parse(nyDate(now)) - lookBackDays * DAY_MS).toISOString().slice(0, 10)); // whole days from the New York date
+  const lately = now.getTime() - waitDays * DAY_MS; // a week, less half a day for a build that starts early
+  const done = new Set(rows.filter((r) => waitDays > 0 && Date.parse(r.asked_at) > lately).map((r) => r.vote_date));
+  const out = new Map();
+  for (const row of rows) {
+    if (done.has(row.vote_date)) continue;
+    let bill = null;
+    try {
+      bill = JSON.parse(row.raw_json);
+    } catch {
+      // a record that cannot be read: another bill of the day stands for it
+    }
+    if (!bill) continue;
+    done.add(row.vote_date);
+    const key = `${row.session_year} ${row.print_no}`;
+    if (!out.has(key)) out.set(key, { printNo: row.print_no, session: row.session_year, bill, apiHash: apiHash(bill), days: [] });
+    out.get(key).days.push(row.vote_date);
+  }
+  return [...out.values()];
 }

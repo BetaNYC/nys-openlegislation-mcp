@@ -4,7 +4,9 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -90,4 +92,69 @@ test("every step that lists releases reads every page", () => {
   for (const l of calls) assert.match(l, /gh api --paginate /, l.trim());
   // With --paginate, gh runs --jq on each page by itself, so "the newest" is picked by jq over all of them.
   assert.match(WF, /--paginate "repos\/\$GITHUB_REPOSITORY\/releases\?per_page=100" --jq '\.\[\]' \\\n\s+\| jq -rs '\[\.\[\] \| select\(\.draft == false/);
+});
+
+// The owner's rule: stop on a 403 or 429. Runs the workflow's own shell, step after step, as Actions
+// does (bash -e), with a stand-in for node that writes down what it was asked and ends as told.
+const CLEAR = "No Assembly refusal yet";
+const ASSEMBLY_STEPS = [CLEAR, "Assembly votes and memos from nyassembly.gov", "Assembly floor transcripts", "nyassembly.gov (Assembly committees, agendas, floor calendars, hearings; session days)"];
+function shellOf(name) {
+  const step = WF.slice(WF.indexOf(`      - name: ${name}\n`));
+  const run = /\n        run: \|\n((?:          .*\n|\n)+)/.exec(step.slice(0, step.indexOf("\n      - name:", 10)))[1];
+  return run.replace(/^ {10}/gm, "");
+}
+function assemblySteps(mode, exits, leftover = false, names = ASSEMBLY_STEPS) {
+  const dir = mkdtempSync(join(tmpdir(), "nys-wf-"));
+  try {
+    const asked = join(dir, "asked");
+    writeFileSync(asked, "");
+    if (leftover) writeFileSync(join(dir, "assembly-stopped"), "");
+    writeFileSync(join(dir, "node"), `#!/bin/bash
+case "$*" in *late-transcripts*) what=late ;; *backfill*) what=backfill ;; *assembly-bills*) what=bills ;; *assembly-transcripts*) what=files ;; *assembly-site*) what=site ;; *) what=other ;; esac
+echo "$what" >> "${asked}"
+v="EXIT_$what"; exit "\${!v:-0}"\n`);
+    chmodSync(join(dir, "node"), 0o755);
+    const ended = names.map((name) => spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", shellOf(name)], {
+      encoding: "utf8",
+      env: { PATH: `${dir}:${process.env.PATH}`, MODE: mode, RUNNER_TEMP: dir, GITHUB_STEP_SUMMARY: join(dir, "summary"), ...Object.fromEntries(Object.entries(exits).map(([k, v]) => [`EXIT_${k}`, String(v)])) },
+    }));
+    return { asked: readFileSync(asked, "utf8").trim().split("\n"), exits: ended.slice(1).map((r) => r.status), said: ended.slice(1).map((r) => r.stdout) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const noBash = spawnSync("bash", ["--version"]).status !== 0 && "bash is not installed";
+
+test("a refusal by the Assembly's site stops every later Assembly step of the build, and never fails it", { skip: noBash }, () => {
+  assert.deepEqual(assemblySteps("weekly", {}).asked, ["bills", "late", "backfill", "files", "site"]);
+  assert.deepEqual(assemblySteps("daily", {}).asked, ["bills", "backfill", "files", "site"]);
+  assert.deepEqual(assemblySteps("session", {}).asked, ["bills", "files", "site"]);
+  for (const [mode, exits, asked] of [
+    ["weekly", { bills: 2 }, ["bills"]], ["session", { bills: 2 }, ["bills"]],
+    ["weekly", { late: 2 }, ["bills", "late"]], ["monthly", { backfill: 2 }, ["bills", "late", "backfill"]],
+    ["daily", { files: 3 }, ["bills", "backfill", "files"]], ["daily", { site: 3 }, ["bills", "backfill", "files", "site"]],
+  ]) {
+    const r = assemblySteps(mode, exits);
+    assert.deepEqual(r.asked, asked, JSON.stringify([mode, exits]));
+    assert.deepEqual(r.exits, [0, 0, 0], "a warning, never a failed build");
+    assert.match(r.said.join(""), /::warning::/);
+    if (asked.at(-1) !== "site") assert.match(r.said[2], /::warning::.*not asked for/, "the step left out says so");
+  }
+});
+
+test("a refusal in an earlier build on the same machine does not silence this one", { skip: noBash }, () => {
+  assert.deepEqual(assemblySteps("daily", {}, true).asked, ["bills", "backfill", "files", "site"]);
+  // A bootstrap build skips the first two Assembly steps: the flag is cleared in a step that always runs.
+  assert.deepEqual(assemblySteps("bootstrap", {}, true, [CLEAR, ASSEMBLY_STEPS.at(-1)]).asked, ["site"]);
+  const at = WF.indexOf(`      - name: ${CLEAR}\n`);
+  assert.ok(at > 0 && at < WF.indexOf(`      - name: ${ASSEMBLY_STEPS[1]}\n`));
+  assert.doesNotMatch(WF.slice(at, WF.indexOf("\n      - name:", at + 10)), /^        if:/m);
+});
+
+test("pages that do not parse are not a refusal, and a bug still fails its step", { skip: noBash }, () => {
+  const many = assemblySteps("weekly", { bills: 3 });
+  assert.deepEqual([many.asked, many.exits], [["bills", "files", "site"], [0, 0, 0]]);
+  assert.deepEqual(assemblySteps("weekly", { late: 1 }).exits, [1, 0, 0]);
+  assert.deepEqual(assemblySteps("daily", { files: 1 }).exits, [0, 1, 0]);
+  assert.deepEqual(assemblySteps("daily", { site: 1 }).exits, [0, 0, 1]);
 });

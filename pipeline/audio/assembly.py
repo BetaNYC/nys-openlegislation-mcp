@@ -76,6 +76,8 @@ def clips(roots, years=None, captions="missing", need_audio=True, only=None):
                     m = json.load(fh)
             except (OSError, ValueError):
                 continue
+            if not isinstance(m, dict):          # one bad file must not stop every other clip
+                continue
             d = os.path.dirname(f)
             year = (m.get("date") or "")[:4]
             if years and year not in years:

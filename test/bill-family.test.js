@@ -84,7 +84,7 @@ const { shareOut } = await import("../dist/billDiscussion.js");
 const ask = async (tool, print_no) => {
   const r = await callTool(null, tool, { print_no, session_year: 2025 });
   assert.equal(r.isError, undefined, r.content[0].text);
-  return JSON.parse(r.content[0].text.split("\n\n---\n")[0]);
+  return JSON.parse(r.content[0].text);
 };
 const names = async (p, session = 2025) => (await billFamily(null, p, session)).map((m) => m.base);
 
@@ -169,13 +169,13 @@ test("any accepted way of writing the number gives the same answer", { skip }, a
 test("get_bill reads any accepted way of writing the number, its memo too", { skip }, async () => {
   for (const p of ["S.8646", "s-8646", "S 08646a", "S8646-A", "S.86 46"]) {
     const r = await callTool(null, "get_bill", { print_no: p, session_year: 2025 });
-    assert.equal(JSON.parse(r.content[0].text.split("\n\n---\n")[0]).basePrintNo, "S8646", p);
+    assert.equal(JSON.parse(r.content[0].text).basePrintNo, "S8646", p);
   }
 });
 
 test("the calendars' own copy is named as a source", { skip }, async () => {
   const r = await callTool(null, "find_bill_video", { print_no: "S8646", session_year: 2025 });
-  assert.match(r.content[0].text, /Local copy of floor calendars:/);
+  assert.match(r.content[1].text, /Local copy of floor calendars:/);
 });
 
 test("the Senate's API failing for one number is said, never put down to a missing key; the answer is partial from either", { skip }, async () => {
@@ -191,7 +191,7 @@ test("the Senate's API failing for one number is said, never put down to a missi
     assert.ok(!v.includes(KEY));
     const d = (await callTool(KEY, "find_bill_discussion", { print_no: p, session_year: 2025 })).content[0].text;
     assert.ok(!d.includes(KEY));
-    const j = JSON.parse(d.split("\n\n---\n")[0]);
+    const j = JSON.parse(d);
     assert.match(j.betanyc.incomplete, /A10221 \(network\)/);
     both.push(j.senate.answered_from);
   }
@@ -209,12 +209,12 @@ test("a summary with no twin says the other number may exist; a full record with
 });
 
 test("a bill's answer points to the tools that find what was said", { skip }, async () => {
-  const b = JSON.parse((await callTool(null, "get_bill", { print_no: "S8646", session_year: 2025 })).content[0].text.split("\n\n---\n")[0]);
+  const b = JSON.parse((await callTool(null, "get_bill", { print_no: "S8646", session_year: 2025 })).content[0].text);
   assert.match(b.betanyc.where_it_came_up, /find_bill_discussion .* find_bill_video/);
 });
 
 test("get_bill: a substituted bill says its status is not the outcome, and what became of the other one", { skip }, async () => {
-  const get = async (p) => JSON.parse((await callTool(null, "get_bill", { print_no: p, session_year: 2025 })).content[0].text.split("\n\n---\n")[0]);
+  const get = async (p) => JSON.parse((await callTool(null, "get_bill", { print_no: p, session_year: 2025 })).content[0].text);
   assert.match((await get("S9650")).betanyc.substituted, /^A659 took this bill's place.*A659: Vetoed, 2026-12-14/);
   assert.equal((await get("A659")).betanyc.substituted, undefined, "it came back after the substitution and was vetoed itself");
   assert.equal((await get("A96")).betanyc.substituted, undefined, "its own history goes on after the substitution");

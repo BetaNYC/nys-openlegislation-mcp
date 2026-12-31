@@ -17,7 +17,8 @@ import {
   type ApiKey,
 } from "./api.js";
 import { UpstreamError, timing } from "./http.js";
-import { provenance, toolError, type ChangedByBetanyc } from "./betanyc-tools.js";
+import { provenance, toolError } from "./betanyc-tools.js";
+import { liveChanges, localChanges, type Did } from "./changes.js";
 import { parseArgs, ParseArgsError, betanyc } from "./tools.js";
 import { corpusDateFor, withAssemblyProgress, withBuildOnlyWording, withTypeDates, type CorpusDate, type CorpusType } from "./corpusDates.js";
 import {
@@ -52,7 +53,7 @@ import {
 import { quoteHint, quoteHyphenated } from "./searchTerms.js";
 import { nyCalendarYear, sessionPhase, nyDate } from "./sessionClock.js";
 import { findDistrict, withLayerParty } from "./districts.js";
-import { listLaws, getLawTree, getLawSection, withNysenateUrl } from "./laws.js";
+import { listLaws, getLawTree, getLawSection, withLawTextNote, withNysenateUrl } from "./laws.js";
 import { listMembers, getMember, searchMembers, forSession, memberSummary, sessionEntry, midSessionNote, FORMER_MEMBERS_NOTE } from "./members.js";
 import {
   listCommittees,
@@ -79,8 +80,9 @@ import { isSummaryRecord, withSummaryNote, billTextOmitted, BILL_TEXT_OMITTED_NO
 import {
   ANSWER_BUDGET,
   BUDGET_WORDS,
-  FOOTER_SEP,
-  byteLength,
+  answerBytes,
+  answerJson,
+  dataAnswer,
   billRows,
   billRecord,
   slimVoteMembers,
@@ -144,23 +146,31 @@ import { billFamily, recordFailures, sameBillNote, twinsUnknown, TWINS_UNKNOWN_N
 import { findBillVideo, findVideoByDate, NO_SENATE_VIDEO_LINK, SENATE_VIDEO_IN_MACHINE, SENATE_VIDEO_WHERE, VIDEO_RULES_NOTE, type VideoEvent, type LocalType } from "./videoFinder.js";
 import { FINDER_KIND, machineCountLine, machineImportedAt, machineNote, machinePossibleLine, machineSourceLine, machineTranscriptsOn, type MachineItem } from "./machineTranscripts.js";
 import { assemblyVideosOn, captionMentions, captionsCountLine, captionsImportedAt, captionsNote, captionsSourceLine, shrinkCaptions, type CaptionList } from "./assemblyCaptions.js";
+import { titleNames } from "./momentTimes.js";
 import { YOUTUBE_SOURCE_LINE } from "./senateVideo.js";
 import { findRemarks } from "./remarks.js";
+import { committeeBillsNote, liveCommitteeBills, localCommitteeBills, type House } from "./committeeBills.js";
+import { VOTER_MAX, VOTES, assemblyVotesOf, senateVotes, type Vote } from "./memberVotes.js";
 import { seatsIn, senateCommittees, billCounts, assemblyParts } from "./memberProfile.js";
-import { findMember, memberHead, liveMemberBills, memberBillRow, COSPONSOR_NEEDS_KEY, MULTISPONSOR_NOTE, type Role } from "./memberBills.js";
+import { findMember, memberHead, liveMemberBills, memberBillRow, COSPONSOR_NEEDS_KEY, MULTISPONSOR_NOTE, ROLES, type Role } from "./memberBills.js";
 
 /** A list's page. `lowered`: the caller asked for more than the tool's maximum, so `limit` is
  * the maximum. `cut`: the page held this many results, more than fit one answer (#76), so only
  * the first ones are shown (answer). */
 type Page = { limit: number; offset: number; lowered?: boolean; cut?: number };
 
+/** A number that says `rule` when it is the wrong kind; one left out is "Required" (parseArgs). */
+const number = (rule: string) => z.number({ error: (issue) => (issue.input === undefined ? undefined : rule) });
+/** A whole number of any size: zod 4's .int() refuses one past 2^53, which these tools always took. */
+const whole = (rule: string) => number(rule).refine(Number.isInteger, rule);
+
 /** A list's `limit` and `offset` (#35). A whole-number `limit` above the tool's maximum is
  * lowered to the maximum (pageOf), and the paging line says so. A `limit` under 1, a negative
  * `offset` and a number that is not whole are refused with a plain message. */
 const LIMIT_RULE = "must be a whole number, 1 or more (such as 25)";
 const OFFSET_RULE = "must be a whole number, 0 or more (0 starts at the first result)";
-const LIMIT = z.number({ invalid_type_error: LIMIT_RULE }).int(LIMIT_RULE).min(1, LIMIT_RULE).optional();
-const OFFSET = z.number({ invalid_type_error: OFFSET_RULE }).int(OFFSET_RULE).min(0, OFFSET_RULE).optional();
+const LIMIT = whole(LIMIT_RULE).min(1, LIMIT_RULE).optional();
+const OFFSET = whole(OFFSET_RULE).min(0, OFFSET_RULE).optional();
 
 /** Identifiers and numbers (#58, #64). An identifier is sent as one path segment, so it must not
  * be empty: an empty print number, law section, committee, transcript or date made the API answer
@@ -174,9 +184,9 @@ const ID = (what: string) =>
     // encoded, so one would still change the endpoint.
     .refine((v) => !/^\.{1,2}$/.test(v), `must not be "." or "..": give ${what}`);
 const YEAR_RULE = "must be a whole four-digit year, such as 2025";
-const YEAR = z.number({ invalid_type_error: YEAR_RULE }).int(YEAR_RULE).min(1000, YEAR_RULE).max(9999, YEAR_RULE);
+const YEAR = whole(YEAR_RULE).min(1000, YEAR_RULE).max(9999, YEAR_RULE);
 const WHOLE_RULE = "must be a whole number, 0 or more";
-const WHOLE = z.number({ invalid_type_error: WHOLE_RULE }).int(WHOLE_RULE).min(0, WHOLE_RULE);
+const WHOLE = whole(WHOLE_RULE).min(0, WHOLE_RULE);
 /** "A.659", "s-659", "S 00659a" are ways to write a print number: one form, for every lookup. Anything
  * else is passed on as given. */
 const PRINT_NO = ID("a bill print number, such as S1234").transform((v) => {
@@ -185,9 +195,9 @@ const PRINT_NO = ID("a bill print number, such as S1234").transform((v) => {
 });
 /** Where a page of long text starts (#76): characters from the start, 0 for the first page. */
 const TEXT_OFFSET_RULE = "must be a whole number, 0 or more (0 starts at the beginning of the text)";
-const TEXT_OFFSET = z.number({ invalid_type_error: TEXT_OFFSET_RULE }).int(TEXT_OFFSET_RULE).min(0, TEXT_OFFSET_RULE).optional();
+const TEXT_OFFSET = whole(TEXT_OFFSET_RULE).min(0, TEXT_OFFSET_RULE).optional();
 const DEPTH_RULE = "must be a whole number, 1 or more (1 shows one level)";
-const DEPTH = z.number({ invalid_type_error: DEPTH_RULE }).int(DEPTH_RULE).min(1, DEPTH_RULE).optional();
+const DEPTH = whole(DEPTH_RULE).min(1, DEPTH_RULE).optional();
 const DAYS_RULE = "must be a whole number from 1 to 31";
 const CHAMBER = z.enum(["senate", "assembly"]);
 const FROM = ID("a start date and time, such as 2025-01-01T00:00:00");
@@ -197,8 +207,8 @@ const DATE = z.string().trim().refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !N
   new Date(`${v}T00:00:00Z`).toISOString().startsWith(v), "must be a date written YYYY-MM-DD, such as 2025-06-12");
 const LAT_RULE = "must be a latitude in degrees, -90 to 90 (New York is about 40.5 to 45)";
 const LON_RULE = "must be a longitude in degrees, -180 to 180 (New York is about -79.8 to -71.8)";
-const LAT = z.number({ invalid_type_error: LAT_RULE }).min(-90, LAT_RULE).max(90, LAT_RULE);
-const LON = z.number({ invalid_type_error: LON_RULE }).min(-180, LON_RULE).max(180, LON_RULE);
+const LAT = number(LAT_RULE).min(-90, LAT_RULE).max(90, LAT_RULE);
+const LON = number(LON_RULE).min(-180, LON_RULE).max(180, LON_RULE);
 
 export function pageOf(limit: number | undefined, offset: number | undefined, dflt: number, max: number): Page {
   const asked = limit ?? dflt;
@@ -358,9 +368,9 @@ async function legislatureSchedule(date: string | undefined, days: number | unde
   const agendas = await corpusDateFor("agendas");
   const senateLine = senate && provenance({
     sourceName: "Open Legislation API (Senate committee meetings)", publisher: "New York State Senate", sourceUrl: VERIFY_AT,
-    kind: "snapshot", asOf: agendas.asOf, changedByBetanyc: LOCAL_CHANGES,
+    kind: "snapshot", asOf: agendas.asOf, changedByBetanyc: localChanges(null, ["schedule"]),
   }).text;
-  if (!hasSite) return respond(payload, { local: true, footer: [senateLine] }, page);
+  if (!hasSite) return respond(payload, { local: true, footer: () => [senateLine] }, page);
   return siteAnswer(payload, oldest(dates.filter((d, i) => d && parts[i] !== "committee-hearings")), page, undefined, undefined, senateLine ? [senateLine] : []);
 }
 
@@ -464,6 +474,16 @@ export function summarized<T extends { items?: unknown[] }>(results: T, year: nu
   return items.some((i) => i.incumbent === false) ? { ...out, betanyc: { note: FORMER_MEMBERS_NOTE } } : out;
 }
 
+/** Whether forSession changed any of these live records (for the source line, #52): the session's
+ * entry was read in place of the latest one, or a past session's incumbent flag was left out. */
+function readAsOf(records: unknown[] | undefined, year: number): Did[] {
+  const past = year < currentSessionYear();
+  return (records ?? []).some((m) => {
+    const r = (m ?? {}) as Record<string, any>;
+    return (r.sessionYear !== year && sessionEntry(r, year)) || (past && "incumbent" in r);
+  }) ? ["asOf"] : [];
+}
+
 /** A live seat lookup (#82): the members whose session entry is for this district, oldest first. */
 export function districtAnswer(records: unknown[], year: number, chamber: string, district: number) {
   const current = currentSessionYear();
@@ -478,25 +498,6 @@ export function districtAnswer(records: unknown[], year: number, chamber: string
   return notes.length ? { items, size: items.length, betanyc: { note: notes.join(" ") } } : { items, size: items.length };
 }
 
-/** What BetaNYC did to a live answer: the same as about_data's "live" source (DATA-SOURCES.json,
- * changes: reshaped), so the answer and about_data agree. */
-export const LIVE_CHANGES: ChangedByBetanyc = {
-  kind: "modified-by-betanyc",
-  detail: "passed on as the Senate's Open Legislation API returns it, with additions that change no value " +
-    "(the API's paging totals, links to nysenate.gov, an empty vote list for a bill with no votes, and a note " +
-    "where the API lacks what was asked, such as an Assembly bill's votes or sponsor memo) and, to keep answers " +
-    "small, some fields left out and long text given in parts, as each answer's betanyc notes say. Member " +
-    "records are read as of the session asked, and member lists are cut to summaries",
-};
-
-/** What BetaNYC did to an answer from the local copy (about_data's "corpus" source). */
-export const LOCAL_CHANGES: ChangedByBetanyc = {
-  kind: "modified-by-betanyc",
-  detail: "a copy of the Senate's Open Legislation data that BetaNYC saved and indexed on this machine; " +
-    "searching it and the order of its lists are BetaNYC's own, not the Senate's; to keep answers small, " +
-    "some fields are left out and long text is given in parts, as each answer's betanyc notes say",
-};
-
 /** The order line for a list answered from the local copy: BetaNYC chose the order, so its
  * page 1 can differ from the Senate's. */
 export function localOrderLine(how: string): string {
@@ -508,37 +509,39 @@ export const LOCAL_SEARCH_ORDER =
   "Order: BetaNYC's own local search (its match score is in betanyc.search_score), not the Senate's search; the Senate's results and their order can differ.";
 
 /**
- * One data answer (#33, #34): the payload as JSON, then which results it shows (lists) and, for a
+ * One data answer (#33, #34, #140): the payload as JSON in one text block, then in the next which results it shows (lists) and, for a
  * local list, whose order it is, then the source with its link and how current it is (shared
  * provenance(): the fetch time for a live call; for the local corpus, the date of that type of
  * data, corpusDates.ts: the sync time only for the types the sync refreshes), saying what
- * BetaNYC did to the data (changedByBetanyc, as about_data says it), and the caveat.
+ * BetaNYC did to this answer (changes.ts, #52; `also`: what the payload cannot show), and the caveat.
  */
 /** get_bill_votes with no API key: the Assembly's stored votes are given, the Senate's are not. */
 export const SENATE_VOTES_NEED_KEY =
   "Not in this answer: the Senate's votes come only from the Senate's live API, which needs an API key this " +
   "server does not have. The votes here are the Assembly's, from the local copy.";
 
-export async function answer(payload: unknown, from: "live" | CorpusDate, page?: Page, order?: string, emptyHint?: string | null, sourceLines?: string[]): Promise<CallToolResult> {
+export async function answer(payload: unknown, from: "live" | CorpusDate, page?: Page, order?: string, emptyHint?: string | null, sourceLines?: string[], also: Did[] | ((shown: number) => Did[]) = []): Promise<CallToolResult> {
   const local = from !== "live";
-  const p = provenance({
+  // Worked out for what is shown: a list cut to fit is not said to have what only its dropped rows had.
+  const did = (pl: unknown): Did[] => (typeof also === "function" ? also(((pl as { items?: unknown[] }).items ?? []).length) : also);
+  const source = (pl: unknown, cut: Did[]) => provenance({
     sourceName: "Open Legislation API",
     publisher: "New York State Senate",
     sourceUrl: VERIFY_AT,
     kind: local ? "snapshot" : "live",
     ...(local ? { asOf: from.asOf } : {}),
-    changedByBetanyc: local ? LOCAL_CHANGES : LIVE_CHANGES,
-  });
+    changedByBetanyc: local ? localChanges(pl, [...did(pl), ...cut], order === LOCAL_SEARCH_ORDER) : liveChanges(pl, [...did(pl), ...cut]),
+  }).text;
   // `sourceLines`: an answer from another source (the Assembly's transcripts, #97) gives its own
   // source lines in place of the Open Legislation ones.
-  return respond(payload, { local, footer: sourceLines ?? [p.text, local ? from.note : null, CAVEAT] }, page, order, emptyHint);
+  return respond(payload, { local, footer: (pl, cut) => sourceLines ?? [source(pl, cut), local ? from.note : null, CAVEAT] }, page, order, emptyHint);
 }
 
 /** An answer from BetaNYC's copy of nyassembly.gov (#98, #99, #100): the same shape as answer(),
  * with nyassembly.gov as the source, the date that part of the site was read, and its own caveat. */
 export async function siteAnswer(payload: unknown, asOf: string | null, page?: Page, order?: string, emptyHint?: string | null, moreSources: string[] = []): Promise<CallToolResult> {
   const p = provenance({ ...ASSEMBLY_SITE_SOURCE, kind: "snapshot", asOf: asOf ?? undefined, changedByBetanyc: ASSEMBLY_SITE_CHANGES });
-  return respond(payload, { local: true, footer: [p.text, ...moreSources, ASSEMBLY_SITE_CAVEAT] }, page, order, emptyHint);
+  return respond(payload, { local: true, footer: () => [p.text, ...moreSources, ASSEMBLY_SITE_CAVEAT] }, page, order, emptyHint);
 }
 
 /** The line that links the record itself. The source line below it links the dataset's home page, and an
@@ -560,7 +563,7 @@ export function recordLinkLine(payload: unknown): string | null {
 
 async function respond(
   payload: unknown,
-  src: { local: boolean; footer: (string | null)[] },
+  src: { local: boolean; /** The source lines for the payload as shown; `cut`: ["lists"] when results were left out to fit. */ footer: (pl: unknown, cut: Did[]) => (string | null)[] },
   page?: Page,
   order?: string,
   emptyHint?: string | null
@@ -572,16 +575,16 @@ async function respond(
       cutNote ?? null,
       local && pg ? order ?? null : null,
       recordLinkLine(pl),
-      ...src.footer,
+      ...src.footer(pl, cutNote !== undefined || pg?.cut !== undefined ? ["lists"] : []),
     ].filter(Boolean);
-    return `${pretty ? JSON.stringify(pl, null, 2) : JSON.stringify(pl)}${FOOTER_SEP}${lines.join("\n")}`;
+    return dataAnswer(pretty ? JSON.stringify(pl, null, 2) : JSON.stringify(pl), lines.join("\n"));
   };
-  let text = build(payload, page, true);
+  let r = build(payload, page, true);
   // #76: over the budget, the same JSON without indentation; then a list keeps the results that
   // fit and says how to get the rest. Anything still over is cut by capAnswer.
-  if (byteLength(text) > ANSWER_BUDGET) text = build(payload, page, false);
-  if (byteLength(text) > ANSWER_BUDGET) text = fitList(payload, page, build) ?? text;
-  return { content: [{ type: "text", text }] };
+  if (answerBytes(r) > ANSWER_BUDGET) r = build(payload, page, false);
+  if (answerBytes(r) > ANSWER_BUDGET) r = fitList(payload, page, build) ?? r;
+  return r;
 }
 
 /** A list answer with as many of its results as fit ANSWER_BUDGET (at least one), or null when
@@ -589,8 +592,8 @@ async function respond(
 function fitList(
   payload: unknown,
   page: Page | undefined,
-  build: (pl: unknown, pg: Page | undefined, pretty: boolean, cutNote?: string) => string
-): string | null {
+  build: (pl: unknown, pg: Page | undefined, pretty: boolean, cutNote?: string) => CallToolResult
+): CallToolResult | null {
   const items = (payload as { items?: unknown })?.items;
   if (!Array.isArray(items) || items.length < 2) return null;
   const n = items.length;
@@ -604,7 +607,7 @@ function fitList(
   let hi = n - 1;
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
-    if (byteLength(withK(mid)) <= ANSWER_BUDGET) lo = mid;
+    if (answerBytes(withK(mid)) <= ANSWER_BUDGET) lo = mid;
     else hi = mid - 1;
   }
   return withK(lo);
@@ -645,7 +648,7 @@ async function callToolUncapped(
    * live data to fall through to, so they get an explicit not-found-in-corpus
    * response instead of a bare empty payload (issue #13).
    */
-  async function localResponse(local: unknown, type: CorpusType, page?: Page, order?: string, emptyHint?: string | null): Promise<CallToolResult | null> {
+  async function localResponse(local: unknown, type: CorpusType, page?: Page, order?: string, emptyHint?: string | null, asked: Did[] = []): Promise<CallToolResult | null> {
     if (local == null || isEmptyLocalResult(local)) {
       if (apiKey) return null;
       const date = await corpusDateFor(type);
@@ -656,7 +659,8 @@ async function callToolUncapped(
     // #102: party from the State's district layer, only where its district and name match.
     if (type === "members") local = await withLayerParty(local);
     const annotated = await annotateLocalResult(local as object, !apiKey, date);
-    return answer(annotated, date, page, order);
+    const also: Did[] = type === "members" ? ["asOf", ...(name === "get_member" ? [] : ["fields" as const])] : asked;
+    return answer(annotated, date, page, order, undefined, undefined, also);
   }
 
   /**
@@ -746,14 +750,22 @@ async function callToolUncapped(
       }
 
       case "list_bills": {
-        const { session_year, limit, offset } = parseArgs(name, {
+        const { session_year, committee, chamber, limit, offset } = parseArgs(name, {
           session_year: YEAR.optional(),
+          committee: ID("a committee name, such as Codes").optional(),
+          chamber: CHAMBER.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 25, 500);
         const year = session_year ?? currentSessionYear();
         const hint = tryAnotherYear(year, session_year !== undefined, "session");
+        if (committee !== undefined || chamber !== undefined) {
+          if (committee === undefined || chamber === undefined) {
+            return toolError("list_bills: committee and chamber go together: the committee's name, such as Codes, and its house, senate or assembly. Both houses have a Codes committee.");
+          }
+          return await committeeBills(apiKey, year, chamber, committee, page, session_year === undefined ? hint : null);
+        }
         const local = await localListBills(year, page.limit, page.offset);
         const localResp = await localResponse(billRows(local), "bills", page, localOrderLine("newest published first"), hint);
         if (localResp) return localResp;
@@ -796,7 +808,8 @@ async function callToolUncapped(
         const votesNote = assemblyVotesNote(bill, votes, print_no, year, asm?.read);
         const note = votesNote && !asm?.read ? `${ASSEMBLY_NOT_READ} ${votesNote}` : votesNote;
         const linked = { ...votes, url: withBillUrl(bill, year).url };
-        return answer(note ? { ...linked, betanyc: { ...((votes as { betanyc?: object }).betanyc ?? {}), note } } : linked, "live");
+        return answer(note ? { ...linked, betanyc: { ...((votes as { betanyc?: object }).betanyc ?? {}), note } } : linked, "live",
+          undefined, undefined, undefined, undefined, bill.votes || votes.items.length ? [] : ["emptyVotes"]);
       }
 
       case "get_bill_updates": {
@@ -822,7 +835,7 @@ async function callToolUncapped(
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 20, 50);
-        return billLobbying(print_no, sessionOf(session_year ?? currentSessionYear()), page.limit, page.offset, page.lowered === true);
+        return await billLobbying(print_no, sessionOf(session_year ?? currentSessionYear()), page.limit, page.offset, page.lowered === true);
       }
 
       // ── Laws ────────────────────────────────────────────────────────────────
@@ -852,9 +865,10 @@ async function callToolUncapped(
           const full = probe.betanyc?.depth_total ?? 1;
           return fitDepth(full, (d, slim) => respond(lawTreeView(tree, { locationId: location_id, depth: d, slim })), depth);
         };
+        const asked: Did[] = location_id === undefined ? [] : ["asked"];
         const local = await localGetLawTree(law_id);
         if (local) {
-          const localTree = treeAnswer(local, (v) => localResponse(v, "laws") as Promise<CallToolResult>);
+          const localTree = treeAnswer(local, (v) => localResponse(v, "laws", undefined, undefined, undefined, asked) as Promise<CallToolResult>);
           if (localTree) return localTree;
           // A location the local copy lacks may be newer than the copy: asked live, with a key.
           if (!apiKey) {
@@ -865,14 +879,14 @@ async function callToolUncapped(
           if (localResp) return localResp;
         }
         const result = await getLawTree(apiKey, law_id.toUpperCase());
-        const liveTree = treeAnswer(result, (v) => answer(v, "live"));
+        const liveTree = treeAnswer(result, (v) => answer(v, "live", undefined, undefined, undefined, undefined, asked));
         return liveTree ?? toolError(`${law_id} has no document with location_id '${location_id}'. Call get_law_tree without location_id to see its top levels and their location IDs.`);
       }
 
       case "get_law_section": {
         const { law_id, location_id, text_offset } = parseArgs(name, { law_id: ID("a law ID, such as EDN"), location_id: ID("a location ID from get_law_tree, such as 6233"), text_offset: TEXT_OFFSET }, args);
         // #76: a section's text is up to about 534,000 characters (PBH 2807-C), so it comes in parts.
-        const part = (doc: unknown, size: number) => withTextPage(doc, "text", text_offset ?? 0, size, "get_law_section with text_offset");
+        const part = (doc: unknown, size: number) => withLawTextNote(withTextPage(doc, "text", text_offset ?? 0, size, "get_law_section with text_offset"));
         const local = await localGetLawSection(law_id, location_id);
         const localResp = await fitText((size) => localResponse(local && part(withNysenateUrl(local), size), "laws"));
         if (localResp) return localResp;
@@ -899,13 +913,15 @@ async function callToolUncapped(
           const localResp = await localResponse(local, "members", undefined, undefined, hint);
           if (localResp) return localResp;
           const all = await listMembers(apiKey, year, chamber, 1000, 0);
-          return answer(districtAnswer(all.items ?? [], sessionOf(year), chamber, district), "live");
+          const held = districtAnswer(all.items ?? [], sessionOf(year), chamber, district);
+          const shown = new Set(held.items.map((i) => i.memberId));
+          return answer(held, "live", undefined, undefined, undefined, undefined, (n) => (n ? ["fields", ...readAsOf(all.items.filter((m) => shown.has(m.memberId)), sessionOf(year))] : []));
         }
         const local = await localListMembers(year, chamber, page.limit, page.offset);
         const localResp = await localResponse(local, "members", page, localOrderLine("by short name"), hint);
         if (localResp) return localResp;
         const results = await listMembers(apiKey, year, chamber, page.limit, page.offset);
-        return answer(summarized(results, sessionOf(year)), "live", page, undefined, hint);
+        return answer(summarized(results, sessionOf(year)), "live", page, undefined, hint, undefined, (n) => (n ? ["fields", ...readAsOf(results.items?.slice(0, n), sessionOf(year))] : []));
       }
 
       case "get_member": {
@@ -928,25 +944,30 @@ async function callToolUncapped(
         const result = await getMember(apiKey, year, member_id, chamber);
         // The API gives the member's latest record; read it as of the session asked, or say which
         // session it is from (#82).
-        return answer(forSession(result, sessionOf(year), currentSessionYear()), "live");
+        return answer(forSession(result, sessionOf(year), currentSessionYear()), "live", undefined, undefined, undefined, undefined, readAsOf([result], sessionOf(year)));
       }
 
       case "get_member_bills": {
-        const { member_id, chamber, session_year, role, include_resolutions, limit, offset } = parseArgs(name, {
+        const { member_id, chamber, session_year, role, vote, include_resolutions, limit, offset } = parseArgs(name, {
           member_id: WHOLE,
           chamber: CHAMBER,
           session_year: YEAR.optional(),
-          role: z.enum(["sponsor", "cosponsor", "multisponsor"]).optional(),
+          role: z.enum(ROLES).optional(),
+          vote: z.enum(VOTES).optional(),
           include_resolutions: z.boolean().optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
-        return memberBills(apiKey, member_id, chamber, session_year, (role ?? "sponsor") as Role, include_resolutions ?? false, pageOf(limit, offset, 25, 100));
+        if (vote !== undefined && role !== undefined && role !== "voter") {
+          return toolError("get_member_bills: vote goes with role 'voter', the bills this member voted on. Leave vote out for bills the member sponsored.");
+        }
+        if (role === "voter" || vote !== undefined) return await memberVotes(apiKey, member_id, chamber, session_year, vote, include_resolutions ?? false, pageOf(limit, offset, 10, VOTER_MAX));
+        return await memberBills(apiKey, member_id, chamber, session_year, (role ?? "sponsor") as Role, include_resolutions ?? false, pageOf(limit, offset, 25, 100));
       }
 
       case "get_member_profile": {
         const { member_id, chamber, session_year } = parseArgs(name, { member_id: WHOLE, chamber: CHAMBER, session_year: YEAR.optional() }, args);
-        return memberProfile(apiKey, member_id, chamber, session_year);
+        return await memberProfile(apiKey, member_id, chamber, session_year);
       }
 
       case "search_remarks": {
@@ -960,7 +981,7 @@ async function callToolUncapped(
           limit: LIMIT,
           offset: OFFSET,
         }, args);
-        return searchRemarks(apiKey, member_id, chamber, session_year, topic, kind, until, pageOf(limit, offset, 10, 25));
+        return await searchRemarks(apiKey, member_id, chamber, session_year, topic, kind, until, pageOf(limit, offset, 10, 25));
       }
 
       case "search_members": {
@@ -997,7 +1018,7 @@ async function callToolUncapped(
           if (newest > sessionOf(year)) hint = laterSessionHint(year, newest);
         }
         const current = currentSessionYear();
-        return answer({ ...results, items: items.map((m) => forSession(m as any, sessionOf(year), current)) }, "live", page, undefined, hint);
+        return answer({ ...results, items: items.map((m) => forSession(m as any, sessionOf(year), current)) }, "live", page, undefined, hint, undefined, (n) => readAsOf(items.slice(0, n), sessionOf(year)));
       }
 
       // ── Committees ──────────────────────────────────────────────────────────
@@ -1079,7 +1100,7 @@ async function callToolUncapped(
         // One committee can have no meetings in a full session: the hint only for a year not given.
         // Never for the Assembly, which has none in any year (#83); its note says why.
         const hint = chamber === "senate" && session_year === undefined ? tryAnotherYear(year, false, "session") : null;
-        return answer(results, "live", page, undefined, hint);
+        return answer(results, "live", page, undefined, hint, undefined, ["meetings"]);
       }
 
       // ── Schedule (nyassembly.gov copy, #99 #100) ────────────────────────────
@@ -1087,11 +1108,11 @@ async function callToolUncapped(
         const { date, days, limit, offset } = parseArgs(name, {
           date: z.string().trim().refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) &&
             new Date(`${v}T00:00:00Z`).toISOString().startsWith(v), "must be a date written YYYY-MM-DD, such as 2027-01-06").optional(),
-          days: z.number({ invalid_type_error: DAYS_RULE }).int(DAYS_RULE).min(1, DAYS_RULE).max(31, DAYS_RULE).optional(),
+          days: whole(DAYS_RULE).min(1, DAYS_RULE).max(31, DAYS_RULE).optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
-        return legislatureSchedule(date, days, pageOf(limit, offset, 50, 200));
+        return await legislatureSchedule(date, days, pageOf(limit, offset, 50, 200));
       }
 
       // ── Calendars ───────────────────────────────────────────────────────────
@@ -1168,7 +1189,7 @@ async function callToolUncapped(
         const page = pageOf(limit, offset, 50, 200);
         const ftYear = year ?? nyCalendarYear();
         const hint = tryAnotherYear(ftYear, year !== undefined, "year");
-        if (chamber === "assembly") return listAssemblyTranscripts(ftYear, page, hint);
+        if (chamber === "assembly") return await listAssemblyTranscripts(ftYear, page, hint);
         const local = await localListFloorTranscripts(ftYear, page.limit, page.offset);
         const localResp = await localResponse(local, "floor_transcripts", page, localOrderLine("newest first"), hint);
         if (localResp) return localResp;
@@ -1178,7 +1199,7 @@ async function callToolUncapped(
 
       case "get_floor_transcript": {
         const { date_time, chamber, text_offset } = parseArgs(name, { date_time: ID("a date and time from list_floor_transcripts, such as 2025-06-12T13:38"), chamber: CHAMBER.optional(), text_offset: TEXT_OFFSET }, args);
-        if (chamber === "assembly") return getAssemblyTranscript(date_time, text_offset ?? 0);
+        if (chamber === "assembly") return await getAssemblyTranscript(date_time, text_offset ?? 0);
         // #76: a day's transcript is up to about 900,000 characters, so it comes in parts.
         const part = (t: unknown, size: number) => withTextPage(t, "text", text_offset ?? 0, size, "get_floor_transcript with text_offset");
         // Returns null from local if text wasn't fetched (--include-transcript-text not used)
@@ -1222,7 +1243,7 @@ async function callToolUncapped(
         if (!billNumber(print_no)) {
           return toolError(`find_bill_discussion: '${print_no}' is not a Senate (S) or Assembly (A) bill print number. Give one such as S6953 or A11560.`);
         }
-        return findBillDiscussion(apiKey, print_no, session_year ?? currentSessionYear());
+        return await findBillDiscussion(apiKey, print_no, session_year ?? currentSessionYear());
       }
 
       // ── Video finder (#123) ─────────────────────────────────────────────────
@@ -1250,11 +1271,10 @@ async function callToolUncapped(
           return videoAnswer({ printNo: r.printNo, session: r.session, ...(r.twins.length ? { same_bill: r.twins } : {}), events: r.events.slice(from, last), ...(r.calendar_only.length ? { calendar_only: r.calendar_only } : {}), notes: [...paged, ...r.notes] }, r.sources, m?.items ?? [], m?.more ?? 0,
             { kind: "bill", possible: m?.possible ?? [], possibleMore: m?.possibleMore ?? 0, captions });
         };
-        const textOf = (a: CallToolResult) => (a.content[0] as { text: string }).text;
         // Later events have a next page and recordings do not, so events give way first: a part fits
         // when it also lists every recording, unless even one event leaves no room for them all.
-        const allRecordings = (a: CallToolResult) => ((JSON.parse(textOf(a).split(FOOTER_SEP)[0]) as { machine_transcripts?: unknown[] }).machine_transcripts?.length ?? 0) >= (m?.items.length ?? 0);
-        const inBudget = (a: CallToolResult) => byteLength(textOf(a)) <= ANSWER_BUDGET;
+        const allRecordings = (a: CallToolResult) => ((JSON.parse(answerJson(a)) as { machine_transcripts?: unknown[] }).machine_transcripts?.length ?? 0) >= (m?.items.length ?? 0);
+        const inBudget = (a: CallToolResult) => answerBytes(a) <= ANSWER_BUDGET;
         const whole = await part(Math.max(0, total - from));
         if (total - from <= 1 || (inBudget(whole) && allRecordings(whole))) return whole;
         const one = await part(1);
@@ -1268,7 +1288,7 @@ async function callToolUncapped(
           if (fits(await part(mid))) lo = mid;
           else hi = mid - 1;
         }
-        return part(lo);
+        return await part(lo);
       }
 
       case "find_video_by_date": {
@@ -1280,7 +1300,7 @@ async function callToolUncapped(
         const r = await findVideoByDate(apiKey, date, chamber, kind);
         const machine = (await machineTranscriptsOn(r.date, chamber, kind)) ?? [];
         const captions = (await assemblyVideosOn(r.date, chamber, kind)) ?? undefined;
-        return videoAnswer({ date: r.date, inSession: r.inSession, events: r.events, notes: r.notes }, r.sources, machine, 0, { kind: "date", captions });
+        return await videoAnswer({ date: r.date, inSession: r.inSession, events: r.events, notes: r.notes }, r.sources, machine, 0, { kind: "date", captions });
       }
 
       // ── Updates ─────────────────────────────────────────────────────────────
@@ -1445,13 +1465,17 @@ export async function findBillDiscussion(apiKey: ApiKey, printNo: string, sessio
       assembly,
       betanyc: { video: VIDEO_LINKS_NOTE, ...(others.length ? { same_bill: sameBillNote(asked, others) } : twinsUnknown(family) ? { same_bill: TWINS_UNKNOWN_NOTE } : {}), ...(failures.length ? { incomplete: failures.join(" ") } : {}) },
     };
+    // Said of the source the passages shown came from, not of both: a hit from the copy has its text.
+    const idOf = (r: Record<string, unknown>) => String(r.dateTime ?? r.filename ?? r.id);
+    const inCopy = new Set(all.flatMap(({ found: f }) => [...f.floor.hits, ...f.hearings.hits]).filter((h) => h.text !== undefined).map((h) => idOf(h.record)));
+    const picked = (live: boolean): Did[] => ([...senate.floor, ...senate.hearings].some((h) => h.passages.length && inCopy.has(idOf(h)) !== live) ? ["passages"] : []);
     const lines: string[] = [];
     if (senateLive) {
-      lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: LIVE_CHANGES }).text);
+      lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: liveChanges(null, picked(true)) }).text);
     }
     if (senateLocal) {
       const d = await corpusDateFor(all.some(({ found }) => usedLocal(found.floor.from)) ? "floor_transcripts" : all.some(({ found }) => usedLocal(found.hearings.from)) ? "hearing_transcripts" : "bills");
-      lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: LOCAL_CHANGES }).text);
+      lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: localChanges(null, picked(false)) }).text);
       if (d.note) lines.push(d.note);
     }
     if (assembly.floor.length || assembly.read_at) lines.push(...assemblySourceLines(assembly.read_at ?? null));
@@ -1467,7 +1491,7 @@ export async function findBillDiscussion(apiKey: ApiKey, printNo: string, sessio
   ];
   let r = await render(steps[0]);
   for (const lim of steps.slice(1)) {
-    if (byteLength(r.content.map((c) => (c.type === "text" ? c.text : "")).join("")) <= ANSWER_BUDGET) break;
+    if (answerBytes(r) <= ANSWER_BUDGET) break;
     r = await render(lim);
   }
   return r;
@@ -1490,14 +1514,75 @@ async function memberBills(apiKey: ApiKey, memberId: number, chamber: "senate" |
     if (local && (local.total > 0 || !apiKey) && (await localHasBills(year))) {
       const items = local.items.map((b) => memberBillRow(b, role, year));
       const payload = { member, session: year, role, items, size: items.length, total: local.total, ...(notes.length ? { betanyc: { note: notes.join(" ") } } : {}) };
-      return answer(payload, await corpusDateFor("bills"), page, localOrderLine("by print number"), hint);
+      return answer(payload, await corpusDateFor("bills"), page, localOrderLine("by print number"), hint, undefined, (n) => (n ? ["fields"] : []));
     }
   } else if (!apiKey) {
     return toolError(`get_member_bills: ${COSPONSOR_NEEDS_KEY}`);
   }
   const live = await liveMemberBills(apiKey, year, memberId, role, resolutions, page.limit, page.offset);
   const payload = { member, session: year, role, items: live.items, size: live.items.length, ...(live.total !== undefined ? { total: live.total } : {}), ...(notes.length ? { betanyc: { note: notes.join(" ") } } : {}) };
-  return answer(payload, "live", page, undefined, hint);
+  return answer(payload, "live", page, undefined, hint, undefined, (n) => (n ? ["fields"] : []));
+}
+
+/** list_bills with a committee (#131): the bills now in it, from the local copy, else the live search. */
+async function committeeBills(apiKey: ApiKey, year: number, house: House, committee: string, page: Page, hint: string | null): Promise<CallToolResult> {
+  const local = await localCommitteeBills(year, house, committee, page.limit, page.offset);
+  if (local && "names" in local) {
+    // The Senate's roster is kept for each session. The Assembly's is not, so an older session's list is only of committees with bills.
+    return toolError(house === "senate"
+      ? `list_bills: no senate committee is named '${committee}' in session ${sessionOf(year)}. The senate's committees: ${local.names.join("; ")}.`
+      : `list_bills: no bill of session ${sessionOf(year)} is in an assembly committee named '${committee}'. The assembly committees this copy knows of in that session: ${local.names.join("; ")}.`);
+  }
+  if (!local && !apiKey) return toolError(`list_bills: the local copy has no bills of session ${sessionOf(year)}, and there is no API key to ask the Senate's API.`);
+  const found = local ?? (await liveCommitteeBills(apiKey, year, house, committee, page.limit, page.offset));
+  if ("names" in found) {
+    return toolError(`list_bills: the Senate's API has no bills in session ${sessionOf(year)} in a ${house} committee named exactly '${committee}'.${found.names.length ? ` Did you mean: ${found.names.join("; ")}?` : " Check the name; list_committees gives them."}`);
+  }
+  const payload = {
+    committee: found.committee, chamber: house, session: sessionOf(year),
+    ...(found.held !== undefined ? { held_for_consideration: found.held, defeated_in_committee: found.defeated } : {}),
+    items: found.items, size: found.items.length, total: found.total,
+    betanyc: { note: committeeBillsNote(sessionOf(year) < currentSessionYear()) },
+  };
+  return answer(payload, local ? await corpusDateFor("bills") : "live", page, localOrderLine("latest move first"), hint, undefined, (n) => (n ? ["committee", "fields"] : ["committee"]));
+}
+
+/** get_member_bills with role "voter" (#127): how a member voted, a senator's from the live API and an
+ * Assemblymember's from BetaNYC's copy of nyassembly.gov. */
+async function memberVotes(apiKey: ApiKey, memberId: number, chamber: "senate" | "assembly", sessionYear: number | undefined, vote: Vote | undefined, resolutions: boolean, page: Page): Promise<CallToolResult> {
+  const year = sessionOf(sessionYear ?? currentSessionYear());
+  const m = await findMember(apiKey, year, chamber, memberId, "get_member_bills");
+  if (!m.ok) return toolError(m.message);
+  const member = memberHead(m.record, year);
+  const hint = sessionYear === undefined ? tryAnotherYear(year, false, "session") : null; // for a senator
+  const head = { member, session: year, role: "voter", ...(vote ? { vote } : {}) };
+  const gone = member.incumbent === false ? ["This member is no longer serving; the votes they cast this session are still listed."] : [];
+  const EACH = "Each bill lists every vote this member cast on it, in committee and on the floor, so one bill can hold two different votes, and bills_by_vote counts it under both.";
+  if (chamber === "senate") {
+    if (!apiKey) return toolError("get_member_bills: a senator's votes come only from the Senate's live API, which needs an API key this server does not have. The local copy holds the votes of a few bills only, so a record made from it would be misleading.");
+    const r = await senateVotes(apiKey, year, memberId, vote, resolutions, page.limit, page.offset);
+    const notes = [...gone, "These are all the bills where a roll call in the Senate's record names this member.", EACH, "AYEWR is an aye with reservations (aye w/r), given in committee.", ...(resolutions ? [] : ["Resolutions are left out; pass include_resolutions true to list them."]), ...r.notes];
+    return answer({ ...head, ...(r.bills_by_vote ? { bills_by_vote: r.bills_by_vote } : {}), items: r.items, size: r.items.length, total: r.total, betanyc: { note: notes.join(" ") } }, "live", page, undefined, hint, undefined, (n) => (n ? ["fields", "votes"] : []));
+  }
+  if (vote === "abstained") return toolError("get_member_bills: nyassembly.gov has no code for abstaining. For an Assemblymember, ask for aye, nay, excused or absent, or leave vote out.");
+  const r = await assemblyVotesOf(year, memberId, vote, page.limit, page.offset);
+  if (!r) return toolError(`get_member_bills: this server's local copy has no Assembly votes for session ${year}. They are read from nyassembly.gov into the local copy, for the 2025 session on; the Senate's API has none.`);
+  const { floor, committee } = r.coverage;
+  const notes = [
+    `NOT COMPLETE: BetaNYC has the roll call of ${floor.with_votes} of the ${floor.bills} bills with an Assembly floor result this session, and of ${committee.with_votes} of the ${committee.bills} with an Assembly committee result.`,
+    ...gone,
+    ...(r.by_initial.length ? [`Votes nyassembly.gov prints as ${r.by_initial.join(" or ")} are counted as this member's: no one else in the Assembly this session has that surname and could have those initials.`] : []),
+    ...(r.not_matched.length ? [`not_matched: votes nyassembly.gov prints under a name BetaNYC could not match to one member${r.speaker ? " (it prints the Speaker's floor votes as Mr. Speaker)" : r.speaker === null && r.not_matched.some((n) => /speaker/i.test(n.name)) ? " (it prints the Speaker's floor votes as Mr. Speaker, and BetaNYC has not confirmed who was Speaker this session)" : ""}. Some may be this member's. They are not counted here.`] : []),
+    EACH, "ER is a floor code nyassembly.gov does not explain, so it is not counted as an excused or absent vote.",
+  ];
+  const p = provenance({
+    ...ASSEMBLY_SITE_SOURCE, kind: "snapshot", asOf: r.read.to,
+    changedByBetanyc: { kind: "modified-by-betanyc", detail: "BetaNYC read each roll call on the bills' nyassembly.gov pages, matched the names to members, and picked out this member's votes" },
+  });
+  const bills = await corpusDateFor("bills");
+  const titles = `Titles and status: ${provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: bills.asOf, changedByBetanyc: localChanges(null) }).text}`;
+  const payload = { ...head, coverage: r.coverage, ...(r.not_matched.length ? { not_matched: r.not_matched } : {}), ...(r.bills_by_vote ? { bills_by_vote: r.bills_by_vote } : {}), items: r.items, size: r.items.length, total: r.total, betanyc: { note: notes.join(" ") } };
+  return respond(payload, { local: true, footer: () => [p.text, titles, ASSEMBLY_SITE_CAVEAT] }, page, "Order: newest vote first, BetaNYC's order.", r.not_matched.length ? "This does not mean the member did not vote: see coverage and not_matched." : "This does not mean the member did not vote: see coverage.");
 }
 
 /** get_member_profile (#125): the member, seats, committees, bill counts and links, each part
@@ -1535,6 +1620,7 @@ async function memberProfile(apiKey: ApiKey, memberId: number, chamber: "senate"
   let committees: unknown;
   let links: Record<string, unknown> = {
     bills: { tool: "get_member_bills", arguments: { member_id: memberId, chamber, session_year: year } },
+    votes: { tool: "get_member_bills", arguments: { member_id: memberId, chamber, session_year: year, role: "voter" } },
     member_record: { tool: "get_member", arguments: { member_id: memberId, chamber, session_year: year } },
   };
   let siteAsOf: string | null = null;
@@ -1561,16 +1647,16 @@ async function memberProfile(apiKey: ApiKey, memberId: number, chamber: "senate"
     ...(notes.length ? { betanyc: { note: notes.join(" ") } } : {}),
   };
   const lines: string[] = [];
-  if (live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: LIVE_CHANGES }).text);
+  if (live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: liveChanges(null, ["profile"]) }).text);
   if (local) {
     const d = await corpusDateFor("members");
-    lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: LOCAL_CHANGES }).text);
+    lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: localChanges(null, ["profile"]) }).text);
   }
   if (chamber === "assembly" && (committees as { value: unknown }).value) {
     lines.push(provenance({ ...ASSEMBLY_SITE_SOURCE, kind: "snapshot", asOf: siteAsOf ?? undefined, changedByBetanyc: ASSEMBLY_SITE_CHANGES }).text);
   }
   lines.push(CAVEAT);
-  return { content: [{ type: "text", text: `${JSON.stringify(payload, null, 2)}${FOOTER_SEP}${lines.join("\n")}` }] };
+  return dataAnswer(JSON.stringify(payload, null, 2), lines.join("\n"));
 }
 
 /** search_remarks (#126): the member checked, then their own turns in the transcripts, as
@@ -1598,17 +1684,19 @@ async function searchRemarks(apiKey: ApiKey, memberId: number, chamber: "senate"
     ].join(" ") },
   };
   const lines: string[] = [];
-  if (found.live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: LIVE_CHANGES }).text);
+  // Said of the source the passages shown came from, not of both.
+  const picked = (live: boolean): Did[] => (items.some((i) => i.kind !== "assembly_floor" && found.fromLive.has(i) === live) ? ["passages"] : []);
+  if (found.live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: liveChanges(null, picked(true)) }).text);
   if (found.local || m.from === "local") {
     const d = await corpusDateFor("floor_transcripts");
-    lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: LOCAL_CHANGES }).text);
+    lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: localChanges(null, picked(false)) }).text);
   }
   if (found.assemblyCopy) lines.push(...assemblySourceLines((await localAssemblyTranscriptStatus())?.lastRead ?? null).slice(0, 2));
   lines.push("Transcripts can be corrected later; check a passage against the whole transcript before quoting it.");
   lines.push(CAVEAT);
   // Matching transcripts left unread: a short list is all in the ones read, never all there are (bench loop 3).
   const paging = pagingLine(payload, page, !found.live)?.replace(/: all (there are|the local copy has)\.$/, found.more ? ": all in the transcripts read; other matching transcripts were not read (see the note)." : "$&");
-  return { content: [{ type: "text", text: `${JSON.stringify(payload, null, 2)}${FOOTER_SEP}${[paging, ...lines].filter(Boolean).join("\n")}` }] };
+  return dataAnswer(JSON.stringify(payload, null, 2), [paging, ...lines].filter(Boolean).join("\n"));
 }
 
 const LOCAL_TYPE_LABEL: Record<LocalType, string> = {
@@ -1619,7 +1707,7 @@ const LOCAL_TYPE_LABEL: Record<LocalType, string> = {
  * link in the answer has its source named. */
 async function videoAnswer(
   payload: { events: VideoEvent[]; notes: string[] } & Record<string, unknown>,
-  src: { live: boolean; localCopy: boolean; localTypes?: LocalType[]; assemblySite: string | null; assemblyTranscripts?: string | null; youtube: boolean; assemblyIndex?: boolean },
+  src: { live: boolean; localCopy: boolean; localTypes?: LocalType[]; assemblySite: string | null; assemblyTranscripts?: string | null; youtube: boolean; assemblyIndex?: boolean; machineTimes?: boolean },
   machine: MachineItem[] = [],
   machineMore = 0,
   opts: { kind: "bill" | "date"; possible?: MachineItem[]; possibleMore?: number; captions?: CaptionList } = { kind: "bill" }
@@ -1629,13 +1717,13 @@ async function videoAnswer(
   const possible = opts.possible ?? [];
   const possibleMore = opts.possibleMore ?? 0;
   const lines: string[] = [];
-  if (src.live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: LIVE_CHANGES }).text);
+  if (src.live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: liveChanges(null, ["events"]) }).text);
   // Each kind of local evidence with its own copy's date: a hearing copy from February is never
   // shown as current through the floor copy's later date (#177 review, round 2).
   const localTypes = src.localTypes ?? (src.localCopy ? ["floor_transcripts" as const] : []);
   for (const t of localTypes) {
     const d = await corpusDateFor(t);
-    lines.push(`Local copy of ${LOCAL_TYPE_LABEL[t]}: ${provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: LOCAL_CHANGES }).text}`);
+    lines.push(`Local copy of ${LOCAL_TYPE_LABEL[t]}: ${provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: localChanges(null, ["events"]) }).text}`);
   }
   // A joint hearing comes only from the copy of nyassembly.gov, with or without a link.
   const usesSite = payload.events.some((e) => e.chamber === "joint" || (e.chamber === "assembly" && e.record.some((r) => r.url?.includes("nyassembly.gov")))) ||
@@ -1648,14 +1736,14 @@ async function videoAnswer(
   }
   if (src.youtube) lines.push(YOUTUBE_SOURCE_LINE);
   // Machine transcripts (#199): their own field and their own source line, never inside the events.
-  if (machine.length || possible.length) lines.push(machineSourceLine(await machineImportedAt()));
+  if (machine.length || possible.length || src.machineTimes) lines.push(machineSourceLine(await machineImportedAt()));
   // The Assembly's captions and video index (#183): published by the Assembly, never called machine transcripts.
   if (captions || src.assemblyIndex) lines.push(captionsSourceLine(await captionsImportedAt()));
   if (lines.length === 0) lines.push("Sources: none of this server's sources had anything for this question.");
   if (!machine.length && !possible.length && !captions) {
     lines.push(CAVEAT);
     const body = { ...payload, betanyc: { video: VIDEO_RULES_NOTE } };
-    return { content: [{ type: "text", text: `${JSON.stringify(body, null, 2)}${FOOTER_SEP}${lines.join("\n")}` }] };
+    return dataAnswer(JSON.stringify(body, null, 2), lines.join("\n"));
   }
   // An absence sentence never sits beside machine-transcript matches (#177 review, round 2).
   const notes = payload.notes.map((n) => (machine.length || possible.length ? machineAwareNote(n, machine.length > 0) : captionAwareNote(n)));
@@ -1667,7 +1755,7 @@ async function videoAnswer(
   // The count lines are in the footer, which the size backstop (capAnswer) never cuts, so a cut
   // body still says how many recordings there are (#177 review, round 3).
   let caps = captions;
-  const build = (items: MachineItem[], more: number, maybe: MachineItem[], maybeMore: number): string => {
+  const build = (items: MachineItem[], more: number, maybe: MachineItem[], maybeMore: number): CallToolResult => {
     const counts = [
       ...(caps ? [captionsCountLine(caps, kind)] : []),
       ...(items.length + more > 0 ? [machineCountLine(items.length, more, kind)] : []),
@@ -1685,27 +1773,27 @@ async function videoAnswer(
         ...(caps ? { assembly_captions: captionsNote(caps) } : {}),
       },
     };
-    return `${JSON.stringify(body, null, 2)}${FOOTER_SEP}${foot.join("\n")}`;
+    return dataAnswer(JSON.stringify(body, null, 2), foot.join("\n"));
   };
-  let text = build(machine, machineMore, possible, possibleMore);
+  let r = build(machine, machineMore, possible, possibleMore);
   // The captions give way first, one step at a time, so what the answer held before them stays whole.
   for (const [videos, per, chars, bills] of [[8, 1, 300, 40], [8, 1, 160, 20], [5, 1, 120, 10], [3, 1, 120, 10], [1, 1, 120, 5]] as const) {
-    if (!captions || byteLength(text) <= ANSWER_BUDGET) break;
+    if (!captions || answerBytes(r) <= ANSWER_BUDGET) break;
     caps = shrinkCaptions(captions, videos, per, chars, bills);
-    text = build(machine, machineMore, possible, possibleMore);
+    r = build(machine, machineMore, possible, possibleMore);
   }
   for (const [chars, per] of [[400, 3], [400, 1], [200, 1], [100, 1]] as const) {
-    if (byteLength(text) <= ANSWER_BUDGET) break;
-    text = build(shrink(machine, chars, per), machineMore, shrink(possible, chars, per), possibleMore);
+    if (answerBytes(r) <= ANSWER_BUDGET) break;
+    r = build(shrink(machine, chars, per), machineMore, shrink(possible, chars, per), possibleMore);
   }
   // Possible matches go first, then confirmed recordings past the first (counted as "more").
-  for (let k = possible.length - 1; k >= 0 && byteLength(text) > ANSWER_BUDGET; k--) {
-    text = build(shrink(machine, 100, 1), machineMore, shrink(possible.slice(0, k), 100, 1), possibleMore + possible.length - k);
+  for (let k = possible.length - 1; k >= 0 && answerBytes(r) > ANSWER_BUDGET; k--) {
+    r = build(shrink(machine, 100, 1), machineMore, shrink(possible.slice(0, k), 100, 1), possibleMore + possible.length - k);
   }
-  for (let k = machine.length - 1; k >= 1 && byteLength(text) > ANSWER_BUDGET; k--) {
-    text = build(shrink(machine.slice(0, k), 100, 1), machineMore + machine.length - k, [], possibleMore + possible.length);
+  for (let k = machine.length - 1; k >= 1 && answerBytes(r) > ANSWER_BUDGET; k--) {
+    r = build(shrink(machine.slice(0, k), 100, 1), machineMore + machine.length - k, [], possibleMore + possible.length);
   }
-  return { content: [{ type: "text", text }] };
+  return r;
 }
 
 /** An event never says its Senate video is not linked beside a machine transcript that links it
@@ -1713,8 +1801,7 @@ async function videoAnswer(
 export function withMachineVideo(e: VideoEvent, items: MachineItem[]): VideoEvent {
   if (!e.where_video_lives?.includes(SENATE_VIDEO_WHERE)) return e;
   // A day has many committee meetings: only a recording whose title names this committee is this one's.
-  const plain = (s: string) => ` ${s.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim()} `;
-  const sameCommittee = (title: string) => e.kind !== "committee_meeting" || (!!e.committee && plain(title).includes(` on${plain(e.committee)}`));
+  const sameCommittee = (title: string) => e.kind !== "committee_meeting" || (!!e.committee && titleNames(title, e.committee));
   const here = items.some((i) => i.sitting.event_date === e.date && FINDER_KIND[i.sitting.kind] === e.kind && i.sitting.chambers.includes("senate") && sameCommittee(i.recording.title));
   if (!here) return e;
   return {
@@ -1800,7 +1887,9 @@ export function errorResult(name: string, err: unknown, apiKey: ApiKey): CallToo
     return toolError(err.message, { secrets });
   }
   if (err instanceof z.ZodError) {
-    const issues = err.issues.map((i) => `${i.path.join(".") || "arguments"}: ${i.message}`).join("; ");
+    // The first thing wrong with each parameter: one bad value can break two rules that say the same.
+    const where = (i: z.core.$ZodIssue) => i.path.join(".") || "arguments";
+    const issues = err.issues.filter((i, n, all) => all.findIndex((o) => where(o) === where(i)) === n).map((i) => `${where(i)}: ${i.message}`).join("; ");
     return toolError(`Invalid arguments for ${name}: ${issues}. Fix them and call ${name} again.`, { secrets });
   }
   if (err instanceof ApiFailureError) {

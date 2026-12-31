@@ -29,7 +29,9 @@ while true; do
   rsync -a --include="*.named.thr0.6.json" --include="*.failed" --exclude="*" \
     "${MAIN}:${MAIN_DIARIZE_HOME}/out/" out/
   .venv/bin/python run_all.py
-  last=$(tail -2 run_all.log)   # run_all.py ends with its "unresolved:" line, after "all done"
+  # run_all.py ends with its "unresolved:" line, after "all done" (or, with failed videos to try again,
+  # "queue empty; ...": then this loop goes round once more)
+  last=$(tail -2 run_all.log)
   [[ $last == *"stopped (STOP file)"* ]] && { echo "$(date "+%F %T") helper loop stopped" >> run_all.log; break; }
   if [[ $last == *"all done"* ]]; then
     finished=1

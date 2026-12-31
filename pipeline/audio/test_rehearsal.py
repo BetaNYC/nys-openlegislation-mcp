@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rehearse
 
 
+@unittest.skipUnless(rehearse.SANDBOXED, rehearse.NO_SANDBOX)
 class Rehearsal(unittest.TestCase):
     def test_every_scenario_passes(self):
         self.assertEqual(rehearse.main([]), 0)

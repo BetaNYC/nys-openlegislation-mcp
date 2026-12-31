@@ -133,6 +133,7 @@ class MissingNode(unittest.TestCase):
         self.assertTrue(any("better-sqlite3" in n for n in failed), r.rows)
 
 
+@unittest.skipUnless(rr.SANDBOXED, rr.NO_SANDBOX)
 class Rehearsal(unittest.TestCase):
     def test_every_rollover_check_passes(self):
         self.assertEqual(rr.main(["--python-only"]), 0)

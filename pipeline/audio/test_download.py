@@ -3,13 +3,16 @@ against the scratch stubs. Run: python3 pipeline/audio/test_download.py
 Pinning tests ported from the 2026-12-22 review: transient_retry, missing_directory, prior_queue."""
 import json
 import os
+import signal
 import subprocess
 import sys
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from testkit import Scratch
+import download
 import youtube_lock
 
 
@@ -137,6 +140,7 @@ class Downloader(unittest.TestCase):
         d = self.queue(2027, "webm1")
         open(os.path.join(d, "done.txt"), "w").write("youtube webm1\n")
         open(os.path.join(d, "webm1.webm"), "wb").write(b"x")
+        open(os.path.join(d, "webm1.info.json"), "w").write('{"id": "webm1"}')
         r = self.dl()
         self.assertEqual(r.returncode, 0, r.stdout)        # a .webm is usable audio
         os.rename(os.path.join(d, "webm1.webm"), os.path.join(self.s.root, "moved.webm"))
@@ -296,6 +300,161 @@ class Downloader(unittest.TestCase):
         self.queue(2027, "m1")
         self.dl()
         self.assertIn("--no-mtime", self.s.calls("yt-dlp")[0]["argv"])
+
+    # --- #247: a night that is not finished never says so --------------------------------------------
+    def in_process(self, during=None, **kw):
+        """download_all here, with a downloader that always works and calls during(id) while it "runs"."""
+        def runner(cmd, cwd, **_):
+            vid = download.vid_of(cmd[-1])
+            for name, text in ((f"{vid}.m4a", "x"), (f"{vid}.info.json", '{"id": "x"}')):
+                with open(os.path.join(cwd, name), "w") as f:
+                    f.write(text)
+            with open(os.path.join(cwd, "done.txt"), "a") as f:
+                f.write(f"youtube {vid}\n")
+            if during:
+                during(vid)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        with self.s.guard():
+            return download.download_all(self.s.audio, [], pace=0, min_free_gb=0, runner=runner, **kw)
+
+    def test_a_list_lost_while_downloading_is_not_finished(self):
+        # the last look read a list gone missing, empty or unreadable as an empty queue: exit 0, "list
+        # finished", and the old unresolved report wiped
+        d = self.queue(2027, "a1")
+        urls = os.path.join(d, "urls.txt")
+
+        def missing(_):
+            os.rename(urls, urls + ".gone")
+
+        def empty(_):
+            open(urls, "w").close()
+
+        def unreadable(_):
+            with open(urls, "wb") as f:
+                f.write(b"\xff\xfe\x00")
+        for lose in (missing, empty, unreadable):
+            with self.subTest(lose.__name__):
+                with open(urls, "w") as f:
+                    f.write("https://www.youtube.com/watch?v=a1\n")
+                open(os.path.join(d, "done.txt"), "w").close()
+                with open(os.path.join(d, "unresolved.txt"), "w") as f:
+                    f.write("old1\t5 tries\n")
+                self.assertEqual(self.in_process(lose), download.FAILED)
+                self.assertEqual(open(os.path.join(d, "unresolved.txt")).read(), "old1\t5 tries\n")
+                self.assertFalse(os.path.exists(os.path.join(d, "retry.log")))
+
+    def test_a_past_list_lost_while_downloading_is_not_an_archive_year(self):
+        # review round 1: with done.txt there, the past year then looked like one that never had a list
+        d = self.queue(2026, "p1")
+        urls = os.path.join(d, "urls.txt")
+        self.assertEqual(self.in_process(lambda _: os.rename(urls, urls + ".gone")), download.FAILED)
+        self.assertFalse(os.path.exists(os.path.join(d, "retry.log")))
+
+    def test_a_year_folder_lost_while_downloading_is_a_failure(self):
+        # review round 2: the last look listed the folders again, so the lost year was in no report
+        self.queue(2027, "a1")
+        old = self.queue(2026, "b1")
+        self.assertEqual(self.in_process(lambda vid: vid == "a1" and os.rename(old, os.path.join(self.s.root, "gone"))),
+                         download.FAILED)
+
+    def test_a_video_added_while_downloading_is_pending(self):
+        # item 13: to this year's list, to an older one, and to a year that did not exist at the start
+        for n, year in enumerate((2027, 2026, 2028)):
+            with self.subTest(year=year):
+                self.queue(2027, f"a{n}")
+                self.assertEqual(self.in_process(lambda _: self.queue(year, f"late{n}")), download.PENDING)
+                self.assertEqual(self.in_process(), download.OK)
+
+    def test_an_unreadable_past_list_is_not_an_archive_year(self):
+        # item 11: only a list that is not there makes a past year an archive
+        d = self.s.year_dir(2025)
+        open(os.path.join(d, "done.txt"), "w").write("youtube a1\n")
+        os.mkdir(os.path.join(d, "urls.txt"))              # there, and no one can read it as a list
+        r = self.dl()
+        self.assertEqual(r.returncode, download.FAILED, r.stdout + r.stderr)
+        self.assertNotIn("archive year", r.stdout)
+
+    def test_a_stop_still_reports_the_stuck_video(self):
+        # item 12: the video before the bot check (or the full disk) ran out of tries, and nothing said so
+        d = self.queue(2027, "stuck1", "next1")
+        old = self.queue(2026, "old1")
+        open(os.path.join(old, "done.txt"), "w").write("youtube old1\n")      # and no audio
+        self.s.scenario(download={"stuck1": "timeout", "next1": "bot"})
+        self.assertEqual(self.dl(MAX_ATTEMPTS="1").returncode, download.BOT)
+        self.assertIn("stuck1\t1 tries", open(os.path.join(d, "unresolved.txt")).read())
+        self.assertIn("old1\t", open(os.path.join(old, "unresolved.txt")).read())
+        os.replace(os.path.join(d, "unresolved.txt"), os.path.join(self.s.root, "moved.txt"))
+        r = self.dl(MIN_FREE_GB="1000000000", MAX_ATTEMPTS="1", YOUTUBE_COOLDOWN=os.path.join(self.s.root, "cd2"))
+        self.assertEqual(r.returncode, download.LOW_DISK)
+        self.assertIn("stuck1\t1 tries", open(os.path.join(d, "unresolved.txt")).read())
+
+    def test_archived_without_info_json_is_unresolved(self):
+        # the batch finds videos by their .info.json: without one it never saw this video, and both
+        # programs exited 0
+        d = self.queue(2027, "a1")
+        self.assertEqual(self.in_process(), download.OK)
+        for content in (None, "", '{"id": ', "[1]", "{}"):
+            with self.subTest(content=content):
+                info = os.path.join(d, "a1.info.json")
+                os.replace(info, info + ".moved") if content is None else open(info, "w").write(content)
+                self.assertEqual(self.in_process(), download.PENDING)
+                self.assertIn("a1\ton done.txt but no .info.json", open(os.path.join(d, "unresolved.txt")).read())
+
+    def test_a_crash_is_not_called_pending(self):
+        d = self.queue(2027, "a1")
+        os.mkdir(os.path.join(d, "done.txt"))              # reading it raises
+        r = self.dl()
+        self.assertEqual(r.returncode, download.FAILED, r.stdout + r.stderr)
+        self.assertIn("Traceback", r.stderr)
+
+    # item 6: the lock and the download live and die together
+    def slow_download(self):
+        """download.py on a download that never ends (and starts a helper of its own). Returns it, and
+        the two process ids under it, once both run."""
+        self.queue(2027, "slow1")
+        pids, slow = os.path.join(self.s.root, "pids"), os.path.join(self.s.bin, "slow-dl")
+        with open(slow, "w") as f:
+            f.write(f'#!/bin/sh\nsleep 60 &\necho $$ $! > "{pids}.tmp"\nmv "{pids}.tmp" "{pids}"\nwait\n')
+        os.chmod(slow, 0o755)
+        p = subprocess.Popen(self.s.sandboxed([sys.executable, "-B", os.path.join(HERE, "download.py")]),
+                             env=self.s.env(YTDLP=slow), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.assertTrue(self.until(lambda: os.path.exists(pids)))
+        kids = [int(x) for x in open(pids).read().split()]
+        self.addCleanup(lambda: [self.kill(k) for k in kids])
+        return p, kids, self.s.env()["YOUTUBE_LOCK"]
+
+    @staticmethod
+    def kill(pid, sig=signal.SIGKILL):
+        """True if the process was there to signal."""
+        try:
+            os.kill(pid, sig)
+            return True
+        except ProcessLookupError:
+            return False
+
+    @staticmethod
+    def until(cond, seconds=20):
+        end = time.time() + seconds
+        while not cond() and time.time() < end:
+            time.sleep(0.05)
+        return cond()
+
+    def test_killed_outright_the_lock_stays_with_the_download(self):
+        p, kids, lock = self.slow_download()
+        p.kill()
+        p.wait()
+        self.assertTrue(self.kill(kids[0], 0), "the download should still run in this test")
+        self.assertTrue(youtube_lock.is_held(lock), "a second downloader could start next to it")
+        for k in kids:
+            self.kill(k)
+        self.assertTrue(self.until(lambda: not youtube_lock.is_held(lock)))
+
+    def test_stopped_the_whole_download_stops(self):
+        p, kids, lock = self.slow_download()
+        p.terminate()
+        self.assertEqual(p.wait(20), 130)
+        self.assertTrue(self.until(lambda: not any(self.kill(k, 0) for k in kids)), "a download went on")
+        self.assertTrue(self.until(lambda: not youtube_lock.is_held(lock)))
 
 
 if __name__ == "__main__":

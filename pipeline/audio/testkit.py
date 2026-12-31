@@ -22,7 +22,7 @@ Guards:
     macOS sandbox: it cannot write outside the scratch folder or open any network connection,
     whatever it is configured to do. The audit-hook guard covers only this Python process, so
     every test that runs a real wrapper runs it sandboxed. Where sandbox-exec is missing (not
-    macOS) the command runs as is and SANDBOXED is False.
+    macOS) SANDBOXED is False and sandboxed() skips the test: a wrapper never runs without it.
 
 Stubs (one program, many names) read scenario.json:
   yt-dlp  --flat-playlist: prints scenario["listing"] rows (id, title), honoring
@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
+import fcntl
 import io
 import json
 import os
@@ -46,6 +47,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import unittest
 import wave
 
 sys.dont_write_bytecode = True   # importing under the guard must not write __pycache__ files
@@ -58,6 +60,9 @@ SECRET_WORDS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "COOKIE", "AUTH", "CREDENT
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 SANDBOXED = os.path.exists(SANDBOX_EXEC)
+
+
+NO_SANDBOX = "needs the macOS sandbox (sandbox-exec): the real scripts never run without it"
 
 
 class PathEscape(AssertionError):
@@ -79,19 +84,40 @@ def tiny_audio(seconds: float = 0.2) -> bytes:
     return buf.getvalue()
 
 
+def npy(rows: int = 1, dims: int = 2) -> bytes:
+    """A whole NumPy file of float32 zeros, as np.save writes it (these tests run without NumPy)."""
+    head = f"{{'descr': '<f4', 'fortran_order': False, 'shape': ({rows}, {dims}), }}"
+    head += " " * (-(len(head) + 11) % 64) + "\n"
+    return b"\x93NUMPY\x01\x00" + len(head).to_bytes(2, "little") + head.encode() + bytes(4 * rows * dims)
+
+
 # --- the audit-hook guard ------------------------------------------------------------------------
 _ACTIVE: list[str] = []          # scratch roots currently guarded (a stack)
 _HOOKED = False
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
 
 
-def _inside(path, root) -> bool:
+def _fd_path(fd: int) -> str:
+    if sys.platform == "darwin":
+        return os.fsdecode(fcntl.fcntl(fd, fcntl.F_GETPATH, bytes(1024)).rstrip(b"\0"))
+    return os.readlink(f"/proc/self/fd/{fd}")
+
+
+def _inside(path, root, dir_fd=-1) -> bool:
+    """dir_fd: the open folder a relative path starts from (-1 or None: the working folder)."""
     if isinstance(path, int):
         return True              # an already-open descriptor
-    if isinstance(path, bytes):
-        path = os.fsdecode(path)
-    p = os.path.realpath(os.path.join(os.getcwd(), os.fspath(path)))
+    path = os.fsdecode(path)
+    base = os.getcwd() if os.path.isabs(path) or dir_fd in (-1, None) else _fd_path(dir_fd)
+    p = os.path.realpath(os.path.join(base, path))
     return p == root or p.startswith(root + os.sep) or p == os.devnull
+
+
+# Calls that change the file system -> (where a path is in the call's arguments, where its folder is).
+# A link is checked at both ends: a link made outside is a write there, and one to outside opens a way out.
+_CHANGES = {"os.mkdir": [(0, 2)], "os.remove": [(0, 1)], "os.rmdir": [(0, 1)], "os.chmod": [(0, 2)],
+            "os.truncate": [(0, None)], "os.utime": [(0, 3)], "shutil.rmtree": [(0, 1)],
+            "os.symlink": [(0, 2), (1, 2)], "os.link": [(0, 2), (1, 3)], "os.rename": [(0, 2), (1, 3)]}
 
 
 def _hook(event, args):
@@ -104,15 +130,13 @@ def _hook(event, args):
                   (isinstance(flags, int) and flags & _WRITE_FLAGS)
         if writing and path is not None and not _inside(path, root):
             raise PathEscape(f"write outside scratch: {path}")
-    elif event in ("os.mkdir", "os.remove", "os.rmdir", "os.symlink", "os.chmod", "os.truncate",
-                   "os.utime", "shutil.rmtree", "os.link"):
-        path = args[0]
-        if path is not None and not _inside(path, root):
-            raise PathEscape(f"{event} outside scratch: {path}")
-    elif event == "os.rename":
-        for path in args[:2]:
-            if not _inside(path, root):
-                raise PathEscape(f"rename outside scratch: {path}")
+    elif event in _CHANGES:
+        if event == "os.symlink":            # a relative target starts from the link's own folder
+            src, dst = map(os.fsdecode, args[:2])
+            args = (os.path.join(os.path.dirname(dst), src), *args[1:])
+        for i, fd in _CHANGES[event]:
+            if not _inside(args[i], root, args[fd] if fd is not None and fd < len(args) else -1):
+                raise PathEscape(f"{event} outside scratch: {args[i]}")
     elif event in ("socket.connect", "socket.getaddrinfo", "socket.sendto"):
         raise NetworkBlocked(f"network use in a test: {event} {args[1] if len(args) > 1 else ''}")
     elif event == "subprocess.Popen":
@@ -120,6 +144,16 @@ def _hook(event, args):
         first = os.fsdecode(exe if exe else (argv[0] if isinstance(argv, (list, tuple)) else str(argv).split()[0]))
         if os.path.basename(first) in NETWORK_TOOLS and not _inside(shutil.which(first) or first, root):
             raise PathEscape(f"network tool outside scratch: {first}")
+
+
+def sandbox(cmd: list, root: str) -> list:
+    """cmd, run so that it cannot write outside root or use the network; no sandbox here: skips the test."""
+    if not SANDBOXED:
+        raise unittest.SkipTest(NO_SANDBOX)
+    profile = ('(version 1)(allow default)(deny network-outbound)(deny network-bind)'
+               f'(deny file-write* (require-not (require-any (subpath "{os.path.realpath(root)}") (literal "/dev/null")'
+               ' (literal "/dev/tty") (literal "/dev/dtracehelper") (regex #"^/dev/fd/"))))')
+    return [SANDBOX_EXEC, "-p", profile, *cmd]
 
 
 # --- the scratch folder --------------------------------------------------------------------------
@@ -168,14 +202,9 @@ class Scratch:
             os.environ.clear()
             os.environ.update(old_env)
 
-    def sandbox_profile(self) -> str:
-        return ('(version 1)(allow default)(deny network-outbound)(deny network-bind)'
-                f'(deny file-write* (require-not (require-any (subpath "{self.root}") (literal "/dev/null")'
-                ' (literal "/dev/tty") (literal "/dev/dtracehelper") (regex #"^/dev/fd/"))))')
-
     def sandboxed(self, cmd: list) -> list:
         """cmd, run so that it cannot write outside the scratch folder or use the network."""
-        return [SANDBOX_EXEC, "-p", self.sandbox_profile(), *cmd] if SANDBOXED else list(cmd)
+        return sandbox(cmd, self.root)
 
     def inside(self, path) -> bool:
         return _inside(path, self.root)

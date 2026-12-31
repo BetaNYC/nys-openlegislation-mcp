@@ -4,17 +4,21 @@ Why: each machine used to know only its own out/ folder. On 2026-12-21 one machi
 about 61 videos the other had already finished. Now both share a folder (SHARED, on the NAS):
 
   <SHARED>/done/<id>     a video that is finished, on any machine (an empty file)
-  <SHARED>/claims/<id>/<machine>   a video some machine is working on now. The folder is made with
-                         mkdir, which is atomic, so two machines can never both claim the same
-                         video; the file inside says whose claim it is, so a machine that restarts
-                         can pick its own video back up.
+  <SHARED>/claims/<id>/own.<n>   a video some machine is working on now. The file with the highest
+                         number names that machine. Only one machine can create a given number, so two
+                         can never both claim the same video, and one that restarts can pick its own
+                         video back up (which renews it). Every machine must run this same version:
+                         stop every worker, then update them all together.
+                         Not solved: a machine that stalls on one video for over CLAIM_HOURS and then
+                         wakes up can still deliver it after another machine took it over. That must be
+                         solved before a second machine is used.
 
 SHARED is "host:/path" (reached over ssh) or a plain local path. Each machine keeps a copy of the
 done list in out/done/ and swaps it with the shared one (new entries only, both ways), so a
 machine that cannot reach the share still knows everything it knew before, and keeps working.
 
 A claim older than CLAIM_HOURS is treated as abandoned (a machine that crashed or was turned off)
-and can be taken over. Nothing here deletes anything.
+and can be taken over; the old owner then no longer has it. Nothing here deletes anything.
 """
 from __future__ import annotations
 
@@ -33,6 +37,7 @@ class Shared:
         self.done_dir = done_dir
         self.log = log
         self.reachable = True
+        self.unnamed = set()      # ids whose newest claim file, not yet old, names no machine
         os.makedirs(done_dir, exist_ok=True)
         if ":" in self.shared and not self.shared.startswith("/"):
             self.host, self.path = self.shared.split(":", 1)
@@ -89,22 +94,33 @@ class Shared:
             self._sh(f'cd {p}/done && while IFS= read -r f; do : > "./$f"; done', "\n".join(new) + "\n")
 
     # --- claims -----------------------------------------------------------------------------
-    def claim(self, vid: str) -> bool:
-        """True if this machine may work on vid now. Unreachable share: True (work goes on)."""
+    def claim(self, vid: str, repair: bool = False) -> bool:
+        """True if this machine may work on vid now. Unreachable share: True (work goes on).
+        repair: vid is marked done but its outputs are not whole, so the done mark does not refuse it."""
         if not self.shared:
             return True
-        p, q = shlex.quote(self.path), shlex.quote(vid)
-        mine = shlex.quote(f"{vid}/{self.me}")
-        stale = shlex.quote("./" + vid)   # "./" so an id starting with "-" is never read as an option
+        # claims/<id>/own.1, own.2, ... each name a machine; the highest one is the owner. Taking a claim
+        # (new, renewed or over 24 h old) means creating the next number, with the shell's exclusive create
+        # (set -C). The files are never changed or removed, so whatever a machine saw stays true, and of
+        # all that saw the same owner only one can make the next number, however long any of them paused.
+        # What an older version left has no number: its own single file is taken back up, else it counts
+        # as someone's claim until the folder is over 24 h old.
+        d, me = shlex.quote("./" + vid), shlex.quote(self.me)   # "./": an id can start with "-"
+        done = "" if repair else f"if [ -e ../done/{shlex.quote(vid)} ]; then echo done; exit; fi; "
         out = self._sh(
-            f"cd {p}/claims && if [ -e {p}/done/{q} ]; then echo done; "
-            f"elif mkdir -- {q} 2>/dev/null; then touch -- {mine}; echo new; "
-            f"elif [ -e {mine} ]; then echo mine; "
-            f"elif [ -n \"$(find {stale} -maxdepth 0 -mmin +{CLAIM_HOURS * 60})\" ]; then touch -- {q} {mine}; echo stale; "
-            f"else echo busy; fi")
+            f"cd {shlex.quote(self.path)}/claims || exit 1; {done}mkdir -p {d} || exit 1; "
+            f"all=$(ls {d}); n=$(printf '%s\\n' \"$all\" | sed -n 's/^own\\.//p' | sort -n | tail -n 1); "
+            f"if [ -n \"$n\" ]; then seen={d}/own.$n; who=$(cat \"$seen\"); else seen={d}; who=$all; fi; "
+            f"if [ -z \"$all\" ]; then how=new; elif [ \"$who\" = {me} ]; then how=mine; "
+            f"elif [ -n \"$(find \"$seen\" -maxdepth 0 -mmin +{CLAIM_HOURS * 60})\" ]; then how=stale; "
+            f"elif [ -n \"$n\" ] && [ -z \"$who\" ]; then echo unnamed; exit; else echo busy; exit; fi; "
+            f"next={d}/own.$((${{n:-0}} + 1)); "
+            f"if (set -C; printf '%s\\n' {me} > \"$next\") 2>/dev/null; then echo $how; "
+            f"elif [ -e \"$next\" ]; then echo busy; else exit 1; fi")
         if out is None:
             return True
         out = out.strip()
+        (self.unnamed.add if out == "unnamed" else self.unnamed.discard)(vid)
         if out == "done":
             self.mark_done(vid)
         if out == "stale":

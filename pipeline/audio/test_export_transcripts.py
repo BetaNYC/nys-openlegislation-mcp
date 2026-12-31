@@ -6,6 +6,7 @@ The source data here is pipeline-shaped (out/<id>.meta.json, .asr.json, .named.t
 reproduce lane G's fixtures in test/fixtures/machine-transcripts/, so the Python export can be
 compared with them and imported by the Node importer (cross-language test: missing node or
 better-sqlite3 FAILS; ALLOW_MISSING_TOOLS=1 makes it a skip on a laptop without npm ci)."""
+import glob
 import json
 import os
 import re
@@ -19,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import testkit  # noqa: E402,F401  (no bytecode writes)
-from testkit import Scratch  # noqa: E402
+from testkit import Scratch, npy  # noqa: E402
 import export_transcripts as ex  # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "test", "fixtures", "machine-transcripts")
@@ -80,7 +81,7 @@ class Source:
         write(o(".asr.json"), {"id": vid, "model": "whisper-large-v3-turbo (mlx)", **(asr_extra or {}), "words": words})
         os.utime(o(".asr.json"), (ASR_TIME, ASR_TIME))
         with open(o(".titanetsent.emb.npy"), "wb") as f:
-            f.write(b"\x93NUMPY fixture")
+            f.write(npy())
         write(o(".titanetsent.seg.json"), [])
         if turns is not None:
             write(o(".named.thr0.6.json"), {"result": {}, "turns": turns})
@@ -764,6 +765,60 @@ class Round2(unittest.TestCase):
         man = load(os.path.join(self.src.latest(), "manifest.json"))
         self.assertEqual(len(man["files"]), 4)
         self.assertEqual(load(os.path.join(self.src.export_dir, "unexportable.json"))["kept"], r["kept"])
+
+    def test_words_from_another_sound_are_not_published_with_its_details(self):
+        # review: the old transcript went out with the new sound's hash and length
+        fixture_day(self.src)
+        sen, asm = "fixtureSen1", "asm-970001"
+        sound = os.path.join(self.src.s.year_dir(2027), sen + ".m4a")
+        media = glob.glob(os.path.join(self.src.archive, "sessions", "2027", "*c970001", "media.json"))[0]
+        info = os.path.join(self.src.s.year_dir(2027), sen + ".info.json")
+        write(sound, "the sound")
+        m = load(media)
+        m["files"]["mp3"]["sha256"] = "a" * 64
+        write(media, m)
+
+        def made_from(vid, sha, **more):
+            p = os.path.join(self.src.out, vid + ".asr.json")
+            write(p, load(p) | {"source_sha256": sha, "source_bytes": 9, "source_mtime_ns": 1, **more})
+            os.utime(p, (ASR_TIME, ASR_TIME))
+            self.src.rewrite_meta(vid)
+
+        def replace_sound():
+            with open(sound, "w") as f:
+                f.write("new sound")
+
+        def replace_clip():
+            d = load(media)
+            d["files"]["mp3"].update(sha256="b" * 64, seconds=999)
+            write(media, d)
+        kept = [slurp(p, "rb") for p in (sound, media, info)]
+        n = 0
+        for recorded in (True, False):
+            if recorded:
+                made_from(sen, ex.sha256_hex(b"the sound"), source_seconds=600)
+                made_from(asm, "a" * 64)
+            else:                                            # words from before this was recorded: as always
+                for vid in (sen, asm):
+                    p = os.path.join(self.src.out, vid + ".asr.json")
+                    write(p, {k: v for k, v in load(p).items() if not k.startswith("source_")})
+                    os.utime(p, (ASR_TIME, ASR_TIME))
+                    self.src.rewrite_meta(vid)
+            for sid, change in (("yt:" + sen, replace_sound), ("yt:" + sen, lambda: write(info, load(info) | {"duration": 1200})),
+                                ("granicus:970001", replace_clip)):
+                with self.subTest(recorded=recorded, sid=sid):
+                    self.src.run()
+                    old = self.src.exported(sid)
+                    self.assertEqual(self.src.run()["kept"], [])
+                    change()
+                    n += 1
+                    self.src.change_turn("fixtureJnt1", f"Changed {n}.")
+                    r = self.src.run()
+                    self.assertEqual((r["retracted"], [k["source_id"] for k in r["kept"]]), ([], [sid] if recorded else []))
+                    self.assertEqual(self.src.exported(sid) == old, recorded or change is replace_sound)
+                for p, data in zip((sound, media, info), kept):
+                    with open(p, "wb") as f:
+                        f.write(data)
 
     def test_not_marked_done_any_more_is_transient(self):
         fixture_day(self.src)

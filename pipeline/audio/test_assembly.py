@@ -96,6 +96,17 @@ MR. SPEAKER, ON THE BILL.
         self.assertEqual(matched_deltas(caps, heard), [])
         self.assertEqual(summarize([]), {"matched": 0})
 
+    def test_a_media_json_that_is_not_an_object_is_skipped(self):
+        # #207: a list there broke the scan, so one bad file stopped the batch and the morning's day check
+        with tempfile.TemporaryDirectory() as root:
+            for n, text in ((1, "[]"), (2, '{"clip_id": 2, "date": "2027-01-06", "kind": "sessions", "captions": "no"}')):
+                d = os.path.join(root, "sessions", "2027", f"2027-01-06-x-c{n}")
+                os.makedirs(d)
+                for name, data in (("media.json", text), ("audio.mp3", "x")):
+                    with open(os.path.join(d, name), "w") as f:
+                        f.write(data)
+            self.assertEqual([c["id"] for c in assembly.clips([root])], ["asm-2"])
+
 
 if __name__ == "__main__":
     unittest.main()

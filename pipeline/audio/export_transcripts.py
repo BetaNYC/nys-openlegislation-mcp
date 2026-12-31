@@ -140,7 +140,6 @@ NY = ZoneInfo(session_clock.NY_TIME_ZONE)
 NAMED = ".named.thr0.6.json"
 SUFFIX = ".machine-transcript.json"
 ROLES = {"PRESIDING", "SECRETARY", "CHAIR", "CLERK"}
-AUDIO_EXTS = ("m4a", "webm", "opus", "mp3", "ogg", "aac", "mka")     # what the downloader saves
 NAME_SOURCES = {"cue", "voiceprint", "official-transcript-alignment"}
 VIEW_OF_FOLDER = {"sessions": "6", "hearings": "8", "events": "7"}   # pipeline/archive session_key.VIEW_KINDS
 GRANICUS = "https://nystateassembly.granicus.com/MediaPlayer.php?view_id={view}&clip_id={clip}"
@@ -650,20 +649,11 @@ class Unexportable(Exception):
     pass
 
 
-def sound_file(year_dir, vid):
-    """The sound file the batch uses in this year folder (run_all.audio_file: the first kind that is not empty)."""
-    return next((p for e in AUDIO_EXTS if os.path.isfile(p := os.path.join(year_dir, f"{vid}.{e}"))
-                 and os.path.getsize(p)), None)
-
-
 def senate_info(audio, vid):
-    """Its info.json: the newest year folder's, one that has its sound too before one that has not (as run_all.py)."""
-    found = sorted(glob.glob(os.path.join(audio, "[12][0-9][0-9][0-9]", f"{glob.escape(vid)}.info.json")), reverse=True)
-    for p in sorted(found, key=lambda p: not sound_file(os.path.dirname(p), vid)) if len(found) > 1 else found:
-        info = read_json(p)
-        if isinstance(info, dict):
-            return info
-    return {}
+    """Its info.json, from the year folder the batch works from."""
+    d = pieces.source_dir(audio, vid)
+    info = read_json(os.path.join(d, f"{vid}.info.json")) if d else None
+    return info if isinstance(info, dict) else {}
 
 
 def clip_media(roots, clip_dir):
@@ -705,8 +695,9 @@ def other_sound(vid, out_dir, audio, roots, meta):
         sha = ((clip_media(roots, meta.get("clip_dir")).get("files") or {}).get("mp3") or {}).get("sha256")
         return "media.json names another sound file than the words were made from" if sha and sha != asr["source_sha256"] else None
     try:
-        files = [p for y in glob.glob(os.path.join(audio, "[12][0-9][0-9][0-9]")) if (p := sound_file(y, vid))]
-        if files and not any(pieces.is_that_sound(p, asr) for p in files):
+        d = pieces.source_dir(audio, vid)
+        src = pieces.sound_file(d, vid) if d else None
+        if src and not pieces.is_that_sound(src, asr):
             return "its sound file is not the one the words were made from"
     except OSError:
         return "its sound file cannot be read"

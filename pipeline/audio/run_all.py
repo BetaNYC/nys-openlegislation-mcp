@@ -218,12 +218,12 @@ def of_these_words(vid, made):
     return made["asr_sha256"] == w["sha"] if made.get("asr_sha256") else not w["source"]
 
 
-def sound_replaced(vid, sources):
-    """True if this id has sound files, and the words were made from none of them (an id can be in two year
-    folders). Words with no record: not known, so not replaced."""
+def sound_replaced(vid, src):
+    """True if its sound file is not the one the words were made from. No sound file, or words with no record:
+    not known, so not replaced."""
     was = words(vid)["source"]
     try:
-        return bool(was) and any(sources) and not any(pieces.is_that_sound(s, was) for s in sources if s)
+        return bool(was and src) and not pieces.is_that_sound(src, was)
     except OSError:
         return False
 
@@ -264,7 +264,6 @@ def named_ok(vid):
     return isinstance(d, dict) and isinstance(d.get("turns"), list) and of_these_words(vid, d)
 
 
-AUDIO_EXTS = ("m4a", "webm", "opus", "mp3", "ogg", "aac", "mka")   # what yt-dlp's bestaudio can save
 NO_AUDIO = []       # Senate ids on done.txt with no audio file, this run
 NO_INFO = []        # the same with audio but no readable .info.json: no title, date or length
 
@@ -314,9 +313,9 @@ def video_meta(year, vid):
 
 
 def find_year(vid):
-    """The newest year folder with this video's info.json, one that has its sound too before one that has not."""
-    years = [y for y in year_dirs() if os.path.exists(f"{A}/{y}/{vid}.info.json")]
-    return next((y for y in years if audio_file(y, vid)), years[0] if years else None)
+    """The year folder that speaks for this video (pieces.source_dir), or None."""
+    d = pieces.source_dir(A, vid)
+    return os.path.basename(d) if d else None
 
 
 def attempts(vid):
@@ -372,14 +371,7 @@ def finished(vid):
 
 
 def audio_file(year, vid):
-    for e in AUDIO_EXTS:
-        p = f"{A}/{year}/{vid}.{e}"
-        try:
-            if os.path.getsize(p) > 0:            # a zero-byte file is a failed download
-                return p
-        except OSError:
-            pass
-    return None
+    return pieces.sound_file(f"{A}/{year}", vid)
 
 
 def delivered(vid):
@@ -387,11 +379,11 @@ def delivered(vid):
     return not SEND_TO or bool((read_json(out(vid, ".delivery.json")) or {}).get("sent"))
 
 
-def left_for_a_person(vid, sources):
+def left_for_a_person(vid, src):
     """Note a replaced sound file. True if the video was finished once: then it is not done again by itself,
     because its guest check, dictionary candidates and published transcript belong to the old sound.
     (A helper leaves a video marked done alone: the main machine has it, and looks at its own files.)"""
-    if (SEND_TO and SH.is_done(vid)) or not sound_replaced(vid, sources):
+    if (SEND_TO and SH.is_done(vid)) or not sound_replaced(vid, src):
         return False
     if SH.is_done(vid) or any(os.path.exists(out(vid, e)) for e in (".manifest.json", ".manifest.json.tmp", ".guests.json")):
         SOUND_REPLACED.append(vid)
@@ -414,7 +406,7 @@ def queue():
         for vid in sorted(done_ids(year)):            # the download archive, not the files that happen to be here
             if vid in WANTED or vid in SOUND_REPLACED:
                 continue                              # in a newer year's folder too
-            if words(vid)["source"] and left_for_a_person(vid, [audio_file(y, vid) for y in year_dirs()]):
+            if words(vid)["source"] and left_for_a_person(vid, audio_file(find_year(vid) or year, vid)):
                 continue
             if finished(vid) or os.path.exists(out(vid, ".toobig")):
                 continue
@@ -438,7 +430,7 @@ def queue():
             items.append((kind, year, date, vid, t))
     for c in assembly.clips(ASM_ROOTS, None, ASM_CAPTIONS) if ASM_ROOTS else []:
         vid = c["id"]
-        if left_for_a_person(vid, [c["audio"]]):
+        if left_for_a_person(vid, c["audio"]):
             continue
         if finished(vid) or os.path.exists(out(vid, ".toobig")):
             continue
@@ -950,6 +942,12 @@ def sound_opens(path):
         return False
 
 
+def clip_sound_fits(clip):
+    """Whether an Assembly clip's media.json, if it gives its sound file's content hash, means the file that is there."""
+    sha = (((read_json(os.path.join(clip["dir"], "media.json")) or {}).get("files") or {}).get("mp3") or {}).get("sha256")
+    return not sha or sha == pieces.file_sha256(clip["audio"])
+
+
 def redo(vid):
     """`run_all.py --redo <id>`, by a person: a finished video is to be done again from the sound file that is
     there now. Its files go to out/replaced/ (nothing is deleted) and the next batch makes them anew. The
@@ -957,7 +955,9 @@ def redo(vid):
     made from them. So cut off anywhere, old guests never stand next to new words, and it is just run again.
     The metadata stays (without it the export takes the video as removed), with the length read again."""
     clip = next((c for c in assembly.clips(ASM_ROOTS, None, ASM_CAPTIONS) if c["id"] == vid), None) if ASM_ROOTS else None
-    year = next((y for y in year_dirs() if vid in done_ids(y) and audio_file(y, vid) and info_json(y, vid)), None)
+    year = find_year(vid)
+    if year and not (vid in done_ids(year) and audio_file(year, vid) and info_json(year, vid)):
+        year = None                     # the batch would not take it
     if clip:
         src, hours = clip["audio"], clip["hours"]
     elif year:
@@ -976,6 +976,8 @@ def redo(vid):
         why = f"the batch would leave it out: {hours:.1f} hours is over MAX_HOURS"
     elif not sound_opens(src):
         why = f"its sound file cannot be read: {src}"
+    elif clip and not clip_sound_fits(clip):
+        why = f"media.json names another sound file, so the export would hold the new words: put the new file's own media.json next to {src}"
     else:
         why = None
     if why:

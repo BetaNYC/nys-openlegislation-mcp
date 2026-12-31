@@ -557,7 +557,7 @@ system ran out of memory.
 
 - `work/<id>.wav.json` says which sound file a converted WAV came from (by content). Another file under
   the same id is converted and transcribed anew. A WAV with no such record is converted again: that takes seconds, and gives the same bytes, so saved pieces still count.
-- `asr.json` names its sound file (`source_sha256`); the voiceprints and the named turns name the
+- `asr.json` names its sound file (`source_sha256`; a file of the same size and time is taken as the same one, not read again); the voiceprints and the named turns name the
   `asr.json` they were made from (`asr_sha256`), and `.seg.json` the `.npy` written with it. The batch
   uses a step's output again only while these fit. An unfinished video whose sound file was replaced is
   transcribed anew.
@@ -568,7 +568,8 @@ system ran out of memory.
   start it, on the main machine:
 
   1. Put the new sound file in place, and for a Senate video its own `<id>.info.json` (the length is read
-     there).
+     there). For an Assembly clip, put the new `audio.mp3` with its own `media.json`: the export compares the
+     two, and the command refuses a pair that does not fit.
   2. If a batch is running, let it end: the command does not run next to one. To end it early,
      `touch <SENATE_DIARIZE_HOME>/STOP` and wait. Not when none is running: that file would stop the next one.
   3. In `<SENATE_DIARIZE_HOME>`, with the nightly job's settings (`SENATE_DIARIZE_HOME`,

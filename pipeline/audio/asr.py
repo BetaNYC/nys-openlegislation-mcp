@@ -16,7 +16,8 @@ unfinished piece. The output then has a `pieces` field. See pieces.py.
 The converted sound (work/<id>.wav) is used again only for the very file it was made from:
 work/<id>.wav.json records that file's content hash. Another file under the same id is converted and
 transcribed anew, and so is a WAV with no record. No sound file, or one that changes while it is
-converted (still being copied): stop, and nothing is kept from it. The output names its
+converted (still being copied): stop, and nothing is kept from it. Only a run by hand without --src may use
+a WAV whose sound file is gone; its output then names none. The output names its
 source file the same way (source_sha256, source_bytes, source_mtime_ns).
 
 MLX_CACHE_GB: cap on MLX's cache of freed GPU buffers (default 0, no cache). It is emptied after
@@ -117,9 +118,13 @@ def main(argv):
     clear_gpu_cache = limit_gpu_cache()
     wav = f"{diar}/work/{vid}.wav"
     out = f"{diar}/out/{vid}.asr.json"
-    source = source_record(src)
-    if not wav_made_from(wav, source):
-        convert(src, wav, source)
+    source = {}
+    if "src" in opts or os.path.exists(src) or not os.path.exists(wav):
+        if not (os.path.isfile(src) and os.path.getsize(src)):
+            raise SystemExit(f"asr.py: no sound in {src} (missing or empty; is its disk there?)")
+        source = source_record(src)
+        if not wav_made_from(wav, source):
+            convert(src, wav, source)
 
     def whisper_words(path):
         try:

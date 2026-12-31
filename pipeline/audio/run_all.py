@@ -263,8 +263,12 @@ def emb_ok(vid):
     from the words that are here."""
     seg, npy = read_json(out(vid, ".titanetsent.seg.json")), out(vid, ".titanetsent.emb.npy")
     windows = seg.get("windows") if isinstance(seg, dict) else None
-    return (isinstance(windows, list) and voiceprint_rows(npy) == len(windows)
-            and seg.get("npy_sha256") in (None, pieces.file_sha256(npy)) and of_these_words(vid, seg))
+    if not isinstance(windows, list) or voiceprint_rows(npy) != len(windows) or not of_these_words(vid, seg):
+        return False
+    try:
+        return not seg.get("npy_sha256") or seg["npy_sha256"] == pieces.file_sha256(npy)
+    except OSError:
+        return False                    # gone since
 
 
 def named_ok(vid):
@@ -943,6 +947,8 @@ def process(pick):
     result = finish(vid) if ok else "toobig" if toobig else "failed"
     if result == "failed":
         mark_failed(vid)
+    elif result == "ok" and os.path.exists(out(vid, ".failed")):
+        os.replace(out(vid, ".failed"), out(vid, ".failed.tmp"))      # its tries are over: a later redo starts afresh
     mins = round((time.time() - t0) / 60, 1)
     record(vid, hours, mins, result)
     log(f"{result} {vid} {mins} min{note}")

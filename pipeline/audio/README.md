@@ -573,7 +573,7 @@ system ran out of memory.
       mv ./<id>.guests.json ./<id>.dict.json "$d"
 
   (an Assembly clip has no named file, some videos no guest or dictionary file). The next batch does it again; until then what is
-  published stays.
+  published stays. The new sound's own `<id>.info.json` (Senate) belongs next to it: the length is read there.
 - Finished files from before 2027 have no such records. They are taken as they are and never redone for it.
 - Voiceprints are compared only with others of the same voice model (`model_sha256` in `.seg.json`,
   `_model` in a voiceprint library). A library made with another model is not used, and `run_all.log`

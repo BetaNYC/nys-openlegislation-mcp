@@ -581,8 +581,8 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_legislature_schedule",
     description:
-      "Days ahead or past: session days, public hearings (both chambers), Assembly agendas and " +
-      "floor calendars. From BetaNYC's copy of nyassembly.gov. One date: is the Legislature in session?",
+      "Days ahead or past: session days, public hearings (both chambers), Senate committee meetings, Assembly " +
+      "agendas and floor calendars. From BetaNYC's copy. One date: is the Legislature in session?",
     inputSchema: {
       additionalProperties: false,
       type: "object",

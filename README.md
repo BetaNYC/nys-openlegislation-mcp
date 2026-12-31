@@ -555,7 +555,7 @@ new doc type in a browser before adding it.
 
 | Tool | Description |
 |---|---|
-| `get_legislature_schedule` | What is on the Legislature's schedule from `date` (default today) for `days` days (default 14, at most 31): the scheduled session days, public hearings for both chambers (the joint hearing calendar and the Assembly committees' hearings pages; the API has a hearing only once its transcript is out), and Assembly committee agendas and floor calendars. With `days: 1`, `inSession` answers "is the Legislature in session that day?" (null for a year with no session calendar in the copy). From BetaNYC's copy of nyassembly.gov only |
+| `get_legislature_schedule` | What is on the Legislature's schedule from `date` (default today) for `days` days (default 14, at most 31): the scheduled session days, public hearings for both chambers (the joint hearing calendar and the Assembly committees' hearings pages; the API has a hearing only once its transcript is out), Senate committee meetings (from the Senate's agendas, one entry per notice, with newer notices named), and Assembly committee agendas and floor calendars. With `days: 1`, `inSession` answers "is the Legislature in session that day?" (null for a year with no session calendar in the copy). From BetaNYC's copies of nyassembly.gov and the Senate's agendas |
 
 ### Calendars & Agendas
 

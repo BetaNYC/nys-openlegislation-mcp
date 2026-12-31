@@ -170,6 +170,7 @@
         "get_committee",
         "list_calendars",
         "get_calendar",
+        "get_legislature_schedule",
         "list_agendas",
         "get_agenda",
         "list_floor_transcripts",

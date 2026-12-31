@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `get_legislature_schedule` lists Senate committee meetings, from the Senate's agendas in the local copy, next to
+  the session days, hearings and Assembly agendas (BetaNYC/mcp-server#185). Each notice
+  has its time, place, chair, notes, bill count and agenda number for `get_agenda`, and names any newer notice, which
+  can move or postpone the meeting. When the copy has only a summary of an agenda, the answer names it.
+
 ### Fixed
 
 - **Long videos cut into 30-minute pieces join up correctly.** Where two pieces heard the same words

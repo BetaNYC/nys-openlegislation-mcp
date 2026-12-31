@@ -1085,6 +1085,37 @@ class MergeAtCuts(unittest.TestCase):
         self.assertEqual(len(pieces.merge(pp, [a, b])), 3)
 
 
+class JoinLeftovers(unittest.TestCase):
+    """#206: a repeated word lost at a cut, and two near-spelled words made one."""
+    PP = pieces.plan(200, 100, 30)                     # the cut at 100 s, shared audio 85-115 s
+
+    def join(self, a, b):
+        """a, b: (start, end, word) as each piece heard it, in the video's time."""
+        words = lambda xs, p: [{"s": s - p["start"], "e": e - p["start"], "w": w, "p": 0.9} for s, e, w in xs]   # noqa: E731
+        return [w["w"] for w in pieces.merge(self.PP, [words(a, self.PP[0]), words(b, self.PP[1])])]
+
+    def test_one_word_all_through_the_overlap_keeps_every_copy(self):
+        for step in (0.6, 0.7, 0.8, 0.95):
+            for drift in (-0.25, 0, 0.25):             # how far apart the two clocks are
+                for first in (70.0, 70.3, 70.55):
+                    said = [first + k * step for k in range(int(60 / step))]
+                    a = [(t + drift / 2, t + drift / 2 + 0.3, "Aye.") for t in said if t + 0.15 < 115]
+                    b = [(t - drift / 2, t - drift / 2 + 0.3, "Aye.") for t in said if t + 0.15 >= 85]
+                    self.assertEqual(len(self.join(a, b)), len(said), (step, drift, first))
+
+    def test_two_near_spelled_words_are_both_kept(self):
+        around = [(96, 96.3, "about"), (97, 97.3, "the")], [(103, 103.5, "dollars")]
+        for gap in (0.0, 0.05, 0.4):
+            for cut_side in (98.0, 100.5):             # both words on one side of the cut, or the other
+                a = [*around[0], (cut_side, cut_side + 0.4, "seventy"), *around[1]]
+                b = [*around[0], (cut_side + 0.4 + gap, cut_side + 0.9 + gap, "seventeen"), *around[1]]
+                self.assertEqual(self.join(a, b), ["about", "the", "seventy", "seventeen", "dollars"], (gap, cut_side))
+        # said at the same moment: two readings of one word
+        a = [*around[0], (98, 98.5, "seventy"), *around[1]]
+        b = [*around[0], (98.1, 98.6, "seventeen"), *around[1]]
+        self.assertEqual(len(self.join(a, b)), 4)
+
+
 class EmptyPiece(unittest.TestCase):
     """#246: a piece with sound but no words was merged as if nobody spoke: up to 30 minutes gone."""
 

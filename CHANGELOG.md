@@ -45,6 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   done is repaired. Failed videos and failed name checks are listed the same night, and the batch then ends with its
   own exit code (7) instead of "all done". Two machines can no longer both take over one video, and a helper leaves finished videos alone. The pipeline's
   tests now run in CI. In the repository's scripts only, not the package.
+- **Two more joins between 30-minute pieces are right.** A word said over and over through a join ("Aye. Aye.") lost
+  one copy, and two words that are spelled alike ("seventy", "seventeen") became one. In the repository's scripts
+  only, not the package.
 - **A replaced recording is transcribed anew.** The batch used the old sound, words and voices when a video's sound
   file was replaced under the same id. Each step now records what it was made from. Finished videos from before are
   left as they are. `[unclear]` markers no longer get a voice of their own, and voiceprints of two different voice

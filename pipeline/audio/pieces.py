@@ -31,6 +31,7 @@ How pieces join:
 Only the Python standard library here, so the tests run with plain python3."""
 import array
 import difflib
+import glob
 import hashlib
 import json
 import math
@@ -116,6 +117,48 @@ def file_sha256(path, block=4 << 20):
         for chunk in iter(lambda: f.read(block), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+AUDIO_EXTS = ("m4a", "webm", "opus", "mp3", "ogg", "aac", "mka")     # what yt-dlp's bestaudio can save
+
+
+def sound_file(year_dir, vid):
+    """A Senate video's sound file in this year folder: the first kind that is not empty (a zero-byte file is a
+    failed download)."""
+    for e in AUDIO_EXTS:
+        p = os.path.join(year_dir, f"{vid}.{e}")
+        try:
+            if os.path.getsize(p) > 0:
+                return p
+        except OSError:
+            pass
+    return None
+
+
+def source_dir(audio, vid):
+    """The one year folder that speaks for a Senate video, or None. The batch, a redo, the metadata and the export
+    all ask here, so they never look at two different sound files. The newest folder with its info.json; when more
+    than one has it, first a folder the batch can work from (on done.txt, sound, a readable info.json)."""
+    dirs = [d for d in sorted(glob.glob(os.path.join(glob.escape(audio), "[12][0-9][0-9][0-9]")), reverse=True)
+            if os.path.exists(os.path.join(d, f"{vid}.info.json"))]
+    if len(dirs) < 2:
+        return dirs[0] if dirs else None
+
+    def rank(d):
+        try:
+            with open(os.path.join(d, f"{vid}.info.json")) as f:
+                info = json.load(f)
+        except (OSError, ValueError):
+            info = None
+        try:
+            with open(os.path.join(d, "done.txt")) as f:
+                listed = any(line.split()[-1:] == [vid] for line in f)
+        except OSError:
+            listed = False
+        good = isinstance(info, dict) and bool(info)
+        sound = good and bool(sound_file(d, vid))
+        return sound and listed, sound, good
+    return max(dirs, key=rank)          # the first, so the newest, of equals
 
 
 SAME_SOUND = {}     # (path, size, time, expected hash) -> whether that file has it: each is read once a run

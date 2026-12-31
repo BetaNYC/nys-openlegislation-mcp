@@ -31,7 +31,8 @@
 // and session_year is the odd year a session starts, so rows join to bills.
 
 import { recordHash } from "../assembly/html.js";
-import { sessionYearOf } from "./session-clock.js";
+import { ensureAssemblyTranscriptTables } from "../assembly/store-transcripts.js";
+import { nyDate, sessionYearOf } from "./session-clock.js";
 
 export const ASSEMBLY_SCHEMA = `
   CREATE TABLE IF NOT EXISTS assembly_bill_reads (
@@ -315,5 +316,36 @@ export function selectBills(db, { mode, since, session, now = new Date(), skipDa
     out.push({ printNo, session: sessionOf(row.session_year), bill, apiHash: hash });
   }
   if (mode === "backfill") out.sort((a, b) => a.printNo[0].localeCompare(b.printNo[0]) || Number(a.printNo.slice(1)) - Number(b.printNo.slice(1)));
+  return out;
+}
+
+/** How far back a missing floor transcript is looked for: files have come up to 173 days late (#203). */
+export const LATE_TRANSCRIPT_DAYS = 180;
+
+/**
+ * The bills whose pages can show a late floor transcript's link (#203): one bill for each Assembly
+ * floor vote day of the last `lookBackDays` that no transcript link is known for, in the shape
+ * selectBills gives. A day is left alone when a page of one of its bills was read in the last 6 days
+ * (that page would have shown the link), so it is asked for once a week however often this runs. The
+ * bill read longest ago stands for the day, a different one each week.
+ */
+export function selectLateTranscriptBills(db, { now = new Date(), lookBackDays = LATE_TRANSCRIPT_DAYS } = {}) {
+  ensureAssemblyTranscriptTables(db);
+  const rows = db.prepare(`
+    SELECT DISTINCT v.session_year, v.print_no, v.vote_date, r.read_at, b.raw_json
+    FROM assembly_votes v JOIN assembly_bill_reads r USING (session_year, print_no) JOIN bills b USING (session_year, print_no)
+    WHERE v.kind = 'floor' AND v.vote_date >= ? AND NOT EXISTS (SELECT 1 FROM assembly_transcripts t WHERE t.date = v.vote_date)
+    ORDER BY v.vote_date, r.read_at, v.print_no
+  `).all(nyDate(new Date(now.getTime() - lookBackDays * DAY_MS)));
+  const lately = now.getTime() - 6 * DAY_MS;
+  const done = new Set(rows.filter((r) => Date.parse(r.read_at) > lately).map((r) => r.vote_date));
+  const out = [];
+  for (const row of rows) {
+    if (done.has(row.vote_date)) continue;
+    // One page lists every day its bill was on the floor.
+    for (const r of rows) if (r.session_year === row.session_year && r.print_no === row.print_no) done.add(r.vote_date);
+    const bill = JSON.parse(row.raw_json);
+    out.push({ printNo: row.print_no, session: row.session_year, bill, apiHash: apiHash(bill) });
+  }
   return out;
 }

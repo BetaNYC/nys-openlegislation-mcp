@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Assembly floor transcripts that post late are found (#203).** The Assembly posts them a median 15 days after the
+  day, and up to 173, often after BetaNYC read the bill's page. The weekly corpus build now looks again, one page for
+  each floor day still without a link. `scripts/audit-late-transcripts.js` lists the days with a recording and no
+  official transcript, by session year. In the repository's scripts only, not the package.
 - `get_legislature_schedule` lists Senate committee meetings, from the Senate's agendas in the local copy, next to
   the session days, hearings and Assembly agendas (BetaNYC/mcp-server#185). Each notice
   has its time, place, chair, notes, bill count and agenda number for `get_agenda`, and names any newer notice, which

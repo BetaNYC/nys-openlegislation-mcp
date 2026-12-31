@@ -149,6 +149,17 @@ usually the quiet one.
 4. Joint budget hearings come later (February); they are checked the same way when they happen,
    from both chambers.
 
+## February: the audit of late transcripts (read-only)
+
+Once, after the new Legislature is seated, on a copy of the newest corpus:
+
+    NYS_CORPUS_DB=<corpus.db> node scripts/audit-late-transcripts.js
+
+It lists, by session year, each floor day with a recording and no official transcript, and why. It asks no
+website anything. The weekly build looks back 180 days by itself; for older days it prints the command that
+asks the Assembly's site, one page for each day missing. Run that only on purpose, and never while a corpus
+build is running.
+
 ## On any failure: stop, keep the pending ids, roll back
 
 1. **Stop making it worse.** Do not start another import or corpus install. To pause a scheduled

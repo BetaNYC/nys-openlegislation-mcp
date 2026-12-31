@@ -359,6 +359,13 @@ test("an Assembly task force is not a committee that bills go to: an error, with
   assert.match(said, /no bill of session 2025 is in an assembly committee named 'Women's Issues'/);
   // Ethics and Guidance has no bills; Economic Development is given once, as the bills write it.
   assert.match(said, /knows of in that session: Codes; Economic Development; Ethics and Guidance; Tourism, Parks, Arts and Sports Development\.$/);
+  // With no bills, by the name on the Assembly's list.
+  add((db) => db.exec("UPDATE bills SET committee = 'Codes' WHERE print_no = 'A10'"));
+  try {
+    assert.match(await refused("list_bills", { committee: "Women's Issues", chamber: "assembly" }), /session: Codes; Economic Development, Job Creation, Commerce and Industry; Ethics and Guidance; /);
+  } finally {
+    add((db) => db.exec("UPDATE bills SET committee = 'Economic Development' WHERE print_no = 'A10'"));
+  }
 });
 
 test("the live search is never sent an empty name, or NOT and AND as commands", { skip }, async () => {
@@ -366,6 +373,7 @@ test("the live search is never sent an empty name, or NOT and AND as commands", 
   mock.method(globalThis, "fetch", async (u) => { terms.push(new URL(String(u)).searchParams.get("term")); return okBody({ total: 0, result: { items: [], size: 0 } }); });
   const ask = (committee) => refused("list_bills", { committee, chamber: "senate", session_year: 2023 }, "k");
   assert.match(await ask("---"), /named exactly '---'\. Check the name/);
+  for (const empty of ["&", "Committee on &", "&'"]) await ask(empty);
   assert.equal(terms.length, 0);
   await ask("NOT Codes AND");
   assert.match(terms.at(-1), /committeeName:\(not codes and\)$/);

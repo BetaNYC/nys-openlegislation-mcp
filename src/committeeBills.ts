@@ -73,7 +73,7 @@ export function localCommitteeBills(session: number, house: House, committee: st
     const mine = [...inBills, ...senate, ...site].filter((n) => plainName(n) === want);
     if (!mine.length) {
       // One name for each, as the bills write it when they do.
-      const known = [...site, ...senate, ...inBills].filter((n) => plainName(n) === normCommittee(n));
+      const known = [...site, ...[...senate, ...inBills].filter((n) => plainName(n) === normCommittee(n))];
       return { names: [...new Map(known.map((n) => [plainName(n), n])).values()].sort() };
     }
     const where = `session_year = ? AND status_desc = ? AND committee IN (${mine.map(() => "?").join(",")})`;
@@ -92,8 +92,8 @@ export async function liveCommitteeBills(apiKey: ApiKey, session: number, house:
   const year = sessionOf(session);
   const asked = withoutHouse(committee, house);
   const want = plainName(asked);
-  if (!want) return { names: [] }; // no letters or numbers in it
   const said = bareCommittee(asked).trim().replace(/["\\]/g, " ").replace(/\s+/g, " ");
+  if (!/[a-z0-9]/i.test(said)) return { names: [] }; // nothing to search for ("---", "&")
   // The records write every word with a capital ("Crime Victims, Crime And Correction").
   const titled = (want === normCommittee(said) ? said.replace(/&/g, " And ").replace(/\s+/g, " ") : want).toLowerCase().replace(/(^|\s)[a-z]/g, (c) => c.toUpperCase());
   const search = (name: string, size: number, from: number, sort = LATEST_FIRST) => apiFetch<PaginatedResult<{ result: Obj }>>(buildUrl(billSearchPath(year), apiKey,

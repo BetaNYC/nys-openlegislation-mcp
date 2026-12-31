@@ -14,8 +14,9 @@
  * Hearings are only counted: Open Legislation's list of hearing transcripts gives no dates to match.
  * Neither chamber publishes transcripts of committee meetings.
  *
- * To ask the Assembly's site for older days, run the command it prints: a separate step, one page a day
- * missing, at the fetcher's own pace.
+ * It says for each Assembly day whether the look back (fetch-assembly-bills.js --late-transcripts) can
+ * find it: only a day this copy holds a floor vote of, because the link is on a voted bill's page. It
+ * prints the command for days older than the weekly build looks, and only when that would ask for a page.
  */
 
 import { existsSync } from "node:fs";
@@ -23,9 +24,15 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./lib/is-main.js";
 import { nyDate } from "./lib/session-clock.js";
+import { LATE_TRANSCRIPT_DAYS, selectLateTranscriptBills } from "./lib/assembly-store.js";
 
-/** @returns {{ sessions: { session: number, sittings: number, missing: { chamber: string, date: string, recordings: string[], note: string }[] }[], hearings: number }} */
-export function auditLateTranscripts(db) {
+/** Notes the look back can do something about, and cannot. */
+export const CAN_FIND = "no link yet; the look back can find it";
+export const CANNOT_FIND = "no link, and no floor vote in this copy; the look back cannot find it";
+
+/** @returns {{ sessions: { session: number, sittings: number, missing: { chamber: string, date: string, recordings: string[], note: string }[] }[], hearings: number, lookBack: null | { days: number, pages: number } }}
+ *   lookBack: the days back to the oldest day a wider look back can find, and the pages it would ask for now */
+export function auditLateTranscripts(db, { now = new Date() } = {}) {
   const has = (t) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t));
   const all = (table, sql) => (has(table) ? db.prepare(sql).all() : []);
   const recordings = [
@@ -37,19 +44,22 @@ export function auditLateTranscripts(db) {
     senate: new Set(all("floor_transcripts", "SELECT substr(date_time, 1, 10) AS date FROM floor_transcripts").map((r) => r.date)),
     assembly: new Set(files.filter((f) => f.fetched_at).map((f) => f.date)),
   };
-  const looked = new Set(files.map((f) => f.session));
-  const note = (chamber, date, session) => {
+  // As selectLateTranscriptBills picks them: a floor vote of a bill whose page was read before.
+  const canLook = ["assembly_votes", "assembly_bill_reads", "assembly_transcripts", "bills"].every(has);
+  const voted = new Set(canLook ? db.prepare(`SELECT DISTINCT v.vote_date AS date FROM assembly_votes v JOIN assembly_bill_reads USING (session_year, print_no)
+    JOIN bills USING (session_year, print_no) WHERE v.kind = 'floor'`).all().map((r) => r.date) : []);
+  const note = (chamber, date) => {
     if (chamber === "senate") return "not in the Senate's list";
     const file = files.find((f) => f.date === date);
-    if (file) return `linked, not read yet${file.last_error ? ` (${file.last_error})` : ""}`;
-    return looked.has(session) ? "no link on the bill pages read" : "this copy holds no transcript link of that session";
+    if (file) return `linked, not read yet; every build tries it again${file.last_error ? ` (${file.last_error})` : ""}`;
+    return voted.has(date) ? CAN_FIND : CANNOT_FIND;
   };
   const days = new Map();
   for (const r of recordings.filter((x) => x.kind === "floor")) {
     // A joint session has one transcript, in either chamber's list.
     const chambers = r.chambers.split(",");
     const key = `${r.event_date} ${chambers.join(" and ")}`;
-    const day = days.get(key) ?? { session: r.session_year, chamber: chambers.join(" and "), date: r.event_date, recordings: new Set(), found: chambers.some((c) => official[c].has(r.event_date)), note: note(chambers[0], r.event_date, r.session_year) };
+    const day = days.get(key) ?? { session: r.session_year, chamber: chambers.join(" and "), date: r.event_date, recordings: new Set(), found: chambers.some((c) => official[c].has(r.event_date)), note: note(chambers[0], r.event_date) };
     day.recordings.add(r.source_id);
     days.set(key, day);
   }
@@ -57,7 +67,11 @@ export function auditLateTranscripts(db) {
     const of = [...days.values()].filter((d) => d.session === session).sort((a, b) => (a.date + a.chamber < b.date + b.chamber ? -1 : 1));
     return { session, sittings: of.length, missing: of.filter((d) => !d.found).map(({ chamber, date, recordings: ids, note: why }) => ({ chamber, date, recordings: [...ids].sort(), note: why })) };
   });
-  return { sessions, hearings: new Set(recordings.filter((r) => r.kind === "hearing").map((r) => r.source_id)).size };
+  const oldest = sessions.flatMap((s) => s.missing).filter((m) => m.note === CAN_FIND).map((m) => m.date).sort()[0];
+  const back = oldest ? Math.ceil((Date.parse(nyDate(now)) - Date.parse(oldest)) / 86_400_000) : 0;
+  const pages = (lookBackDays) => selectLateTranscriptBills(db, { now, lookBackDays }).length;
+  const older = back > LATE_TRANSCRIPT_DAYS && pages(back) > pages(LATE_TRANSCRIPT_DAYS);
+  return { sessions, hearings: new Set(recordings.filter((r) => r.kind === "hearing").map((r) => r.source_id)).size, lookBack: older ? { days: back, pages: pages(back) } : null };
 }
 
 async function main() {
@@ -75,11 +89,11 @@ async function main() {
     for (const m of missing) console.log(`  ${m.date}  ${m.chamber}  ${m.recordings.join(", ")}  ${m.note}`);
   }
   console.log(`Hearings with a recording: ${report.hearings}, not matched (the official list gives no dates).`);
-  const oldest = report.sessions.flatMap((s) => s.missing).filter((m) => m.note.startsWith("no link")).map((m) => m.date).sort()[0];
-  if (oldest) {
-    const back = Math.ceil((Date.parse(nyDate(new Date())) - Date.parse(oldest)) / 86_400_000);
-    console.log(`Nothing was asked of any website. To look again for the Assembly days with no link: node scripts/fetch-assembly-bills.js --late-transcripts --look-back-days=${back}`);
-  }
+  const count = (note) => report.sessions.flatMap((s) => s.missing).filter((m) => m.note === note).length;
+  console.log(`Assembly days with no link: ${count(CAN_FIND)} the look back can find, ${count(CANNOT_FIND)} it cannot. The weekly build looks back ${LATE_TRANSCRIPT_DAYS} days.`);
+  console.log(report.lookBack
+    ? `Nothing was asked of any website. To look further back (${report.lookBack.pages} pages of the Assembly's site): node scripts/fetch-assembly-bills.js --late-transcripts --look-back-days=${report.lookBack.days}`
+    : "Nothing was asked of any website, and there is nothing older to look for now.");
 }
 
 if (isMain(import.meta.url)) {

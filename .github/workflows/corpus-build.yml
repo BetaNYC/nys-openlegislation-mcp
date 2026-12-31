@@ -28,8 +28,8 @@
 #                (fetch-data.js --types=members,committees --start-year=current), the State's
 #                district shapes (fetch-districts.js, #102; no API key), and the Assembly's
 #                committees, rosters, leadership and members (--part=weekly), and a look back for floor
-#                transcripts posted late (fetch-assembly-bills.js --late-transcripts, #203: about 7 pages
-#                a week over the year, 22 at the busiest, none when no day is missing one)
+#                transcripts posted late (fetch-assembly-bills.js --late-transcripts, #203: about 8 pages
+#                a week over the year, 24 at the busiest, none when no day is missing one)
 #   monthly      weekly, plus every law again (fetch-data.js --types=laws), the backstop for the
 #                law changes the daily feed misses, and the Assembly's subcommittee rosters
 #   bootstrap    no release to start from (the first build, or every recent release is gone or
@@ -304,6 +304,8 @@ jobs:
       # scripts/assembly/fetch.js: one at a time, at least 4 s apart, robots.txt obeyed. Time-boxed
       # to 30 + 15 minutes (and 5 for the weekly look back for late transcripts), so a busy session day cannot push the build past its limit.
       #
+      # One refusal ends the Assembly's part of the whole build: any Assembly step that is refused leaves
+      # the file assembly-stopped, and every later one looks for it before it asks anything.
       # A stop (403, 429, CAPTCHA, robots: exit 2) or many unreadable pages (exit 3) is a warning,
       # not a failed build: trouble on the Assembly's site must not hold back the Senate data.
       # Each bill is written whole or not at all, so the corpus keeps every bill read before the
@@ -325,7 +327,8 @@ jobs:
             set -e
             case "$rc" in
               0) return 0 ;;
-              2) echo "::warning::nyassembly.gov stopped the Assembly step (block, rate limit or robot check). Bills read before the stop are kept; the rest keep their last read." ; return 2 ;;
+              2) touch "$RUNNER_TEMP/assembly-stopped"
+                 echo "::warning::nyassembly.gov stopped the Assembly step (block, rate limit or robot check). Bills read before the stop are kept; the rest keep their last read." ; return 2 ;;
               3) echo "::warning::Many nyassembly.gov pages did not parse; the site may have changed. Pages that parsed were written. See the failed pages in the log." ; return 3 ;;
               *) echo "::error::scripts/fetch-assembly-bills.js failed (exit $rc)." ; exit "$rc" ;;
             esac
@@ -353,10 +356,15 @@ jobs:
           NYS_ASSEMBLY_LOCK_DIR: ${{ runner.temp }}/assembly-lock
         run: |
           set -uo pipefail
+          if [ -e "$RUNNER_TEMP/assembly-stopped" ]; then
+            echo "::warning::The Assembly's site refused a request earlier in this build, so the floor transcripts were not asked for; the last good data stays."
+            exit 0
+          fi
           # Actions runs bash with -e: catch the exit code rather than stop at it.
           rc=0
           node scripts/fetch-assembly-transcripts.js || rc=$?
           if [ "$rc" -eq 3 ]; then
+            touch "$RUNNER_TEMP/assembly-stopped"
             echo "::warning::The Assembly's site asked us to stop; Assembly floor transcripts were not refreshed this run."
             exit 0
           fi
@@ -382,6 +390,10 @@ jobs:
           NYS_ASSEMBLY_LOCK_DIR: ${{ runner.temp }}/assembly-lock
         run: |
           set -euo pipefail
+          if [ -e "$RUNNER_TEMP/assembly-stopped" ]; then
+            echo "::warning::The Assembly's site refused a request earlier in this build, so its committees, agendas, calendars and hearings were not asked for; the last good data stays."
+            exit 0
+          fi
           case "$MODE" in
             daily|session) PARTS=daily ;;
             weekly|bootstrap) PARTS=weekly ;;
@@ -391,6 +403,7 @@ jobs:
           rc=0
           node scripts/fetch-assembly-site.js --part="$PARTS" || rc=$?
           if [ "$rc" -eq 3 ]; then
+            touch "$RUNNER_TEMP/assembly-stopped"
             echo "::warning::nyassembly.gov refused a request (403, 429 or a robot check). The Assembly step stopped at once; its last good data stays in the corpus."
             echo "nyassembly.gov: stopped by the site (exit 3); last good Assembly data kept" >> "$GITHUB_STEP_SUMMARY"
             exit 0

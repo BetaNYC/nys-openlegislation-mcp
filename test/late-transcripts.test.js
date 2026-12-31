@@ -112,6 +112,42 @@ test("a transcript posted after the bill's page was read is found and read; a li
   db.close();
 });
 
+test("a page that fails is not asked for again that week, and the day's other bill is next", { skip }, async () => {
+  const db = corpus("fail.db", [["A1", "2026-06-01", "2026-06-02T08:00:00.000Z"], ["A2", "2026-06-01", "2026-06-03T08:00:00.000Z"]]);
+  const run = async (now, answer = () => res(404, "gone")) => {
+    const s = site(now, answer);
+    await readBillPages({ db, fetcher: s.fetcher, now: () => Date.parse(now), bills: selectLateTranscriptBills(db, { now: new Date(now) }) });
+    return s.calls.map((c) => /bn=(\w+)/.exec(c.url)[1]);
+  };
+  assert.deepEqual(await run("2026-06-14T08:41:00Z"), ["A00001"]);
+  assert.deepEqual(await run("2026-06-15T11:17:00Z"), [], "the next day's run asks nothing");
+  assert.deepEqual(await run("2026-06-20T11:17:00Z"), [], "nor the sixth day's");
+  assert.deepEqual(await run("2026-06-21T08:41:00Z", () => res(200, "<html>not a bill page</html>")), ["A00002"], "another bill of the day");
+  assert.deepEqual(await run("2026-06-22T11:17:00Z"), []);
+  assert.deepEqual(await run("2026-06-28T08:41:00Z"), ["A00001"], "then the first again");
+  assert.equal(db.prepare("SELECT read_at FROM assembly_bill_reads WHERE print_no = 'A1'").get().read_at, "2026-06-02T08:00:00.000Z", "a failure is never told as a read");
+  db.close();
+});
+
+test("a corpus from before the last-tried column gains it, and no row changes", { skip }, () => {
+  const db = corpus("older.db", [["A1", "2026-06-01", "2026-06-02T08:00:00.000Z"]]);
+  db.exec("ALTER TABLE assembly_bill_reads DROP COLUMN tried_at");
+  assert.deepEqual(picked(db, "2026-06-14T08:41:00Z"), ["A1"], "readable as it is");
+  ensureAssemblyTables(db);
+  ensureAssemblyTables(db);
+  assert.deepEqual(db.prepare("SELECT print_no, tried_at FROM assembly_bill_reads").all(), [{ print_no: "A1", tried_at: null }]);
+  db.close();
+});
+
+test("a bill record that cannot be read is passed over, and another bill stands for its day", { skip }, () => {
+  const db = corpus("broken.db", [["A1", "2026-06-01", "2026-06-02T08:00:00.000Z"], ["A2", "2026-06-01", "2026-06-03T08:00:00.000Z"], ["A3", "2026-06-02", "2026-06-03T08:00:00.000Z"]]);
+  for (const broken of ["{broken", "null", ""]) {
+    db.prepare("UPDATE bills SET raw_json = ? WHERE print_no IN ('A1', 'A3')").run(broken);
+    assert.deepEqual(picked(db, "2026-06-14T08:41:00Z"), ["A2"], JSON.stringify(broken));
+  }
+  db.close();
+});
+
 test("a stop by the site ends the look back at once", { skip }, async () => {
   const db = corpus("stop.db", [["A1", "2026-06-01", "2026-06-02T08:00:00.000Z"], ["A2", "2026-06-02", "2026-06-02T08:00:00.000Z"]]);
   const s = site("2026-06-14T08:41:00Z", () => res(403, "no"));
@@ -148,7 +184,7 @@ test("a late official transcript goes beside the machine transcript, which keeps
   const before = machine();
   const missing = () => auditLateTranscripts(db).sessions.map((s) => [s.session, s.sittings, s.missing.map((m) => `${m.date} ${m.chamber} ${m.recordings}: ${m.note}`)]);
   const senate = "2027-01-06 senate yt:fixtureSen1: not in the Senate's list";
-  assert.deepEqual(missing(), [[2027, 2, ["2027-01-06 assembly granicus:970001: this copy holds no transcript link of that session", senate]]]);
+  assert.deepEqual(missing(), [[2027, 2, ["2027-01-06 assembly granicus:970001: no link, and no floor vote in this copy; the look back cannot find it", senate]]]);
   assert.equal(auditLateTranscripts(db).hearings, 2);
 
   // The official file for the same day arrives.
@@ -156,7 +192,7 @@ test("a late official transcript goes beside the machine transcript, which keeps
   const html = page("tr_6-4-26.html");
   ensureAssemblyTranscriptTables(db);
   db.prepare("INSERT INTO assembly_transcripts (session, file_name, date, html_url, last_error) VALUES (2027, '1-6-27', '2027-01-06', ?, '404 from the site')").run(url);
-  assert.deepEqual(missing()[0][2], ["2027-01-06 assembly granicus:970001: linked, not read yet (404 from the site)", senate]);
+  assert.deepEqual(missing()[0][2], ["2027-01-06 assembly granicus:970001: linked, not read yet; every build tries it again (404 from the site)", senate]);
   storeAssemblyTranscriptFile(db, { url, parsed: parseFloorTranscript(html, { url }), html, etag: null, lastModified: null, fetchedAt: "2027-02-20T08:41:00.000Z", keepText: true });
   assert.deepEqual(missing(), [[2027, 2, [senate]]]);
   assert.deepEqual(machine(), before, "no machine row changed");
@@ -177,5 +213,23 @@ test("a late official transcript goes beside the machine transcript, which keeps
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /Session 2027-2028: 2 floor sittings with a recording, 1 with no official transcript/);
   assert.deepEqual([hash(), readdirSync(tmp).length], was);
+  assert.match(r.stdout, /0 the look back can find, 0 it cannot/);
+  assert.doesNotMatch(r.stdout, /--look-back-days/, "no command when it would do nothing");
   assert.doesNotMatch(readFileSync(join(ROOT, "scripts", "audit-late-transcripts.js"), "utf8"), /^import .*(fetch|https?)/m);
+});
+
+test("the audit says which days the look back can find, and gives the command only when it would ask for a page", { skip }, () => {
+  const db = corpus("audit.db", [["A1", "2026-02-10", "2026-03-01T08:00:00.000Z"], ["A2", "2026-11-10", "2026-11-11T08:00:00.000Z"]]);
+  db.exec("CREATE TABLE assembly_clips (source_id TEXT, event_date TEXT, session_year INTEGER, chamber TEXT, kind TEXT)");
+  for (const [id, date] of [["granicus:1", "2026-01-07"], ["granicus:2", "2026-02-10"], ["granicus:3", "2026-11-10"]]) db.prepare("INSERT INTO assembly_clips VALUES (?, ?, 2025, 'assembly', 'floor')").run(id, date);
+  const audit = (now) => auditLateTranscripts(db, { now: new Date(now) });
+  const notes = Object.fromEntries(audit("2027-02-20T12:00:00Z").sessions[0].missing.map((m) => [m.date, m.note]));
+  assert.match(notes["2026-01-07"], /no floor vote in this copy; the look back cannot find it/);
+  assert.match(notes["2026-02-10"], /the look back can find it/);
+  assert.deepEqual(audit("2027-02-20T12:00:00Z").lookBack, { days: 375, pages: 2 });
+  assert.equal(selectLateTranscriptBills(db, { now: new Date("2027-02-20T12:00:00Z"), lookBackDays: 375 }).length, 2, "the command does what it says");
+  assert.equal(audit("2026-06-20T12:00:00Z").lookBack, null, "the weekly build still looks that far back");
+  db.prepare("UPDATE assembly_bill_reads SET tried_at = '2027-02-18T08:00:00.000Z'").run();
+  assert.equal(audit("2027-02-20T12:00:00Z").lookBack, null, "asked for this week already");
+  db.close();
 });

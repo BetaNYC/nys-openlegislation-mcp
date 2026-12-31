@@ -21,7 +21,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AssemblyStopError, AssemblyFetchError } from "../assembly/fetch.js";
 import { ContractError, billPageUrl, parseBillPage } from "../assembly/parse/index.js";
-import { isAssemblyBill, sitePrint, writeBillPage } from "./assembly-store.js";
+import { isAssemblyBill, markPageTried, sitePrint, writeBillPage } from "./assembly-store.js";
 import { storeAssemblyTranscriptLinks } from "../assembly/store-transcripts.js";
 
 /** The sections read for a bill: the memo only for an Assembly bill. */
@@ -64,6 +64,7 @@ export async function readBillPages(o) {
     }
     const url = billPageUrl(printNo, session, sectionsFor(bill, printNo));
     let res;
+    markPageTried(o.db, session, printNo, new Date(now()).toISOString());
     try {
       res = await o.fetcher.get(url);
       out.read++;

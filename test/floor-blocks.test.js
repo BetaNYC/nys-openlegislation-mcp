@@ -221,3 +221,8 @@ test("\"Ayes, 37. Ayes, 21.\" is given as printed, never as 21 to 0 (S3974A, 202
   assert.deepEqual(seen(page(read, VOTE("In relation to Calendar 290, voting in the negative are Senators Borrello and Weik. Ayes, 37. Ayes, 21."))),
     [["S3974A", "voted", "passed, Ayes 37, Ayes 21 (as printed; the second is likely the nays)"]]);
 });
+
+test("a count corrected in the same breath to a full one keeps its nays: \"Ayes, 61. Ayes, 60. Nays, 1.\"", () => {
+  const read = "THE SECRETARY: Calendar Number 290, Senate Print 3974A, by Senator Hinchey, an act to amend the Labor Law.";
+  assert.deepEqual(seen(page(read, VOTE("Ayes, 61. Ayes, 60. Nays, 1."))), [["S3974A", "voted", "passed, Ayes 60, Nays 1"]]);
+});

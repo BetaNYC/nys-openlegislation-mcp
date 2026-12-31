@@ -165,7 +165,8 @@ function tallyIn(body: string, from: number): { tally: string; end: number } | u
   const turn = body.slice(from, LABEL.exec(body)?.index ?? body.length);
   const twice = [...turn.matchAll(new RegExp(AYES_TWICE, "g"))].at(-1);
   const t = [...turn.matchAll(new RegExp(TALLY, "g")), ...turn.matchAll(/Ayes,\s*(\d+)\.(?!\s*Nays)/g)].sort((x, y) => x.index - y.index).at(-1);
-  if (t && twice && t.index > twice.index && t.index < twice.index + twice[0].length) {
+  // Unless it closes with a full count: "Ayes, 61. Ayes, 60. Nays, 1." is 60 to 1.
+  if (t && t[2] === undefined && twice && t.index > twice.index && t.index < twice.index + twice[0].length) {
     return { tally: `Ayes ${twice[1]}, Ayes ${twice[2]} (as printed; the second is likely the nays)`, end: from + twice.index + twice[0].length };
   }
   return t && { tally: t[2] !== undefined ? `Ayes ${t[1]}, Nays ${t[2]}` : `Ayes ${t[1]}`, end: from + t.index + t[0].length };

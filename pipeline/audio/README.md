@@ -569,7 +569,8 @@ system ran out of memory.
 
   1. Put the new sound file in place, and for a Senate video its own `<id>.info.json` (the length is read
      there).
-  2. Let the batch end, or `touch <SENATE_DIARIZE_HOME>/STOP` and wait: the command does not run next to it.
+  2. If a batch is running, let it end: the command does not run next to one. To end it early,
+     `touch <SENATE_DIARIZE_HOME>/STOP` and wait. Not when none is running: that file would stop the next one.
   3. In `<SENATE_DIARIZE_HOME>`, with the nightly job's settings (`SENATE_DIARIZE_HOME`,
      `SENATE_AUDIO_ROOT`, `ASSEMBLY`):
 

@@ -49,7 +49,8 @@ export type FloorBlock = {
   /** "page:line-page:line", the transcript's own page and line numbers; a debated or voted
    * block ends at the line where its roll call closes. */
   pages: string;
-  /** "passed, Ayes 44, Nays 16", when the block has a roll call. */
+  /** "passed, Ayes 44, Nays 16", when the block has a roll call: the count read aloud, as printed. The
+   * official roll call (the bill record's votes) can differ. */
   result?: string;
   /** Surnames of the senators who spoke inside `pages`, as the transcript prints them. */
   speakers: string[];
@@ -108,6 +109,8 @@ const LAID_ASIDE = /Lay it aside|laid aside/i;
 const DEBATE = /why do you rise|Will the sponsor yield|on the bill/i;
 const VOTE_START = /Read the last section/i;
 const TALLY = /Ayes,\s*(\d+)\.\s*Nays,\s*(\d+)/;
+/** "Ayes, 37. Ayes, 21." (2026-04-22, 3669): the second is likely the nays, and is given as printed. */
+const AYES_TWICE = /Ayes,\s*(\d+)\.\s+Ayes,\s*(\d+)\./;
 const AYES_ONLY = /Ayes,\s*(\d+)\.(?=\s*(?:[A-Z][A-Z .'\-]+:\s*)?(?:If\s+)?The bill is (?:passed|lost)|\s*(?:[A-Z][A-Z .'\-]+:\s*)?the bill fails)/i;
 /** The chair closing the bill, not a speaker's "if the bill is passed": its outcome, or its return to the
  * calendar when an earlier vote is reconsidered (2025-05-21, 3801), after which no vote is this bill's. */
@@ -160,7 +163,11 @@ function statusOf(body: string): BlockStatus {
 function tallyIn(body: string, from: number): { tally: string; end: number } | undefined {
   LABEL.lastIndex = from;
   const turn = body.slice(from, LABEL.exec(body)?.index ?? body.length);
+  const twice = [...turn.matchAll(new RegExp(AYES_TWICE, "g"))].at(-1);
   const t = [...turn.matchAll(new RegExp(TALLY, "g")), ...turn.matchAll(/Ayes,\s*(\d+)\.(?!\s*Nays)/g)].sort((x, y) => x.index - y.index).at(-1);
+  if (t && twice && t.index > twice.index && t.index < twice.index + twice[0].length) {
+    return { tally: `Ayes ${twice[1]}, Ayes ${twice[2]} (as printed; the second is likely the nays)`, end: from + twice.index + twice[0].length };
+  }
   return t && { tally: t[2] !== undefined ? `Ayes ${t[1]}, Nays ${t[2]}` : `Ayes ${t[1]}`, end: from + t.index + t[0].length };
 }
 
@@ -169,7 +176,7 @@ function tallyIn(body: string, from: number): { tally: string; end: number } | u
  * Secretary's corrections right after its outcome ("Excuse me. In relation to Calendar 54 ... Ayes, 51.
  * Nays, 2.", 2025-01-22, 262). A later one in the block is a nomination's or another bill's. */
 function resultOf(body: string): { result: string; end: number } | undefined {
-  const [t] = [TALLY.exec(body), AYES_ONLY.exec(body)].filter((m) => m !== null).sort((x, y) => x.index - y.index);
+  const [t] = [TALLY.exec(body), AYES_TWICE.exec(body), AYES_ONLY.exec(body)].filter((m) => m !== null).sort((x, y) => x.index - y.index);
   const announced = ANNOUNCED.exec(body);
   if (!t || (announced && t.index > announced.index)) return undefined;
   let found = tallyIn(body, t.index)!;

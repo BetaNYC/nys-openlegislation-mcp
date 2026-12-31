@@ -93,7 +93,8 @@ const ANOTHER_SITTING = "Another sitting that day (";
 const NAMED_FLOOR = "Named in the floor transcript";
 export const MOMENTS_NOTE =
   "moments: where the bill was read in the Senate floor transcript, as the transcript's page:line. A debated or voted " +
-  "moment ends where its vote is announced; a laid-aside or read one runs to the next bill read, so it can take in other business.";
+  "moment ends where its vote is announced; a laid-aside or read one runs to the next bill read, so it can take in other business. " +
+  "result is the count read aloud, as the transcript prints it. The official roll call can differ: get_bill_votes has it.";
 
 export const MOMENT_TIMES_NOTE =
   "moments.video opens the Senate's video where the moment starts; ends_at is where its vote is announced. The official transcript has no " +

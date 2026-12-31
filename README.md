@@ -658,7 +658,7 @@ SECRETARY: Calendar Number N". A debated or voted one ends at the line where its
 read one runs to the next bill read. Each gives its `status` (laid aside, debated,
 voted, read, substituted), `calendar_no`, the `print_no` read (often the same-as bill: S10642 was
 debated as A11560), `substitutes_for` when that day's transcript records the substitution, `pages`
-as the transcript's own `page:line-page:line`, the roll call `result` and the senators who spoke
+as the transcript's own `page:line-page:line`, the `result` read aloud (the official roll call can differ, and `get_bill_votes` has it) and the senators who spoke
 within those pages. The bill, its amendments and its other numbers (below) are all looked for. Transcript text comes
 from the local copy, else, with a key, from the API, at most four transcripts a call.
 A moment's `video` opens the Senate's video at that second (`url`, `starts_at`, `ends_at` where the vote is

@@ -215,3 +215,9 @@ test("the Secretary's correction is the vote, before or after the outcome is ann
   // 2025-04-29, 2209: corrected in the same breath.
   assert.deepEqual(seen(page(read, VOTE("Ayes, 45. Nays, 16. Oh, excuse me. Also Senator Rhoads. Ayes, 44. Nays, 17."))), [["S819", "voted", "passed, Ayes 44, Nays 17"]]);
 });
+
+test("\"Ayes, 37. Ayes, 21.\" is given as printed, never as 21 to 0 (S3974A, 2026-04-22, 3669)", () => {
+  const read = "THE SECRETARY: Calendar Number 290, Senate Print 3974A, by Senator Hinchey, an act to amend the Labor Law.";
+  assert.deepEqual(seen(page(read, VOTE("In relation to Calendar 290, voting in the negative are Senators Borrello and Weik. Ayes, 37. Ayes, 21."))),
+    [["S3974A", "voted", "passed, Ayes 37, Ayes 21 (as printed; the second is likely the nays)"]]);
+});

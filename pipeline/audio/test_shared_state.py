@@ -1,5 +1,6 @@
 """Tests for shared_state.py, with the shared folder as a local path. Run: python3 pipeline/audio/test_shared_state.py"""
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -48,8 +49,9 @@ class SharedList(unittest.TestCase):
         self.assertTrue(self.b.claim("asm-1"))
 
     def age(self, vid):
-        old = time.time() - (CLAIM_HOURS + 1) * 3600
-        os.utime(os.path.join(self.shared, "claims", vid), (old, old))
+        old, d = time.time() - (CLAIM_HOURS + 1) * 3600, os.path.join(self.shared, "claims", vid)
+        for p in [*(os.path.join(d, f) for f in os.listdir(d)), d]:
+            os.utime(p, (old, old))
 
     def test_picking_a_claim_back_up_renews_it(self):
         self.assertTrue(self.a.claim("-old"))
@@ -58,7 +60,7 @@ class SharedList(unittest.TestCase):
         self.assertFalse(self.b.claim("-old"))
 
     def test_one_old_claim_and_many_takers(self):
-        # an empty folder is what a machine stopped between mkdir and its file leaves (review round 1)
+        # an empty folder is what a machine stopped between mkdir and its file leaves
         for n in range(20):
             vid = f"race{n}"
             if n % 2:
@@ -75,45 +77,81 @@ class SharedList(unittest.TestCase):
                 t.join()
             self.assertEqual(got.count(True), 1, got)
 
-    def test_claims_of_an_older_version(self):
-        # its file has no time in the name; two files are what its takeover left (the newer one owns it)
-        d = os.path.join(self.shared, "claims", "v1")
+    def folder(self, vid, *files, old=True):
+        """A claim folder as something left it: files are (name, text)."""
+        d = os.path.join(self.shared, "claims", vid)
         os.makedirs(d)
-        for name, ago in (("alpha", 60), ("beta", 5)):
-            open(os.path.join(d, name), "w").close()
-            os.utime(os.path.join(d, name), (time.time() - ago,) * 2)
-        self.assertFalse(self.a.claim("v1"))
-        self.assertTrue(self.b.claim("v1"))
-        # review round 1: a machine that still runs the older version goes on if its own bare file is there
-        self.assertFalse(os.path.exists(os.path.join(d, "alpha")))
+        for name, text in files:
+            with open(os.path.join(d, name), "w") as f:
+                f.write(text)
+        if old:
+            self.age(vid)
 
-    def test_a_mkdir_that_says_yes_twice(self):
-        # review round 1, seen on the Linux test machine: of seven machines two got the claim
+    def test_what_an_older_version_left(self):
+        self.folder("one", ("alpha", ""), old=False)
+        self.assertEqual((self.b.claim("one"), self.a.claim("one")), (False, True))      # its own, picked back up
+        self.folder("two", ("alpha", ""), ("beta", ""), old=False)
+        self.assertEqual((self.a.claim("two"), self.b.claim("two")), (False, False))     # nobody can tell whose
+        self.age("two")
+        self.assertEqual((self.b.claim("two"), self.a.claim("two")), (True, False))
+
+    def test_a_taker_paused_anywhere_never_makes_two_owners(self):
+        """One taker is stopped after each outside command of its script in turn (and again before its last
+        step), the other runs to its end, and the first goes on. Review round 2: with two old owner files of
+        the same age, both got the claim."""
         bin_ = os.path.join(self.t.name, "bin")
         os.makedirs(bin_)
-        with open(os.path.join(bin_, "mkdir"), "w") as f:
-            f.write('#!/bin/sh\n/bin/mkdir "$@" 2>/dev/null\nexit 0\n')
-        os.chmod(os.path.join(bin_, "mkdir"), 0o755)
-        path = os.environ["PATH"]
-        os.environ["PATH"] = f"{bin_}:{path}"
-        try:
-            for vid in ("fresh", "empty"):
-                if vid == "empty":
-                    os.mkdir(os.path.join(self.shared, "claims", vid))
-                    self.age(vid)
-                self.assertEqual((self.a.claim(vid), self.b.claim(vid)), (True, False), vid)
-        finally:
-            os.environ["PATH"] = path
+        for tool in ("ls", "sed", "sort", "tail", "cat", "find", "mkdir", "mv", "date", "grep", "head", "touch"):
+            with open(os.path.join(bin_, tool), "w") as f:       # run the real one, then count, and pause at $PAUSE
+                f.write(f"""#!/bin/sh
+PATH=/usr/bin:/bin; {tool} "$@"; code=$?
+echo x >> "$COUNT"
+if [ $(wc -l < "$COUNT") -eq "$PAUSE" ]; then : > "$COUNT.paused"; while [ ! -e "$COUNT.go" ]; do sleep 0.01; done; fi
+exit $code
+""")
+            os.chmod(os.path.join(bin_, tool), 0o755)
 
-    def test_an_empty_claim_taken_over_and_dropped_again(self):
-        # the taker stopped at the same spot: the folder can still be taken, once, a day later
-        d = os.path.join(self.shared, "claims", "v2")
-        os.makedirs(d)
-        open(os.path.join(d, ".start0"), "w").close()
-        self.assertFalse(self.a.claim("v2"))
-        self.age("v2")
-        self.assertTrue(self.a.claim("v2"))
-        self.assertFalse(self.b.claim("v2"))
+        class Paused(Shared):
+            def _sh(self, script, stdin=""):
+                r = subprocess.run(["sh", "-c", script], capture_output=True, text=True, env=self.env, timeout=30)
+                return None if r.returncode else r.stdout
+        states = {"nothing": None, "empty": [], "empty, fresh": [], "one old": [("own.1", "gone\n")],
+                  "cut short": [("own.1", "")], "alpha's, old": [("own.1", "alpha\n")],
+                  "older version": [("gone", "")], "older version, alpha's": [("alpha", "")],
+                  "older version, two of one age": [("gone", ""), ("other", "")],
+                  "older version, two, one alpha's": [("alpha", ""), ("gone", "")]}
+        n = 0
+        for state, files in states.items():
+            step, paused = 0, True
+            while paused:
+                step, n = step + 1, n + 1
+                vid, count = f"v{n}", os.path.join(self.t.name, f"count{n}")
+                if files is not None:
+                    self.folder(vid, *files, old="fresh" not in state)
+                first = Paused(self.shared, os.path.join(self.t.name, "p-done"), log=lambda m: None, me="alpha")
+                first.env = {**os.environ, "PATH": f"{bin_}:/usr/bin:/bin", "COUNT": count, "PAUSE": str(step)}
+                got = []
+                t = threading.Thread(target=lambda: got.append(first.claim(vid)))
+                t.start()
+                while t.is_alive() and not os.path.exists(count + ".paused"):
+                    time.sleep(0.005)
+                paused = os.path.exists(count + ".paused")
+                second = self.b.claim(vid)
+                open(count + ".go", "w").close()
+                t.join()
+                self.assertEqual([*got, second].count(True), 1, f"{state}, first taker paused after command {step}")
+            self.assertGreater(step, 2, state)            # it really was paused, more than once
+
+    def test_a_folder_nothing_can_be_written_in_is_no_ones_claim(self):
+        # not "busy": then no machine would ever work, and the night would look clean
+        self.folder("ro", old=False)
+        d = os.path.join(self.shared, "claims", "ro")
+        os.chmod(d, 0o555)
+        try:
+            self.assertTrue(self.a.claim("ro"))
+            self.assertFalse(self.a.reachable)
+        finally:
+            os.chmod(d, 0o755)
 
     def test_repair_is_claimed_once_though_marked_done(self):
         self.a.mark_done("asm-3")

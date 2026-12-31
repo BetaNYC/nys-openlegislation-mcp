@@ -194,11 +194,13 @@ reaches, such as the NAS (`SHARED=host:/path`, or a local path):
 - `done/<id>`: finished on some machine. Each machine keeps a copy in `out/done/` and swaps new
   entries both ways before each video, so it skips anything finished anywhere. At start it adds
   everything it has already finished and delivered.
-- `claims/<id>/<machine>@<time>`: a machine is working on it. The folder is made with `mkdir`, and a
-  `.start0` file that only one machine can create settles who has it. A machine that restarts picks its own claim back up, which renews it; a
-  claim older than 24 hours (a machine that crashed or was turned off) can be taken over. Both rename
-  the owner's file, which works once, so two machines never both get it and the old owner is out. That
-  holds next to a machine that still runs an older version too. Still, update every machine in one go.
+- `claims/<id>/own.<n>`: a machine is working on it. The file with the highest number names the machine.
+  A machine that restarts picks its own claim back up; a claim older than 24 hours (a machine that
+  crashed or was turned off) can be taken over. Either way it creates the next number, which only one
+  machine can do, so two never both get it.
+- **Updating:** every machine must run the same version. Stop every worker first, then update all
+  machines together. What an older version left in `claims/` is safe to find: a machine picks its own
+  claim back up when its file is the only one there, and anything else waits until it is 24 hours old.
 - A video marked done whose outputs on this machine are not whole is claimed for repair the same way.
 
 If the shared folder cannot be reached, the machine says so once in the log and keeps working

@@ -653,6 +653,36 @@ class Batch(unittest.TestCase):
                 self.assertEqual((u["failed"], u["retrying"], u["too_big"]), ([], [], ["big"]))
                 self.assertIn("all done", self.logs)
 
+    def test_a_helper_leaves_a_result_the_main_machine_finished(self):
+        # review round 2: it was sent again over the finished one, or, not whole here, kept exit 7 for ever
+        nas = os.path.join(self.s.root, "nas")
+        os.makedirs(os.path.join(nas, "done"))
+        records = {}
+        for vid in ("whole", "half"):
+            self.whole(vid, *([".asr.json"] if vid == "half" else []))
+            records[vid] = os.path.join(self.out, f"{vid}.delivery.json")
+            json.dump({"sent": False, "attempts": 1}, open(records[vid], "w"))
+            open(os.path.join(nas, "done", vid), "w").close()          # only the shared list knows yet
+        with self.s.guard():
+            self.start(SEND_TO=os.path.join(self.s.root, "main-out") + "/", SHARED=nas)
+            run_all.SH = shared_state.Shared(nas, os.path.join(self.out, "done"), self.logs.append, me="h")
+            self.assertEqual(run_all.main(), 0)
+        self.assertEqual(self.s.calls("rsync"), [])
+        self.assertEqual({json.load(open(p))["sent"] for p in records.values()}, {False})
+
+    def test_an_unreadable_root_does_not_bring_back_a_clip_a_readable_one_ruled_out(self):
+        root = os.path.join(self.s.root, "archive")
+        d = self.s.add_clip(root, "sessions", "2027-01-06", 9624, captions="yes")
+        with open(os.path.join(d, "captions.vtt"), "w") as f:
+            f.write("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n" + "word " * 9000 + "\n")
+        for vid in ("asm-9624", "asm-1", "gone"):              # captioned; in no folder read; a Senate video nobody has
+            json.dump({"attempts": 1}, open(os.path.join(self.out, f"{vid}.failed"), "w"))
+        with self.s.guard():
+            self.start(ASSEMBLY=f"{root}:{os.path.join(self.s.root, 'not-mounted')}")
+            self.assertEqual(run_all.main(), run_all.UNFINISHED)
+        u = json.load(open(os.path.join(self.out, "unresolved.json")))
+        self.assertEqual([x["id"] for x in u["retrying"]], ["asm-1"])
+
     def test_a_stop_before_the_first_video_still_reports_failures(self):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027")
         json.dump({"attempts": 1}, open(os.path.join(self.out, "a.failed"), "w"))

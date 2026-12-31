@@ -103,6 +103,8 @@ class Preflight(unittest.TestCase):
         self.assertEqual(code, 0, text)
         self.assertEqual(self.go("--archive-job", "")[1]["nightly_installed"], "FAIL")       # the main machine
         self.assertEqual(self.go("--role", "helper", "--transcribe-job", "/no/such.plist")[1]["nightly_installed"], "FAIL")
+        for gone in ("", os.path.join(self.s.root, "no-jobs")):       # nobody looked: no proof of "no nightly job"
+            self.assertEqual(self.go("--role", "helper", "--jobs-dir", gone)[1]["nightly_installed"], "FAIL")
         os.rename(os.path.join(self.s.root, "nightly.plist.off"), os.path.join(self.jobs, "nightly.plist"))
         code, lines, text = self.go("--role", "helper")
         self.assertEqual((code, lines["nightly_installed"]), (1, "FAIL"), text)

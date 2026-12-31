@@ -180,11 +180,12 @@ def wav_made_from(wav, source):
 
 
 def can_be_made_again(wav, src):
-    """True if src is there and is the sound file this WAV was made from, so the WAV may go."""
+    """True if src is there and is the sound file this WAV was made from, so the WAV may go. What cannot be undone
+    is decided on the content, read now, not on size and time."""
     try:
         with open(wav + ".json") as f:
             rec = json.load(f)
-        return wav_made_from(wav, rec) and is_that_sound(src, rec)
+        return wav_made_from(wav, rec) and file_sha256(src) == rec["source_sha256"]
     except (OSError, ValueError, TypeError, KeyError):
         return False
 

@@ -189,8 +189,9 @@ class Batch(unittest.TestCase):
                 run_all.reconcile()
                 self.assertTrue(os.path.exists(wav), other)
             open(wav + ".json", "w").write(rec)
-            first = open(src, "rb").read()
-            self.swap(src)                                 # another recording in the original's place
+            first, was = open(src, "rb").read(), os.stat(src)
+            self.swap(src)                                 # another recording in the original's place, of the same
+            os.utime(src, ns=(was.st_atime_ns, was.st_mtime_ns))        # size and time
             run_all.reconcile()
             self.assertTrue(os.path.exists(wav))
             open(src, "wb").write(first)

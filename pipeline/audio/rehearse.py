@@ -64,6 +64,8 @@ if step == "asr.py":
     source = {"source_sha256": sha(src), "source_bytes": st.st_size,
               "source_mtime_ns": st.st_mtime_ns}
     json.dump({**source, "wav": [w.st_size, w.st_mtime_ns]}, open(wav + ".json", "w"))
+    if "--convert-only" in sys.argv:
+        sys.exit()
     json.dump({**source, "id": vid, "model": "rehearsal-stub", "words": [{"s": 0.5, "e": 2.25, "w": "Fixture words.", "p": 1}]},
               open(out(".asr.json"), "w"))
 elif step == "embed_sentences.py":

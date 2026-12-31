@@ -347,7 +347,8 @@ export function lawTreeView<T>(tree: T, opts: { locationId?: string; depth: numb
  * its size, for capAnswer to judge.
  */
 export async function fitDepth(full: number, render: (depth: number, slim: boolean) => Promise<CallToolResult>, depth?: number): Promise<CallToolResult> {
-  const top = Math.max(1, depth ?? full);
+  // Never deeper than the tree: past 2^53 a caller's number less 1 is the same number, and this loop never ended.
+  const top = Math.max(1, Math.min(depth ?? full, full));
   const lowest = depth === undefined ? 1 : top;
   for (let d = top; d >= lowest; d--) {
     for (const slim of [false, true]) {

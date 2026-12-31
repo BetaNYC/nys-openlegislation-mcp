@@ -20,6 +20,7 @@
 
 import { test, mock, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 
 import { TOOLS } from "../dist/tools.js";
 import { callTool } from "../dist/handlers.js";
@@ -160,4 +161,21 @@ test("a whole number of any size is taken as before, and a fraction never is", a
   installFetchMock();
   for (const limit of [2 ** 53, 1e308]) assert.notEqual((await callTool(API_KEY, "search_members", { term: "Gonzalez", limit })).isError, true, String(limit));
   for (const limit of [1.5, 1.0000000000000002]) assert.equal((await callTool(API_KEY, "search_members", { term: "Gonzalez", limit })).isError, true, String(limit));
+});
+
+// In a process of its own, with a time limit: before the fix this never came back.
+test("get_law_tree with an enormous depth answers with the whole tree", () => {
+  const code = `
+    // Too big to fit at any depth, as many laws are: only then are other depths tried.
+    const items = Array.from({ length: 3000 }, (_, i) => ({ locationId: "A" + i, title: "t".repeat(200), documents: { items: [], size: 0 } }));
+    const tree = { lawId: "ABC", documents: { locationId: "ABC", documents: { items, size: items.length } } };
+    globalThis.fetch = async () => ({ ok: true, status: 200, statusText: "OK", json: async () => ({ success: true, message: "", responseType: "law tree", result: tree }) });
+    const { callTool } = await import(${JSON.stringify(new URL("../dist/handlers.js", import.meta.url).href)});
+    const say = async (depth) => (await callTool("k", "get_law_tree", { law_id: "ABC", depth })).content[0].text.split("\\n---")[0];
+    const whole = await say(300);
+    for (const depth of [2 ** 53, 1e16, 1e308]) if (await say(depth) !== whole) throw new Error("not the whole tree at " + depth);
+    console.log(whole.length);`;
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", timeout: 20_000, env: { PATH: process.env.PATH, NYS_CORPUS_DB: "/nonexistent.db" } });
+  assert.equal(r.status, 0, r.error?.message ?? r.stderr);
+  assert.ok(Number(r.stdout) > 1000);
 });

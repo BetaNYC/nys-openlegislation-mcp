@@ -402,11 +402,12 @@ def queue():
     WANTED.clear()
     REPLACED.clear()
     SOUND_REPLACED.clear()
+    seen = set()
     for year in year_dirs():
         for vid in sorted(done_ids(year)):            # the download archive, not the files that happen to be here
-            if vid in WANTED or vid in SOUND_REPLACED:
-                continue                              # in a newer year's folder too
-            if words(vid)["source"] and left_for_a_person(vid, audio_file(find_year(vid) or year, vid)):
+            if vid in seen or vid in SOUND_REPLACED:
+                continue                              # in a newer year's folder too, and that one speaks for it
+            if words(vid)["source"] and left_for_a_person(vid, pieces.source_sound(A, vid)):
                 continue
             if finished(vid) or os.path.exists(out(vid, ".toobig")):
                 continue
@@ -416,6 +417,7 @@ def queue():
             if not info_json(year, vid):
                 NO_INFO.append(vid)
                 continue
+            seen.add(vid)
             if YEARS and year not in YEARS:
                 LEFT_OUT[year] = LEFT_OUT.get(year, 0) + 1
                 continue

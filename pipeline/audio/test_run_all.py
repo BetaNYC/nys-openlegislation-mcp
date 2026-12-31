@@ -879,6 +879,14 @@ class Batch(unittest.TestCase):
             self.assertEqual((run_all.main(), run_all.find_year("a")), (run_all.UNFINISHED, "2028"))
             self.assertEqual(run_all.SOUND_REPLACED, ["a"])
 
+    def test_a_video_over_the_cap_is_not_done_from_an_older_folder(self):
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027", hours=1)
+        self.s.add_video(2028, "a", "Senate Session 01/06/2027", hours=3)
+        with self.s.guard():
+            self.start(MAX_HOURS="2")
+            self.assertEqual(run_all.queue(), [])
+            self.assertEqual(run_all.OVER_CAP["a"]["hours"], 3)
+
     def test_a_redo_of_a_clip_whose_media_json_names_other_sound_moves_nothing(self):
         root = os.path.join(self.s.root, "archive")
         d = self.s.add_clip(root, "sessions", "2027-01-06", 9630)

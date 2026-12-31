@@ -657,8 +657,10 @@ def senate_info(audio, vid):
 
 
 def clip_media(roots, clip_dir):
-    for root in roots:
-        m = read_json(os.path.join(root, clip_dir, "media.json")) if clip_dir else None
+    """Its media.json: the first root's that has its sound file too (the one the batch works from), else the first's."""
+    dirs = [os.path.join(root, clip_dir) for root in roots] if clip_dir else []
+    for d in sorted(dirs, key=lambda d: not os.path.exists(os.path.join(d, "audio.mp3"))) if len(dirs) > 1 else dirs:
+        m = read_json(os.path.join(d, "media.json"))
         if isinstance(m, dict):
             return m
     return {}
@@ -695,8 +697,7 @@ def other_sound(vid, out_dir, audio, roots, meta):
         sha = ((clip_media(roots, meta.get("clip_dir")).get("files") or {}).get("mp3") or {}).get("sha256")
         return "media.json names another sound file than the words were made from" if sha and sha != asr["source_sha256"] else None
     try:
-        d = pieces.source_dir(audio, vid)
-        src = pieces.sound_file(d, vid) if d else None
+        src = pieces.source_sound(audio, vid)
         if src and not pieces.is_that_sound(src, asr):
             return "its sound file is not the one the words were made from"
     except OSError:

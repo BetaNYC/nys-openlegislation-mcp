@@ -9,7 +9,7 @@
 import { billSearchPath, LATEST_FIRST } from "./bills.js";
 import { apiFetch, billUrl, buildUrl, type ApiKey, type PaginatedResult } from "./api.js";
 import { queryCorpus, sessionOf } from "./db.js";
-import { normCommittee } from "./assemblySite.js";
+import { bareCommittee, normCommittee } from "./assemblySite.js";
 
 type Obj = Record<string, any>;
 export type House = "senate" | "assembly";
@@ -28,14 +28,23 @@ export function plainName(name: string): string {
   return ALSO[n] ?? n;
 }
 
-/** One bill as the list gives it: short, as a committee can hold hundreds. Its last action says if the
- * committee held or defeated it. */
-export function committeeRow(bill: Obj, session: number): Obj {
-  const last = ((bill.actions?.items ?? []) as Obj[]).at(-1);
+const HELD = /^HELD FOR CONSIDERATION IN /i, DEFEATED = /^DEFEATED IN /i;
+/** Each time this committee held or defeated the bill. A bill held in the first year is referred to the same
+ * committee again in the second, so its last action does not say it. */
+const stopsIn = (actions: Obj[], house: House, want: string): Obj[] => actions
+  .filter((a) => String(a.chamber).toLowerCase() === house && (HELD.test(a.text) || DEFEATED.test(a.text)) && plainName(String(a.text).replace(HELD, "").replace(DEFEATED, "")) === want)
+  .map((a) => ({ date: a.date ?? null, text: a.text }));
+
+/** One bill as the list gives it: short, as a committee can hold hundreds. */
+export function committeeRow(bill: Obj, session: number, house: House, want: string): Obj {
+  const actions = (bill.actions?.items ?? []) as Obj[];
+  const last = actions.at(-1);
+  const stops = stopsIn(actions, house, want);
   return {
     printNo: bill.printNo ?? bill.basePrintNo, title: bill.title ?? null, sponsor: bill.sponsor?.member?.shortName ?? null,
     status: bill.status?.statusDesc ?? null, statusDate: bill.status?.actionDate ?? null,
     ...(last ? { last_action: { date: last.date ?? null, text: last.text ?? null } } : {}),
+    ...(stops.length ? { held_or_defeated: stops } : {}),
     ...(bill.substitutedBy?.basePrintNo ? { substitutedBy: bill.substitutedBy.basePrintNo } : {}),
     url: billUrl(bill.session ?? session, bill.basePrintNo ?? bill.printNo),
   };
@@ -58,11 +67,11 @@ export function localCommitteeBills(session: number, house: House, committee: st
     if (!mine.length) return { names: [...new Set([...inBills, ...senate].filter((n) => plainName(n) === normCommittee(n)))].sort() };
     const where = `session_year = ? AND status_desc = ? AND committee IN (${mine.map(() => "?").join(",")})`;
     const args = [year, desc, ...mine];
-    const lastAction = "json_extract(raw_json, '$.actions.items[#-1].text')";
-    const n = db.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(${lastAction} LIKE 'HELD FOR CONSIDERATION%'), 0) AS held, COALESCE(SUM(${lastAction} LIKE 'DEFEATED IN%'), 0) AS defeated FROM bills WHERE ${where}`).get(...args) as Obj;
+    const stops = (db.prepare(`SELECT json_extract(raw_json, '$.actions.items') AS actions FROM bills WHERE ${where}`).all(...args) as Obj[]).map((r) => stopsIn(JSON.parse(r.actions ?? "[]"), house, want));
+    const bills = (what: RegExp) => stops.filter((s) => s.some((a) => what.test(a.text))).length;
     const rows = db.prepare(`SELECT raw_json FROM bills WHERE ${where} ORDER BY json_extract(raw_json, '$.status.actionDate') DESC, substr(print_no, 1, 1) DESC, CAST(substr(print_no, 2) AS INTEGER) LIMIT ? OFFSET ?`)
       .all(...args, limit, offset) as Obj[];
-    return { committee: mine.find((x) => plainName(x) === normCommittee(x)) ?? mine[0].replace(/^(rules) \d+[a-z]?$/i, "$1"), items: rows.map((r) => committeeRow(JSON.parse(r.raw_json), year)), total: n.total, held: n.held, defeated: n.defeated };
+    return { committee: mine.find((x) => plainName(x) === normCommittee(x)) ?? mine[0].replace(/^(rules) \d+[a-z]?$/i, "$1"), items: rows.map((r) => committeeRow(JSON.parse(r.raw_json), year, house, want)), total: stops.length, held: bills(HELD), defeated: bills(DEFEATED) };
   });
 }
 
@@ -70,23 +79,32 @@ export function localCommitteeBills(session: number, house: House, committee: st
  * "Education" would add Higher Education's bills. `names`: committees it may have meant, when none matches. */
 export async function liveCommitteeBills(apiKey: ApiKey, session: number, house: House, committee: string, limit: number, offset: number): Promise<CommitteeBills | { names: string[] }> {
   const year = sessionOf(session);
-  const said = committee.trim().replace(/["\\]/g, " ").replace(/\s+/g, " ");
+  const want = plainName(committee);
+  const said = bareCommittee(committee).trim().replace(/["\\]/g, " ").replace(/\s+/g, " ");
   // The records write every word with a capital ("Crime Victims, Crime And Correction").
-  const titled = (plainName(said) === normCommittee(said) ? said.replace(/&/g, "And") : plainName(said)).toLowerCase().replace(/(^|\s)[a-z]/g, (c) => c.toUpperCase());
-  const search = (name: string, size: number, from: number) => apiFetch<PaginatedResult<{ result: Obj }>>(buildUrl(billSearchPath(year), apiKey,
-    { term: `status.statusType:"${STATUS[house].type}" AND ${name}`, limit: size, offset: from, sort: LATEST_FIRST }));
-  const res = await search(titled === "Rules" ? 'status.committeeName:"Rules"' : `status.committeeName.keyword:("${titled}" OR "${said}")`, limit, offset);
+  const titled = (want === normCommittee(said) ? said.replace(/&/g, " And ").replace(/\s+/g, " ") : want).toLowerCase().replace(/(^|\s)[a-z]/g, (c) => c.toUpperCase());
+  const search = (name: string, size: number, from: number, sort = LATEST_FIRST) => apiFetch<PaginatedResult<{ result: Obj }>>(buildUrl(billSearchPath(year), apiKey,
+    { term: `status.statusType:"${STATUS[house].type}" AND ${name}`, limit: size, offset: from, ...(sort ? { sort } : {}) }));
+  let name = titled;
+  let res = await search(titled === "Rules" ? 'status.committeeName:"Rules"' : `status.committeeName.keyword:("${titled}" OR "${said}")`, limit, offset);
   if (!res.total) {
-    const near = await search(`status.committeeName:(${said.replace(/[^A-Za-z0-9' ]/g, " ")})`, 25, 0);
-    return { names: [...new Set((near.items ?? []).map((i) => String(i.result.status?.committeeName ?? "")).filter(Boolean))].sort() };
+    // In the search's own order, so the closest names come first.
+    const near = await search(`status.committeeName:(${said.replace(/[^A-Za-z0-9' ]/g, " ")})`, 25, 0, "");
+    const names = [...new Set((near.items ?? []).map((i) => String(i.result.status?.committeeName ?? "")).filter(Boolean))].sort();
+    // The same name but for a comma or an apostrophe ("Womens Issues").
+    const same = names.find((n) => plainName(n) === want);
+    if (!same) return { names };
+    name = same;
+    res = await search(`status.committeeName.keyword:"${same}"`, limit, offset);
   }
-  return { committee: titled, items: (res.items ?? []).map((i) => committeeRow(i.result, year)), total: res.total };
+  return { committee: name, items: (res.items ?? []).map((i) => committeeRow(i.result, year, house, want)), total: res.total ?? 0 };
 }
 
 /** What the list means. `over`: that Legislature has ended. */
 export const committeeBillsNote = (over: boolean): string =>
   "These are the bills whose latest place in the Legislature's record is this committee. A bill amended in committee stays here. One reported out " +
   "is not here, and one sent back is under the committee it was sent back to. When the other house's bill takes a bill's place, the one replaced " +
-  "is not here unless its record still says so (substitutedBy). last_action says when the committee held a bill (HELD FOR CONSIDERATION) or " +
-  "defeated it. get_bill has each bill's whole path." +
+  "is not here unless its record still says so (substitutedBy). held_or_defeated on a bill gives each time this committee held it " +
+  "(HELD FOR CONSIDERATION IN) or defeated it (DEFEATED IN) this session; a later action can follow, as a bill held in the first year is referred again in " +
+  "the second. held_for_consideration and defeated_in_committee, when given, count those bills in the whole list. get_bill has each bill's whole path." +
   (over ? " That Legislature is over: these bills went no further, and can come back only as new bills." : "");

@@ -46,10 +46,10 @@ if (Database) {
     CREATE TABLE members (member_id INTEGER, session_year INTEGER, chamber TEXT, short_name TEXT, district INTEGER, raw_json TEXT, full_name TEXT, detail_level TEXT, PRIMARY KEY (member_id, session_year, chamber));
     CREATE TABLE assembly_votes (session_year INTEGER, print_no TEXT, kind TEXT, seq INTEGER, committee TEXT, chair TEXT, vote_date TEXT, yeas INTEGER, nays INTEGER, action TEXT, label TEXT, read_at TEXT, source_url TEXT, record_hash TEXT, PRIMARY KEY (session_year, print_no, kind, seq));
     CREATE TABLE assembly_vote_members (session_year INTEGER, print_no TEXT, kind TEXT, seq INTEGER, position INTEGER, name TEXT, vote TEXT, remote INTEGER DEFAULT 0, member_id INTEGER, PRIMARY KEY (session_year, print_no, kind, seq, position));
-    CREATE TABLE assembly_leadership (key TEXT, version INTEGER, removed INTEGER DEFAULT 0, title TEXT, name TEXT);
+    CREATE TABLE assembly_leadership (key TEXT, version INTEGER, removed INTEGER DEFAULT 0, title TEXT, name TEXT, observed_at TEXT);
     CREATE TABLE assembly_committees (key TEXT, version INTEGER, removed INTEGER DEFAULT 0, grp TEXT, name TEXT);
     INSERT INTO assembly_committees VALUES ('a', 1, 0, 'Standing Committees', 'Economic Development, Job Creation, Commerce and Industry'), ('b', 1, 0, 'Standing Committees', 'Ethics and Guidance');
-    INSERT INTO assembly_leadership VALUES ('majority|Speaker', 1, 0, 'Speaker', 'Carl E. Heastie');
+    INSERT INTO assembly_leadership VALUES ('majority|Speaker', 1, 0, 'Speaker', 'Carl E. Heastie, Jr.', '2026-12-13T22:27:35-05:00');
   `);
   const ins = db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, status_desc, committee, raw_json, detail_level) VALUES (2025, ?, ?, ?, ?, ?, ?, 'summary')");
   for (const b of BILLS) ins.run(b.printNo, b.basePrintNo, b.title, b.status.statusDesc, b.status.committeeName, JSON.stringify(b));
@@ -102,7 +102,7 @@ test("list_bills with a committee: pages, an empty committee, a wrong name and a
   assert.deepEqual(p.items.map((b) => b.printNo), ["S2"]);
   assert.match(foot, /Showing results 2–2 of 3\. For the next 1, call again with offset 2\./);
   assert.equal((await run("list_bills", { committee: "Women's Issues", chamber: "senate" })).p.total, 0);
-  assert.match(await refused("list_bills", { committee: "Cookies", chamber: "senate" }), /no senate committee named 'Cookies'.*Codes; Rules; Women's Issues/);
+  assert.match(await refused("list_bills", { committee: "Cookies", chamber: "senate" }), /no senate committee is named 'Cookies'.*Codes; Rules; Women's Issues/);
   assert.match(await refused("list_bills", { committee: "Codes" }), /committee and chamber go together/);
   assert.equal((await run("list_bills", {})).p.items.length, BILLS.length, "without them, every bill");
 });
@@ -241,4 +241,97 @@ test("coverage is counted again after a sync writes into the open copy", { skip 
   db.prepare("INSERT INTO assembly_votes (session_year, print_no, kind, seq, vote_date, read_at, source_url, record_hash) VALUES (2025, 'A9', 'floor', 0, '2025-05-21', '2026-12-31T08:00:00Z', 'u', 'h')").run();
   db.close();
   assert.deepEqual(await floor(), { bills: 2, with_votes: 2 });
+});
+
+// ── Review round 1, the second reader ─────────────────────────────────────────
+
+/** Another session's data in the same copy, put in for one test. */
+const add = (fill) => { const db = new Database(process.env.NYS_CORPUS_DB); try { fill(db); } finally { db.close(); } };
+const seat = (db, year, id, short, full) => db.prepare("INSERT INTO members VALUES (?, ?, 'ASSEMBLY', ?, 1, ?, ?, 'full')").run(id, year, short, JSON.stringify({ memberId: id, chamber: "ASSEMBLY", shortName: short, fullName: full, sessionYear: year, districtCode: 1, incumbent: false }), full);
+const floorVote = (db, year, names) => {
+  db.prepare("INSERT INTO assembly_votes (session_year, print_no, kind, seq, vote_date, read_at, source_url, record_hash) VALUES (?, 'A1', 'floor', 0, ?, ?, 'u', 'h')").run(year, `${year}-05-20`, `${year}-06-01T08:00:00Z`);
+  names.forEach((n, i) => db.prepare("INSERT INTO assembly_vote_members (session_year, print_no, kind, seq, position, name, vote) VALUES (?, 'A1', 'floor', 0, ?, ?, 'Yes')").run(year, i, n));
+};
+const voter = async (year, member_id) => (await run("get_member_bills", { member_id, chamber: "assembly", role: "voter", session_year: year })).p;
+
+test("held and defeated count a bill this committee stopped at any time this session, and the bill shows it", { skip }, async () => {
+  add((db) => {
+    const ins = db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, status_desc, committee, raw_json, detail_level) VALUES (2019, ?, ?, 't', 'In Assembly Committee', 'Women''s Issues', ?, 'summary')");
+    const back = act("2020-01-08", "ASSEMBLY", "REFERRED TO WOMEN'S ISSUES");
+    for (const [p, ...acts] of [
+      ["A1", act("2019-05-05", "ASSEMBLY", "HELD FOR CONSIDERATION IN WOMEN'S ISSUES"), back], // held in year one, referred again in year two
+      ["A2", act("2019-05-05", "ASSEMBLY", "DEFEATED IN WOMEN'S ISSUES"), back],
+      ["A3", act("2019-05-05", "ASSEMBLY", "HELD FOR CONSIDERATION IN CODES"), back], // another committee held it
+      ["A4", back],
+    ]) ins.run(p, p, JSON.stringify({ ...bill(p, "IN_ASSEMBLY_COMM", "Women's Issues", acts), session: 2019 }));
+  });
+  const { p } = await run("list_bills", { committee: "Womens Issues", chamber: "assembly", session_year: 2019 });
+  assert.deepEqual([p.total, p.held_for_consideration, p.defeated_in_committee], [4, 1, 1]);
+  const row = (n) => p.items.find((b) => b.printNo === n);
+  assert.deepEqual(row("A1").held_or_defeated, [{ date: "2019-05-05", text: "HELD FOR CONSIDERATION IN WOMEN'S ISSUES" }]);
+  assert.equal(row("A1").last_action.text, "REFERRED TO WOMEN'S ISSUES");
+  assert.deepEqual([row("A3").held_or_defeated, row("A4").held_or_defeated], [undefined, undefined]);
+  assert.match(p.betanyc.note, /held_for_consideration and defeated_in_committee, when given, count those bills in the whole list/);
+});
+
+test("printed names: RIVERA J and RIVERA JD, a surname listed alone, and initials that fit no one are listed, never dropped", { skip }, async () => {
+  add((db) => {
+    for (const [id, short, full] of [[530, "RIVERA J", "Jose Rivera"], [1488, "RIVERA JD", "Jonathan Rivera"], [21, "SMITH", "John Smith"], [22, "GREEN", "Ann Green"], [23, "GREEN R", "Roy Green"], [24, "STONE", "Amy Stone"]]) seat(db, 2021, id, short, full);
+    floorVote(db, 2021, ["Rivera JD", "Smith AB", "Green RA", "Stone AB"]);
+  });
+  const of = async (id) => { const p = await voter(2021, id); return [p.total, (p.not_matched ?? []).map((n) => n.name)]; };
+  assert.deepEqual(await of(530), [0, ["Rivera JD"]]);
+  assert.deepEqual(await of(1488), [0, ["Rivera JD"]]);
+  assert.deepEqual(await of(21), [0, ["Smith AB"]], "John Smith is not surely Smith AB");
+  assert.deepEqual(await of(22), [0, ["Green RA"]]);
+  assert.deepEqual(await of(23), [0, ["Green RA"]], "GREEN, listed by surname alone, could be meant too");
+  assert.deepEqual(await of(24), [1, []], "the only Stone, and the initial fits");
+});
+
+test("the Speaker: the leadership page as it was that session, the whole name, and not confirmed when it was not read then", { skip }, async () => {
+  add((db) => {
+    for (const year of [2023, 2027]) {
+      seat(db, year, 3, "HEASTIE", "Carl Heastie"); seat(db, year, 31, "STONE A", "Amy Stone"); seat(db, year, 32, "STONE B", "Bea Stone");
+      floorVote(db, year, ["Mr. Speaker"]);
+    }
+  });
+  const speaker = async (year, id) => { const p = await voter(year, id); return [(p.not_matched ?? []).map((n) => n.name), /has not confirmed who was Speaker/.test(p.betanyc.note)]; };
+  // Read in 2026 only: it says nothing of 2023 or 2027.
+  for (const year of [2023, 2027]) for (const id of [3, 31]) assert.deepEqual(await speaker(year, id), [["Mr. Speaker"], true], `${year} ${id}`);
+  // The new Legislature chooses another: the seat's newest version counts there, the old one still in 2025.
+  add((db) => db.prepare("INSERT INTO assembly_leadership VALUES ('majority|Speaker', 2, 0, 'Speaker', 'Bea Stone', '2027-01-10T03:00:00-05:00')").run());
+  assert.deepEqual(await speaker(2027, 32), [["Mr. Speaker"], false]);
+  assert.deepEqual(await speaker(2027, 31), [[], false], "the same surname is not the same person");
+  assert.deepEqual(await speaker(2027, 3), [[], false]);
+  assert.deepEqual((await voter(2025, 3)).not_matched, [{ name: "Mr. Speaker", votes: 1 }]);
+  // The seat then stands empty: the version before it is not used.
+  add((db) => db.prepare("INSERT INTO assembly_leadership VALUES ('majority|Speaker', 3, 1, 'Speaker', 'Bea Stone', '2027-03-10T03:00:00-05:00')").run());
+  assert.deepEqual(await speaker(2027, 32), [["Mr. Speaker"], true]);
+});
+
+test("a committee's name as people write it, in the live search too", { skip }, async () => {
+  const terms = [];
+  const row = (committeeName) => ({ result: { ...BILLS[5], status: { ...BILLS[5].status, committeeName } } });
+  mock.method(globalThis, "fetch", async (u) => {
+    const q = new URL(String(u)).searchParams;
+    terms.push([q.get("term").replace(/^.* AND status\./, ""), q.get("sort")]);
+    if (!/keyword:/.test(q.get("term"))) return okBody({ total: 2, result: { items: [row("Women's Issues"), row("Other Issues")], size: 2 } });
+    const hit = /"(Codes|Ways And Means|Women's Issues)"/.exec(q.get("term"));
+    return okBody({ total: hit ? 1 : 0, result: { items: hit ? [row(hit[1])] : [], size: hit ? 1 : 0 } });
+  });
+  const of = async (committee) => (await run("list_bills", { committee, chamber: "senate", session_year: 2023 }, "k")).p;
+  const codes = await of("Committee on Codes");
+  assert.equal(codes.committee, "Codes");
+  assert.deepEqual(codes.items[0].held_or_defeated, [{ date: "2025-04-01", text: "DEFEATED IN CODES" }]);
+  assert.equal((await of("Ways & Means")).committee, "Ways And Means");
+  terms.length = 0;
+  const women = await of("Womens Issues");
+  assert.deepEqual([women.committee, women.total], ["Women's Issues", 1]);
+  assert.deepEqual(terms[1], ["committeeName:(Womens Issues)", null], "closest name first, not latest move first");
+});
+
+test("a member who left is said to have left, in the voting record too; and the committee error does not say they all have bills", { skip }, async () => {
+  add((db) => { seat(db, 2025, 40, "GONE", "Pat Gone"); });
+  assert.match((await voter(2025, 40)).betanyc.note, /no longer serving; the votes they cast this session are still listed/);
+  assert.match(await refused("list_bills", { committee: "Cookies", chamber: "senate" }), /no senate committee is named 'Cookies' in session 2025\. The senate's committees: /);
 });

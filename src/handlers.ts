@@ -1523,7 +1523,7 @@ async function memberBills(apiKey: ApiKey, memberId: number, chamber: "senate" |
 async function committeeBills(apiKey: ApiKey, year: number, house: House, committee: string, page: Page, hint: string | null): Promise<CallToolResult> {
   const local = await localCommitteeBills(year, house, committee, page.limit, page.offset);
   if (local && "names" in local) {
-    return toolError(`list_bills: no ${house} committee named '${committee}' has bills in session ${sessionOf(year)}. The ${house}'s committees with bills: ${local.names.join("; ")}.`);
+    return toolError(`list_bills: no ${house} committee is named '${committee}' in session ${sessionOf(year)}. The ${house}'s committees: ${local.names.join("; ")}.`);
   }
   if (!local && !apiKey) return toolError(`list_bills: the local copy has no bills of session ${sessionOf(year)}, and there is no API key to ask the Senate's API.`);
   const found = local ?? (await liveCommitteeBills(apiKey, year, house, committee, page.limit, page.offset));
@@ -1548,21 +1548,23 @@ async function memberVotes(apiKey: ApiKey, memberId: number, chamber: "senate" |
   const member = memberHead(m.record, year);
   const hint = sessionYear === undefined ? tryAnotherYear(year, false, "session") : null; // for a senator
   const head = { member, session: year, role: "voter", ...(vote ? { vote } : {}) };
+  const gone = member.incumbent === false ? ["This member is no longer serving; the votes they cast this session are still listed."] : [];
   const EACH = "Each bill lists every vote this member cast on it, in committee and on the floor, so one bill can hold two different votes, and bills_by_vote counts it under both.";
   if (chamber === "senate") {
     if (!apiKey) return toolError("get_member_bills: a senator's votes come only from the Senate's live API, which needs an API key this server does not have. The local copy holds the votes of a few bills only, so a record made from it would be misleading.");
     const r = await senateVotes(apiKey, year, memberId, vote, resolutions, page.limit, page.offset);
-    const notes = ["These are all the bills where a roll call in the Senate's record names this member.", EACH, "AYEWR is an aye with reservations (aye w/r), given in committee.", ...(resolutions ? [] : ["Resolutions are left out; pass include_resolutions true to list them."]), ...r.notes];
+    const notes = [...gone, "These are all the bills where a roll call in the Senate's record names this member.", EACH, "AYEWR is an aye with reservations (aye w/r), given in committee.", ...(resolutions ? [] : ["Resolutions are left out; pass include_resolutions true to list them."]), ...r.notes];
     return answer({ ...head, ...(r.bills_by_vote ? { bills_by_vote: r.bills_by_vote } : {}), items: r.items, size: r.items.length, total: r.total, betanyc: { note: notes.join(" ") } }, "live", page, undefined, hint, undefined, (n) => (n ? ["fields", "votes"] : []));
   }
   if (vote === "abstained") return toolError("get_member_bills: nyassembly.gov has no code for abstaining. For an Assemblymember, ask for aye, nay, excused or absent, or leave vote out.");
-  const r = await assemblyVotesOf(year, memberId, m.record.shortName ? String(memberHead(m.record, year).shortName ?? m.record.shortName) : null, vote, page.limit, page.offset);
+  const r = await assemblyVotesOf(year, memberId, vote, page.limit, page.offset);
   if (!r) return toolError(`get_member_bills: this server's local copy has no Assembly votes for session ${year}. They are read from nyassembly.gov into the local copy, for the 2025 session on; the Senate's API has none.`);
   const { floor, committee } = r.coverage;
   const notes = [
     `NOT COMPLETE: BetaNYC has the roll call of ${floor.with_votes} of the ${floor.bills} bills with an Assembly floor result this session, and of ${committee.with_votes} of the ${committee.bills} with an Assembly committee result.`,
-    ...(r.by_initial.length ? [`Votes nyassembly.gov prints as ${r.by_initial.join(" or ")} are counted as this member's: no one else in the Assembly has that surname and first initial.`] : []),
-    ...(r.not_matched.length ? [`not_matched: votes nyassembly.gov prints under a name BetaNYC could not match to one member${r.speaker ? " (it prints the Speaker's floor votes as Mr. Speaker)" : ""}. Some may be this member's. They are not counted here.`] : []),
+    ...gone,
+    ...(r.by_initial.length ? [`Votes nyassembly.gov prints as ${r.by_initial.join(" or ")} are counted as this member's: no one else in the Assembly this session has that surname and could have those initials.`] : []),
+    ...(r.not_matched.length ? [`not_matched: votes nyassembly.gov prints under a name BetaNYC could not match to one member${r.speaker ? " (it prints the Speaker's floor votes as Mr. Speaker)" : r.speaker === null && r.not_matched.some((n) => /speaker/i.test(n.name)) ? " (it prints the Speaker's floor votes as Mr. Speaker, and BetaNYC has not confirmed who was Speaker this session)" : ""}. Some may be this member's. They are not counted here.`] : []),
     EACH, "ER is a floor code nyassembly.gov does not explain, so it is not counted as an excused or absent vote.",
   ];
   const p = provenance({

@@ -50,13 +50,15 @@ export async function partDate(part: string): Promise<string | null> {
   return (await getSyncState())?.[fetchedAtKey(part)] ?? null;
 }
 
+/** A committee's name without "Committee on" before it or "Committee" after it. */
+export const bareCommittee = (s: string): string => s
+  .replace(/^\s*(?:joint\s*--\s*)?(?:new york state\s+)?(?:assembly\s+)?(?:standing\s+)?(?:committee|subcommittee)\s+on\s+/i, "")
+  .replace(/\s+committee\s*$/i, "");
+
 /** "Science & Technology", "Committee on Codes", "codes" -> one comparable form. */
 export function normCommittee(s: string): string {
-  return String(s)
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/^\s*(?:joint\s*--\s*)?(?:new york state\s+)?(?:assembly\s+)?(?:standing\s+)?(?:committee|subcommittee)\s+on\s+/, "")
-    .replace(/\s+committee\s*$/, "")
+  return bareCommittee(String(s).toLowerCase().replace(/&/g, " and "))
+    .replace(/['’]/g, "")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }

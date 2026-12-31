@@ -90,21 +90,36 @@ function coverage(db: any, year: number): Coverage {
   return out;
 }
 
+/** Letters without accents, and no Jr., Sr., II, III or IV at the end. */
+const plain = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\s,]+(?:jr|sr|ii|iii|iv)\.?\s*$/i, "");
 /** "Carroll RC" and "CARROLL R": the surname, and the initials after it. */
 function nameParts(s: string): { surname: string; initials: string } {
-  const m = /^(.*?)(?:\s+([A-Z]{1,2}))?$/.exec(s.toUpperCase().replace(/[^A-Z' -]/g, "").trim())!;
+  const m = /^(.*?)(?:\s+([A-Z]{1,2}))?$/.exec(plain(s).toUpperCase().replace(/[^A-Z' -]/g, "").trim())!;
   return { surname: m[1], initials: m[2] ?? "" };
 }
 
-export type AssemblyMemberVotes = MemberVotes & { coverage: Coverage; not_matched: Array<{ name: string; votes: number }>; /** Names counted as this member's by surname and first initial. */ by_initial: string[]; speaker: boolean; read: { from: string; to: string } };
+export type AssemblyMemberVotes = MemberVotes & { coverage: Coverage; not_matched: Array<{ name: string; votes: number }>; /** Names counted as this member's by surname and initials. */ by_initial: string[]; /** Null: who was Speaker that session is not confirmed. */ speaker: boolean | null; read: { from: string; to: string } };
 
-/** Whether nyassembly.gov's leadership page names this member the Speaker. */
-const isSpeaker = (db: any, shortName: string | null): boolean =>
-  (db.prepare("SELECT name FROM assembly_leadership WHERE title = 'Speaker' AND removed = 0 ORDER BY version DESC LIMIT 1").all() as Obj[])
-    .some((r) => nameParts(String(r.name ?? "").split(/\s+/).at(-1)!).surname === nameParts(shortName ?? "").surname);
+type Seat = { id: number; name: string | null; full: string | null };
+/** "Carl E. Heastie" and "Carl Heastie" are one name; "John Heastie" is another. */
+const fullKey = (s: string | null): string => plain(s ?? "").toLowerCase().split(/[^a-z'-]+/).filter((w) => w.length > 1).join(" ");
+/** The member nyassembly.gov's leadership page named Speaker in a session. Null when the page was not read in that
+ * session, or its name is not exactly one member's: a new Legislature can choose a new Speaker. */
+function speakerOf(db: any, year: number, roster: Seat[]): number | null {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'assembly_leadership'").get()) return null;
+  const lastRead = (db.prepare("SELECT value FROM sync_state WHERE key = 'fetched_at_assembly_leadership'").get() as Obj | undefined)?.value;
+  const readThen = [lastRead, ...(db.prepare("SELECT DISTINCT observed_at AS at FROM assembly_leadership").all() as Obj[]).map((r) => r.at)]
+    .some((at) => at && sessionOf(Number(String(at).slice(0, 4))) === year);
+  if (!readThen) return null;
+  // The latest version of each key as of that session's end.
+  const named = db.prepare(`SELECT t.name FROM assembly_leadership t WHERE t.title = 'Speaker' AND t.removed = 0 AND t.name IS NOT NULL
+    AND t.version = (SELECT MAX(version) FROM assembly_leadership u WHERE u.key = t.key AND u.observed_at < ?)`).all(`${year + 2}-01-01`) as Obj[];
+  const ids = new Set(roster.filter((m) => named.some((r) => fullKey(r.name) === fullKey(m.full))).map((m) => m.id));
+  return named.length === 1 && ids.size === 1 ? [...ids][0] : null;
+}
 
 /** An Assembly member's votes from the copy of nyassembly.gov. Null when the copy has none for the session. */
-export function assemblyVotesOf(session: number, memberId: number, shortName: string | null, vote: Vote | undefined, limit: number, offset: number): Promise<AssemblyMemberVotes | null> {
+export function assemblyVotesOf(session: number, memberId: number, vote: Vote | undefined, limit: number, offset: number): Promise<AssemblyMemberVotes | null> {
   return queryCorpus((db) => {
     const year = sessionOf(session);
     if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'assembly_vote_members'").get()) return null;
@@ -112,17 +127,24 @@ export function assemblyVotesOf(session: number, memberId: number, shortName: st
     if (!read.from) return null;
     const loose = db.prepare("SELECT name, COUNT(*) AS votes FROM assembly_vote_members WHERE session_year = ? AND member_id IS NULL GROUP BY name ORDER BY votes DESC").all(year) as Array<{ name: string; votes: number }>;
     // The site prints "Carroll RC" for the roster's CARROLL R. Such a name is this member's only when no one else
-    // in the Assembly that session has the surname and initials that fit it.
-    const roster = (db.prepare("SELECT DISTINCT member_id AS id, short_name AS name FROM members WHERE session_year = ? AND chamber = 'ASSEMBLY'").all(year) as Array<{ id: number; name: string | null }>)
-      .map((r) => ({ id: r.id, ...nameParts(r.name ?? "") }));
-    const fits = (printed: string) => {
+    // in the Assembly that session could be meant: a member listed by surname alone could be.
+    const seats = db.prepare("SELECT DISTINCT member_id AS id, short_name AS name, full_name AS full FROM members WHERE session_year = ? AND chamber = 'ASSEMBLY'").all(year) as Seat[];
+    const roster = seats.map((r) => ({ id: r.id, full: r.full, ...nameParts(r.name ?? "") }));
+    const couldBe = (printed: string) => {
       const x = nameParts(printed);
-      return roster.filter((r) => r.surname === x.surname && (x.initials.startsWith(r.initials) || r.initials.startsWith(x.initials)));
+      const same = roster.filter((r) => r.surname === x.surname);
+      const fit = same.filter((r) => x.initials.startsWith(r.initials) || r.initials.startsWith(x.initials));
+      return fit.length ? fit : same; // initials that fit no one: any of them
     };
-    const mayBeMine = loose.filter((r) => fits(r.name).some((x) => x.id === memberId)).map((r) => r.name);
-    const by_initial = mayBeMine.filter((n) => nameParts(n).initials !== "" && new Set(fits(n).map((x) => x.id)).size === 1);
+    const mayBeMine = loose.filter((r) => couldBe(r.name).some((x) => x.id === memberId)).map((r) => r.name);
+    const by_initial = mayBeMine.filter((n) => {
+      const [first, ...others] = couldBe(n);
+      const { initials } = nameParts(n);
+      return initials !== "" && !others.length && (first.initials || plain(first.full ?? "").toUpperCase())[0] === initials[0];
+    });
     // The Speaker's own floor votes are printed as "Mr. Speaker", so they are named, and not counted.
-    const speaker = Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'assembly_leadership'").get()) && isSpeaker(db, shortName);
+    const speakerId = speakerOf(db, year, seats);
+    const speaker = speakerId === null ? null : speakerId === memberId;
     const mineArgs = [year, memberId, JSON.stringify(by_initial)];
     const mine = `FROM assembly_vote_members m JOIN assembly_votes v USING (session_year, print_no, kind, seq) WHERE m.session_year = ? AND (m.member_id = ? OR (m.member_id IS NULL AND m.name IN (SELECT value FROM json_each(?))))`;
     const codes = vote ? ASSEMBLY_CODES[vote] : [];
@@ -147,7 +169,7 @@ export function assemblyVotesOf(session: number, memberId: number, shortName: st
         billsBy.get(word)!.add(r.p);
       }
     }
-    const not_matched = loose.filter((r) => !by_initial.includes(r.name) && ((speaker && /speaker/i.test(r.name)) || mayBeMine.includes(r.name)));
+    const not_matched = loose.filter((r) => !by_initial.includes(r.name) && ((speaker !== false && /speaker/i.test(r.name)) || mayBeMine.includes(r.name)));
     return { items, total, ...(!vote && !offset ? { bills_by_vote: Object.fromEntries([...billsBy].map(([word, bills]) => [word, bills.size])) } : {}), notes: [], coverage: coverage(db, year), not_matched, by_initial, speaker, read: { from: read.from, to: read.to! } };
   });
 }

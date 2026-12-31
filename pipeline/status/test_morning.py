@@ -8,6 +8,7 @@ import fcntl
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -431,6 +432,7 @@ class Failures(Base):
                 self.assertTrue(self.line(lines, name).startswith("WARN"), lines)
                 self.assertIn("on one video since 2027-01-07 00:30", self.line(lines, name))
             self.nightly_log(log[:9])                         # a download that is quiet too is not excused
+            self.write(lock, json.dumps({"job": "senate-download"}))
             cfg["jobs"][0]["download_lock"] = lock
             self.assertIn("stalled", self.line(self.report(cfg)[1], "Senate nightly"))
 
@@ -525,8 +527,9 @@ class Failures(Base):
         self.good_night()
         log = self.read_log()
         self.nightly_log(log[:9] + [f"{NIGHT} 21:00:42 download: another job holds the lock; not started", log[10]])
-        lock = self.write(os.path.join(self.s.root, "youtube.lock"), json.dumps({"job": owner, "pid": 1, "started": 1}) + "\n")
-        dl = self.write(os.path.join(self.s.audio, "download.log"), f"{last} get v1 (2027)\n"
+        lock = self.write(os.path.join(self.s.root, "youtube.lock"), json.dumps(
+            {"job": owner, "pid": 1, "started": int(dt.datetime.fromisoformat("2027-01-05T21:00:00-05:00").timestamp())}) + "\n")
+        dl = self.write(os.path.join(self.s.audio, "download.log"), (f"{last} get v1 (2027)\n" if last else "") +
                         f"{NIGHT} 21:00:42 not starting: another YouTube job holds the lock: {{}}\n", mtime="2027-01-06T21:00:42-05:00")
         cfg = self.job("Senate nightly", download_lock=lock, download_log=dl)
         with open(lock) as f:
@@ -541,6 +544,64 @@ class Failures(Base):
         for owner, last in (("senate-download", "2027-01-07 04:30:00"), ("channel-archive", "2027-01-05 22:00:00")):
             l = self.hung_download(owner, last)               # still working; not ours to judge
             self.assertTrue(l.startswith("WARN"), l)
+
+    # last review round ---------------------------------------------------------------------------
+    def test_another_jobs_lock_does_not_show_our_download_is_alive(self):
+        log = self.read_log()
+        self.nightly_log(log[:9] + log[10:])                  # tonight's download has no end line
+        for owner, status in (("senate-download", "OK"), ("channel-archive", "FAIL")):
+            lock = self.write(os.path.join(self.s.root, "youtube.lock"), json.dumps({"job": owner, "pid": 1, "started": 1}))
+            dl = self.write(os.path.join(self.s.audio, "download.log"), "2027-01-07 04:30:00 get v1 (2027)\n",
+                            mtime="2027-01-07T04:30:00-05:00")
+            with open(lock) as f:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                l = self.line(self.report(self.job("Senate nightly", download_lock=lock, download_log=dl))[1], "Senate nightly")
+            self.assertTrue(l.startswith(status), (owner, l))
+            self.assertEqual("download not running (another job holds its lock)" in l, status == "FAIL")
+
+    def test_a_hung_download_that_logged_nothing_is_judged_by_its_start(self):
+        l = self.hung_download("senate-download", None)
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("download stalled: nothing written since 2027-01-05 21:00", l)
+
+    def test_only_the_downloaders_permanent_skips_are_off_the_list(self):
+        y, log = self.s.year_dir(2027), self.read_log()
+        for vid in ("aaaaaaaaaaa", "bbbbbbbbbbb"):
+            self.write(os.path.join(y, f"{vid}.m4a"), "x", mtime="2027-01-05T21:30:00-05:00")
+        for reason, waiting in (("Video unavailable. This content isn't available, try again later.", 1),
+                                ("Private video. Sign in if you've been granted access to this video", 0)):
+            self.write(os.path.join(y, "skip.txt"), f"ccccccccccc\tERROR: [youtube] ccccccccccc: {reason}\n")
+            l = self.line(self.report()[1], "Senate nightly")
+            self.assertIn(f"still waiting {waiting}", l)
+            self.assertEqual("no download worked tonight" in l, bool(waiting))
+        # installed on its own, with only the files its README names: every skipped video counts as waiting
+        d = os.path.join(self.s.root, "alone")
+        os.makedirs(d)
+        for f in ("status/morning.py", "audio/datakey.py", "audio/titles.py", "audio/assembly.py", "common/session_clock.py"):
+            shutil.copy(os.path.join(HERE, "..", f), d)
+        r = subprocess.run([sys.executable, "-B", "-c", "import morning; print(morning.skipped_for_good('x'), morning.__file__)"],
+                           cwd=d, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout.split()[0]), (0, "set()"), r.stderr)
+
+    def test_the_launch_that_won_discovery_is_the_run(self):
+        # A logs its start first, B wins discovery, and A says that it stops after B's start
+        log = self.read_log()
+        a = self.with_ids([f"{NIGHT} 21:00:00 nightly start", f"{NIGHT} 21:00:03 nightly: another nightly run is in discovery;"
+                           " this one stops (nothing started)"], "a")
+        b = self.with_ids(log[5:], "b")
+        other = f"{NIGHT} 21:00:02 discovery: another discovery is running on this folder; not started"
+        self.nightly_log(log[:5] + [a[0], b[0], other, a[1]] + b[1:])
+        l = self.line(self.report()[1], "Senate nightly")
+        self.assertTrue(l.startswith("OK"), l)
+        self.assertIn("found 3", l)
+        # and the other way round
+        self.nightly_log(log[:5] + [b[0], a[0], other, a[1]] + b[1:])
+        self.assertTrue(self.line(self.report()[1], "Senate nightly").startswith("OK"))
+
+    def test_every_sound_file_the_downloader_saves_counts(self):
+        sys.path.insert(0, os.path.join(HERE, "..", "audio"))
+        import download
+        self.assertEqual({f".{e}" for e in download.AUDIO_EXTS} - set(morning.AUDIO_EXT), set())
 
     def test_a_future_line_is_counted_once(self):
         log = self.read_log()

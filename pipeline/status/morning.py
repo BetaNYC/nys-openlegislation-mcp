@@ -64,12 +64,17 @@ for _p in (HERE, os.path.join(HERE, "..", "audio")):   # next to the audio scrip
 import assembly  # noqa: E402  (which Assembly clips carry usable captions)
 import datakey  # noqa: E402  (New York clock, PIPELINE_FAKE_NOW)
 import titles   # noqa: E402  (the plan's kinds, from a video title)
+try:
+    from download import read_skips  # noqa: E402  (which skipped videos the downloader will never try again)
+except ImportError:                  # installed without the downloader: then every skipped one counts as waiting
+    def read_skips(path):
+        return set()
 
 NY = datakey.NY
 UTC = dt.timezone.utc
 # Count columns, in print order. "searchable" joins after #199.
 COUNT_FIELDS = ("found", "downloaded", "transcribed", "imported", "failed", "capped", "still waiting", "unsent")
-AUDIO_EXT = (".m4a", ".webm", ".opus", ".mp3", ".ogg", ".aac", ".wav")
+AUDIO_EXT = (".m4a", ".webm", ".opus", ".mp3", ".ogg", ".aac", ".mka", ".wav")
 QUEUE_KIND = {0: "floor", 1: "committee or hearing", 2: "event"}   # run_all.py's queue order
 VIEW_KIND = {"6": "floor", "8": "hearing", "7": "event"}           # Granicus views (plan 2.1)
 RUN_ID = re.compile(r" \[run ([\w-]+)\]$")       # nightly.sh ends its lines with it
@@ -359,7 +364,7 @@ def read_json(path):
 
 URL_ID = re.compile(r"[?&]v=([\w-]{11})(?![\w-])")
 DONE_ID = re.compile(r"\S+ ([\w-]{11})")          # done.txt: "youtube <id>"
-SKIP_ID = re.compile(r"([\w-]{11})(?:\t.*)?")      # skip.txt and unresolved.txt: "<id>\t..."
+SKIP_ID = re.compile(r"([\w-]{11})(?:\t.*)?")      # unresolved.txt: "<id>\t..."
 
 
 def ids_in(path, kind="urls") -> set:
@@ -381,6 +386,13 @@ def ids_in(path, kind="urls") -> set:
         if m:
             out.add(m.group(1))
     return out
+
+
+def skipped_for_good(path) -> set:
+    try:
+        return read_skips(path)
+    except (OSError, UnicodeDecodeError):
+        return set()
 
 
 def real_evidence(path, name) -> bool:
@@ -533,10 +545,11 @@ def last_line(r, step, log, zone) -> dt.datetime | None:
     return rows[-1][0] if rows else None if lines else t
 
 
-def lock_owner(lock) -> str | None:
-    """The job name a downloader wrote in the YouTube lock file it holds (youtube_lock.py)."""
-    d = read_json(lock)
-    return d.get("job") if isinstance(d, dict) else None
+def our_download(lock) -> dict | None:
+    """What the Senate downloader wrote in the YouTube lock file (youtube_lock.py), if it holds it now.
+    Any job on the same login takes this lock: one held by another says nothing of ours."""
+    d = read_json(lock) if lock_held(lock) else None
+    return d if isinstance(d, dict) and d.get("job") == "senate-download" else None
 
 
 def senate_nightly(job, now, zone, start) -> Result:
@@ -555,11 +568,11 @@ def senate_nightly(job, now, zone, start) -> Result:
     # A launch that stopped at once because another run was in discovery is not a run, and it
     # does not split the real run's block (it can land in the middle of that run's discovery).
     starts = [i for i, (_, msg, _) in enumerate(rows) if msg == START]
+    # Its start is the one with the same run id; in a log from before run ids, the last one before it.
     dup = set()
-    for k, i in enumerate(starts):
-        nxt = starts[k + 1] if k + 1 < len(starts) else len(rows)
-        if any(m == DUP for _, m, _ in rows[i + 1:nxt]):
-            dup.add(i)
+    for n, (_, msg, x) in enumerate(rows):
+        if msg == DUP:
+            dup.update([i for i in starts if i < n and (not x or rows[i][2] == x)][-1:])
     # Its own discovery line goes with it: discover.py says so only in a launch that then stops.
     rows = [row for n, row in enumerate(rows) if n not in dup and row[1] != DUP
             and not (dup and row[1] == OTHER_DISCOVERY)]
@@ -638,13 +651,19 @@ def senate_nightly(job, now, zone, start) -> Result:
     for step, expected in (("download", dl_expected), ("batch", True)):
         lock = job.get(f"{step}_lock")
         if started and expected and step not in ends:
+            if step == "download" and lock and lock_held(lock) and not our_download(lock):
+                r.flag("FAIL", "download not running (another job holds its lock) and logged no end line")
+                continue
             sign = last_line(r, step, job.get(f"{step}_log"), zone) or r.last
             if not shared.get(step):                          # tonight's own: its start is a sign of life too
                 sign = max(sign, r.last)
             if alive(r, step, lock, sign, now, quiet_of(job)):
                 r.steps.append((step, sign, step == "batch" and bool(lock)))
-        elif ends.get(step) == DOWNLOAD_SHARED and lock and lock_held(lock) and lock_owner(lock) == "senate-download":
+        elif ends.get(step) == DOWNLOAD_SHARED and lock and (held := our_download(lock)):
             sign = last_line(r, step, job.get(f"{step}_log"), zone)      # an earlier night's: is it getting anywhere?
+            began = held.get("started")
+            if not sign and isinstance(began, int) and 0 < began <= now.timestamp():
+                sign = dt.datetime.fromtimestamp(began, UTC)             # it logged nothing of its own
             if sign:
                 r.steps.append((step, sign, False))
     if r.steps:
@@ -667,7 +686,7 @@ def senate_nightly(job, now, zone, start) -> Result:
                     t = r.stamp("audio", os.path.join(d, f))
                     if t is not None and t >= r.last:
                         downloaded += 1
-            have = ids_in(os.path.join(d, "done.txt"), "done") | ids_in(os.path.join(d, "skip.txt"), "skip")
+            have = ids_in(os.path.join(d, "done.txt"), "done") | skipped_for_good(os.path.join(d, "skip.txt"))
             left = ids_in(os.path.join(d, "urls.txt")) - have
             person = ids_in(os.path.join(d, "unresolved.txt"), "skip")
             waiting += len(left)

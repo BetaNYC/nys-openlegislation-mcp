@@ -171,7 +171,9 @@ are refused (exit 2).
 
 1. Copy `morning.py`, `datakey.py`, `titles.py`, `assembly.py` and `pipeline/common/session_clock.py` next to
    each other (for example into the
-   audio scripts folder, `PIPELINE_HOME`), and `morning.example.json` to `morning.json`. Replace
+   audio scripts folder, `PIPELINE_HOME`). It uses the downloader's own rule for a video skipped for good
+   when `download.py`, `folders.py` and `youtube_lock.py` are there too; without them every skipped video
+   counts as still waiting. Copy `morning.example.json` to `morning.json` too. Replace
    `PIPELINE_HOME`, `AUDIO_ROOT`, `ARCHIVE_ROOT`, `ARCHIVE_MOUNT` (the share's mount point) and
    `ARCHIVE_STATE_DIR` and `PUBLISH_STATE` (leave that job out until the publisher is on); set each `schedule` to the job's real start time.
 2. Write each chamber's session-day list (above).

@@ -150,5 +150,5 @@ The maintainer answered questions 1 to 3 below on 2026-12-09. Done in the follow
 2. **Tool-list size budget.** It is at 28,499 of 28,500 characters after #66. Raise it, or trim elsewhere before the next description change.
 3. **`list_members` with `full=true`.** Documented and not deprecated. It would give full names and contact details at about 1.9 KB per member (about 190 KB at the default 100). Worth it?
 4. **Merge order.** #65 → #66 → #67 → #68 → this PR, each based on the one before. PR #56 also adds an `Unreleased` WHATS-CHANGED entry and a `[3.0.1] - unreleased` CHANGELOG heading; whichever lands second folds into the first.
-5. **Office corpus.** After #68 merges, run `node scripts/fetch-data.js --types=calendars` on office-mac.
+5. **Office corpus.** After #68 merges, run `node scripts/fetch-data.js --types=calendars` on the build machine.
 6. **Stryker as a dev dependency.** It adds about 2,200 lines to `package-lock.json` and is never shipped. Keep it, or run it with `npx` when needed?

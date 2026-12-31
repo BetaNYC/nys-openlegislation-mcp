@@ -362,6 +362,21 @@ class Failures(Base):
         self.assertIn("1 with no .info.json", l)
         self.assertIn("2 guest-name or dictionary step(s) failed", l)
 
+    def test_a_failure_from_an_earlier_night_is_a_warning(self):
+        # review round 1: the nightly line warned while Transcription said OK
+        path = os.path.join(self.s.diar, "out", "unresolved.json")
+        def unresolved(retrying):
+            self.write(path, json.dumps({"at": "2027-01-07T02:09:59", "failed": [], "retrying": retrying}))
+            return self.line(self.report()[1], "Transcription")
+        l = unresolved([{"id": "bbbbbbbbbbb"}, {"id": "e1"}])          # the first failed tonight (setUp)
+        self.assertTrue(l.startswith("WARN"), l)
+        self.assertIn("1 failed, will retry", l)
+        self.assertIn("1 failed on an earlier night, will retry", l)
+        self.assertNotIn("earlier night", unresolved([{"id": "bbbbbbbbbbb"}]))
+        self.write(os.path.join(self.s.diar, "out", "runs.jsonl"), "")
+        self.assertTrue(unresolved([{"id": "e1"}]).startswith("WARN"))
+        self.assertTrue(unresolved("e1").startswith("FAIL"))
+
     def test_every_batch_line_nightly_sh_writes_is_understood(self):
         src = open(os.path.join(HERE, "..", "audio", "nightly.sh")).read()
         ends = [m.replace("$c", "3") for m in re.findall(r'log "(batch: [^"]+)"', src)]

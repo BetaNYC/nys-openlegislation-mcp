@@ -84,6 +84,8 @@ class Folders(unittest.TestCase):
             self.assertEqual(os.listdir(home), [], script)          # created nothing
         home, diar = tempfile.mkdtemp(), tempfile.mkdtemp()
         open(os.path.join(diar, ".pipeline-folder"), "w").write("pipeline\n")   # marker rule (A)
+        os.mkdir(os.path.join(diar, "out"))
+        open(os.path.join(diar, "out", "old1.failed"), "w").write('{"attempts": 9}')   # review round 1: broke the report
         r = subprocess.run(sandbox([sys.executable, "-B", os.path.join(HERE, "run_all.py")], tempfile.gettempdir()), cwd=home,
                            env={"PATH": "/usr/bin:/bin", "HOME": home, "SENATE_DIARIZE_HOME": diar},
                            capture_output=True, text=True, timeout=60)
@@ -92,7 +94,8 @@ class Folders(unittest.TestCase):
         self.assertEqual(os.listdir(home), [])
         # #247 item 15, #205: the morning status reads this file; the batch stopped before it wrote it
         with open(os.path.join(diar, "out", "unresolved.json")) as f:
-            self.assertEqual(len(json.load(f)["unreadable_roots"]), 1)
+            u = json.load(f)
+        self.assertEqual((len(u["unreadable_roots"]), [x["id"] for x in u["failed"]]), (1, ["old1"]))
         r = subprocess.run(sandbox([sys.executable, "-B", os.path.join(HERE, "run_all.py")], tempfile.gettempdir()), cwd=home,
                            env={"PATH": "/usr/bin:/bin", "HOME": home, "SENATE_DIARIZE_HOME": os.path.join(home, "gone"),
                                 "SENATE_AUDIO_ROOT": diar}, capture_output=True, text=True, timeout=60)

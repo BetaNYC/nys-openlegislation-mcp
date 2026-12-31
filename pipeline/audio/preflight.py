@@ -23,7 +23,9 @@ Checks (PASS or FAIL, one line each; exit 1 if any FAIL):
   nightly_installed  exactly one job runs this pipeline's nightly.sh, on a schedule, the script exists,
                      and AbandonProcessGroup is true (else launchd stops the downloader and batch when
                      nightly.sh exits). Every such job's settings are checked. Another program's
-                     nightly.sh does not count (see is_ours)
+                     nightly.sh does not count (see is_ours). With --role helper the reverse: no
+                     job runs it (a helper never downloads from YouTube) and the helper's own batch
+                     job (--transcribe-job) exists
   mirror_year        each Assembly root has the folder sessions/<this calendar year>. It fails from
                      Jan 1 until the first session day of the year is archived; that is expected
   hearing_view       the archive job's VIEWS includes 8 (hearings); unset means the default 6,8,7
@@ -116,7 +118,16 @@ def run(a, now=datakey.now_ny) -> int:
         envs.append((f"batch job {os.path.basename(a.transcribe_job)}", job_env(a.transcribe_job)))
 
     # nightly_installed
-    if not a.jobs_dir or not os.path.isdir(a.jobs_dir):
+    if a.role == "helper":
+        if nightly:
+            c.add("nightly_installed", False, f"{', '.join(n for n, _, _ in nightly)}: runs nightly.sh on a helper, which"
+                  " never downloads from YouTube (the login stays on the main machine); remove that job")
+        elif not a.transcribe_job or not os.path.exists(a.transcribe_job):
+            c.add("nightly_installed", False, "helper machine: its batch job is not found (--transcribe-job)")
+        else:
+            c.add("nightly_installed", True, "helper machine: no nightly job, as it should be; its batch job is"
+                  f" {os.path.basename(a.transcribe_job)}")
+    elif not a.jobs_dir or not os.path.isdir(a.jobs_dir):
         c.add("nightly_installed", False, "jobs folder not given or not found (--jobs-dir)")
     elif not nightly:
         c.add("nightly_installed", False, "no job runs this pipeline's nightly.sh")
@@ -171,7 +182,9 @@ def run(a, now=datakey.now_ny) -> int:
 
     # mirror_year: needs this calendar year's folder (it exists once the first session day is filed)
     roots = [r for r in (a.assembly_mirror or next((e.get("ASSEMBLY") for _, e in envs if e.get("ASSEMBLY")), "")).split(":") if r]
-    if not roots:
+    if not roots and a.role == "helper":
+        c.add("mirror_year", True, "helper machine: takes no Assembly clips (no ASSEMBLY)")
+    elif not roots:
         c.add("mirror_year", False, "no Assembly root given (--assembly-mirror or ASSEMBLY in the nightly or batch job)")
     for r in roots:
         if not readable(r):
@@ -185,7 +198,9 @@ def run(a, now=datakey.now_ny) -> int:
 
     # hearing_view
     aenv = {}
-    if not a.archive_job or not os.path.exists(a.archive_job):
+    if a.role == "helper" and not a.archive_job:
+        c.add("hearing_view", True, "helper machine: the archive job is the main machine's")
+    elif not a.archive_job or not os.path.exists(a.archive_job):
         c.add("hearing_view", False, "archive job not given or not found (--archive-job)")
     else:
         aenv = job_env(a.archive_job)

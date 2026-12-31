@@ -102,11 +102,11 @@ class SharedList(unittest.TestCase):
         bin_ = os.path.join(self.t.name, "bin")
         os.makedirs(bin_)
         for tool in ("ls", "sed", "sort", "tail", "cat", "find", "mkdir", "mv", "date", "grep", "head", "touch"):
-            with open(os.path.join(bin_, tool), "w") as f:       # run the real one, then count, and pause at $PAUSE
+            with open(os.path.join(bin_, tool), "w") as f:       # run the real one, take a number, pause at $PAUSE
                 f.write(f"""#!/bin/sh
 PATH=/usr/bin:/bin; {tool} "$@"; code=$?
-echo x >> "$COUNT"
-if [ $(wc -l < "$COUNT") -eq "$PAUSE" ]; then : > "$COUNT.paused"; while [ ! -e "$COUNT.go" ]; do sleep 0.01; done; fi
+n=1; until mkdir "$COUNT.$n" 2>/dev/null; do n=$((n + 1)); done     # commands in one pipe end together
+if [ "$n" -eq "$PAUSE" ]; then : > "$COUNT.paused"; while [ ! -e "$COUNT.go" ]; do sleep 0.01; done; fi
 exit $code
 """)
             os.chmod(os.path.join(bin_, tool), 0o755)
@@ -116,11 +116,13 @@ exit $code
                 r = subprocess.run(["sh", "-c", script], capture_output=True, text=True, env=self.env, timeout=30)
                 return None if r.returncode else r.stdout
         states = {"nothing": None, "empty": [], "empty, fresh": [], "one old": [("own.1", "gone\n")],
-                  "cut short": [("own.1", "")], "alpha's, old": [("own.1", "alpha\n")],
-                  "older version": [("gone", "")], "older version, alpha's": [("alpha", "")],
+                  "cut short": [("own.1", "")], "zed's, old": [("own.1", "zed\n")],
+                  "older version": [("gone", "")], "older version, zed's": [("zed", "")],
                   "older version, two of one age": [("gone", ""), ("other", "")],
-                  "older version, two, one alpha's": [("alpha", ""), ("gone", "")],
-                  "older version, two, both takers'": [("alpha", ""), ("beta", "")]}
+                  "older version, two, one zed's": [("zed", ""), ("gone", "")],
+                  "older version, two, both takers'": [("beta", ""), ("zed", "")],
+                  # the one that gave two owners: the first renamed "another", the second then found its own
+                  "older version, two, one the second's": [("another", ""), ("beta", "")]}
         n = 0
         for state, files in states.items():
             step, paused = 0, True
@@ -129,7 +131,7 @@ exit $code
                 vid, count = f"v{n}", os.path.join(self.t.name, f"count{n}")
                 if files is not None:
                     self.folder(vid, *files, old="fresh" not in state)
-                first = Paused(self.shared, os.path.join(self.t.name, "p-done"), log=lambda m: None, me="alpha")
+                first = Paused(self.shared, os.path.join(self.t.name, "p-done"), log=lambda m: None, me="zed")
                 first.env = {**os.environ, "PATH": f"{bin_}:/usr/bin:/bin", "COUNT": count, "PAUSE": str(step)}
                 got = []
                 t = threading.Thread(target=lambda: got.append(first.claim(vid)))

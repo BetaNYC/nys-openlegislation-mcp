@@ -303,17 +303,18 @@ const KIND_ORDER = ["public_hearing", "senate_committee_meeting", "assembly_comm
 
 /** get_legislature_schedule (#99, #100). */
 async function legislatureSchedule(date: string | undefined, days: number | undefined, page: Page): Promise<CallToolResult> {
-  if (!(await hasScheduleData())) {
+  const from = date ?? nyToday();
+  const to = addDays(from, (days ?? 14) - 1);
+  const senate = await localSenateMeetings(from, to);
+  const hasSite = await hasScheduleData();
+  if (!hasSite && !senate) {
     return toolError(
       "This server's local copy has no nyassembly.gov data (session days, hearings, Assembly agendas and floor " +
         "calendars). It is built by scripts/fetch-assembly-site.js (see the README); BetaNYC's hosted server has it."
     );
   }
-  const from = date ?? nyToday();
-  const to = addDays(from, (days ?? 14) - 1);
   const years = (await sessionDays()) ?? new Map<number, string[]>();
   const inRange = [...years.values()].flat().filter((d) => d >= from && d <= to);
-  const senate = await localSenateMeetings(from, to);
   const all: ScheduleItem[] = [
     ...(senate?.items ?? []),
     ...((await siteHearings(from, to)) ?? []),
@@ -335,13 +336,15 @@ async function legislatureSchedule(date: string | undefined, days: number | unde
     total: all.length,
     betanyc: {
       note:
+        (hasSite ? "" : "INCOMPLETE: this copy has no nyassembly.gov data, so session days, hearings, and the Assembly's agendas and floor calendars are not listed. ") +
+        (senate ? "" : "INCOMPLETE: this copy has no Senate agendas, so Senate committee meetings are not listed. ") +
         "sessionDays are the scheduled session days on the Legislature's joint session calendar " +
         "(nyassembly.gov/leg/calendar/) that fall in the range; inSession (for a single day) is null when BetaNYC has no " +
         `session calendar for that year (it has ${known.length ? known.join(", ") : "none"}). Public hearings come from the ` +
         "Legislature's joint hearing calendar (Senate hearings appear only when listed there) and Assembly committees' " +
         "hearings pages; the Open Legislation API has a hearing only once its transcript is out (list_hearing_transcripts). " +
         "Senate committee meetings come from the Senate's agendas, one entry per notice; get_agenda has their bills. A newer " +
-        "notice (newerNotices) can add a meeting, or move or postpone this one: its notes say which. time is null when " +
+        "notice (newerNotices) can add a meeting, or move or postpone this one: its notes say which. Times are New York time; time is null when " +
         "the agenda gives none (often \"off the floor\"). " +
         (senate?.summaries.length ? `Not listed: the meetings in Senate agendas ${senate.summaries.join(", ")}, which get_agenda has. ` : "") +
         "A committee or hearing not here may not be posted yet. " +
@@ -355,6 +358,7 @@ async function legislatureSchedule(date: string | undefined, days: number | unde
     sourceName: "Open Legislation API (Senate committee meetings)", publisher: "New York State Senate", sourceUrl: VERIFY_AT,
     kind: "snapshot", asOf: agendas.asOf, changedByBetanyc: LOCAL_CHANGES,
   }).text;
+  if (!hasSite) return respond(payload, { local: true, footer: [senateLine] }, page);
   return siteAnswer(payload, oldest(dates.filter((d, i) => d && parts[i] !== "committee-hearings")), page, undefined, undefined, senateLine ? [senateLine] : []);
 }
 

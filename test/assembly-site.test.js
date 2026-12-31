@@ -407,6 +407,41 @@ test("get_legislature_schedule: Senate committee meetings, and the agendas it ha
   assert.match(text(r), /Open Legislation API \(Senate committee meetings\)/);
   const later = json(await call("get_legislature_schedule", { date: "2026-03-11", days: 1 }));
   assert.match(later.betanyc.note, /Not listed: the meetings in Senate agendas 2026 no\. 91, which get_agenda has/);
+
+  // Moved weeks later, and the first agenda edited after its addendum: the letter says which is newer.
+  const db2 = new Database(CORPUS);
+  db2.prepare("INSERT INTO agendas (year, agenda_no, week_of, raw_json) VALUES (?, ?, ?, ?)").run(2026, 92, "2026-04-06", JSON.stringify({ committeeAgendas: { items: [
+    { committeeId: { name: "Aging" }, addenda: { items: [
+      addendum("A", "2026-04-03T10:00:00", { meetingDateTime: "2026-05-05T09:00:00", notes: "" }, []),
+      addendum("", "2026-04-08T10:00:00", { meetingDateTime: "2026-04-07T09:00:00", notes: "" }, []),
+    ] } },
+  ] } }));
+  db2.close();
+  const day = async (date) => json(await call("get_legislature_schedule", { date, days: 1 })).items.filter((i) => i.committee === "Aging");
+  assert.deepEqual((await day("2026-04-07"))[0].newerNotices, [{ addendum: "A", date: "2026-05-05" }]);
+  const moved = await day("2026-05-05");
+  assert.equal(moved.length, 1);
+  assert.equal(moved[0].newerNotices, undefined);
+  // Half a copy answers with what it has, and says what is missing.
+  const db3 = new Database(CORPUS);
+  const keys = db3.prepare("SELECT key, value FROM sync_state").all();
+  const senateOnly = async () => json(await call("get_legislature_schedule", { date: "2026-03-02", days: 7 }));
+  db3.exec("DELETE FROM sync_state");
+  try {
+    const half = await senateOnly();
+    assert.equal(half.items.filter((i) => i.kind === "senate_committee_meeting").length, 3);
+    assert.match(half.betanyc.note, /^INCOMPLETE: this copy has no nyassembly\.gov data/);
+  } finally {
+    for (const k of keys) db3.prepare("INSERT INTO sync_state (key, value) VALUES (?, ?)").run(k.key, k.value);
+  }
+  const agendaRows = db3.prepare("SELECT year, agenda_no, week_of, raw_json FROM agendas").all();
+  db3.exec("DELETE FROM agendas");
+  try {
+    assert.match((await senateOnly()).betanyc.note, /^INCOMPLETE: this copy has no Senate agendas/);
+  } finally {
+    for (const g of agendaRows) db3.prepare("INSERT INTO agendas (year, agenda_no, week_of, raw_json) VALUES (?, ?, ?, ?)").run(g.year, g.agenda_no, g.week_of, g.raw_json);
+    db3.close();
+  }
 });
 
 test("get_legislature_schedule refuses a date that is not YYYY-MM-DD and more than 31 days", { skip }, async () => {

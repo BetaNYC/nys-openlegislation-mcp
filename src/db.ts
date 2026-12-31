@@ -10,6 +10,7 @@ import { existsSync, realpathSync, statSync } from "fs";
 import { fileURLToPath } from "url";
 import { basename, dirname, join } from "path";
 import { toFts5 } from "./searchTerms.js";
+import { addendumRank } from "./committees.js";
 import { currentSessionYear, sessionYearOf } from "./sessionClock.js";
 import { forSession, memberSummary, midSessionNote, FORMER_MEMBERS_NOTE } from "./members.js";
 import {
@@ -755,12 +756,14 @@ export function localGetAgenda(year: number, agendaNo: number) {
 /**
  * Senate committee meetings in [from, to], from the full agendas in the copy: one per notice (the
  * agenda, or an addendum to it), with the newer notices for that committee. `summaries`: agendas for those weeks the copy has
- * only a summary of, so their meetings cannot be listed. Null with no copy.
+ * only a summary of, so their meetings cannot be listed. Null with no copy, or none of the agendas in it.
  */
 export function localSenateMeetings(from: string, to: string) {
   return queryCorpus((db) => {
+    if (!db.prepare("SELECT 1 FROM agendas LIMIT 1").get()) return null;
+    // Six months back: an addendum can move a meeting weeks past its agenda's own week.
     const rows = db.prepare(
-      "SELECT year, agenda_no, raw_json, week_of BETWEEN date(?, '-6 days') AND ? AS this_week FROM agendas WHERE week_of BETWEEN date(?, '-14 days') AND date(?, '+7 days') ORDER BY year, agenda_no"
+      "SELECT year, agenda_no, raw_json, week_of BETWEEN date(?, '-6 days') AND ? AS this_week FROM agendas WHERE week_of BETWEEN date(?, '-6 months') AND date(?, '+7 days') ORDER BY year, agenda_no"
     ).all(from, to, from, to) as Array<{ year: number; agenda_no: number; raw_json: string; this_week: number }>;
     const items: Array<Record<string, unknown> & { date: string; kind: string }> = [];
     const summaries: string[] = [];
@@ -775,8 +778,9 @@ export function localSenateMeetings(from: string, to: string) {
         // Rules can meet every day of a week, each day its own addendum; another committee's addendum can
         // move or postpone the meeting, which only its notes say. So each notice is listed, never merged.
         const notices = ((c.addenda?.items ?? []) as any[])
-          .map((a) => ({ a, at: String(a.meeting?.meetingDateTime ?? ""), published: String(a.modifiedDateTime ?? "") }))
-          .sort((x, y) => x.published.localeCompare(y.published));
+          .map((a) => ({ a, at: String(a.meeting?.meetingDateTime ?? ""), published: String(a.modifiedDateTime ?? ""), rank: addendumRank(a.addendumId) }))
+          // By letter, not by date: the Senate can edit the first agenda after it posts an addendum.
+          .sort((x, y) => x.rank[0] - y.rank[0] || (x.rank[1] < y.rank[1] ? -1 : 1));
         notices.forEach(({ a, at, published }, i) => {
           const [date, time] = at.split("T");
           if (!date || date < from || date > to) return;

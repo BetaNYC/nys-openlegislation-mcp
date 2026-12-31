@@ -62,7 +62,7 @@ test("nothing added: the line says only that the API's wrapper is gone", () => {
 });
 
 test("about_data's full list covers everything an answer's line can say", () => {
-  const ds = JSON.parse(readFileSync("DATA-SOURCES.json", "utf8"));
+  const ds = JSON.parse(readFileSync(new URL("../DATA-SOURCES.json", import.meta.url), "utf8"));
   const detail = (id) => ds.sources.find((s) => s.id === id).changes.detail;
   const live = detail("live");
   const full = {
@@ -92,4 +92,34 @@ test("#51: the text is passed on as sent; the note is there only when it has a \
   api({ ...SECTION, text: "One line.\nA real line break." });
   assert.equal(body((await run("get_law_section", { law_id: "PEN", location_id: "125.25" })).all).betanyc.note, undefined);
   assert.match(TOOLS.find((t) => t.name === "get_law_section").description, /\\n markers in the text are the Senate's own/);
+});
+
+test("no passage picked, none claimed: find_bill_discussion and search_remarks with nothing found", async () => {
+  mock.method(globalThis, "fetch", async (u) => {
+    const member = /\/members\//.test(String(u));
+    const result = member ? { memberId: 1, shortName: "KRUEGER", fullName: "L Krueger", chamber: "SENATE", sessionYear: 2025, districtCode: 28 } : { items: [], size: 0 };
+    return { ok: true, status: 200, headers: new Headers(), json: async () => ({ success: true, message: "", responseType: "x", result }) };
+  });
+  for (const [tool, args] of [["find_bill_discussion", { print_no: "S1", session_year: 2025 }], ["search_remarks", { member_id: 1, chamber: "senate", session_year: 2025 }]]) {
+    const { source } = await run(tool, args);
+    assert.match(source, /as the Senate's Open Legislation API returns it/, tool);
+    assert.doesNotMatch(source, /passages/, tool);
+  }
+});
+
+test("a list cut to fit: its line is about the rows shown, and says the list is cut", async () => {
+  const m = { shortName: "SMITH", fullName: `A Smith ${"x".repeat(300)}`, chamber: "SENATE", districtCode: 1 };
+  const old = { ...m, memberId: 999, sessionYear: 2027, sessionShortNameMap: { 2025: [{ sessionMemberId: 9, shortName: "SMITH", districtCode: 1 }] } };
+  api({ items: [...Array.from({ length: 99 }, (_, i) => ({ ...m, memberId: i, sessionYear: 2025 })), old], size: 100 });
+  const { all, source } = await run("search_members", { term: "Smith", chamber: "senate", session_year: 2025, limit: 100 });
+  assert.doesNotMatch(all, /"memberId":999/, "the last row is dropped");
+  assert.doesNotMatch(source, /as of the session asked|notes under betanyc/, "said only of the dropped row");
+  assert.match(source, /some lists are cut/);
+});
+
+test("get_law_tree with a location_id says only the part asked for is shown", async () => {
+  const doc = (locationId, items = []) => ({ lawId: "EDN", locationId, docType: "ARTICLE", documents: { items, size: items.length } });
+  api({ lawVersion: { lawId: "EDN" }, info: {}, documents: doc("-CH1", [doc("A1", [doc("1")])]) });
+  assert.match((await run("get_law_tree", { law_id: "EDN", location_id: "A1" })).source, /only the part asked for is shown/);
+  assert.doesNotMatch((await run("get_law_tree", { law_id: "EDN" })).source, /only the part asked for/);
 });

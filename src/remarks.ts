@@ -307,7 +307,8 @@ export async function findRemarks(apiKey: ApiKey, o: {
         const bits: string[] = [];
         if (p.local) bits.push("read the local copy's text");
         if (p.gap && !p.live) bits.push(`${p.gap.missing} of the ${p.gap.listed} ${words} transcripts listed for ${p.year} have no text and were not searched`);
-        if (failed.has(p.year)) bits.push(`the Senate's search did not answer (${failed.get(p.year)}), so ${p.local ? "the rest of " : ""}this year is missing`);
+        if (failed.has(p.year) && answered.has(p.year)) bits.push(`the Senate's search stopped answering part way (${failed.get(p.year)}), so more matches from this year may be missing`);
+        else if (failed.has(p.year)) bits.push(`the Senate's search did not answer (${failed.get(p.year)}), so ${p.local ? "the rest of " : ""}this year is missing`);
         else if (p.live) bits.push("asked the Senate's search");
         if (!p.local && !p.live) bits.push(`no ${words} transcript text in the local copy, so not searched`);
         return `${p.year}: ${bits.join("; ")}`;

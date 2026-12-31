@@ -118,6 +118,7 @@ test("link_session: a page whose transcript links are not .html/.pdf files does 
   assert.equal(links(db).length, before);
 });
 
+// A guard, not a regression test: main already kept the links here.
 test("link_session: a page whose rows hold no recognizable transcript link keeps the bill's links", { skip }, async () => {
   const { readFileSync } = await import("node:fs");
   const { parseBillPage } = await import("../scripts/assembly/parse/index.js");
@@ -129,4 +130,14 @@ test("link_session: a page whose rows hold no recognizable transcript link keeps
   assert.ok(moved.length > 0);
   storeAssemblyTranscriptLinks(db, "A11560", 2025, moved, READ);
   assert.equal(links(db).length, before);
+});
+
+test("link_session: a row with only a .txt transcript link and no video reaches the quarantine, not a parse failure", { skip }, async () => {
+  const { readFileSync } = await import("node:fs");
+  const { parseBillPage } = await import("../scripts/assembly/parse/index.js");
+  const page = readFileSync(new URL("./fixtures/nyassembly/bill_A11560_vt.html", import.meta.url), "latin1");
+  const odd = page.replace(/(\/transcripts\/2025\/[\d-]+)\.(?:html|pdf)/g, "$1.txt").replace(/window\.open\('/g, "window.gone('");
+  const rows = parseBillPage(odd).transcripts;
+  assert.ok(rows.length > 0 && rows.every((r) => r.otherUrl && !r.videoUrl && !r.htmlUrl && !r.pdfUrl), JSON.stringify(rows[0]));
+  assert.ok(storeAssemblyTranscriptLinks(new Database(":memory:"), "A11560", 2025, rows, READ).quarantined > 0);
 });

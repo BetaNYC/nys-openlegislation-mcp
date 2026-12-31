@@ -40,8 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Finder fixes from the last review round that never reached this version.**
-  - `find_bill_video`: a second sitting the Senate lists for a day is found even when the local copy has the day's
-    first one, and a sitting whose transcript reads the bill no longer says it is "not known to name the bill".
+  - `find_bill_video`: when the Senate's list of a year's transcripts is asked (the local copy lacks one of the bill's
+    days), a second sitting on a day the copy has is now added too. When the copy has every day, the list is not asked,
+    as before. A sitting whose transcript reads the bill no longer says it is "not known to name the bill".
   - Floor moments: "Senate Print 1-A of 2025" and "Senate Print 1, which we passed in June 2025" are the 2025 bill, not
     this session's; a number read with no house named never takes the house of the next bill's sponsor.
   - `search_remarks`: with `until`, a page of later matches no longer hides an earlier one; a transcript that comes back

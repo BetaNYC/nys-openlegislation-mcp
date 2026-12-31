@@ -363,7 +363,7 @@ async function legislatureSchedule(date: string | undefined, days: number | unde
     sourceName: "Open Legislation API (Senate committee meetings)", publisher: "New York State Senate", sourceUrl: VERIFY_AT,
     kind: "snapshot", asOf: agendas.asOf, changedByBetanyc: localChanges(null, ["schedule"]),
   }).text;
-  if (!hasSite) return respond(payload, { local: true, footer: [senateLine] }, page);
+  if (!hasSite) return respond(payload, { local: true, footer: () => [senateLine] }, page);
   return siteAnswer(payload, oldest(dates.filter((d, i) => d && parts[i] !== "committee-hearings")), page, undefined, undefined, senateLine ? [senateLine] : []);
 }
 
@@ -513,26 +513,28 @@ export const SENATE_VOTES_NEED_KEY =
   "Not in this answer: the Senate's votes come only from the Senate's live API, which needs an API key this " +
   "server does not have. The votes here are the Assembly's, from the local copy.";
 
-export async function answer(payload: unknown, from: "live" | CorpusDate, page?: Page, order?: string, emptyHint?: string | null, sourceLines?: string[], also: Did[] = []): Promise<CallToolResult> {
+export async function answer(payload: unknown, from: "live" | CorpusDate, page?: Page, order?: string, emptyHint?: string | null, sourceLines?: string[], also: Did[] | ((shown: number) => Did[]) = []): Promise<CallToolResult> {
   const local = from !== "live";
-  const p = provenance({
+  // Worked out for what is shown: a list cut to fit is not said to have what only its dropped rows had.
+  const did = (pl: unknown): Did[] => (typeof also === "function" ? also(((pl as { items?: unknown[] }).items ?? []).length) : also);
+  const source = (pl: unknown, cut: Did[]) => provenance({
     sourceName: "Open Legislation API",
     publisher: "New York State Senate",
     sourceUrl: VERIFY_AT,
     kind: local ? "snapshot" : "live",
     ...(local ? { asOf: from.asOf } : {}),
-    changedByBetanyc: local ? localChanges(payload, also, order === LOCAL_SEARCH_ORDER) : liveChanges(payload, also),
-  });
+    changedByBetanyc: local ? localChanges(pl, [...did(pl), ...cut], order === LOCAL_SEARCH_ORDER) : liveChanges(pl, [...did(pl), ...cut]),
+  }).text;
   // `sourceLines`: an answer from another source (the Assembly's transcripts, #97) gives its own
   // source lines in place of the Open Legislation ones.
-  return respond(payload, { local, footer: sourceLines ?? [p.text, local ? from.note : null, CAVEAT] }, page, order, emptyHint);
+  return respond(payload, { local, footer: (pl, cut) => sourceLines ?? [source(pl, cut), local ? from.note : null, CAVEAT] }, page, order, emptyHint);
 }
 
 /** An answer from BetaNYC's copy of nyassembly.gov (#98, #99, #100): the same shape as answer(),
  * with nyassembly.gov as the source, the date that part of the site was read, and its own caveat. */
 export async function siteAnswer(payload: unknown, asOf: string | null, page?: Page, order?: string, emptyHint?: string | null, moreSources: string[] = []): Promise<CallToolResult> {
   const p = provenance({ ...ASSEMBLY_SITE_SOURCE, kind: "snapshot", asOf: asOf ?? undefined, changedByBetanyc: ASSEMBLY_SITE_CHANGES });
-  return respond(payload, { local: true, footer: [p.text, ...moreSources, ASSEMBLY_SITE_CAVEAT] }, page, order, emptyHint);
+  return respond(payload, { local: true, footer: () => [p.text, ...moreSources, ASSEMBLY_SITE_CAVEAT] }, page, order, emptyHint);
 }
 
 /** The line that links the record itself. The source line below it links the dataset's home page, and an
@@ -554,7 +556,7 @@ export function recordLinkLine(payload: unknown): string | null {
 
 async function respond(
   payload: unknown,
-  src: { local: boolean; footer: (string | null)[] },
+  src: { local: boolean; /** The source lines for the payload as shown; `cut`: ["lists"] when results were left out to fit. */ footer: (pl: unknown, cut: Did[]) => (string | null)[] },
   page?: Page,
   order?: string,
   emptyHint?: string | null
@@ -566,7 +568,7 @@ async function respond(
       cutNote ?? null,
       local && pg ? order ?? null : null,
       recordLinkLine(pl),
-      ...src.footer,
+      ...src.footer(pl, cutNote !== undefined || pg?.cut !== undefined ? ["lists"] : []),
     ].filter(Boolean);
     return dataAnswer(pretty ? JSON.stringify(pl, null, 2) : JSON.stringify(pl), lines.join("\n"));
   };
@@ -639,7 +641,7 @@ async function callToolUncapped(
    * live data to fall through to, so they get an explicit not-found-in-corpus
    * response instead of a bare empty payload (issue #13).
    */
-  async function localResponse(local: unknown, type: CorpusType, page?: Page, order?: string, emptyHint?: string | null): Promise<CallToolResult | null> {
+  async function localResponse(local: unknown, type: CorpusType, page?: Page, order?: string, emptyHint?: string | null, asked: Did[] = []): Promise<CallToolResult | null> {
     if (local == null || isEmptyLocalResult(local)) {
       if (apiKey) return null;
       const date = await corpusDateFor(type);
@@ -650,7 +652,7 @@ async function callToolUncapped(
     // #102: party from the State's district layer, only where its district and name match.
     if (type === "members") local = await withLayerParty(local);
     const annotated = await annotateLocalResult(local as object, !apiKey, date);
-    const also: Did[] = type === "members" ? ["asOf", ...(name === "get_member" ? [] : ["fields" as const])] : [];
+    const also: Did[] = type === "members" ? ["asOf", ...(name === "get_member" ? [] : ["fields" as const])] : asked;
     return answer(annotated, date, page, order, undefined, undefined, also);
   }
 
@@ -848,9 +850,10 @@ async function callToolUncapped(
           const full = probe.betanyc?.depth_total ?? 1;
           return fitDepth(full, (d, slim) => respond(lawTreeView(tree, { locationId: location_id, depth: d, slim })), depth);
         };
+        const asked: Did[] = location_id === undefined ? [] : ["asked"];
         const local = await localGetLawTree(law_id);
         if (local) {
-          const localTree = treeAnswer(local, (v) => localResponse(v, "laws") as Promise<CallToolResult>);
+          const localTree = treeAnswer(local, (v) => localResponse(v, "laws", undefined, undefined, undefined, asked) as Promise<CallToolResult>);
           if (localTree) return localTree;
           // A location the local copy lacks may be newer than the copy: asked live, with a key.
           if (!apiKey) {
@@ -861,7 +864,7 @@ async function callToolUncapped(
           if (localResp) return localResp;
         }
         const result = await getLawTree(apiKey, law_id.toUpperCase());
-        const liveTree = treeAnswer(result, (v) => answer(v, "live"));
+        const liveTree = treeAnswer(result, (v) => answer(v, "live", undefined, undefined, undefined, undefined, asked));
         return liveTree ?? toolError(`${law_id} has no document with location_id '${location_id}'. Call get_law_tree without location_id to see its top levels and their location IDs.`);
       }
 
@@ -901,7 +904,7 @@ async function callToolUncapped(
         const localResp = await localResponse(local, "members", page, localOrderLine("by short name"), hint);
         if (localResp) return localResp;
         const results = await listMembers(apiKey, year, chamber, page.limit, page.offset);
-        return answer(summarized(results, sessionOf(year)), "live", page, undefined, hint, undefined, ["fields", ...readAsOf(results.items, sessionOf(year))]);
+        return answer(summarized(results, sessionOf(year)), "live", page, undefined, hint, undefined, (n) => ["fields", ...readAsOf(results.items?.slice(0, n), sessionOf(year))]);
       }
 
       case "get_member": {
@@ -993,7 +996,7 @@ async function callToolUncapped(
           if (newest > sessionOf(year)) hint = laterSessionHint(year, newest);
         }
         const current = currentSessionYear();
-        return answer({ ...results, items: items.map((m) => forSession(m as any, sessionOf(year), current)) }, "live", page, undefined, hint, undefined, readAsOf(items, sessionOf(year)));
+        return answer({ ...results, items: items.map((m) => forSession(m as any, sessionOf(year), current)) }, "live", page, undefined, hint, undefined, (n) => readAsOf(items.slice(0, n), sessionOf(year)));
       }
 
       // ── Committees ──────────────────────────────────────────────────────────
@@ -1440,13 +1443,14 @@ export async function findBillDiscussion(apiKey: ApiKey, printNo: string, sessio
       assembly,
       betanyc: { video: VIDEO_LINKS_NOTE, ...(others.length ? { same_bill: sameBillNote(asked, others) } : twinsUnknown(family) ? { same_bill: TWINS_UNKNOWN_NOTE } : {}), ...(failures.length ? { incomplete: failures.join(" ") } : {}) },
     };
+    const picked: Did[] = [...senate.floor, ...senate.hearings].some((h) => h.passages.length) ? ["passages"] : [];
     const lines: string[] = [];
     if (senateLive) {
-      lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: liveChanges(null, ["passages"]) }).text);
+      lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: liveChanges(null, picked) }).text);
     }
     if (senateLocal) {
       const d = await corpusDateFor(all.some(({ found }) => usedLocal(found.floor.from)) ? "floor_transcripts" : all.some(({ found }) => usedLocal(found.hearings.from)) ? "hearing_transcripts" : "bills");
-      lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: localChanges(null, ["passages"]) }).text);
+      lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: localChanges(null, picked) }).text);
       if (d.note) lines.push(d.note);
     }
     if (assembly.floor.length || assembly.read_at) lines.push(...assemblySourceLines(assembly.read_at ?? null));
@@ -1593,10 +1597,11 @@ async function searchRemarks(apiKey: ApiKey, memberId: number, chamber: "senate"
     ].join(" ") },
   };
   const lines: string[] = [];
-  if (found.live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: liveChanges(null, ["passages"]) }).text);
+  const picked: Did[] = items.some((i) => i.kind !== "assembly_floor") ? ["passages"] : [];
+  if (found.live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: liveChanges(null, picked) }).text);
   if (found.local || m.from === "local") {
     const d = await corpusDateFor("floor_transcripts");
-    lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: localChanges(null, ["passages"]) }).text);
+    lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: d.asOf, changedByBetanyc: localChanges(null, picked) }).text);
   }
   if (found.assemblyCopy) lines.push(...assemblySourceLines((await localAssemblyTranscriptStatus())?.lastRead ?? null).slice(0, 2));
   lines.push("Transcripts can be corrected later; check a passage against the whole transcript before quoting it.");

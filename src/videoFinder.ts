@@ -97,12 +97,11 @@ export const MOMENTS_NOTE =
 
 export const MOMENT_TIMES_NOTE =
   "moments.video opens the Senate's video where the moment starts; ends_at is where its vote is announced. The official transcript has no " +
-  "times: BetaNYC lined up its words with its machine transcript of the video. sure is high when at least 15 of the " +
+  "times: BetaNYC lined up its words with its machine transcript of the video. The bill's calendar or print number must be said there too. sure is high when at least 15 of the " +
   "first 25 words match, medium for 6 to 14. A moment with no video has no sure time. A time can be a few seconds off.";
 export const COMMITTEE_TIMES_NOTE =
   "A Senate committee video link opens where the bill's number is said in BetaNYC's machine transcript of a meeting the Senate's record " +
-  "puts the bill before. sure is high when the chair calls it by house and number, medium when only the number is said, or it is " +
-  "only spoken of. The bill's vote comes after.";
+  "puts the bill before. sure is high when the chair calls it by house and number, medium when the number is called without its house, or named without a call. The bill's vote comes after.";
 
 /** Where each chamber's video lives, said when no link to the event is known. */
 export const ASSEMBLY_VIDEO_PAGE = "https://nyassembly.gov/av/";
@@ -574,6 +573,8 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
     let read = 0;
     const unread: string[] = [];
     const failed: string[] = [];
+    const sittings = new Map<string, number>();
+    for (const dt of new Set(withTranscripts.flatMap(dtsOf))) sittings.set(dt.slice(0, 10), (sittings.get(dt.slice(0, 10)) ?? 0) + 1);
     for (const e of order) {
       const dts = dtsOf(e);
       const moments: FloorMoment[] = [];
@@ -598,7 +599,8 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
         if (!blocks.length) continue;
         const { times, recordings } = await floorMomentTimes(dt, text, blocks);
         blocks.forEach((m, k) => moments.push({ ...m, ...(dts.length > 1 ? { transcript: dt } : {}), ...(times[k] ? { video: times[k] } : {}) }));
-        for (const r of recordings) add(e.video, r);
+        // Two sittings that day: a recording is this one's only when one of its moments is in it.
+        for (const r of recordings) if (sittings.get(dt.slice(0, 10)) === 1 || times.some((v) => v?.url.startsWith(r.url))) add(e.video, r);
       }
       if (moments.length) {
         e.moments = moments;

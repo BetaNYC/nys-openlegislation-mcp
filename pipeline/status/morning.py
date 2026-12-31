@@ -702,7 +702,7 @@ def senate_nightly(job, now, zone, start) -> Result:
 
 
 RUN_RESULTS = ("ok", "failed", "toobig", "unsent")      # run_all.py's record() results
-UNRESOLVED_LISTS = ("failed", "retrying", "over_max_hours", "too_big", "unsent", "no_audio", "no_info", "steps_failed",
+UNRESOLVED_LISTS = ("failed", "retrying", "over_max_hours", "too_big", "unsent", "no_audio", "no_info", "sound_replaced", "steps_failed",
                     "unreadable_roots")
 
 
@@ -794,6 +794,8 @@ def audio_batch(job, now, zone, start) -> Result:
         r.flag("WARN", f"{len(u['no_audio'])} with no audio file")
     if u.get("no_info"):
         r.flag("WARN", f"{len(u['no_info'])} with no .info.json")
+    if u.get("sound_replaced"):
+        r.flag("WARN", f"{len(u['sound_replaced'])} finished with a sound file that was replaced since: needs a person")
     if u.get("steps_failed"):
         r.flag("WARN", f"{len(u['steps_failed'])} guest-name or dictionary step(s) failed, will retry")
     root = job.get("audio_root")

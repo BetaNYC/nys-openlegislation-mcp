@@ -556,12 +556,24 @@ system ran out of memory.
 ### What is used again, and what is not (#246)
 
 - `work/<id>.wav.json` says which sound file a converted WAV came from (by content). Another file under
-  the same id is converted and transcribed anew. A WAV with no such record is converted again when its
-  sound file is there: that takes seconds, and gives the same bytes, so saved pieces still count.
+  the same id is converted and transcribed anew. A WAV with no such record is converted again: that takes seconds, and gives the same bytes, so saved pieces still count.
 - `asr.json` names its sound file (`source_sha256`); the voiceprints and the named turns name the
   `asr.json` they were made from (`asr_sha256`), and `.seg.json` the `.npy` written with it. The batch
-  uses a step's output again only while these fit. A finished video whose sound file was replaced is
-  done again: words, voiceprints, names, guest check and dictionary candidates.
+  uses a step's output again only while these fit. An unfinished video whose sound file was replaced is
+  transcribed anew.
+- A **finished** video whose sound file was replaced is not done again by itself: its published
+  transcript, guest check and dictionary candidates belong to the old sound. It is listed as
+  `sound_replaced` each night, the batch exits 7 and the morning status warns, until a person either puts
+  the old file back or starts it. To start it, on the main machine, move five files aside, the manifest
+  first, and leave the rest (above all `<id>.meta.json`: without it the publisher takes the video as
+  removed):
+
+      cd <SENATE_DIARIZE_HOME>/out && d=replaced/$(date +%F)-<id> && mkdir -p "$d"
+      mv ./<id>.manifest.json "$d"; mv ./<id>.asr.json ./<id>.named.thr0.6.json "$d"
+      mv ./<id>.guests.json ./<id>.dict.json "$d"
+
+  (an Assembly clip has no named file, some videos no guest or dictionary file). The next batch does it again; until then what is
+  published stays.
 - Finished files from before 2027 have no such records. They are taken as they are and never redone for it.
 - Voiceprints are compared only with others of the same voice model (`model_sha256` in `.seg.json`,
   `_model` in a voiceprint library). A library made with another model is not used, and `run_all.log`

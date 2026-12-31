@@ -724,39 +724,131 @@ class Batch(unittest.TestCase):
             return True
         run_all.run = step
 
-    def test_a_replaced_sound_file_is_done_again(self):
+    def swap(self, src):
+        """Other sound in the same place, as big as before."""
+        with open(src, "r+b") as f:
+            f.seek(100)
+            f.write(os.urandom(8))
+
+    def unresolved(self):
+        with open(os.path.join(self.out, "unresolved.json")) as f:
+            return json.load(f)
+
+    def test_a_finished_video_with_a_replaced_sound_file_waits_for_a_person(self):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027")
         src = os.path.join(self.s.audio, "2027", "a.m4a")
+        o = lambda ext: os.path.join(self.out, f"a{ext}")          # noqa: E731
         with self.s.guard():
             self.start()
             self.made_of("a", src)
             self.assertEqual(run_all.main(), 0)
-            os.utime(src, (1, 1))                              # only its time changed: the same sound
+            before = {f: open(os.path.join(self.out, f), "rb").read() for f in os.listdir(self.out) if f.startswith("a.")}
+            self.swap(src)
             self.steps.calls.clear()
-            self.assertEqual(run_all.main(), 0)
-            self.assertEqual(self.steps.calls, [])
-            with open(src, "r+b") as f:                        # as big, other content
-                f.seek(100)
-                f.write(b"other")
-            self.assertEqual(self.ids(), ["a"])
+            self.assertEqual(run_all.main(), run_all.UNFINISHED)
+            self.assertEqual((self.unresolved()["sound_replaced"], self.steps.calls), (["a"], []))
+            self.assertEqual(before, {f: open(os.path.join(self.out, f), "rb").read() for f in before})
+            # a person starts it, as the README says
+            aside = os.path.join(self.out, "replaced", "2027-01-08-a")
+            os.makedirs(aside)
+            for ext in (".manifest.json", ".asr.json", run_all.NAMED, ".guests.json"):
+                os.replace(o(ext), os.path.join(aside, "a" + ext))
             self.assertEqual(run_all.main(), 0)
             self.assertEqual([s for _, s in self.steps.calls], ["asr", "embed", "name", "guests"])
-            self.steps.calls.clear()
-            self.assertEqual((run_all.main(), self.steps.calls), (0, []))
+            self.assertTrue(run_all.outputs_ok("a") and os.path.exists(o(".manifest.json")))
+            self.assertEqual(self.unresolved()["sound_replaced"], [])
 
-    def test_a_replaced_sound_file_that_fails_is_not_hidden_by_the_old_outputs(self):
+    def test_an_unfinished_video_with_a_replaced_sound_file_starts_anew(self):
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        src = os.path.join(self.s.audio, "2027", "a.m4a")
+        with self.s.guard():
+            self.start(fail={"embed"})
+            self.made_of("a", src)
+            self.assertEqual(run_all.main(), run_all.UNFINISHED)
+            self.swap(src)
+            self.start()
+            self.made_of("a", src)
+            self.assertEqual(run_all.main(), 0)
+            self.assertEqual([s for _, s in self.steps.calls], ["asr", "embed", "name", "guests"])
+
+    def test_one_id_in_two_year_folders_is_finished_once(self):
+        # review: with other sound in each folder it was done from one, then from the other, for ever
+        for y in (2026, 2027):
+            self.s.add_video(y, "a", "Senate Session 01/06/2027")
+        self.swap(os.path.join(self.s.audio, "2026", "a.m4a"))
+        with self.s.guard():
+            self.start()
+            self.made_of("a", os.path.join(self.s.audio, "2027", "a.m4a"))
+            step = run_all.run
+
+            def bounded(cmd, v, name):
+                if len(self.steps.calls) > 20:
+                    raise AssertionError("the same video again and again")
+                # each step's words say which folder's file they came from
+                self.made_of("a", cmd[cmd.index("--src") + 1]) if name == "asr" else None
+                done, run_all.run = (run_all.run if name == "asr" else step)(cmd, v, name), bounded
+                return done
+            run_all.run = bounded
+            for _ in range(2):
+                self.assertEqual(run_all.main(), 0)
+            self.assertEqual([s for _, s in self.steps.calls], ["asr", "embed", "name", "guests"])
+
+    def test_a_helpers_unsent_result_with_a_replaced_sound_file(self):
+        # review: the old bundle was sent and marked done, and nobody heard of the new sound. The main
+        # machine has the same sound file, and reports it
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        src, nas = os.path.join(self.s.audio, "2027", "a.m4a"), os.path.join(self.s.root, "nas")
+        main_out = os.path.join(self.s.root, "main-home", "out")
+        os.makedirs(main_out)
+        self.s.scenario(rsync=23)
+        with self.s.guard():
+            self.start(SEND_TO=main_out + "/", SHARED=nas)
+            self.made_of("a", src)
+            run_all.SH = shared_state.Shared(nas, os.path.join(self.out, "done"), self.logs.append, me="h")
+            self.assertEqual(run_all.main(), run_all.UNFINISHED)
+            self.swap(src)
+            self.s.scenario(rsync=0)
+            run_all.main()
+            self.start(SENATE_DIARIZE_HOME=os.path.dirname(main_out), SHARED=nas)
+            run_all.SH = shared_state.Shared(nas, os.path.join(main_out, "done"), self.logs.append, me="m")
+            open(os.path.join(self.s.root, "main-home", ".pipeline-folder"), "w").write("pipeline\n")
+            self.assertEqual(run_all.main(), run_all.UNFINISHED)
+            with open(os.path.join(main_out, "unresolved.json")) as f:
+                self.assertEqual(json.load(f)["sound_replaced"], ["a"])
+
+    def test_a_sound_file_copied_again_is_read_once(self):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027")
         src = os.path.join(self.s.audio, "2027", "a.m4a")
         with self.s.guard():
             self.start()
             self.made_of("a", src)
-            run_all.main()
-            with open(src, "ab") as f:
-                f.write(b"more")
-            self.start(fail={"asr"})
-            self.assertEqual(run_all.main(), run_all.UNFINISHED)
-            u = json.load(open(os.path.join(self.out, "unresolved.json")))
-            self.assertEqual([x["id"] for x in u["retrying"]], ["a"])
+            self.assertEqual(run_all.main(), 0)
+            os.utime(src, (1, 1))                              # the same content, another time
+            real, read = run_all.pieces.file_sha256, []
+            run_all.pieces.file_sha256 = lambda p: (read.append(p), real(p))[1]
+            try:
+                for _ in range(5):
+                    self.assertEqual(self.ids(), [])
+            finally:
+                run_all.pieces.file_sha256 = real
+            self.assertEqual(read.count(src), 1)
+
+    def test_a_repair_is_not_exported_halfway(self):
+        # review: new words of the old size next to the old names looked finished to the export
+        import export_transcripts
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        with self.s.guard():
+            self.start()
+            self.made_of("a", os.path.join(self.s.audio, "2027", "a.m4a"))
+            self.assertEqual(run_all.main(), 0)
+            self.assertIsNone(export_transcripts.pending_reason(self.out, "a"))
+            words = os.path.join(self.out, "a.asr.json")
+            os.replace(words, words + ".lost")
+            step, seen = run_all.run, []
+            run_all.run = lambda cmd, v, name: (step(cmd, v, name), seen.append(export_transcripts.pending_reason(self.out, "a")))[0]
+            self.assertEqual(run_all.main(), 0)
+            self.assertEqual(seen[:2], ["no manifest"] * 2)          # after the words, and after the names
+            self.assertIsNone(export_transcripts.pending_reason(self.out, "a"))
 
     def test_finished_work_with_no_record_stays_finished(self):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027")

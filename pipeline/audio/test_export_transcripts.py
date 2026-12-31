@@ -591,6 +591,32 @@ class SittingKey(unittest.TestCase):
         self.assertEqual({tuple(x["data_key"]["chambers"]) for x in recs}, {("senate",)})
         self.assertEqual(len({x["sitting_id"] for x in recs}), 4)
 
+    def test_a_two_house_meeting_filmed_twice_stays_one_sitting(self):
+        self.src.senate("housingSen1", "Joint Standing Committee on Housing, Assembly - 01/13/2027", "2027-01-13", "committee", "joint", 600, [one_turn()])
+        self.src.senate("housingSen2", "Joint Committee on Housing - 01/13/2027", "2027-01-13", "committee", "joint", 600, [one_turn()])
+        self.src.run(now="2027-01-14T04:15:00-05:00")
+        a, b = (self.src.exported(f"yt:{v}") for v in ("housingSen1", "housingSen2"))
+        self.assertEqual((a["data_key"]["chamber"], a["sitting_id"]), ("joint", b["sitting_id"]))
+
+    def test_moving_the_joint_meetings_takes_nothing_back(self):
+        """The day as it was published before #241 (joint records apart, in the generation and in
+        sittings.json), then the first export with this code."""
+        plain, joint, named = ("plainCmte01", "jointBare02", "financeCmt2")
+        self.src.senate(plain, "Senate Standing Committee Meeting - 01/13/2027", "2027-01-13", "committee", "senate", 600, [one_turn()])
+        self.src.senate(joint, "Joint Senate Standing Committee Meeting - 01/13/2027", "2027-01-13", "committee", "joint", 600, [one_turn()])
+        self.src.senate("floorDay001", "Senate Session 01/13/2027", "2027-01-13", "floor", "senate", 600, [one_turn()])
+        real, ex.titles.joint_committees = ex.titles.joint_committees, lambda *a: False      # the rule before #241
+        try:
+            first = self.src.run(now="2027-01-14T04:15:00-05:00")
+        finally:
+            ex.titles.joint_committees = real
+        self.assertEqual(self.src.exported(f"yt:{joint}")["sitting_id"], "joint:2027-01-13:committee:regular:1")
+        self.src.senate(named, "Senate Standing Committee on Finance - 01/13/2027", "2027-01-13", "committee", "senate", 600, [one_turn()])
+        r = self.src.run(now="2027-01-15T04:15:00-05:00")
+        self.assertEqual((len(first["exported"]), r["retracted"], r["unexportable"]), (3, [], []))
+        self.assertEqual({v: self.src.exported(f"yt:{v}")["sitting_id"][-1] for v in (plain, joint, named)}, {plain: "1", joint: "2", named: "3"})
+        self.assertEqual(self.src.exported(f"yt:{joint}")["data_key"]["chamber"], "senate")
+
     def test_two_parts_of_one_floor_session_are_one_sitting(self):
         self.src.senate("floorPart01", "Senate Session 01/06/2027", "2027-01-06", "floor", "senate", 600, [one_turn()])
         self.src.senate("floorPart02", "Senate Session 01/06/2027 Part 2", "2027-01-06", "floor", "senate", 600, [one_turn()])
@@ -1393,6 +1419,30 @@ class Leftovers(unittest.TestCase):
         self.assertEqual([u["id"] for u in r["unexportable"]], ["plainHear02"])      # never published: a person decides
         self.assertEqual(self.src.exported("yt:plainHear01")["sitting_id"], sitting)
         self.assertNotEqual(self.src.exported("yt:namedHear01")["sitting_id"], sitting)
+
+    def plain_day(self, *vids):
+        for vid, t in (("plainHear01", "New York State Senate Public Hearing"), ("plainHear02", "New York State Senate Public Hearing"),
+                       ("namedHear01", "Senate Public Hearing on Housing")):
+            if vid in vids:
+                self.src.senate(vid, f"{t} - 01/13/2027", "2027-01-13", "hearing", "senate", 600, [one_turn()])
+
+    def test_only_the_published_recording_keeps_its_plain_title_sitting(self):
+        self.plain_day("plainHear01")
+        self.src.run()
+        self.plain_day("plainHear02", "namedHear01")       # the same words in its title, but never published
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertEqual((r["retracted"], r["exported"]), ([], ["yt:namedHear01"]))
+        self.assertEqual([u["id"] for u in r["unexportable"]], ["plainHear02"])
+
+    def test_a_plain_title_waits_while_the_days_named_recording_is_missing(self):
+        self.plain_day("namedHear01")
+        self.src.run()
+        done = os.path.join(self.src.out, "done", "namedHear01")
+        os.rename(done, os.path.join(self.src.s.root, "x.done"))      # being copied again: kept, but not in this run
+        self.plain_day("plainHear01")
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertEqual([k["source_id"] for k in r["kept"]], ["yt:namedHear01"])
+        self.assertEqual(([u["id"] for u in r["unexportable"]], r["exported"]), (["plainHear01"], []))
 
     def test_all_kept_says_so(self):
         self.many(2)

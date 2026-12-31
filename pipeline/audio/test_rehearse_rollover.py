@@ -30,6 +30,15 @@ class Expectations(unittest.TestCase):
         self.assertEqual([c.term_year for c in rr.CLOCKS], [2, 1, 1, 1, 1, 2, 2, 1])
         self.assertIn("term_year", rr.PROBE)
 
+    def test_a_night_that_only_ends_is_not_finished(self):
+        good = "download: finished\nbatch: finished\n"
+        self.assertTrue(rr.finished(good))
+        self.assertTrue(rr.finished(good * 2, 2))
+        for bad in ("download: finished\nbatch: some videos still pending or unresolved\n", "download: finished\nbatch: FAILED (exit 9)\n",
+                    "download: bot check; cooling down\nbatch: finished\n", good + "discovery: FAILED (exit 1)\n", ""):
+            self.assertFalse(rr.finished(bad), bad)
+        self.assertFalse(rr.finished(good, 2))
+
     def test_first_session_days(self):
         # NY Constitution art. III s. 4: the first Wednesday after the first Monday in January
         self.assertEqual([(t.session_year, t.term_year, t.first_day) for t in rr.TERMS],

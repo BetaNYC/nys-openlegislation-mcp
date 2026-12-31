@@ -193,6 +193,13 @@ def db_rows(path: str) -> str:
 EARLY_ID, EARLY_DAY = "early202701", dt.date(2027, 1, 6)   # an 11-character YouTube-shaped id
 
 
+def finished(lg: str, runs: int = 1) -> bool:
+    """Every night so far: the downloader and the batch each said "finished". nightly.sh exits once its
+    steps are started, so their own lines are the night's result (a failed one only "ends")."""
+    return (lg.count("download: finished") == runs and lg.count("batch: finished") == runs
+            and "FAIL" not in lg and "pending or unresolved" not in lg)
+
+
 def clocks(r: Report, tz: str, only=None):
     for c in CLOCKS:
         if only and c.at not in only:
@@ -202,9 +209,10 @@ def clocks(r: Report, tz: str, only=None):
         eve = day - dt.timedelta(days=1)
         und, evid = f"und{day:%Y%m%d}", f"eve{day:%Y%m%d}"
         m = ZoneMachine(tz, c.at)
+        m.clean_history()
         listing = [[und, "Senator remarks"], [evid, f"Senate Session {mdy(eve)}"], ["known01", "Senate Session 12/15/2026"]]
         titles = {und: "Senator remarks", evid: f"Senate Session {mdy(eve)}",
-                  "known01": "Senate Session 12/15/2026", "decQueued": "Senate Session 12/30/2026"}
+                  "known01": "Senate Session 12/15/2026"}
         early = day < EARLY_DAY      # a video dated Jan 6, 2027 already listed before that day (#177 review)
         if early:
             listing.append([EARLY_ID, f"Senate Session {mdy(EARLY_DAY)}"])
@@ -217,6 +225,7 @@ def clocks(r: Report, tz: str, only=None):
         code = m.nightly()
         done = m.wait_children()
         r.check(tag, "nightly exit 0 and its background steps ended", code == 0 and done, f"exit {code}\n{m.log()}")
+        r.check(tag, "the downloader and the batch both finished (exit 0)", finished(m.log()), m.log())
         r.check(tag, f"the undated video is filed under calendar year {c.calendar_year}",
                 und in m.urls(c.calendar_year) and all(und not in m.urls(y) for y in range(2025, 2031) if y != c.calendar_year))
         meta = m.meta(evid)
@@ -296,11 +305,7 @@ def first_day(r: Report, tz: str, term: Term):
         done = m.wait_children(runs=n)
         lg = m.log()
         r.check(tag, f"run {n}: nightly at {night} exits 0 and its background steps end", code == 0 and done, f"exit {code}\n{lg}")
-        # nightly.sh exits once its steps are started, so each step's own line is the night's result:
-        # every one must say "finished", not just end (a failed downloader or batch fails here).
-        r.check(tag, f"run {n}: the downloader and the batch both finished (exit 0), every night so far",
-                lg.count("download: finished") == n and lg.count("batch: finished") == n
-                and "FAIL" not in lg and "pending or unresolved" not in lg, lg)
+        r.check(tag, f"run {n}: the downloader and the batch both finished (exit 0), every night so far", finished(lg, n), lg)
         ecode, etext = export(morning)
         r.check(tag, f"run {n}: the {morning} export exits 0 (nothing unexportable, nothing pending)", ecode == 0, etext)
         if not node:

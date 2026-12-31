@@ -406,7 +406,7 @@ test("get_legislature_schedule: Senate committee meetings, and the agendas it ha
   assert.doesNotMatch(p.betanyc.note, /Not listed/);
   assert.match(text(r), /Open Legislation API \(Senate committee meetings\)/);
   const later = json(await call("get_legislature_schedule", { date: "2026-03-11", days: 1 }));
-  assert.match(later.betanyc.note, /Not listed: the meetings in Senate agendas 2026 no\. 91, which get_agenda has/);
+  assert.match(later.betanyc.note, /Not listed: the meetings in Senate agendas 2026 no\. 91, of which this copy has only a summary; with an API key, get_agenda gives them/);
 
   // Moved weeks later, and the first agenda edited after its addendum: the letter says which is newer.
   const db2 = new Database(CORPUS);
@@ -429,6 +429,7 @@ test("get_legislature_schedule: Senate committee meetings, and the agendas it ha
   db3.exec("DELETE FROM sync_state");
   try {
     const half = await senateOnly();
+    assert.match(text(await call("get_legislature_schedule", { date: "2026-03-02", days: 7 })), /Verify critical information at legislation\.nysenate\.gov/);
     assert.equal(half.items.filter((i) => i.kind === "senate_committee_meeting").length, 3);
     assert.match(half.betanyc.note, /^INCOMPLETE: this copy has no nyassembly\.gov data/);
     // The site's rows are still in this copy, without their dates: none is shown.

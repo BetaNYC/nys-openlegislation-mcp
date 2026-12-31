@@ -229,3 +229,14 @@ test("shareOut: each number gets its part, and what one leaves goes to the other
   assert.deepEqual(shareOut([5, 5, 5], 4), [2, 1, 1]);
   assert.deepEqual(shareOut([], 4), []);
 });
+
+test("both finders link the bill's own page, and no page for a bill nothing here has", { skip }, async () => {
+  for (const tool of ["find_bill_video", "find_bill_discussion"]) {
+    const url = "https://www.nysenate.gov/legislation/bills/2025/S8646";
+    const r = await callTool(null, tool, { print_no: "S8646A", session_year: 2026 });
+    assert.equal(JSON.parse(r.content[0].text).url, url, tool);
+    assert.ok(r.content[1].text.includes(`Link to this record: ${url}\n`), tool);
+    const none = await callTool(null, tool, { print_no: "S99999", session_year: 2025 });
+    assert.doesNotMatch(none.content.map((c) => c.text).join("\n"), /bills\/2025\/S99999/, tool);
+  }
+});

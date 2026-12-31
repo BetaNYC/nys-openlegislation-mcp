@@ -108,9 +108,9 @@ const SPEAKER = /\b(SENATOR [A-Z'\-]+(?: [A-Z'\-]+)?):/g;
 const LAID_ASIDE = /Lay it aside|laid aside/i;
 const DEBATE = /why do you rise|Will the sponsor yield|on the bill/i;
 const VOTE_START = /Read the last section/i;
-const TALLY = /Ayes,\s*(\d+)\.\s*Nays,\s*(\d+)/;
+const TALLY = /Ayes,\s*(\d+)\.\s*Nays,\s*(\d+)/i;
 /** "Ayes, 37. Ayes, 21." (2026-04-22, 3669): the second is likely the nays, and is given as printed. */
-const AYES_TWICE = /Ayes,\s*(\d+)\.\s+Ayes,\s*(\d+)\./;
+const AYES_TWICE = /Ayes,\s*(\d+)\.\s+Ayes,\s*(\d+)\./i;
 const AYES_ONLY = /Ayes,\s*(\d+)\.(?=\s*(?:[A-Z][A-Z .'\-]+:\s*)?(?:If\s+)?The bill is (?:passed|lost)|\s*(?:[A-Z][A-Z .'\-]+:\s*)?the bill fails)/i;
 /** The chair closing the bill, not a speaker's "if the bill is passed": its outcome, or its return to the
  * calendar when an earlier vote is reconsidered (2025-05-21, 3801), after which no vote is this bill's. */
@@ -150,7 +150,7 @@ function statusOf(body: string): BlockStatus {
   // Taken back: "Lay it aside." then "Read the last section" and a roll call (2026-01-12, 48:16).
   if (aside && !VOTE_START.test(body.slice(aside.index))) {
     const before = body.slice(0, aside.index);
-    if (body.length < 900 || (!DEBATE.test(before) && !/Ayes,\s*\d+/.test(before))) return "laid aside";
+    if (body.length < 900 || (!DEBATE.test(before) && !/Ayes,\s*\d+/i.test(before))) return "laid aside";
   }
   if (body.slice(0, 600).toLowerCase().includes("substitute") && body.length < 900) return "substituted";
   if (DEBATE.test(body)) return "debated";
@@ -163,8 +163,8 @@ function statusOf(body: string): BlockStatus {
 function tallyIn(body: string, from: number): { tally: string; end: number } | undefined {
   LABEL.lastIndex = from;
   const turn = body.slice(from, LABEL.exec(body)?.index ?? body.length);
-  const twice = [...turn.matchAll(new RegExp(AYES_TWICE, "g"))].at(-1);
-  const t = [...turn.matchAll(new RegExp(TALLY, "g")), ...turn.matchAll(/Ayes,\s*(\d+)\.(?!\s*Nays)/g)].sort((x, y) => x.index - y.index).at(-1);
+  const twice = [...turn.matchAll(new RegExp(AYES_TWICE, "gi"))].at(-1);
+  const t = [...turn.matchAll(new RegExp(TALLY, "gi")), ...turn.matchAll(/Ayes,\s*(\d+)\.(?!\s*Nays)/gi)].sort((x, y) => x.index - y.index).at(-1);
   // Unless it closes with a full count: "Ayes, 61. Ayes, 60. Nays, 1." is 60 to 1.
   if (t && t[2] === undefined && twice && t.index > twice.index && t.index < twice.index + twice[0].length) {
     return { tally: `Ayes ${twice[1]}, Ayes ${twice[2]} (as printed; the second is likely the nays)`, end: from + twice.index + twice[0].length };
@@ -180,7 +180,9 @@ function resultOf(body: string): { result: string; end: number } | undefined {
   const [t] = [TALLY.exec(body), AYES_TWICE.exec(body), AYES_ONLY.exec(body)].filter((m) => m !== null).sort((x, y) => x.index - y.index);
   const announced = ANNOUNCED.exec(body);
   if (!t || (announced && t.index > announced.index)) return undefined;
-  let found = tallyIn(body, t.index)!;
+  const first = tallyIn(body, t.index);
+  if (!first) return undefined;
+  let found = first;
   let outcome: string | null = null; // the chair does not always repeat it after a correction
   for (;;) {
     const o = OUTCOME.exec(body.slice(found.end, found.end + 300));

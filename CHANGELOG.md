@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A rollback can no longer point the live copy at the wrong file.** `corpus-release.js swap` took any file beside
+  `corpus.db`, such as the manifest, and then no question could be answered. It now takes only the plain name of a
+  SQLite database. The README gives the right file name, `<build_id>.db`.
+- **The January rollover rehearsal fails when a night job fails.** It passed as long as the downloader and the batch
+  ended, whatever their result. Each night must now say "finished", the morning export must be clean, and the
+  rehearsal asks the server itself for the first session day's machine transcript (#209). In the
+  repository's scripts only, not the package.
 - **A published recording with a plain title stays public (#209).** A title such as "New York State Senate Public
   Hearing" was taken back when a second hearing, with a subject in its title, was added for the same day.
 - **A joint meeting of two or more Senate committees is a Senate meeting (#241).** Its machine transcript was filed

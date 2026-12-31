@@ -138,7 +138,7 @@ What is left: most survivors are string literals in tool descriptions and messag
 
 ## Decisions (2026-12-09)
 
-Noel answered questions 1 to 3 below on 2026-12-09. Done in the follow-up PR on top of this one.
+The maintainer answered questions 1 to 3 below on 2026-12-09. Done in the follow-up PR on top of this one.
 
 1. **January 1, 2027: add a hint.** An empty list for a year now says to try another year, with an earlier year computed from the one asked (never fixed): "No session_year was given, so this asked the current session, 2027. Try another year, such as 2025." Searches and one committee's meetings get it only when no year was given; the Assembly committee list keeps its own note.
 2. **Size budget: raised** from 28,500 to 29,500 characters, with a dated comment in `test/tool-list.test.js`.

@@ -68,6 +68,11 @@ class Clock:
     calendar_year: int       # the New York calendar year at that instant
     session_year: int        # the default session year then
 
+    @property
+    def term_year(self) -> int:
+        """1 or 2: the first or second year of the term at that instant."""
+        return self.calendar_year - self.session_year + 1
+
 
 CLOCKS = (
     Clock("2026-12-31T23:30:00-05:00", 2026, 2025),
@@ -97,8 +102,9 @@ TERMS = (Term(2027, 1, "2027-01-06", 9701), Term(2027, 2, "2028-01-05", 9702), T
 VOLATILE_SUFFIXES = (".log", "calls.jsonl", "youtube.cooldown")
 STAMPED = {"discovery.json": ("last_run", "last_ok"), "unexportable.json": ("at",), "unresolved.json": ("at",)}
 
-PROBE = ("import datakey, session_clock, json; n = datakey.now_ny(); "
-         "print(json.dumps({'ny_date': n.date().isoformat(), 'session_year': session_clock.current_session_year(n)}))")
+PROBE = ("import datakey, session_clock, json; n = datakey.now_ny(); d = n.date().isoformat(); "
+         "sy = session_clock.current_session_year(n); "
+         "print(json.dumps({'ny_date': d, 'session_year': sy, 'term_year': session_clock.term_year(sy, d)}))")
 
 
 def mdy(day: dt.date) -> str:
@@ -128,6 +134,17 @@ class ZoneMachine(Machine):
 
     def at(self, now: str):
         self.s.now = now
+
+    def clean_history(self):
+        """A machine whose earlier years are all settled: the one known 2026 video has its audio and
+        nothing odd is queued. rehearse.py's fixture keeps a video with no audio and an id that is not
+        a YouTube id on purpose; here every step must finish with exit 0."""
+        d26 = self.s.year_dir(2026)
+        with open(os.path.join(d26, "urls.txt"), "w") as f:
+            f.write("https://www.youtube.com/watch?v=known01\n")
+        self.s.add_video(2026, "known01", "Senate Session 12/15/2026", downloaded=True)
+        with open(os.path.join(d26, "done.txt"), "w") as f:
+            f.write("youtube known01\n")
 
     def probe(self) -> dict:
         p = subprocess.run(self.s.sandboxed([sys.executable, "-B", "-c", PROBE]), env=self.env(), cwd=self.s.diar,
@@ -194,8 +211,9 @@ def clocks(r: Report, tz: str, only=None):
             titles[EARLY_ID] = f"Senate Session {mdy(EARLY_DAY)}"
         m.s.scenario(listing=listing, titles=titles)
         got = m.probe()
-        r.check(tag, f"the pipeline's clock reads New York date {day} and default session year {c.session_year}",
-                got == {"ny_date": day.isoformat(), "session_year": c.session_year}, json.dumps(got))
+        r.check(tag, f"the pipeline's clock reads New York date {day}, default session year {c.session_year}, "
+                f"term year {c.term_year}",
+                got == {"ny_date": day.isoformat(), "session_year": c.session_year, "term_year": c.term_year}, json.dumps(got))
         code = m.nightly()
         done = m.wait_children()
         r.check(tag, "nightly exit 0 and its background steps ended", code == 0 and done, f"exit {code}\n{m.log()}")
@@ -249,8 +267,9 @@ def first_day(r: Report, tz: str, term: Term):
     floor = f"rhFloor{day:%Y}"          # an 11-character YouTube-shaped id, so it can be exported
     title = f"Senate Session {mdy(day)}"
     m = ZoneMachine(tz, night1, clip=(term.first_day, term.clip))
+    m.clean_history()
     m.s.scenario(listing=[[floor, title], ["known01", "Senate Session 12/15/2026"]],
-                 titles={floor: title, "known01": "Senate Session 12/15/2026", "decQueued": "Senate Session 12/30/2026"})
+                 titles={floor: title, "known01": "Senate Session 12/15/2026"})
     exports = os.path.join(m.s.root, "exports")
     db = os.path.join(m.s.root, "scratch-corpus.db")
     sqlite3.connect(db).close()
@@ -275,9 +294,15 @@ def first_day(r: Report, tz: str, term: Term):
         m.at(night)
         code = m.nightly()
         done = m.wait_children(runs=n)
-        r.check(tag, f"run {n}: nightly at {night} exits 0 and its background steps end", code == 0 and done, f"exit {code}\n{m.log()}")
+        lg = m.log()
+        r.check(tag, f"run {n}: nightly at {night} exits 0 and its background steps end", code == 0 and done, f"exit {code}\n{lg}")
+        # nightly.sh exits once its steps are started, so each step's own line is the night's result:
+        # every one must say "finished", not just end (a failed downloader or batch fails here).
+        r.check(tag, f"run {n}: the downloader and the batch both finished (exit 0), every night so far",
+                lg.count("download: finished") == n and lg.count("batch: finished") == n
+                and "FAIL" not in lg and "pending or unresolved" not in lg, lg)
         ecode, etext = export(morning)
-        r.check(tag, f"run {n}: the {morning} export exits 0 or 1 (1 lists unexportable videos)", ecode in (0, 1), etext)
+        r.check(tag, f"run {n}: the {morning} export exits 0 (nothing unexportable, nothing pending)", ecode == 0, etext)
         if not node:
             return etext, None
         icode, itext = node_run([os.path.join(ROOT, "scripts", "import-machine-transcripts.js"), f"--db={db}",
@@ -344,7 +369,7 @@ def first_day(r: Report, tz: str, term: Term):
 # How many PASS lines each child rehearsal prints when every check runs (#177 review, round 2). A
 # child that exits 0 with fewer (or none: it skipped, or ran nothing) fails here. Adding a check to
 # a child means changing its number here, on purpose.
-EXPECTED_CHECKS = {"rehearse.py": 43, "rehearse-local-mcp.js": 196}
+EXPECTED_CHECKS = {"rehearse.py": 43, "rehearse-local-mcp.js": 198}
 
 
 def child_verdict(stdout: str, stderr: str, code: int, expected: int, summary: str):

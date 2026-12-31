@@ -120,8 +120,13 @@ year's rollover issue.
 ## Before relying on capture: two scheduled runs
 
 Capture is relied on only after **two consecutive scheduled night runs**, the second with nothing
-new, both exit 0 in `nightly.log`, and the second changed nothing (no new list entries, no new
-downloads, the 04:15 export says `nothing new`, the import says `imported 0`). The rehearsal
+new, both finished, and the second changed nothing. `nightly.sh` exits once its steps are started,
+so its exit code is not the night's result: the downloader and the batch run on in the background
+and each logs its own result in `nightly.log` when it ends. For each night look for
+`download: finished` and `batch: finished` (anything else, such as "some videos still pending or
+unresolved" or "FAILED", is not a finished night) and no `FAIL` line. On the second night there are
+no new list entries or downloads, the morning export says `nothing new`, and the import says
+`imported 0`. The rehearsal
 proves this offline; the real nights prove it on the machine. Over the holidays the second run is
 usually the quiet one.
 
@@ -139,7 +144,7 @@ usually the quiet one.
    link: the Senate one opens YouTube at the second the speech starts; the Assembly one gives the
    Granicus clip and its offset.
 3. **The night's records agree.** The night's `unresolved:` line in `run_all.log` lists nothing
-   failed; `unexportable.json` from the 04:15 export lists no first-session-day recording; the
+   failed; `unexportable.json` from the morning export lists no first-session-day recording; the
    import line says `rejected 0`.
 4. Joint budget hearings come later (February); they are checked the same way when they happen,
    from both chambers.
@@ -149,9 +154,10 @@ usually the quiet one.
 1. **Stop making it worse.** Do not start another import or corpus install. To pause a scheduled
    job, ask the operator: loading and unloading jobs needs their approval.
 2. **Keep the pending ids.** Nothing in this runbook deletes them. They are: each calendar year's
-   `urls.txt` (found, not yet downloaded), `discovery.json`'s `unconfirmed` list, the batch's
-   `out/unresolved.json`, and the export's `unexportable.json` and `pending` list. Copy them to a
-   dated folder outside the job folders before changing anything.
+   `urls.txt` (found, not yet downloaded), `attempts.json` (retry counts) and `unresolved.txt`
+   (left for a person), `discovery.json`'s `unconfirmed` list, the batch's `out/unresolved.json`,
+   and the export's `unexportable.json` and `pending` list. Copy them to a dated folder outside the
+   job folders before changing anything.
 3. **Roll back the code/data pair** per
    [corpus-read-back-and-rollback.md](corpus-read-back-and-rollback.md): point `corpus.db` back
    at the previous generation and the previous server version together, restart, read back.

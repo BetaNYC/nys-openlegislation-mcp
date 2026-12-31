@@ -118,7 +118,7 @@ jobs:
   plan:
     name: Pick the mode
     # This repository's main branch only: never a fork, never another branch. Scheduled runs
-    # (every cron line) also wait until CORPUS_AUTO_PUBLISH is "true" (Noel's decision, with the
+    # (every cron line) also wait until CORPUS_AUTO_PUBLISH is "true" (the maintainer's decision, with the
     # NYS_LEGISLATION_API_KEY secret in place), so the schedule does not fail every day before
     # then. A hand run (workflow_dispatch) always runs and publishes only as the publish job allows.
     if: >-

@@ -437,4 +437,20 @@ test("discussion: a search that answers its first page and fails its second keep
   });
   const found = await findSenate(KEY, "S1", 2027);
   assert.equal(found.hearings.coverage[2027], "local copy and Open Legislation API search (partial)");
+  assert.match(found.hearings.note, /2027: .*stopped answering part way \(HTTP 500\), so more matches from this year may be missing/);
+});
+
+test("remarks: matches left after three pages of the Senate's search are said", { skip }, async () => {
+  let pages = 0;
+  serve((u) => {
+    if (u.pathname === "/api/3/transcripts/2028/search") {
+      pages++;
+      return searchBody([[`2028-03-1${pages}T11:00`, "SENATOR KRUEGER"]], 9); // each page is after `until`
+    }
+    if (/\/search$/.test(u.pathname)) return "transcripts-2026-search-empty";
+    return failed();
+  });
+  const found = await findRemarks(KEY, { chamber: "senate", shortName: "KRUEGER", session: 2027, kinds: ["floor"], until: "2028-02-28" });
+  assert.equal(pages, 3);
+  assert.match(found.notes.join(" "), /more matches for 2028 were left unread after three pages of the Senate's search/);
 });

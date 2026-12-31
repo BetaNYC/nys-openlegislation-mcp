@@ -471,7 +471,8 @@ export async function findSenate(apiKey: ApiKey, printNo: string, session: numbe
       if (p.local) bits.push(`searched the text of the ${c?.withText ?? local?.perYear?.[p.year] ?? 0} ${k.words} transcript(s) in the local copy`);
       if (p.gap && !p.live) bits.push(`${p.gap.missing} of the ${p.gap.listed} ${k.words} transcripts listed for ${p.year} have no text in the local copy and were not searched`);
       if (p.live && !failed) bits.push(`asked the Senate's transcript search${p.local ? " for the rest" : ""} (its first 10 new matches; the passages are its own excerpts)${leftOver.includes(p.year) ? "; more matches were left unread" : ""}`);
-      if (failed) bits.push(`the Senate's search did not answer (${failed}), so ${p.local ? "the rest of " : ""}this year is missing from the answer`);
+      if (failed && answered) bits.push(`the Senate's search stopped answering part way (${failed}), so more matches from this year may be missing`);
+      else if (failed) bits.push(`the Senate's search did not answer (${failed}), so ${p.local ? "the rest of " : ""}this year is missing from the answer`);
       if (!p.local && !p.live) bits.push(`no ${k.words} transcript text in the local copy, so not searched`);
       parts.push(`${p.year}: ${bits.join("; ")}`);
     }

@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A published recording with a plain title stays public (#209).** A title such as "New York State Senate Public
+  Hearing" was taken back when a second hearing, with a subject in its title, was added for the same day.
 - **A joint meeting of two or more Senate committees is a Senate meeting (#241).** Its machine transcript was filed
   under both the Senate and the Assembly. Now it is the Senate's, apart from a meeting one of those committees held
   alone that day, and every committee its title names points to the video, not only the first. A joint legislative

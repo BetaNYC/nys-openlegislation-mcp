@@ -1381,6 +1381,19 @@ class Leftovers(unittest.TestCase):
         self.assertEqual(r["kept"], [])
         self.assertEqual(self.manifest()["retracted"], [{"source_id": "yt:manyVid0000", "generation": two}])
 
+    # a meeting posted later that day never takes back a published recording with a plain title
+    def test_a_published_plain_title_stays_when_a_named_meeting_joins_the_day(self):
+        self.src.senate("plainHear01", "New York State Senate Public Hearing - 01/13/2027", "2027-01-13", "hearing", "senate", 600, [one_turn()])
+        self.src.run()
+        sitting = self.src.exported("yt:plainHear01")["sitting_id"]
+        self.src.senate("namedHear01", "Senate Public Hearing on Housing - 01/13/2027", "2027-01-13", "hearing", "senate", 600, [one_turn()])
+        self.src.senate("plainHear02", "Senate Hearing - 01/13/2027", "2027-01-13", "hearing", "senate", 600, [one_turn()])
+        r = self.src.run(now="2027-01-29T04:15:00-05:00")
+        self.assertEqual((r["retracted"], r["exported"]), ([], ["yt:namedHear01"]))
+        self.assertEqual([u["id"] for u in r["unexportable"]], ["plainHear02"])      # never published: a person decides
+        self.assertEqual(self.src.exported("yt:plainHear01")["sitting_id"], sitting)
+        self.assertNotEqual(self.src.exported("yt:namedHear01")["sitting_id"], sitting)
+
     def test_all_kept_says_so(self):
         self.many(2)
         self.src.run()

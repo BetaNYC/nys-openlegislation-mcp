@@ -924,7 +924,8 @@ def sittings(records: dict, unexportable: list, ordinals: dict = None):
     are one sitting when same_sitting() says so ("Senate Session 01/06/2027", its "- Continued" and
     its "Pt. 2" are one floor sitting; the Senate's and the Assembly's videos of one joint hearing
     are one sitting). A title with no topic words joins only other such titles; when that day also
-    has sittings with a topic, it could be any of them, so it is unexportable and a person decides.
+    has sittings with a topic, it could be any of them, so it is unexportable and a person decides
+    (unless it was given its sitting before they came).
     Published ordinals never change (`ordinals`, kept in <out>/sittings.json and updated here): a
     title seen before keeps its sitting; another title joins the sitting it matches best (the same
     topic before a shared listed topic; the earliest of equals), so a bridging title such as
@@ -937,13 +938,14 @@ def sittings(records: dict, unexportable: list, ordinals: dict = None):
         groups.setdefault((k["chamber"], k["event_date"], k["kind"], k["session_type"]), []).append(sid)
     for (chamber, day, kind, stype), sids in groups.items():
         title = {sid: records[sid]["media"]["title"] for sid in sids}
-        bare = [sid for sid in sorted(sids) if not topic(title[sid])]
-        if bare and len(bare) < len(sids):
+        key = f"{chamber}:{day}:{kind}:{stype}"
+        slots = ordinals.setdefault(key, [])
+        # one given a sitting while it was alone that day keeps it: a video posted later never takes it back (#209)
+        bare = [sid for sid in sorted(sids) if not topic(title[sid]) and not any(title[sid] in seen for seen in slots)]
+        if bare and any(topic(title[sid]) for sid in sids):
             unexportable.extend((sid, "its title names no topic and other sittings that day do; a person decides which")
                                 for sid in bare)
             sids = [sid for sid in sids if sid not in bare]
-        key = f"{chamber}:{day}:{kind}:{stype}"
-        slots = ordinals.setdefault(key, [])
         order = sorted(sids, key=lambda s: (len(phrases(title[s])), " ".join(sorted(topic(title[s]))), s))
         where = {}
         for sid in order:                       # a title seen before stays where it is

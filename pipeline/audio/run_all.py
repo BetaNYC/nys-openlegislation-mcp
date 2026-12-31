@@ -331,7 +331,7 @@ def give_up(vid):
 
 
 def bundle_files(vid):
-    return sorted(f for f in glob.glob(f"{H}/out/{glob.escape(vid)}.*")
+    return sorted(f for f in glob.glob(glob.escape(f"{H}/out/{vid}.") + "*")
                   if not f.endswith(MARKERS) and ".tmp" not in os.path.basename(f))
 
 
@@ -779,8 +779,8 @@ def reconcile():
     """At start: finish what older versions or a cut-off run left half done, once. Deletes nothing but the
     converted sound of finished videos (clear_sound).
     Nothing is certified unless every output is whole (outputs_ok)."""
-    ids = {os.path.basename(f)[: -len(NAMED)] for f in glob.glob(f"{H}/out/*{NAMED}")}
-    ids |= {os.path.basename(f)[: -len(".meta.json")] for f in glob.glob(f"{H}/out/{assembly.PREFIX}*.meta.json")}
+    ids = {os.path.basename(f)[: -len(NAMED)] for f in glob.glob(f"{glob.escape(H)}/out/*{NAMED}")}
+    ids |= {os.path.basename(f)[: -len(".meta.json")] for f in glob.glob(f"{glob.escape(H)}/out/{assembly.PREFIX}*.meta.json")}
     # Assembly clips an old version finished (words and voiceprints) without metadata
     for c in assembly.clips(ASM_ROOTS, None, "all") if ASM_ROOTS else []:
         vid = c["id"]
@@ -896,9 +896,18 @@ def words_and_voices(vid, year, src, *more):
         return False
     if emb_ok(vid):
         return True
-    # clear_sound() took the converted sound of a video that was finished once: make it again
-    if not os.path.exists(f"{H}/work/{vid}.wav") and not run(asr + ["--convert-only"], vid, "sound"):
-        return False
+    if not os.path.exists(f"{H}/work/{vid}.wav"):
+        # clear_sound() took the converted sound of a video that was finished once: make it again. Older words
+        # do not name their sound file (queue() cannot see that it was replaced); a file newer than they are is not theirs
+        words = out(vid, ".asr.json")
+        if not (read_json(words) or {}).get("source_sha256") and os.path.exists(src) \
+                and os.path.getmtime(src) > os.path.getmtime(words):
+            why = "its sound file is newer than its words, so new voiceprints may not fit them; a person looks (--redo)"
+            log(f"FAIL {vid} sound: {why}")
+            LAST_FAIL[vid] = ("sound", why)
+            return False
+        if not run(asr + ["--convert-only"], vid, "sound"):
+            return False
     return run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed")
 
 
@@ -906,9 +915,10 @@ def clear_sound(vid):
     """A finished video needs its converted sound no more (about 115 MB an hour). It is made again from the
     original, with the same bytes, whenever a step needs it. The original and the saved pieces stay."""
     names = [f"{H}/work/{vid}.wav", f"{H}/work/{vid}.wav.json"]
-    for d, _, _ in os.walk(f"{H}/work/{vid}.pieces"):       # one folder per setting and sound (pieces.Store)
+    store = f"{H}/work/{vid}.pieces"                        # one folder per setting and sound (pieces.Store)
+    for d, _, _ in os.walk(store) if not os.path.islink(store) else ():
         names += [f"{d}/current.wav", f"{d}/retry.wav"]
-    for f in names:
+    for f in names + [n + ".part" for n in names]:          # .part: a conversion that was cut off
         try:
             os.remove(f)
         except FileNotFoundError:

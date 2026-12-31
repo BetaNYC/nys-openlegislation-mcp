@@ -116,9 +116,31 @@ class Batch(unittest.TestCase):
             finally:
                 run_all.clear_sound = clear
             open(os.path.join(work, "a1.wav"), "w").write("another video, not finished")
+            os.makedirs(os.path.join(work, "other"))
+            open(os.path.join(work, "other", "current.wav"), "w").write("another video, not finished")
+            os.rename(os.path.join(work, "a[1].pieces"), os.path.join(work, "moved"))
+            os.symlink(os.path.join(work, "other"), os.path.join(work, "a[1].pieces"))    # never followed
+            open(os.path.join(work, "a[1].wav.part"), "w").write("a conversion that was cut off")
             self.assertTrue(os.path.exists(os.path.join(work, "a[1].wav")))
             self.assertEqual(run_all.main(), 0)
-        self.assertEqual(sorted(f for _, _, fs in os.walk(work) for f in fs), ["0001.json", "a1.wav"])
+        self.assertEqual(sorted(f for _, _, fs in os.walk(work) for f in fs),
+                         ["0001.json", "a1.wav", "current.wav", "current.wav", "retry.wav"])
+
+    def test_new_voiceprints_are_not_made_from_a_newer_sound_file_than_the_words(self):
+        # review: older words do not name their sound file, and the converted one is gone when the video is finished
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        with self.s.guard():
+            self.start()
+            run_all.main()
+            words = os.path.join(self.out, "a.asr.json")
+            os.utime(words, (1, 1))
+            self.steps.calls.clear()
+            open(os.path.join(self.out, "a.titanetsent.emb.npy"), "wb").write(b"broken")
+            self.assertFalse(run_all.words_and_voices("a", "2027", run_all.audio_file("2027", "a")))
+            self.assertEqual(self.steps.calls, [])
+            self.assertIn("newer than its words", run_all.LAST_FAIL["a"][1])
+            json.dump({"id": "a", "words": [], "source_sha256": "x"}, open(words, "w"))    # words that name it
+            self.assertTrue(run_all.words_and_voices("a", "2027", run_all.audio_file("2027", "a")))
 
     def test_every_year_folder_on_the_main_machine(self):
         for y in (2025, 2026, 2027, 2028):

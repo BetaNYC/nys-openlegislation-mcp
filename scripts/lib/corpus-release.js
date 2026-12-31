@@ -34,7 +34,7 @@
  *   node scripts/lib/corpus-release.js current-build <db>
  *   node scripts/lib/corpus-release.js check-newer <manifest.json> <db>
  *   node scripts/lib/corpus-release.js quick-check <db>
- *   node scripts/lib/corpus-release.js swap <link> <target>
+ *   node scripts/lib/corpus-release.js swap <link> <target> [--checked]   (--checked: quick_check just passed on it)
  *   node scripts/lib/corpus-release.js prune-plan <releases.json> <new-tag> [--now=ISO]
  *   node scripts/lib/corpus-release.js text-flags <db>
  */
@@ -369,16 +369,17 @@ export async function sqliteCheck(path, pragma = "quick_check") {
   }
 }
 
-/** Why a file cannot be served as the corpus, or null: a whole SQLite database (quick_check) that
- * holds bills and the sync_state every corpus has. Opened read-only. */
-export async function notACorpus(path) {
+/** Why a file cannot be served as the corpus, or null: a whole SQLite database (quick_check, unless
+ * `checked`: the caller just ran it on these bytes) with rows in the columns the server reads first
+ * (src/db.ts, CORE_TABLES). Opened read-only. */
+export async function notACorpus(path, { checked = false } = {}) {
   try {
     if (!lstatSync(path).isFile()) return "not a file";
-    const problems = await sqliteCheck(path);
+    const problems = checked ? [] : await sqliteCheck(path);
     if (problems.length) return `quick_check: ${problems[0]}`;
     const db = await openDb(path);
     try {
-      return db.prepare("SELECT 1 FROM bills LIMIT 1").get() && db.prepare("SELECT 1 FROM sync_state LIMIT 1").get() ? null : "no bills or no sync_state";
+      return db.prepare("SELECT session_year, print_no, raw_json FROM bills LIMIT 1").get() && db.prepare("SELECT key, value FROM sync_state LIMIT 1").get() ? null : "no bills or no sync_state";
     } finally {
       db.close();
     }
@@ -464,7 +465,7 @@ async function main(argv) {
       // anything else leaves corpus.db with no copy to serve. The name checked is the name installed.
       const [link, name] = pos;
       const plain = link && /^[A-Za-z0-9._-]+\.db$/.test(name ?? "") && name.toLowerCase() !== basename(link).toLowerCase();
-      const why = plain ? await notACorpus(join(dirname(link), name)) : "not the plain name of another .db file";
+      const why = plain ? await notACorpus(join(dirname(link), name), { checked: flags.checked !== undefined }) : "not the plain name of another .db file";
       if (why) {
         console.error(`corpus-release: swap: ${name} is not a corpus database beside ${link} (${why}); nothing changed`);
         return 1;

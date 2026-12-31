@@ -782,8 +782,10 @@ def reconcile():
     ids = {os.path.basename(f)[: -len(NAMED)] for f in glob.glob(f"{glob.escape(H)}/out/*{NAMED}")}
     ids |= {os.path.basename(f)[: -len(".meta.json")] for f in glob.glob(f"{glob.escape(H)}/out/{assembly.PREFIX}*.meta.json")}
     # Assembly clips an old version finished (words and voiceprints) without metadata
+    clip_sound = {}
     for c in assembly.clips(ASM_ROOTS, None, "all") if ASM_ROOTS else []:
         vid = c["id"]
+        clip_sound[vid] = c["audio"]
         if not meta_current(read_json(out(vid, ".meta.json"))) and words_ok(vid) and emb_ok(vid):
             ASM[vid] = c
             if write_meta(vid):
@@ -794,7 +796,7 @@ def reconcile():
         if not bundle_complete(vid):
             continue
         write_manifest(vid)
-        clear_sound(vid)                 # a run cut off right after the last step, or an older version, left it
+        clear_sound(vid, clip_sound.get(vid) or pieces.source_sound(A, vid))     # a run cut off right after the last step, or an older version, left it
         if SEND_TO and not os.path.exists(out(vid, ".delivery.json")):
             write_json_atomic(out(vid, ".delivery.json"), {"sent": False, "attempts": 0,
                                                            "at": time.strftime("%FT%T"), "to": "SEND_TO"})
@@ -896,16 +898,17 @@ def words_and_voices(vid, year, src, *more):
         return False
     if emb_ok(vid):
         return True
-    # New voiceprints must come from the very sound the words came from. clear_sound() took the converted sound of a
-    # video that was finished once, so it is made again, and must be the one the words name. Older words name none.
-    wav, sha, why = f"{H}/work/{vid}.wav", (words(vid)["source"] or {}).get("source_sha256"), ""
-    if not os.path.exists(wav):
-        if not sha:
-            why = "its words do not say which sound file they came from"
-        elif not run(asr + ["--convert-only"], vid, "sound"):
+    # New voiceprints must come from the very sound the words came from. If the converted sound is gone (clear_sound)
+    # or is not provably that one, it is made again, and must then be the one the words name. Older words name none.
+    source, why = words(vid)["source"], ""
+    fits = lambda: pieces.wav_made_from(f"{H}/work/{vid}.wav", source)      # noqa: E731
+    if not source:
+        why = "its words do not say which sound file they came from"
+    elif not fits():
+        if not run(asr + ["--convert-only"], vid, "sound"):
             return False
-    if sha and (read_json(wav + ".json") or {}).get("source_sha256") != sha:
-        why = "its sound file is not the one its words came from"
+        if not fits():
+            why = "its sound file is not the one its words came from"
     if why:
         why += ", so new voiceprints may not fit them; a person looks (run_all.py --redo)"
         log(f"FAIL {vid} sound: {why}")
@@ -914,14 +917,19 @@ def words_and_voices(vid, year, src, *more):
     return run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed")
 
 
-def clear_sound(vid):
+def clear_sound(vid, src):
     """A finished video needs its converted sound no more (about 115 MB an hour). It is made again from the
-    original, with the same bytes, whenever a step needs it. The original and the saved pieces stay."""
-    names = [f"{H}/work/{vid}.wav", f"{H}/work/{vid}.wav.json"]
+    original (src), with the same bytes, whenever a step needs it. So it goes only while the original is there and
+    is the one it was made from: it can be the only copy left. The original and the saved pieces stay."""
+    wav, names = f"{H}/work/{vid}.wav", []
+    if not os.path.exists(wav) or pieces.can_be_made_again(wav, src):
+        names = [wav, wav + ".json"]
+    else:
+        log(f"{vid}: its converted sound stays: no original here that it was surely made from")
     store = f"{H}/work/{vid}.pieces"                        # one folder per setting and sound (pieces.Store)
     for d, _, _ in os.walk(store) if not os.path.islink(store) else ():
         names += [f"{d}/current.wav", f"{d}/retry.wav"]
-    for f in names + [n + ".part" for n in names]:          # .part: a conversion that was cut off
+    for f in names + [n + ".part" for n in {wav, wav + ".json", *names}]:          # .part: a conversion that was cut off
         try:
             os.remove(f)
         except FileNotFoundError:
@@ -940,18 +948,18 @@ def process(pick):
         os.replace(out(vid, ".manifest.json"), out(vid, ".manifest.json.tmp"))
     if assembly.is_assembly(vid):
         c = ASM[vid]
-        hours = c["hours"]
-        ok = words_and_voices(vid, year, c["audio"], "--chamber", "assembly")
+        hours, src = c["hours"], c["audio"]
+        ok = words_and_voices(vid, year, src, "--chamber", "assembly")
         note = " (assembly)"
     else:
-        hours = video_meta(year, vid)[3]
+        hours, src = video_meta(year, vid)[3], audio_file(year, vid) or ""
         steno = f"work/steno/steno_{date}.txt"
         args = ["name.py", "--emb", "titanetsent", "--thr", "0.6", "--use-lib", "out/lib_floor.npz", "--quiet"]
         used_steno = kind == 0 and date != UNDATED and os.path.exists(f"{H}/{steno}")   # a stated date only
         if used_steno:
             args += ["--steno", steno]
         ok = (
-            words_and_voices(vid, year, audio_file(year, vid) or "")
+            words_and_voices(vid, year, src)
             # "--" before the id: YouTube ids can start with "-", which argparse reads as an option
             and run([PY] + args + ["--", vid], vid, "name")
         )
@@ -969,7 +977,7 @@ def process(pick):
     elif result == "ok" and os.path.exists(out(vid, ".failed")):
         os.replace(out(vid, ".failed"), out(vid, ".failed.tmp"))      # its tries are over: a later redo starts afresh
     if result not in ("failed", "toobig"):
-        clear_sound(vid)
+        clear_sound(vid, src)
     mins = round((time.time() - t0) / 60, 1)
     record(vid, hours, mins, result)
     log(f"{result} {vid} {mins} min{note}")

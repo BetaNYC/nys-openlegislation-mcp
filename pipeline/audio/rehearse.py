@@ -57,8 +57,14 @@ vid = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else (args[0] if ar
 out = lambda ext: os.path.join("out", vid + ext)
 if step == "asr.py":
     os.makedirs("work", exist_ok=True)
-    open(os.path.join("work", vid + ".wav"), "w").write("rehearsal stub")
-    json.dump({"id": vid, "model": "rehearsal-stub", "words": [{"s": 0.5, "e": 2.25, "w": "Fixture words.", "p": 1}]},
+    import hashlib
+    src, wav = sys.argv[sys.argv.index("--src") + 1], os.path.join("work", vid + ".wav")
+    open(wav, "w").write("rehearsal stub")
+    st, w = os.stat(src), os.stat(wav)
+    source = {"source_sha256": hashlib.sha256(open(src, "rb").read()).hexdigest(), "source_bytes": st.st_size,
+              "source_mtime_ns": st.st_mtime_ns}
+    json.dump({**source, "wav": [w.st_size, w.st_mtime_ns]}, open(wav + ".json", "w"))
+    json.dump({**source, "id": vid, "model": "rehearsal-stub", "words": [{"s": 0.5, "e": 2.25, "w": "Fixture words.", "p": 1}]},
               open(out(".asr.json"), "w"))
 elif step == "embed_sentences.py":
     open(out(".titanetsent.emb.npy"), "wb").write(NPY)

@@ -13,7 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   starts the nightly job again. The morning status counts what both runs found and downloaded, and tells what went
   wrong in either. In the repository's scripts only, not the package.
 - **The transcriber clears each converted sound file when its video is finished.** They were kept for no use, about
-  100 GB. The original stays, and a step that needs the converted one makes it again. In the repository's scripts only.
+  100 GB. The original stays, and a step that needs the converted one makes it again. One whose original is missing or
+  is another recording is kept, and voiceprints are only made from a converted file that is proven to be the one the
+  words came from. In the repository's scripts only.
 
 ## [4.4.0] - 2026-12-31
 

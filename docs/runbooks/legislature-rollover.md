@@ -71,8 +71,8 @@ nothing except the revision record when asked to write it.
    session day of the new calendar year is archived. That one is expected. With `ASSEMBLY_ARCHIVE`
    set, the nightly job adds that folder by itself the night after.
 2. **Assembly archive job**: `python3 pipeline/archive/preflight.py --job <archive job>
-   --mirror <helper's copy>` (`hearing_view`, `mirror_year`, `free_space`), once the 2027 archive
-   work (#196) is merged.
+   --mirror <the transcriber's copy> --root <archive root> --stage <staging folder>` (`hearing_view`,
+   `mirror_year`, `free_space`).
 3. **Revision check**: the installed scripts are the reviewed revision, file by file:
 
        python3 pipeline/common/revision_check.py check --repo <checkout> --rev <reviewed revision> \
@@ -82,7 +82,9 @@ nothing except the revision record when asked to write it.
    writes `REVISION.json` in the script folder only when every file passes. From then on each
    night's `nightly.log` starts with `revision: nightly runs <revision>` and one line per file,
    marked `CHANGED since the revision check` if someone edits a copy by hand. `UNCHECKED` means
-   no record was written yet. The archive job gets its own file list when #196 is merged.
+   no record was written yet. The archive job has no such file list.
+4. **Morning status**: add the new year's session days to each chamber's list (`session_days` in
+   `morning.json`, [how](../../pipeline/status/README.md#session-days)). The check cannot see a day that is on no list.
 
 ## Jan 1: the rollover check (read-only)
 
@@ -136,8 +138,8 @@ usually the quiet one.
    has a Senate floor sitting and an Assembly floor sitting. For each, one of:
    saved and transcribed and searchable; saved and still waiting (say which step: download,
    transcription, export, import); or not posted by the house yet (say how you checked). The
-   morning status (`pipeline/status/morning.py`, once #201 is merged) lists a session day with no
-   floor video as a warning.
+   morning status does not say so yet: it fails a listed session day only from the second morning
+   after it (Jan 8, 2027), until that chamber's transcript, or the Assembly's captions, are here.
 2. **Retrieval is proven for what is available.** `find_video_by_date` for the first session day
    returns the official events and, for each saved recording, a "machine transcript" item of the
    new session year (2027 / 2027 / 2029), labeled as BetaNYC's, not an official record. Open one
@@ -160,6 +162,9 @@ website anything. The weekly build looks back 194 days by itself. The look back 
 a floor vote of; the audit marks each day "can find" or "cannot find". When there are older days it can find,
 the audit prints the command that asks the Assembly's site for them, and how many pages that is. Run that only
 on purpose, and never while a corpus build is running.
+
+After February 15 of 2027, also remove the two seating-window schedule lines from `corpus-build.yml` (README,
+"New session (January 2027)").
 
 ## On any failure: stop, keep the pending ids, roll back
 

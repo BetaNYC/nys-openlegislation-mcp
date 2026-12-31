@@ -43,13 +43,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`find_bill_video` opens Senate video at the second a bill comes up** (#181, #182, #184), even where the machine
   transcript misheard the bill's number: S8646A's debate of January 12, 2026 now has a link. Each floor moment has its own
   `video`, found by lining up the official transcript with BetaNYC's machine transcript of the same video. A
-  committee meeting's link opens where the bill's number is said. `sure` says how good the match is, and an unsure time is not
+  committee meeting's link opens where the chair takes up the bill. `sure` says how good the match is, and an unsure time is not
   given. Seven moments checked by a person are now a test, each within 30 seconds (#160). See
   [docs/moment-times.md](docs/moment-times.md).
 - `get_legislature_schedule` lists Senate committee meetings, from the Senate's agendas in the local copy, next to
   the session days, hearings and Assembly agendas (BetaNYC/mcp-server#185). Each notice
   has its time, place, chair, notes, bill count and agenda number for `get_agenda`, and names any newer notice, which
   can move or postpone the meeting. When the copy has only a summary of an agenda, the answer names it.
+
+### Documentation
+
+- **The docs match what runs (#204)**: which tools need an API key, that corpus publishing is on, how the machine transcripts and
+  captions reach the corpus, the January 2027 steps, and the pipelines' exit codes. `about_data` now says which text is made by a
+  machine and not official, that a corpus can be installed from a data release, and how late the Assembly posts its transcripts.
 
 ### Security
 

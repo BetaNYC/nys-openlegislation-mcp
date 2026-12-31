@@ -791,7 +791,7 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "find_bill_discussion",
     description:
       "What was said about a bill, by its Senate or Assembly number: passages from Senate floor and hearing " +
-      "transcripts, and links to the Assembly floor transcripts and video where it was taken up. Every event's video: find_bill_video.",
+      "transcripts, and links to the Assembly floor transcripts and video where it was taken up. Video links: find_bill_video.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -809,7 +809,7 @@ const DOMAIN_TOOLS: Tool[] = [
     description:
       "Where a bill came up in either house, by its Senate or Assembly number, with video: each committee meeting, floor session and hearing, oldest " +
       "first, with date, place, the record and a video link (time-stamped where known) or where the video lives. " +
-      "Senate floor sessions list moments: where the bill was read in the transcript (page:line, status, vote, speakers, video link at that second).",
+      "Senate floor sessions list moments: where the bill was read in the transcript (page:line, status, vote, speakers, video link at that second where sure).",
     inputSchema: {
       additionalProperties: false,
       type: "object",

@@ -58,7 +58,7 @@ documented data-clearance process," never "ethically trained."
   labeled passages.
 - **Labels:** one labeler, two rounds: a keyword hunt, then a check of the top results of
   five systems for answers the first round missed.
-- **Runtime:** transformers.js 3.8.1, CPU only, Apple M4 (office-mac).
+- **Runtime:** transformers.js 3.8.1, CPU only, Apple M4.
 - **Measures:** recall@10 (share of right passages in the top 10), MRR@10 (1 divided by the
   rank of the first right passage), and questions with any hit in the top 10.
 

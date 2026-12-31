@@ -1,5 +1,7 @@
 # Plan: Offline Corpus + Sync Layer
 
+**Done:** shipped in 2.0.0 (2026-05-26). Kept as history; the README's "Local corpus" says how it works now.
+
 **Branch:** `feature/offline-corpus-sync`
 **Date:** 2026-05-22
 **Repo:** `nys-openlegislation-mcp`

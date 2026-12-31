@@ -142,7 +142,7 @@ import {
   type Limits,
   type Named,
 } from "./billDiscussion.js";
-import { billFamily, recordFailures, sameBillNote, twinsUnknown, TWINS_UNKNOWN_NOTE } from "./billFamily.js";
+import { billFamily, familyUrl, recordFailures, sameBillNote, twinsUnknown, TWINS_UNKNOWN_NOTE } from "./billFamily.js";
 import { findBillVideo, findVideoByDate, NO_SENATE_VIDEO_LINK, SENATE_VIDEO_IN_MACHINE, SENATE_VIDEO_WHERE, VIDEO_RULES_NOTE, type VideoEvent, type LocalType } from "./videoFinder.js";
 import { FINDER_KIND, machineCountLine, machineImportedAt, machineNote, machinePossibleLine, machineSourceLine, machineTranscriptsOn, type MachineItem } from "./machineTranscripts.js";
 import { assemblyVideosOn, captionMentions, captionsCountLine, captionsImportedAt, captionsNote, captionsSourceLine, shrinkCaptions, type CaptionList } from "./assemblyCaptions.js";
@@ -358,7 +358,7 @@ async function legislatureSchedule(date: string | undefined, days: number | unde
         "Senate committee meetings come from the Senate's agendas, one entry per notice; get_agenda has their bills. A newer " +
         "notice (newerNotices) can add a meeting, or move or postpone this one: its notes say which. Times are New York time; time is null when " +
         "the agenda gives none (often \"off the floor\"). " +
-        (senate?.summaries.length ? `Not listed: the meetings in Senate agendas ${senate.summaries.join(", ")}, which get_agenda has. ` : "") +
+        (senate?.summaries.length ? `Not listed: the meetings in Senate agendas ${senate.summaries.join(", ")}, of which this copy has only a summary; with an API key, get_agenda gives them. ` : "") +
         "A committee or hearing not here may not be posted yet. " +
         "Assembly committee agendas and floor calendars are the ones BetaNYC read while the site posted them; for the " +
         "Senate's floor calendars, use list_calendars. A floor calendar lists its bills' print numbers; get_bill has each bill.",
@@ -784,7 +784,7 @@ async function callToolUncapped(
           const stored = await localAssemblyBill(year, print_no);
           if (stored && stored.votes.length > 0) {
             const votes = withAssemblyVotes({ items: [], size: 0 }, stored);
-            return answer({ ...votes, betanyc: { ...((votes as { betanyc?: object }).betanyc ?? {}), senate_votes: SENATE_VOTES_NEED_KEY } },
+            return answer({ ...votes, url: withBillUrl({ basePrintNo: billNumber(print_no)?.base ?? print_no }, sessionOf(year)).url, betanyc: { ...((votes as { betanyc?: object }).betanyc ?? {}), senate_votes: SENATE_VOTES_NEED_KEY } },
               await corpusDateFor("bills"));
           }
           // The answer below is that this tool needs a key; for an Assembly bill it also says where
@@ -1268,7 +1268,7 @@ async function callToolUncapped(
             : from > 0 || last < total
               ? [`Showing events ${from + 1}–${last} of ${total}, oldest first.${last < total ? ` For the next ones, call find_bill_video again with offset ${last}.` : ""}`]
               : [];
-          return videoAnswer({ printNo: r.printNo, session: r.session, ...(r.twins.length ? { same_bill: r.twins } : {}), events: r.events.slice(from, last), ...(r.calendar_only.length ? { calendar_only: r.calendar_only } : {}), notes: [...paged, ...r.notes] }, r.sources, m?.items ?? [], m?.more ?? 0,
+          return videoAnswer({ printNo: r.printNo, session: r.session, ...(r.url ? { url: r.url } : {}), ...(r.twins.length ? { same_bill: r.twins } : {}), events: r.events.slice(from, last), ...(r.calendar_only.length ? { calendar_only: r.calendar_only } : {}), notes: [...paged, ...r.notes] }, r.sources, m?.items ?? [], m?.more ?? 0,
             { kind: "bill", possible: m?.possible ?? [], possibleMore: m?.possibleMore ?? 0, captions });
         };
         // Later events have a next page and recordings do not, so events give way first: a part fits
@@ -1448,6 +1448,7 @@ export async function findBillDiscussion(apiKey: ApiKey, printNo: string, sessio
   const family = await billFamily(apiKey, printNo, session);
   const asked = printNo.replace(/\s+/g, "").toUpperCase();
   const others = family.slice(1).map((m) => m.base);
+  const url = familyUrl(family, session);
   const failures = recordFailures(family);
   const all: Named[] = await Promise.all(family.map((m) => m.base).map(async (p) => ({ printNo: p, found: await findSenate(apiKey, p, session) })));
   const from = all.flatMap(({ found: f }) => [f.floor.from, f.hearings.from]);
@@ -1460,6 +1461,7 @@ export async function findBillDiscussion(apiKey: ApiKey, printNo: string, sessio
     const payload = {
       printNo: asked,
       session: sessionOf(session),
+      ...(url ? { url } : {}),
       ...(others.length ? { same_bill: others } : {}),
       senate,
       assembly,
@@ -1716,6 +1718,7 @@ async function videoAnswer(
   const captions = opts.captions?.items.length ? opts.captions : null;
   const possible = opts.possible ?? [];
   const possibleMore = opts.possibleMore ?? 0;
+  const link = [recordLinkLine(payload)].filter((l) => l !== null);
   const lines: string[] = [];
   if (src.live) lines.push(provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "live", changedByBetanyc: liveChanges(null, ["events"]) }).text);
   // Each kind of local evidence with its own copy's date: a hearing copy from February is never
@@ -1743,7 +1746,7 @@ async function videoAnswer(
   if (!machine.length && !possible.length && !captions) {
     lines.push(CAVEAT);
     const body = { ...payload, betanyc: { video: VIDEO_RULES_NOTE } };
-    return dataAnswer(JSON.stringify(body, null, 2), lines.join("\n"));
+    return dataAnswer(JSON.stringify(body, null, 2), [...link, ...lines].join("\n"));
   }
   // An absence sentence never sits beside machine-transcript matches (#177 review, round 2).
   const notes = payload.notes.map((n) => (machine.length || possible.length ? machineAwareNote(n, machine.length > 0) : captionAwareNote(n)));
@@ -1761,7 +1764,7 @@ async function videoAnswer(
       ...(items.length + more > 0 ? [machineCountLine(items.length, more, kind)] : []),
       ...(maybe.length + maybeMore > 0 ? [machinePossibleLine(maybe.length, maybeMore)] : []),
     ];
-    const foot = [...lines, ...counts, CAVEAT];
+    const foot = [...link, ...lines, ...counts, CAVEAT];
     const body = {
       ...payload, events: payload.events.map((e) => withMachineVideo(e, items)), notes,
       ...(items.length || more ? { machine_transcripts: items } : {}),

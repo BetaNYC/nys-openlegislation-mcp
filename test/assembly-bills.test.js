@@ -407,6 +407,7 @@ test("get_bill_votes with no API key: the Assembly's votes from the copy, the Se
   const p = payload(r);
   assert.deepEqual(p.items.map((v) => v.chamber), ["ASSEMBLY", "ASSEMBLY", "ASSEMBLY"]);
   assert.match(p.betanyc.senate_votes, /needs an API key/);
+  assert.equal(p.url, "https://www.nysenate.gov/legislation/bills/2025/A6453");
   // Not read: still the usual "needs a key" error, no answer made up.
   await corpusWithPages(["S6953"]);
   assert.equal((await callTool(null, "get_bill_votes", { print_no: "A6453", session_year: 2025 })).isError, true);

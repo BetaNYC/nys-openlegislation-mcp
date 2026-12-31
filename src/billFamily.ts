@@ -12,7 +12,7 @@
  * A659 is the same as S9650 and was substituted by S450, and neither Senate record names the other.
  * Never a guess from titles or numbers.
  */
-import type { ApiKey } from "./api.js";
+import { billUrl, type ApiKey } from "./api.js";
 import { getBillForVotes } from "./bills.js";
 import { localGetBill, queryCorpus, sessionOf } from "./db.js";
 import { failure } from "./coverage.js";
@@ -93,6 +93,10 @@ export async function billFamily(apiKey: ApiKey, printNo: string, sessionIn: num
   }
   return members;
 }
+
+/** The page of the bill asked for on nysenate.gov, or null when no record of it was found. */
+export const familyUrl = (members: FamilyMember[], session: number): string | null =>
+  members[0].how === "none" ? null : billUrl(sessionOf(session), members[0].base);
 
 /** Whether a missing twin could be the copy's fault: no full record of the bill, and none found. */
 export const twinsUnknown = (members: FamilyMember[]) => members.length === 1 && (members[0].how === "local summary" || members[0].how === "none");

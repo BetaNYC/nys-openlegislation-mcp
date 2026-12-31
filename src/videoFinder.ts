@@ -44,7 +44,7 @@ import {
 import { siteAgendas, siteHearings, siteFloorCalendars, sessionDays, sessionWindow, normCommittee, apiPrintNo, partDate, oldest } from "./assemblySite.js";
 import { billNumber, findSenate, passagesIn, confirmedHighlights, usedLive, usedLocal } from "./billDiscussion.js";
 import { machineBillMentions, type MachineMentions } from "./machineTranscripts.js";
-import { billFamily, recordFailures, sameBillNote, twinsUnknown, TWINS_UNKNOWN_NOTE, type FamilyMember } from "./billFamily.js";
+import { billFamily, familyUrl, recordFailures, sameBillNote, twinsUnknown, TWINS_UNKNOWN_NOTE, type FamilyMember } from "./billFamily.js";
 import { senateVideoCandidates, senateVideoEnabled } from "./senateVideo.js";
 import { blocksFor, printsToFind, type FloorBlock } from "./floorBlocks.js";
 import { failure } from "./coverage.js";
@@ -327,6 +327,8 @@ export type LocalType = "bills" | "calendars" | "floor_transcripts" | "hearing_t
 export type BillVideoAnswer = {
   printNo: string;
   session: number;
+  /** The bill's own page; null when nothing here shows there is such a bill. */
+  url: string | null;
   /** The same bill's other numbers (same-as bill or substitute, #180), such as A11560 for S10642. */
   twins: string[];
   events: VideoEvent[];
@@ -693,7 +695,7 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
   if (events.length === 0) notes.push("No committee meeting, floor session or hearing for this bill was found in any source this server has.");
   const siteAsOf = oldest([await partDate("agendas"), ...asmReads]);
   const asmTranscripts = mentions.length ? mentions.map((m) => m.date).sort().slice(-1)[0] : null;
-  return { printNo, session, twins, events, calendar_only, machine, notes: [...new Set(notes)], sources: { live, localCopy: localUsed.size > 0, localTypes: [...localUsed], assemblySite: siteAsOf, assemblyTranscripts: asmTranscripts, youtube: usedYoutube, assemblyIndex: points.length > 0, machineTimes } };
+  return { printNo, session, url: familyUrl(family, session), twins, events, calendar_only, machine, notes: [...new Set(notes)], sources: { live, localCopy: localUsed.size > 0, localTypes: [...localUsed], assemblySite: siteAsOf, assemblyTranscripts: asmTranscripts, youtube: usedYoutube, assemblyIndex: points.length > 0, machineTimes } };
 }
 
 /** Senate floor transcripts for some days (#202): the local list's rows for the days it has,

@@ -943,6 +943,17 @@ export const TOOLS: Tool[] = annotateTools(
  * guess again. (House style borrowed from nyc-checkbook-mcp's
  * `VENDOR_NAME_UNSUPPORTED_MESSAGE`: name the limitation, then the alternatives.)
  */
+/** A bad value in plain words, where the schema gives no sentence of its own (zod's own words are
+ * "Invalid input: expected string, received undefined"). */
+const plainError: z.core.$ZodErrorMap = (issue) => {
+  const got = issue.input === null ? "null" : Array.isArray(issue.input) ? "array" : typeof issue.input;
+  if (issue.code === "invalid_type") return issue.input === undefined ? "Required" : `Expected ${issue.expected}, received ${got}`;
+  if (issue.code !== "invalid_value") return undefined;
+  const options = issue.values.map((v) => `'${String(v)}'`).join(" | ");
+  if (issue.input === undefined) return "Required";
+  return got === "string" ? `Invalid enum value. Expected ${options}, received '${issue.input}'` : `Expected ${options}, received ${got}`;
+};
+
 /** An unknown parameter: the message names the tool, the parameter and what the tool accepts,
  * and handlers.ts passes it on as is. */
 export class ParseArgsError extends Error {
@@ -954,7 +965,7 @@ export function parseArgs<T extends z.ZodRawShape>(
   shape: T,
   args: unknown
 ): z.output<z.ZodObject<T>> {
-  const parsed = z.object(shape).strict().safeParse(args ?? {});
+  const parsed = z.object(shape).strict().safeParse(args ?? {}, { error: plainError });
   if (parsed.success) return parsed.data;
   const unknownKeys = parsed.error.issues.flatMap((issue) =>
     issue.code === "unrecognized_keys" ? issue.keys : []

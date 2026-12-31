@@ -142,3 +142,22 @@ test("optional parameters may still be omitted", async () => {
   const res = await callTool(API_KEY, "search_members", { term: "Gonzalez" });
   assert.notEqual(res.isError, true, `expected success, got: ${res.content[0].text}`);
 });
+
+// ─── The same rules and words since zod 4 ────────────────────────────────────
+
+test("bad input is told in the same plain sentences, one for each parameter", async () => {
+  installFetchMock();
+  const said = async (tool, args) => (await callTool(API_KEY, tool, args)).content[0].text;
+  assert.match(await said("search_members", {}), /term: Required\. Fix them/);
+  assert.match(await said("search_members", { term: 5 }), /term: Expected string, received number\. Fix them/);
+  assert.match(await said("search_members", { term: null }), /term: Expected string, received null\. Fix them/);
+  assert.match(await said("get_member", { member_id: 1, chamber: "Senate" }), /chamber: Invalid enum value\. Expected 'senate' \| 'assembly', received 'Senate'\. Fix them/);
+  assert.match(await said("get_member", { chamber: "senate" }), /member_id: Required\. Fix them/);
+  assert.match(await said("get_bill", { print_no: "S1", session_year: 1.5 }), /: session_year: must be a whole four-digit year, such as 2025\. Fix them/, "said once");
+});
+
+test("a whole number of any size is taken as before, and a fraction never is", async () => {
+  installFetchMock();
+  for (const limit of [2 ** 53, 1e308]) assert.notEqual((await callTool(API_KEY, "search_members", { term: "Gonzalez", limit })).isError, true, String(limit));
+  for (const limit of [1.5, 1.0000000000000002]) assert.equal((await callTool(API_KEY, "search_members", { term: "Gonzalez", limit })).isError, true, String(limit));
+});

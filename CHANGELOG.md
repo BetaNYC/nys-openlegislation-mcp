@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   has its time, place, chair, notes, bill count and agenda number for `get_agenda`, and names any newer notice, which
   can move or postpone the meeting. When the copy has only a summary of an agenda, the answer names it.
 
+### Security
+
+- **zod 4.6.7** (was 3.25), for a high-severity advisory: a very long list in a tool's input could use up the server's
+  memory (GHSA-mrhx-c7xc-m3w5). The tools' inputs and the wording of their errors are the same. Needs
+  `@modelcontextprotocol/sdk` 1.23.0 or newer, the first that works with zod 4.
+
 ### Fixed
 
 - **The list of misheard words for a person to check holds less noise (#250, #166, #167).** One number written two

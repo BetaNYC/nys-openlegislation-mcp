@@ -61,8 +61,8 @@
     "mutate": "env -u NYS_LEGISLATION_API_KEY -u NYS_CORPUS_DB stryker run"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.0",
-    "zod": "^3.23.0"
+    "@modelcontextprotocol/sdk": "^1.23.0",
+    "zod": "^4.6.7"
   },
   "overrides": {
     "hono": ">=4.12.25 <5"

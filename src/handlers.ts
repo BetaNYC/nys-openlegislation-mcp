@@ -154,13 +154,18 @@ import { findMember, memberHead, liveMemberBills, memberBillRow, COSPONSOR_NEEDS
  * the first ones are shown (answer). */
 type Page = { limit: number; offset: number; lowered?: boolean; cut?: number };
 
+/** A number that says `rule` when it is the wrong kind; one left out is "Required" (parseArgs). */
+const number = (rule: string) => z.number({ error: (issue) => (issue.input === undefined ? undefined : rule) });
+/** A whole number of any size: zod 4's .int() refuses one past 2^53, which these tools always took. */
+const whole = (rule: string) => number(rule).refine(Number.isInteger, rule);
+
 /** A list's `limit` and `offset` (#35). A whole-number `limit` above the tool's maximum is
  * lowered to the maximum (pageOf), and the paging line says so. A `limit` under 1, a negative
  * `offset` and a number that is not whole are refused with a plain message. */
 const LIMIT_RULE = "must be a whole number, 1 or more (such as 25)";
 const OFFSET_RULE = "must be a whole number, 0 or more (0 starts at the first result)";
-const LIMIT = z.number({ invalid_type_error: LIMIT_RULE }).int(LIMIT_RULE).min(1, LIMIT_RULE).optional();
-const OFFSET = z.number({ invalid_type_error: OFFSET_RULE }).int(OFFSET_RULE).min(0, OFFSET_RULE).optional();
+const LIMIT = whole(LIMIT_RULE).min(1, LIMIT_RULE).optional();
+const OFFSET = whole(OFFSET_RULE).min(0, OFFSET_RULE).optional();
 
 /** Identifiers and numbers (#58, #64). An identifier is sent as one path segment, so it must not
  * be empty: an empty print number, law section, committee, transcript or date made the API answer
@@ -174,9 +179,9 @@ const ID = (what: string) =>
     // encoded, so one would still change the endpoint.
     .refine((v) => !/^\.{1,2}$/.test(v), `must not be "." or "..": give ${what}`);
 const YEAR_RULE = "must be a whole four-digit year, such as 2025";
-const YEAR = z.number({ invalid_type_error: YEAR_RULE }).int(YEAR_RULE).min(1000, YEAR_RULE).max(9999, YEAR_RULE);
+const YEAR = whole(YEAR_RULE).min(1000, YEAR_RULE).max(9999, YEAR_RULE);
 const WHOLE_RULE = "must be a whole number, 0 or more";
-const WHOLE = z.number({ invalid_type_error: WHOLE_RULE }).int(WHOLE_RULE).min(0, WHOLE_RULE);
+const WHOLE = whole(WHOLE_RULE).min(0, WHOLE_RULE);
 /** "A.659", "s-659", "S 00659a" are ways to write a print number: one form, for every lookup. Anything
  * else is passed on as given. */
 const PRINT_NO = ID("a bill print number, such as S1234").transform((v) => {
@@ -185,9 +190,9 @@ const PRINT_NO = ID("a bill print number, such as S1234").transform((v) => {
 });
 /** Where a page of long text starts (#76): characters from the start, 0 for the first page. */
 const TEXT_OFFSET_RULE = "must be a whole number, 0 or more (0 starts at the beginning of the text)";
-const TEXT_OFFSET = z.number({ invalid_type_error: TEXT_OFFSET_RULE }).int(TEXT_OFFSET_RULE).min(0, TEXT_OFFSET_RULE).optional();
+const TEXT_OFFSET = whole(TEXT_OFFSET_RULE).min(0, TEXT_OFFSET_RULE).optional();
 const DEPTH_RULE = "must be a whole number, 1 or more (1 shows one level)";
-const DEPTH = z.number({ invalid_type_error: DEPTH_RULE }).int(DEPTH_RULE).min(1, DEPTH_RULE).optional();
+const DEPTH = whole(DEPTH_RULE).min(1, DEPTH_RULE).optional();
 const DAYS_RULE = "must be a whole number from 1 to 31";
 const CHAMBER = z.enum(["senate", "assembly"]);
 const FROM = ID("a start date and time, such as 2025-01-01T00:00:00");
@@ -197,8 +202,8 @@ const DATE = z.string().trim().refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !N
   new Date(`${v}T00:00:00Z`).toISOString().startsWith(v), "must be a date written YYYY-MM-DD, such as 2025-06-12");
 const LAT_RULE = "must be a latitude in degrees, -90 to 90 (New York is about 40.5 to 45)";
 const LON_RULE = "must be a longitude in degrees, -180 to 180 (New York is about -79.8 to -71.8)";
-const LAT = z.number({ invalid_type_error: LAT_RULE }).min(-90, LAT_RULE).max(90, LAT_RULE);
-const LON = z.number({ invalid_type_error: LON_RULE }).min(-180, LON_RULE).max(180, LON_RULE);
+const LAT = number(LAT_RULE).min(-90, LAT_RULE).max(90, LAT_RULE);
+const LON = number(LON_RULE).min(-180, LON_RULE).max(180, LON_RULE);
 
 export function pageOf(limit: number | undefined, offset: number | undefined, dflt: number, max: number): Page {
   const asked = limit ?? dflt;
@@ -1087,7 +1092,7 @@ async function callToolUncapped(
         const { date, days, limit, offset } = parseArgs(name, {
           date: z.string().trim().refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) &&
             new Date(`${v}T00:00:00Z`).toISOString().startsWith(v), "must be a date written YYYY-MM-DD, such as 2027-01-06").optional(),
-          days: z.number({ invalid_type_error: DAYS_RULE }).int(DAYS_RULE).min(1, DAYS_RULE).max(31, DAYS_RULE).optional(),
+          days: whole(DAYS_RULE).min(1, DAYS_RULE).max(31, DAYS_RULE).optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
@@ -1834,7 +1839,9 @@ export function errorResult(name: string, err: unknown, apiKey: ApiKey): CallToo
     return toolError(err.message, { secrets });
   }
   if (err instanceof z.ZodError) {
-    const issues = err.issues.map((i) => `${i.path.join(".") || "arguments"}: ${i.message}`).join("; ");
+    // The first thing wrong with each parameter: one bad value can break two rules that say the same.
+    const where = (i: z.core.$ZodIssue) => i.path.join(".") || "arguments";
+    const issues = err.issues.filter((i, n, all) => all.findIndex((o) => where(o) === where(i)) === n).map((i) => `${where(i)}: ${i.message}`).join("; ");
     return toolError(`Invalid arguments for ${name}: ${issues}. Fix them and call ${name} again.`, { secrets });
   }
   if (err instanceof ApiFailureError) {

@@ -16,7 +16,7 @@
 #   3. Download the .zst into a staging folder inside the data folder, so it is on the same disk
 #      as the corpus (never /tmp, which is RAM on some hosts). Check its SHA-256, decompress,
 #      check the raw SHA-256, run PRAGMA quick_check, and check its build_id.
-#   4. Save it as <data>/corpus-<build_id>.db (with its manifest beside it) and point the
+#   4. Save it as <data>/<build_id>.db (with its manifest beside it) and point the
 #      <data>/corpus.db symlink at it: a symlink made under a temporary name, then rename(2)
 #      over corpus.db, which is atomic on one filesystem. A first run finds corpus.db as a
 #      regular file and moves it to corpus-legacy-<date>.db first; nothing is deleted.
@@ -370,7 +370,8 @@ else
   log "$TARGET_NAME is already in $DATA_DIR with the same SHA-256; using it"
 fi
 cp "$MANIFEST" "$DATA_DIR/$BUILD_ID.manifest.json" || die 7 "cannot save the manifest"
-helper swap "$LINK" "$TARGET_NAME" || die 7 "could not point corpus.db at $TARGET_NAME"
+# --checked: quick_check passed above on these very bytes (renamed on one disk, or the same SHA-256).
+helper swap "$LINK" "$TARGET_NAME" --checked || die 7 "could not point corpus.db at $TARGET_NAME"
 log "corpus.db -> $TARGET_NAME"
 
 # ─── 5. Keep the previous file; move older ones to .trash/ ──────────────────

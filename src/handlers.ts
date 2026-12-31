@@ -1738,7 +1738,7 @@ export function titleNames(title: string, committee: string): boolean {
     return null;
   };
   const list = /\bcommittees? on (.*)/is.exec(title)?.[1]
-    .replace(/\b(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2}|(?:jan|feb|mar|apr|may|june?|july?|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4})\b.*/is, "") ?? "";
+    .replace(/\b(?:\d{1,2}([/.-])\d{1,2}\1\d{2,4}(?!\1\d)|\d{4}-\d{2}-\d{2}|(?:jan|feb|mar|apr|may|june?|july?|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(?:st|nd|rd|th)?,? \d{4})\b.*/is, "") ?? "";
   const named = list.split(/\s[-\u2013\u2014]|[-\u2013\u2014]\s/).flatMap((part) => read(plain(part)) ?? []);
   return named.includes(plain(committee)) || named.includes(plain(committee.split(",")[0]));
 }

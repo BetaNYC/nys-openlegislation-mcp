@@ -142,11 +142,13 @@ test("the swap command takes only the plain name of a whole corpus beside the li
       db.exec(sql);
       db.close();
     };
-    const corpus = "CREATE TABLE bills (print_no TEXT, raw TEXT); CREATE TABLE sync_state (key TEXT, value TEXT); INSERT INTO sync_state VALUES ('build_id', 'x');" +
-      "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500) INSERT INTO bills SELECT 'S' || i, hex(randomblob(200)) FROM n;";
+    const corpus = "CREATE TABLE bills (session_year INTEGER, print_no TEXT, raw_json TEXT); CREATE TABLE sync_state (key TEXT, value TEXT); INSERT INTO sync_state VALUES ('build_id', 'x');" +
+      "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500) INSERT INTO bills SELECT 2025, 'S' || i, hex(randomblob(200)) FROM n;";
     make("a.db", corpus);
     make("b.db", corpus);
     make("other.db", "CREATE TABLE notes (x); INSERT INTO notes VALUES (1)");
+    make("nokey.db", corpus.replace("(key TEXT, value TEXT)", "(name TEXT, value TEXT)"));
+    make("oldbills.db", corpus.replace("raw_json TEXT", "raw TEXT"));
     make("empty.db", "CREATE TABLE bills (x); CREATE TABLE sync_state (x)");
     const whole = readFileSync(join(dir, "a.db"));
     writeFileSync(join(dir, "cut.db"), whole.subarray(0, Math.floor(whole.length / 2)));
@@ -156,12 +158,15 @@ test("the swap command takes only the plain name of a whole corpus beside the li
     const link = join(dir, "corpus.db");
     swapSymlink(link, "a.db");
     const swap = (name) => spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/lib/corpus-release.js", import.meta.url)), "swap", link, name], { encoding: "utf8" });
-    for (const bad of ["other.db", "empty.db", "cut.db", "header.db", "short.db", "a.manifest.json", "missing/../b.db", "corpus.db", "Corpus.db", "gone.db"]) {
+    for (const bad of ["other.db", "nokey.db", "oldbills.db", "empty.db", "cut.db", "header.db", "short.db", "a.manifest.json", "missing/../b.db", "corpus.db", "Corpus.db", "gone.db"]) {
       const r = swap(bad);
       assert.equal(r.status, 1, bad);
       assert.match(r.stderr, /is not a corpus database beside/);
       assert.equal(readlinkSync(link), "a.db", bad);
     }
+    // --checked leaves out only the whole-file check: the shape is looked at all the same
+    const checked = (name) => spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/lib/corpus-release.js", import.meta.url)), "swap", link, name, "--checked"]).status;
+    assert.equal(checked("nokey.db"), 1);
     assert.equal(swap("b.db").status, 0);
     assert.equal(readlinkSync(link), "b.db");
   } finally {

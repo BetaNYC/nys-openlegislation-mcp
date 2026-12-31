@@ -32,12 +32,12 @@ export function makeCorpus(path, { bills = 150, members = 5, syncState = {}, wal
   const db = new Database(path);
   if (wal) db.pragma("journal_mode = WAL");
   db.exec(`
-    CREATE TABLE bills (print_no TEXT, session_year INTEGER, title TEXT, PRIMARY KEY (print_no, session_year));
+    CREATE TABLE bills (print_no TEXT, session_year INTEGER, title TEXT, raw_json TEXT, PRIMARY KEY (print_no, session_year));
     CREATE VIRTUAL TABLE bills_fts USING fts5(title);
     CREATE TABLE members (member_id INTEGER PRIMARY KEY, short_name TEXT);
     CREATE TABLE sync_state (key TEXT PRIMARY KEY, value TEXT);
   `);
-  const b = db.prepare("INSERT INTO bills VALUES (?, 2025, ?)");
+  const b = db.prepare("INSERT INTO bills VALUES (?, 2025, ?, '{}')");
   const f = db.prepare("INSERT INTO bills_fts (title) VALUES (?)");
   for (let i = 0; i < bills; i++) {
     b.run(`S${i}`, `An act about item ${i}`);

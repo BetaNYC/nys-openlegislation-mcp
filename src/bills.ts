@@ -76,6 +76,10 @@ export type Bill = {
 
 // ─── API functions ────────────────────────────────────────────────────────────
 
+/** Latest move first. Hundreds of bills can share a date, so the print number settles their order: without it a
+ * page can repeat or skip bills (search_api.html, "sort": fields in turn, text fields by `.keyword`). */
+export const LATEST_FIRST = "status.actionDate:DESC,basePrintNo.keyword:ASC";
+
 /** Bill search route, scoped to one session year when given (issue #21). */
 export function billSearchPath(sessionYear?: number): string {
   return sessionYear ? `/bills/${sessionYear}/search` : "/bills/search";

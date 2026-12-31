@@ -759,7 +759,7 @@ async function callToolUncapped(
           if (committee === undefined || chamber === undefined) {
             return toolError("list_bills: committee and chamber go together: the committee's name, such as Codes, and its house, senate or assembly. Both houses have a Codes committee.");
           }
-          return committeeBills(apiKey, year, chamber, committee, page, session_year === undefined ? hint : null);
+          return await committeeBills(apiKey, year, chamber, committee, page, session_year === undefined ? hint : null);
         }
         const local = await localListBills(year, page.limit, page.offset);
         const localResp = await localResponse(billRows(local), "bills", page, localOrderLine("newest published first"), hint);
@@ -830,7 +830,7 @@ async function callToolUncapped(
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 20, 50);
-        return billLobbying(print_no, sessionOf(session_year ?? currentSessionYear()), page.limit, page.offset, page.lowered === true);
+        return await billLobbying(print_no, sessionOf(session_year ?? currentSessionYear()), page.limit, page.offset, page.lowered === true);
       }
 
       // ── Laws ────────────────────────────────────────────────────────────────
@@ -956,13 +956,13 @@ async function callToolUncapped(
         if (vote !== undefined && role !== undefined && role !== "voter") {
           return toolError("get_member_bills: vote goes with role 'voter', the bills this member voted on. Leave vote out for bills the member sponsored.");
         }
-        if (role === "voter" || vote !== undefined) return memberVotes(apiKey, member_id, chamber, session_year, vote, include_resolutions ?? false, pageOf(limit, offset, 10, VOTER_MAX));
-        return memberBills(apiKey, member_id, chamber, session_year, (role ?? "sponsor") as Role, include_resolutions ?? false, pageOf(limit, offset, 25, 100));
+        if (role === "voter" || vote !== undefined) return await memberVotes(apiKey, member_id, chamber, session_year, vote, include_resolutions ?? false, pageOf(limit, offset, 10, VOTER_MAX));
+        return await memberBills(apiKey, member_id, chamber, session_year, (role ?? "sponsor") as Role, include_resolutions ?? false, pageOf(limit, offset, 25, 100));
       }
 
       case "get_member_profile": {
         const { member_id, chamber, session_year } = parseArgs(name, { member_id: WHOLE, chamber: CHAMBER, session_year: YEAR.optional() }, args);
-        return memberProfile(apiKey, member_id, chamber, session_year);
+        return await memberProfile(apiKey, member_id, chamber, session_year);
       }
 
       case "search_remarks": {
@@ -976,7 +976,7 @@ async function callToolUncapped(
           limit: LIMIT,
           offset: OFFSET,
         }, args);
-        return searchRemarks(apiKey, member_id, chamber, session_year, topic, kind, until, pageOf(limit, offset, 10, 25));
+        return await searchRemarks(apiKey, member_id, chamber, session_year, topic, kind, until, pageOf(limit, offset, 10, 25));
       }
 
       case "search_members": {
@@ -1107,7 +1107,7 @@ async function callToolUncapped(
           limit: LIMIT,
           offset: OFFSET,
         }, args);
-        return legislatureSchedule(date, days, pageOf(limit, offset, 50, 200));
+        return await legislatureSchedule(date, days, pageOf(limit, offset, 50, 200));
       }
 
       // ── Calendars ───────────────────────────────────────────────────────────
@@ -1184,7 +1184,7 @@ async function callToolUncapped(
         const page = pageOf(limit, offset, 50, 200);
         const ftYear = year ?? nyCalendarYear();
         const hint = tryAnotherYear(ftYear, year !== undefined, "year");
-        if (chamber === "assembly") return listAssemblyTranscripts(ftYear, page, hint);
+        if (chamber === "assembly") return await listAssemblyTranscripts(ftYear, page, hint);
         const local = await localListFloorTranscripts(ftYear, page.limit, page.offset);
         const localResp = await localResponse(local, "floor_transcripts", page, localOrderLine("newest first"), hint);
         if (localResp) return localResp;
@@ -1194,7 +1194,7 @@ async function callToolUncapped(
 
       case "get_floor_transcript": {
         const { date_time, chamber, text_offset } = parseArgs(name, { date_time: ID("a date and time from list_floor_transcripts, such as 2025-06-12T13:38"), chamber: CHAMBER.optional(), text_offset: TEXT_OFFSET }, args);
-        if (chamber === "assembly") return getAssemblyTranscript(date_time, text_offset ?? 0);
+        if (chamber === "assembly") return await getAssemblyTranscript(date_time, text_offset ?? 0);
         // #76: a day's transcript is up to about 900,000 characters, so it comes in parts.
         const part = (t: unknown, size: number) => withTextPage(t, "text", text_offset ?? 0, size, "get_floor_transcript with text_offset");
         // Returns null from local if text wasn't fetched (--include-transcript-text not used)
@@ -1238,7 +1238,7 @@ async function callToolUncapped(
         if (!billNumber(print_no)) {
           return toolError(`find_bill_discussion: '${print_no}' is not a Senate (S) or Assembly (A) bill print number. Give one such as S6953 or A11560.`);
         }
-        return findBillDiscussion(apiKey, print_no, session_year ?? currentSessionYear());
+        return await findBillDiscussion(apiKey, print_no, session_year ?? currentSessionYear());
       }
 
       // ── Video finder (#123) ─────────────────────────────────────────────────
@@ -1283,7 +1283,7 @@ async function callToolUncapped(
           if (fits(await part(mid))) lo = mid;
           else hi = mid - 1;
         }
-        return part(lo);
+        return await part(lo);
       }
 
       case "find_video_by_date": {
@@ -1295,7 +1295,7 @@ async function callToolUncapped(
         const r = await findVideoByDate(apiKey, date, chamber, kind);
         const machine = (await machineTranscriptsOn(r.date, chamber, kind)) ?? [];
         const captions = (await assemblyVideosOn(r.date, chamber, kind)) ?? undefined;
-        return videoAnswer({ date: r.date, inSession: r.inSession, events: r.events, notes: r.notes }, r.sources, machine, 0, { kind: "date", captions });
+        return await videoAnswer({ date: r.date, inSession: r.inSession, events: r.events, notes: r.notes }, r.sources, machine, 0, { kind: "date", captions });
       }
 
       // ── Updates ─────────────────────────────────────────────────────────────
@@ -1527,6 +1527,9 @@ async function committeeBills(apiKey: ApiKey, year: number, house: House, commit
   }
   if (!local && !apiKey) return toolError(`list_bills: the local copy has no bills of session ${sessionOf(year)}, and there is no API key to ask the Senate's API.`);
   const found = local ?? (await liveCommitteeBills(apiKey, year, house, committee, page.limit, page.offset));
+  if ("names" in found) {
+    return toolError(`list_bills: the Senate's API has no bills in session ${sessionOf(year)} in a ${house} committee named exactly '${committee}'.${found.names.length ? ` Did you mean: ${found.names.join("; ")}?` : " Check the name; list_committees gives them."}`);
+  }
   const payload = {
     committee: found.committee, chamber: house, session: sessionOf(year),
     ...(found.held !== undefined ? { held_for_consideration: found.held, defeated_in_committee: found.defeated } : {}),
@@ -1549,9 +1552,10 @@ async function memberVotes(apiKey: ApiKey, memberId: number, chamber: "senate" |
   if (chamber === "senate") {
     if (!apiKey) return toolError("get_member_bills: a senator's votes come only from the Senate's live API, which needs an API key this server does not have. The local copy holds the votes of a few bills only, so a record made from it would be misleading.");
     const r = await senateVotes(apiKey, year, memberId, vote, resolutions, page.limit, page.offset);
-    const notes = ["These are all the bills where a roll call in the Senate's record names this member.", EACH, "AYEWR is an aye without recommendation, given in committee.", ...(resolutions ? [] : ["Resolutions are left out; pass include_resolutions true to list them."]), ...r.notes];
+    const notes = ["These are all the bills where a roll call in the Senate's record names this member.", EACH, "AYEWR is an aye with reservations (aye w/r), given in committee.", ...(resolutions ? [] : ["Resolutions are left out; pass include_resolutions true to list them."]), ...r.notes];
     return answer({ ...head, ...(r.bills_by_vote ? { bills_by_vote: r.bills_by_vote } : {}), items: r.items, size: r.items.length, total: r.total, betanyc: { note: notes.join(" ") } }, "live", page, undefined, hint, undefined, (n) => (n ? ["fields", "votes"] : []));
   }
+  if (vote === "abstained") return toolError("get_member_bills: nyassembly.gov has no code for abstaining. For an Assemblymember, ask for aye, nay, excused or absent, or leave vote out.");
   const r = await assemblyVotesOf(year, memberId, m.record.shortName ? String(memberHead(m.record, year).shortName ?? m.record.shortName) : null, vote, page.limit, page.offset);
   if (!r) return toolError(`get_member_bills: this server's local copy has no Assembly votes for session ${year}. They are read from nyassembly.gov into the local copy, for the 2025 session on; the Senate's API has none.`);
   const { floor, committee } = r.coverage;

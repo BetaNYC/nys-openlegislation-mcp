@@ -8,18 +8,21 @@
  * - Assembly: BetaNYC's copy of the roll calls on nyassembly.gov, which has nearly every floor vote and only some
  *   committee votes. The answer counts both, and names the voters it could not match to a member.
  */
-import { billSearchPath, getBillForVotes, votesOf } from "./bills.js";
+import { billSearchPath, getBillForVotes, LATEST_FIRST, votesOf } from "./bills.js";
 import { apiFetch, billUrl, buildUrl, type ApiKey, type PaginatedResult } from "./api.js";
 import { queryCorpus, sessionOf } from "./db.js";
 import { failure } from "./coverage.js";
 
 type Obj = Record<string, any>;
-export const VOTES = ["aye", "nay", "excused", "absent"] as const;
+export const VOTES = ["aye", "nay", "excused", "absent", "abstained"] as const;
 export type Vote = (typeof VOTES)[number];
-/** The API's vote codes (AYEWR: aye without recommendation, in committee; ABD: abstained). */
-const SENATE_CODES: Record<Vote, string[]> = { aye: ["AYE", "AYEWR"], nay: ["NAY"], excused: ["EXC"], absent: ["ABS", "ABD"] };
-/** nyassembly.gov's words. ER is not explained on the site, so it is never counted as one of the four. */
-const ASSEMBLY_CODES: Record<Vote, string[]> = { aye: ["Yes", "Aye"], nay: ["No", "Nay"], excused: ["Excused"], absent: ["Absent"] };
+/** The API's vote codes, in the words of its own source (nysenate/OpenLegislation, BillVoteCode.java): ABS is
+ * absent, ABD abstained, and AYEWR "aye w/r", aye with reservations. */
+const SENATE_CODES: Record<Vote, string[]> = { aye: ["AYE", "AYEWR"], nay: ["NAY"], excused: ["EXC"], absent: ["ABS"], abstained: ["ABD"] };
+/** nyassembly.gov's words. ER is not explained on the site, so it is never counted as one of these; the site has no
+ * code for abstaining. */
+const ASSEMBLY_CODES: Record<Vote, string[]> = { aye: ["Yes", "Aye"], nay: ["No", "Nay"], excused: ["Excused"], absent: ["Absent"], abstained: [] };
+export const ASSEMBLY_WORDS = VOTES.filter((v) => ASSEMBLY_CODES[v].length > 0);
 const inWords = (codes: Record<Vote, string[]>, code: string): string => VOTES.find((v) => codes[v].includes(code)) ?? code;
 
 /** The most bills one page reads: each is a request. */
@@ -34,7 +37,7 @@ const senateTerm = (memberId: number, codes: string[], resolutions: boolean): st
 export async function senateVotes(apiKey: ApiKey, session: number, memberId: number, vote: Vote | undefined, resolutions: boolean, limit: number, offset: number): Promise<MemberVotes> {
   const year = sessionOf(session);
   const search = (codes: string[], size: number, from: number) => apiFetch<PaginatedResult<{ result: Obj }>>(
-    buildUrl(billSearchPath(year), apiKey, { term: senateTerm(memberId, codes, resolutions), limit: size, offset: from, sort: "status.actionDate:DESC" }));
+    buildUrl(billSearchPath(year), apiKey, { term: senateTerm(memberId, codes, resolutions), limit: size, offset: from, sort: LATEST_FIRST }));
   const page = await search(vote ? SENATE_CODES[vote] : ["\\*"], limit, offset);
   const notes: string[] = [];
   const unread: string[] = [];
@@ -55,18 +58,25 @@ export async function senateVotes(apiKey: ApiKey, session: number, memberId: num
     return row;
   }));
   if (unread.length) notes.push(`The votes on ${unread.join(", ")} could not be read just now, so votes is empty there: get_bill_votes has them.`);
-  const by = vote || offset ? undefined : Object.fromEntries(await Promise.all(VOTES.map(async (v) => [v, (await search(SENATE_CODES[v], 1, 0)).total ?? 0] as const)));
-  return { items, total: page.total ?? items.length, ...(by ? { bills_by_vote: by } : {}), notes };
+  if (vote || offset) return { items, total: page.total ?? items.length, notes };
+  // A count that fails never costs the page, which was read.
+  const counts = await Promise.allSettled(VOTES.map(async (v) => (await search(SENATE_CODES[v], 1, 0)).total ?? 0));
+  const by = Object.fromEntries(counts.flatMap((c, i) => (c.status === "fulfilled" ? [[VOTES[i], c.value]] : [])));
+  const missing = VOTES.filter((_, i) => counts[i].status === "rejected");
+  if (missing.length) notes.push(`How many bills for ${missing.join(", ")} could not be read just now, so bills_by_vote leaves ${missing.length === 1 ? "it" : "them"} out: that is not zero. Ask again later.`);
+  return { items, total: page.total ?? items.length, ...(Object.keys(by).length ? { bills_by_vote: by } : {}), notes };
 }
 
 /** How much of the Assembly's voting the copy holds for a session: bills with a floor or committee result
- * in their history, and how many of those have a roll call here. Counted once per open copy. */
+ * in their history, and how many of those have a roll call here. Counted again when the copy is
+ * written to while it is open (a sync), which data_version tells. */
 type Coverage = { floor: { bills: number; with_votes: number }; committee: { bills: number; with_votes: number } };
-const coverageOf = new WeakMap<object, Map<number, Coverage>>();
+const coverageOf = new WeakMap<object, Map<string, Coverage>>();
 function coverage(db: any, year: number): Coverage {
+  const key = `${db.pragma("data_version", { simple: true })}:${year}`;
   let bySession = coverageOf.get(db);
   if (!bySession) coverageOf.set(db, (bySession = new Map()));
-  const known = bySession.get(year);
+  const known = bySession.get(key);
   if (known) return known;
   const count = (texts: string[], kind: string): { bills: number; with_votes: number } => db.prepare(`WITH acted AS (
       SELECT DISTINCT b.base_print_no AS p FROM bills b, json_each(b.raw_json, '$.actions.items') a
@@ -75,7 +85,8 @@ function coverage(db: any, year: number): Coverage {
     SELECT COUNT(*) AS bills, COALESCE(SUM(EXISTS (SELECT 1 FROM assembly_votes v WHERE v.session_year = ? AND v.kind = ? AND v.print_no = acted.p)), 0) AS with_votes FROM acted`)
     .get(year, ...texts, year, kind);
   const out = { floor: count(["PASSED ASSEMBLY%", "REPASSED ASSEMBLY%", "LOST%"], "floor"), committee: count(["REPORTED%", "RULES REPORT%", "HELD FOR CONSIDERATION%", "DEFEATED IN%"], "committee") };
-  bySession.set(year, out);
+  bySession.clear();
+  bySession.set(key, out);
   return out;
 }
 
@@ -100,11 +111,16 @@ export function assemblyVotesOf(session: number, memberId: number, shortName: st
     const read = db.prepare("SELECT MIN(read_at) AS 'from', MAX(read_at) AS 'to' FROM assembly_votes WHERE session_year = ?").get(year) as { from: string | null; to: string | null };
     if (!read.from) return null;
     const loose = db.prepare("SELECT name, COUNT(*) AS votes FROM assembly_vote_members WHERE session_year = ? AND member_id IS NULL GROUP BY name ORDER BY votes DESC").all(year) as Array<{ name: string; votes: number }>;
-    const me = nameParts(shortName ?? "");
-    // The site prints "Carroll RC" for the roster's CARROLL R. With another Carroll in the house, the first
-    // initial tells them apart, and the roster gives it only to one.
-    const alone = me.initials !== "" && (db.prepare("SELECT COUNT(DISTINCT member_id) AS n FROM members WHERE session_year = ? AND chamber = 'ASSEMBLY' AND short_name = ? COLLATE NOCASE").get(year, shortName) as Obj).n === 1;
-    const by_initial = alone ? loose.map((r) => r.name).filter((n) => { const x = nameParts(n); return x.surname === me.surname && x.initials !== "" && x.initials.startsWith(me.initials); }) : [];
+    // The site prints "Carroll RC" for the roster's CARROLL R. Such a name is this member's only when no one else
+    // in the Assembly that session has the surname and initials that fit it.
+    const roster = (db.prepare("SELECT DISTINCT member_id AS id, short_name AS name FROM members WHERE session_year = ? AND chamber = 'ASSEMBLY'").all(year) as Array<{ id: number; name: string | null }>)
+      .map((r) => ({ id: r.id, ...nameParts(r.name ?? "") }));
+    const fits = (printed: string) => {
+      const x = nameParts(printed);
+      return roster.filter((r) => r.surname === x.surname && (x.initials.startsWith(r.initials) || r.initials.startsWith(x.initials)));
+    };
+    const mayBeMine = loose.filter((r) => fits(r.name).some((x) => x.id === memberId)).map((r) => r.name);
+    const by_initial = mayBeMine.filter((n) => nameParts(n).initials !== "" && new Set(fits(n).map((x) => x.id)).size === 1);
     // The Speaker's own floor votes are printed as "Mr. Speaker", so they are named, and not counted.
     const speaker = Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'assembly_leadership'").get()) && isSpeaker(db, shortName);
     const mineArgs = [year, memberId, JSON.stringify(by_initial)];
@@ -123,7 +139,7 @@ export function assemblyVotesOf(session: number, memberId: number, shortName: st
       };
     });
     // Bills, not votes: a floor "Yes" and a committee "Aye" on one bill are one bill under aye.
-    const billsBy = new Map<string, Set<string>>(VOTES.map((v) => [v, new Set<string>()]));
+    const billsBy = new Map<string, Set<string>>(ASSEMBLY_WORDS.map((v) => [v, new Set<string>()]));
     if (!vote && !offset) {
       for (const r of db.prepare(`SELECT DISTINCT m.vote AS code, m.print_no AS p ${mine}`).all(...mineArgs) as Obj[]) {
         const word = inWords(ASSEMBLY_CODES, r.code);
@@ -131,7 +147,7 @@ export function assemblyVotesOf(session: number, memberId: number, shortName: st
         billsBy.get(word)!.add(r.p);
       }
     }
-    const not_matched = loose.filter((r) => !by_initial.includes(r.name) && ((speaker && /speaker/i.test(r.name)) || (me.surname !== "" && nameParts(r.name).surname === me.surname && nameParts(r.name).initials === "")));
+    const not_matched = loose.filter((r) => !by_initial.includes(r.name) && ((speaker && /speaker/i.test(r.name)) || mayBeMine.includes(r.name)));
     return { items, total, ...(!vote && !offset ? { bills_by_vote: Object.fromEntries([...billsBy].map(([word, bills]) => [word, bills.size])) } : {}), notes: [], coverage: coverage(db, year), not_matched, by_initial, speaker, read: { from: read.from, to: read.to! } };
   });
 }

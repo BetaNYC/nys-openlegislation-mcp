@@ -433,7 +433,7 @@ const DOMAIN_TOOLS: Tool[] = [
         chamber: { type: "string", enum: ["senate", "assembly"] },
         session_year: { type: "number", description: "Session year (odd year, e.g. 2025). Defaults to the current session." },
         role: { type: "string", enum: ["sponsor", "cosponsor", "multisponsor", "voter"], description: "Default sponsor" },
-        vote: { type: "string", enum: ["aye", "nay", "excused", "absent"], description: "With role voter: only bills with this vote" },
+        vote: { type: "string", enum: ["aye", "nay", "excused", "absent", "abstained"], description: "With role voter: only bills with this vote" },
         include_resolutions: { type: "boolean", description: "Default false" },
         limit: { type: "number", description: "Max results (default 25, max 100; voter: 10, max 25)" },
         offset: { type: "number", description: "Results to skip (default 0)" },

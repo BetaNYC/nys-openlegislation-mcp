@@ -194,8 +194,8 @@ reaches, such as the NAS (`SHARED=host:/path`, or a local path):
 - `done/<id>`: finished on some machine. Each machine keeps a copy in `out/done/` and swaps new
   entries both ways before each video, so it skips anything finished anywhere. At start it adds
   everything it has already finished and delivered.
-- `claims/<id>/<machine>@<time>`: a machine is working on it. The folder is made with `mkdir`, which
-  only one machine can win. A machine that restarts picks its own claim back up, which renews it; a
+- `claims/<id>/<machine>@<time>`: a machine is working on it. The folder is made with `mkdir`, and a
+  `.start0` file that only one machine can create settles who has it. A machine that restarts picks its own claim back up, which renews it; a
   claim older than 24 hours (a machine that crashed or was turned off) can be taken over. Both rename
   the owner's file, which works once, so two machines never both get it and the old owner is out. That
   holds next to a machine that still runs an older version too. Still, update every machine in one go.

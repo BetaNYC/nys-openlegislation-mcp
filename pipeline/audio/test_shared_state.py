@@ -87,10 +87,29 @@ class SharedList(unittest.TestCase):
         # review round 1: a machine that still runs the older version goes on if its own bare file is there
         self.assertFalse(os.path.exists(os.path.join(d, "alpha")))
 
+    def test_a_mkdir_that_says_yes_twice(self):
+        # review round 1, seen on the Linux test machine: of seven machines two got the claim
+        bin_ = os.path.join(self.t.name, "bin")
+        os.makedirs(bin_)
+        with open(os.path.join(bin_, "mkdir"), "w") as f:
+            f.write('#!/bin/sh\n/bin/mkdir "$@" 2>/dev/null\nexit 0\n')
+        os.chmod(os.path.join(bin_, "mkdir"), 0o755)
+        path = os.environ["PATH"]
+        os.environ["PATH"] = f"{bin_}:{path}"
+        try:
+            for vid in ("fresh", "empty"):
+                if vid == "empty":
+                    os.mkdir(os.path.join(self.shared, "claims", vid))
+                    self.age(vid)
+                self.assertEqual((self.a.claim(vid), self.b.claim(vid)), (True, False), vid)
+        finally:
+            os.environ["PATH"] = path
+
     def test_an_empty_claim_taken_over_and_dropped_again(self):
         # the taker stopped at the same spot: the folder can still be taken, once, a day later
         d = os.path.join(self.shared, "claims", "v2")
-        os.makedirs(os.path.join(d, ".empty0"))
+        os.makedirs(d)
+        open(os.path.join(d, ".start0"), "w").close()
         self.assertFalse(self.a.claim("v2"))
         self.age("v2")
         self.assertTrue(self.a.claim("v2"))

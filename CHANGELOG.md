@@ -46,7 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   own exit code (7) instead of "all done". Two machines can no longer both take over one video, and a helper leaves finished videos alone. The pipeline's
   tests now run in CI. In the repository's scripts only, not the package.
 - **The morning check reads the right night.** The end of last night's download no longer hides that tonight's died.
-  One long video is a warning, not a failure, while the batch holds its lock. A second start that stopped at
+  One long video is a warning while the batch holds its lock, and a failure once the batch wrote nothing for a day. A
+  night on which no download worked is a warning. A second start that stopped at
   once no longer leaves a warning, and one bad Assembly clip file no longer stops the day check or the batch. In
   the repository's scripts only, not the package.
 

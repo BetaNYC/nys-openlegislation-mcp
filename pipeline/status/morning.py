@@ -101,7 +101,8 @@ class Result:
         self.notes: list[str] = []
         self.last: dt.datetime | None = None       # last start or finish, aware
         self.running = False
-        self.batch_held = False                    # running, and only the batch, which holds its lock
+        # (step, last sign of life, holds the batch lock) for each step still running, when the adapter knows
+        self.steps: list[tuple[str, dt.datetime, bool]] = []
         self.activity: dt.datetime | None = None   # last sign of life while running
         self.now, self.start = now, start
         self.problems: dict[tuple[str, str], int] = {}
@@ -460,9 +461,10 @@ DISCOVERY = (   # (pattern, status, note); found counts only from a line with th
     (re.compile(r"discovery: another discovery is running on this folder; not started"), "WARN",
      "discovery: another discovery was running"),
 )
+DOWNLOAD_PENDING = "some videos still pending or unresolved"
 DOWNLOAD = (    # nightly.sh's meaning() of download.py's exit code
     (re.compile(r"finished"), "OK"),
-    (re.compile(r"some videos still pending or unresolved"), "OK"),
+    (re.compile(DOWNLOAD_PENDING), "OK"),
     (re.compile(r"bot check; cooling down"), "WARN"),
     (re.compile(r"another job holds the lock; not started"), "WARN"),
     (re.compile(r"cooling down after the last YouTube job; not started"), "WARN"),
@@ -510,6 +512,21 @@ def stopped_early(r, log, zone) -> bool:
             if m and m.group(2).rstrip() in (BATCH_STOPPED, BATCH_DONE)]
     ends = [msg.rstrip() for t, msg in r.series("batch log", ends, zone) if t >= r.last]
     return bool(ends) and ends[-1] == BATCH_STOPPED
+
+
+BATCH_BUSY = "another batch is already running"      # a second start of run_all.py, in the same log
+
+
+def batch_sign(r, log, zone) -> dt.datetime | None:
+    """When the batch itself last wrote. The file's time will not do: every nightly start while a batch
+    runs adds a second start's "already running" line. It counts only for a log with no dated line."""
+    t = r.stamp("batch log", log) if log else None
+    try:
+        lines = [m.groups() for m in map(LOG_LINE.match, read_text(log).splitlines()) if m] if t else []
+    except (OSError, UnicodeDecodeError):
+        return t
+    rows = r.series("batch log", [x for x in lines if not x[1].startswith(BATCH_BUSY)], zone)
+    return rows[-1][0] if rows else None if lines else t
 
 
 def senate_nightly(job, now, zone, start) -> Result:
@@ -580,7 +597,7 @@ def senate_nightly(job, now, zone, start) -> Result:
             r.notes.append(f"Assembly clips waiting for a later night {left}")
     elif job.get("assembly_copy") and started:
         r.flag("FAIL", "no Assembly copy result in the log")
-    ends = {}
+    ends, shared = {}, {}
     # nightly.sh starts the download when discovery is over, and the batch when the Assembly copy is too. An
     # end line before that is last night's step ending late; tonight's may be dead.
     begin = {"download": ("discovery:",), "batch": ("discovery:", "assembly copy:")}
@@ -591,6 +608,15 @@ def senate_nightly(job, now, zone, start) -> Result:
             if status != "OK" and late != BATCH_SHARED:
                 r.flag(status or "FAIL", f"last night's {scrub(late)}")
         lines = [m for m in own[began + 1:] if m.startswith(f"{step}:")]
+        # Two ends can follow: last night's step, a moment late, and tonight's. Anything but a good one
+        # counts, whichever it was.
+        for line in lines:
+            status = classify(line[len(step) + 1:].strip(), table)
+            if status is None and line != BATCH_SHARED:
+                r.flag("FAIL", f"{step} end line not understood (cut short?)")
+            elif status and status != "OK":
+                r.flag(status, line)
+        shared[step] = BATCH_SHARED in lines
         if BATCH_SHARED in lines:
             r.notes.append("an earlier batch was still running at the start")
             while BATCH_SHARED in lines:                      # two launches can both find it running
@@ -599,17 +625,18 @@ def senate_nightly(job, now, zone, start) -> Result:
             continue
         line = lines[0]
         ends[step] = line
-        status = classify(line[len(step) + 1:].strip(), table)
-        if status is None:
-            r.flag("FAIL", f"{step} end line not understood (cut short?)")
-        elif status != "OK":
-            r.flag(status, line)
     if classify(ends.get("batch", "")[6:].strip(), BATCH) == "OK" and stopped_early(r, job.get("batch_log"), zone):
         r.flag("WARN", "batch: stopped early by a STOP file; videos may be left for the next run")
     pending = []
 
     def sign_of_life(step, log):
-        return max([t for t in (r.stamp(f"{step} log", log) if log else None, r.last) if t])
+        if step == "batch":
+            t = batch_sign(r, log, zone)
+            if shared.get(step):                   # an earlier night's batch: tonight's start says nothing of it
+                return t or r.last
+        else:
+            t = r.stamp(f"{step} log", log) if log else None
+        return max(t or r.last, r.last)
 
     for step, expected in (("download", dl_expected), ("batch", True)):
         log = job.get(f"{step}_log")
@@ -618,8 +645,8 @@ def senate_nightly(job, now, zone, start) -> Result:
             pending.append((step, log))
     if pending:
         r.running = True
-        r.batch_held = [n for n, _ in pending] == ["batch"] and bool(job.get("batch_lock"))
-        r.activity = max(sign_of_life(n, p) for n, p in pending)
+        r.steps = [(n, sign_of_life(n, p), n == "batch" and bool(job.get("batch_lock"))) for n, p in pending]
+        r.activity = max(t for _, t, _ in r.steps)
         r.notes.append(f"{' and '.join(n for n, _ in pending)} still running")
     if found is not None:
         r.counts["found"] = found                 # no whole discovery line: found is unknown, not 0
@@ -642,6 +669,8 @@ def senate_nightly(job, now, zone, start) -> Result:
             stuck += len(ids_in(os.path.join(d, "unresolved.txt"), "skip"))
         r.counts["downloaded"] = downloaded
         r.counts["still waiting"] = waiting
+        if waiting and not downloaded and any(m.endswith(DOWNLOAD_PENDING) for m in own if m.startswith("download:")):
+            r.flag("WARN", "no download worked tonight, will retry")
         if stuck:
             r.flag("WARN", f"needs a person {stuck}")
     return r
@@ -667,12 +696,14 @@ def audio_batch(job, now, zone, start) -> Result:
         r.last = None
         r.bad("unresolved.json", "record(s) not understood (a list field is not a list)")
         return r
-    log_t = r.stamp("batch log", job.get("batch_log"))
+    log_t = batch_sign(r, job.get("batch_log"), zone)
     if log_t and log_t > r.last + dt.timedelta(minutes=1):
         r.last = log_t                            # the log moved on after the last finish
         if alive(r, "batch", job.get("batch_lock"), log_t, now, quiet_of(job)):
             r.running, r.activity = True, log_t
-            r.batch_held = bool(job.get("batch_lock"))
+            r.steps = [("batch", log_t, bool(job.get("batch_lock")))]
+            if job.get("batch_lock"):
+                r.last = now                      # its lock proves it runs now; how long it is quiet is judged below
             r.notes.append("still running")
     done, failed, by = 0, [], {}
     items, unreadable = [], 0
@@ -989,12 +1020,12 @@ def check_job(job, now, zone) -> tuple[str, str]:
         old = r.text()                            # the counts are the last run's, not tonight's
         late = "FAIL" if r.last < red_from(job, start) or r.status == "FAIL" else "WARN"
         return late, f"did not run: expected after {due_text}, last run {ny(r.last)}; last run's counts: {old}"
-    elif r.running and now - (r.activity or r.last) > stall:
-        quiet = ny(r.activity or r.last)
-        if r.batch_held and now - (r.activity or r.last) <= LONG_STEP:
-            r.flag("WARN", f"on one video since {quiet} (the batch holds its lock)")
-        else:
-            r.flag("FAIL", f"stalled: nothing written since {quiet}")
+    elif r.running:
+        for step, sign, held in r.steps or [("the job", r.activity or r.last, False)]:
+            if held and stall < now - sign <= LONG_STEP:
+                r.flag("WARN", f"on one video since {ny(sign)} (the batch holds its lock)")
+            elif now - sign > stall:
+                r.flag("FAIL", f"{step} stalled: nothing written since {ny(sign)}")
     return r.status, r.text()
 
 

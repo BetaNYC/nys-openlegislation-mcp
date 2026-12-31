@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The list of misheard words for a person to check holds less noise (#250, #166, #167).** One number written two
+  ways ("10 000 185" and "10185"), grammar pairs and phrases cut in the middle are left out. Legislators' names keep
+  the hyphens and apostrophes of `terms.csv`. A row a person respelled is not added again, and nothing is added while
+  the record of past rows is missing. In the repository's scripts only, not the package.
 - **A rollback can no longer point the live copy at the wrong file.** `corpus-release.js swap` took any file beside
   `corpus.db`, such as the manifest, and then no question could be answered. It now takes only the plain name of a
   SQLite database. The README gives the right file name, `<build_id>.db`.

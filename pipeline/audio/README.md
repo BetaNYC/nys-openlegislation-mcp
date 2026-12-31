@@ -114,6 +114,11 @@ one open pull request there (it opens one when none is open). Rules:
   is any other person's name are left out; the dictionary holds no staff or witness names.
 - A pair is added once. Pairs already in either file are skipped, and every exported pair is
   remembered in `out/dictionary-exported.json`, so a row a person deletes never comes back.
+  If that file is lost, nothing is added until it is restored. A row a person respelled
+  ("Hoylman-Sigal") is the same row.
+- Number formats, grammar pairs and phrases cut in the middle are left out. A different bill number
+  or print letter is kept.
+- Legislators' names are spelled as in `terms.csv`, with their hyphens and apostrophes.
 
 First run, 2026-12-19, 46 floor sessions: 320 new pairs, such as "counter" / "calendar",
 "homeroom" / "home rule", "gennaris" / "Gianaris" and "Kansas City" / "Canzoneri".

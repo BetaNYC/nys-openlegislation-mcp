@@ -50,6 +50,31 @@ def test_real_mishearings_are_kept():
         assert d.classify(T(heard), T(record), names) == "word", (heard, record)
 
 
+def test_one_number_written_two_ways_is_dropped():
+    # #166: the pairs of the first Deepgram run, and Whisper's "10 000 185"
+    for heard, record in [("one ninety four d", "194d"), ("thirty fifty one b", "3051b"), ("06 03", "june 3"),
+                          ("10 000 185", "10185"), ("10 000 32 a", "Number 10032A"), ("10 167", "Print 10167"),
+                          ("vi", "6"), ("80s", "eighties"), ("26", "2026"), ("six and a half", "6 5"), ("two of", "2")]:
+        assert d.classify(T(heard), T(record)) is None, (heard, record)
+    # another number, or another print letter, is a mishearing
+    for heard, record in [("8636b", "8633b"), ("7594c", "7494c"), ("3051a", "3051b"), ("3051 a", "3051b"), ("1007a", "10007a"),
+                          ("80806", "8803")]:
+        assert d.classify(T(heard), T(record)) == "bill-number", (heard, record)
+
+
+def test_grammar_and_cut_off_pairs_are_dropped():
+    # #167, #250: rows a person dropped by hand on 2026-12-29
+    for heard, record in [("directed to", "directing"), ("policies", "policy"), ("voter", "voting"), ("said", "say"),
+                          ("record", "be recorded"), ("thatll", "that will"), ("when", "what"), ("through", "to"),
+                          ("action", "act shall take"), ("many", "amend the"), ("number", "no"), ("7239", "7156")]:
+        assert d.classify(T(heard), T(record)) is None, (heard, record)
+    # rows the same person kept: the clerk's phrases, and names that look like small words
+    for heard, record in [("bills pass", "the bill is passed"), ("announced", "announce the"), ("report to", "reports of"),
+                          ("action is effective", "act shall take effect"), ("eyes", "ayes"), ("is substituted", "and substitute it"),
+                          ("mae", "may"), ("count", "county"), ("police", "policies")]:
+        assert d.classify(T(heard), T(record)) == "word", (heard, record)
+
+
 def test_steno_parse_keeps_page_line_and_drops_labels():
     st = d.parse_steno(STENO)
     assert "secretary" not in st.toks[:1] and st.toks[0] == "senate"
@@ -117,6 +142,44 @@ def test_exported_pairs_never_return():
     new, _ = x.plan(x.aggregate(files), existing=x.existing_keys(dd), exported={"count of\tcalendar"},
                     legislators=set(), min_count=2)
     assert new == []
+
+
+def _senators():
+    dd = _dict_dir()
+    with open(os.path.join(dd, "terms.csv"), "a", newline="") as f:
+        f.write("Thomas F. O'Mara,state-senator,,nys\nBrad Hoylman-Sigal,state-senator,,nys\n"
+                "Patricia Canzoneri-Fitzpatrick,state-senator,,nys\nWitness Smith-Jones,witness,,x\n")
+    return dd
+
+
+def test_names_keep_their_hyphens_and_apostrophes():
+    s = x.legislator_spellings(_senators())
+    for plain, right in [("OMara", "O'Mara"), ("Hoylman Sigal", "Hoylman-Sigal"), ("Senator OMara and", "Senator O'Mara and"),
+                         ("Borrello Canzoneri Fitzpatrick", "Borrello Canzoneri-Fitzpatrick"), ("Kavanagh", "Kavanagh"),
+                         ("Canzoneri", "Canzoneri"), ("Smith Jones", "Smith Jones")]:
+        assert x.spelled(plain, s) == right, (plain, x.spelled(plain, s))
+
+
+def test_a_respelled_row_is_the_same_row():
+    # the outside comment on #250: with an empty ledger the corrected rows came back
+    dd = _senators()
+    with open(os.path.join(dd, "misheard-unchecked.csv"), "a", newline="") as f:
+        f.write("holman segal,Hoylman-Sigal,n,a,2026-12-19\nomeara,O'Mara,n,a,2026-12-19\n")
+    files = [_file("2026-04-21", "aaa", [("holman segal", "Hoylman Sigal", "name", 5), ("omeara", "OMara", "name", 5),
+                                         ("policies", "policy", "word", 9)])]      # an older version's noise
+    new, skipped = x.plan(x.aggregate(files), existing=x.existing_keys(dd), exported=set(),
+                          legislators=x.legislator_tokens(dd), min_count=3)
+    assert new == [], new
+    assert skipped["already listed or exported"] == 2 and skipped["number format, grammar or bad line-up"] == 1, skipped
+
+
+def test_a_lost_ledger_is_noticed():
+    dd = _dict_dir()
+    assert not x.ledger_lost(dd, set())                  # a person's rows only: a first run
+    with open(os.path.join(dd, "misheard-unchecked.csv"), "a", newline="") as f:
+        csv.writer(f).writerow(["count of", "calendar", "n", x.ADDED_BY, "2026-12-19"])
+    assert x.ledger_lost(dd, set())
+    assert not x.ledger_lost(dd, {"count of\tcalendar"})
 
 
 def test_line_ending_matches_file():

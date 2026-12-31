@@ -858,6 +858,42 @@ class Batch(unittest.TestCase):
             self.assertEqual(run_all.main(), 0)
             self.assertEqual(json.load(open(os.path.join(self.out, "a.meta.json")))["hours"], 2.0)
 
+    def test_batch_redo_metadata_and_export_look_at_one_sound_file(self):
+        # review: the same id finished from 2027, then other sound of the same length in 2028. The old file hid it
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027", hours=2)
+        old, new = (os.path.join(self.s.audio, y, "a.m4a") for y in ("2027", "2028"))
+        with self.s.guard():
+            self.start()
+            self.made_of("a", old)
+            self.assertEqual(run_all.main(), 0)
+            self.s.add_video(2028, "a", "Senate Session 01/06/2027", hours=1)
+            self.swap(new)
+            listed = os.path.join(self.s.audio, "2028", "done.txt")
+            os.replace(listed, listed + ".later")             # still downloading: 2027 speaks for it
+            self.assertEqual((run_all.main(), run_all.find_year("a")), (0, "2027"))
+            self.assertEqual(run_all.main("a"), 0)
+            self.assertEqual(json.load(open(os.path.join(self.out, "a.meta.json")))["hours"], 2.0)
+            self.made_of("a", old)
+            self.assertEqual(run_all.main(), 0)
+            os.replace(listed + ".later", listed)
+            self.assertEqual((run_all.main(), run_all.find_year("a")), (run_all.UNFINISHED, "2028"))
+            self.assertEqual(run_all.SOUND_REPLACED, ["a"])
+
+    def test_a_redo_of_a_clip_whose_media_json_names_other_sound_moves_nothing(self):
+        root = os.path.join(self.s.root, "archive")
+        d = self.s.add_clip(root, "sessions", "2027-01-06", 9630)
+        m, mp3 = os.path.join(d, "media.json"), os.path.join(d, "audio.mp3")
+        media = json.load(open(m))
+        with self.s.guard():
+            self.start(ASSEMBLY=root)
+            self.assertEqual(run_all.main(), 0)
+            before = sorted(os.listdir(self.out))
+            json.dump(media | {"files": {"mp3": {"sha256": "0" * 64}}}, open(m, "w"))
+            self.assertEqual(run_all.main("asm-9630"), 1)
+            self.assertEqual(sorted(os.listdir(self.out)), before)
+            json.dump(media | {"files": {"mp3": {"sha256": run_all.pieces.file_sha256(mp3)}}}, open(m, "w"))
+            self.assertEqual(run_all.main("asm-9630"), 0)
+
     def test_a_redo_without_metadata_is_still_done_again(self):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027", hours=2)
         with self.s.guard():

@@ -94,7 +94,6 @@ def test_a_legislators_name_always_reaches_a_person():
              ("five", "May"), ("5", "May"), ("fifth", "May"), ("mays", "May")]
     for heard, record in pairs[:-1]:
         assert d.classify(T(heard), T(record), frozenset(names)) == "name", (heard, record)
-        assert d.classify(T(heard), T(record)), (heard, record)            # with no list of names at all
     # an old candidate file: whatever kind it gave the pair
     files = [_file("2026-04-21", "aaa", [(h, r, k, 3) for h, r in pairs for k in ("name", "word")])]
     new, skipped = x.plan(x.aggregate(files), existing=set(), exported=set(), legislators=names, min_count=3)

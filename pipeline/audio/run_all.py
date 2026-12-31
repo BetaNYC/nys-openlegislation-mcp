@@ -896,18 +896,21 @@ def words_and_voices(vid, year, src, *more):
         return False
     if emb_ok(vid):
         return True
-    if not os.path.exists(f"{H}/work/{vid}.wav"):
-        # clear_sound() took the converted sound of a video that was finished once: make it again. Older words
-        # do not name their sound file (queue() cannot see that it was replaced); a file newer than they are is not theirs
-        words = out(vid, ".asr.json")
-        if not (read_json(words) or {}).get("source_sha256") and os.path.exists(src) \
-                and os.path.getmtime(src) > os.path.getmtime(words):
-            why = "its sound file is newer than its words, so new voiceprints may not fit them; a person looks (--redo)"
-            log(f"FAIL {vid} sound: {why}")
-            LAST_FAIL[vid] = ("sound", why)
+    # New voiceprints must come from the very sound the words came from. clear_sound() took the converted sound of a
+    # video that was finished once, so it is made again, and must be the one the words name. Older words name none.
+    wav, sha, why = f"{H}/work/{vid}.wav", (words(vid)["source"] or {}).get("source_sha256"), ""
+    if not os.path.exists(wav):
+        if not sha:
+            why = "its words do not say which sound file they came from"
+        elif not run(asr + ["--convert-only"], vid, "sound"):
             return False
-        if not run(asr + ["--convert-only"], vid, "sound"):
-            return False
+    if sha and (read_json(wav + ".json") or {}).get("source_sha256") != sha:
+        why = "its sound file is not the one its words came from"
+    if why:
+        why += ", so new voiceprints may not fit them; a person looks (run_all.py --redo)"
+        log(f"FAIL {vid} sound: {why}")
+        LAST_FAIL[vid] = ("sound", why)
+        return False
     return run([PY, "embed_sentences.py", vid, "titanet"], vid, "embed")
 
 

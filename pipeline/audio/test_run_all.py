@@ -42,7 +42,7 @@ class FakeSteps:
             store = f"{vid}.pieces/p1800.0-o30.0-fixture"          # as pieces.Store names it
             os.makedirs(os.path.join(self.out, "..", "work", store), exist_ok=True)
             for f in (f"{vid}.wav", f"{vid}.wav.json", f"{store}/current.wav", f"{store}/retry.wav", f"{store}/0001.json"):
-                open(os.path.join(self.out, "..", "work", f), "w").write("fixture")
+                open(os.path.join(self.out, "..", "work", f), "w").write("{}")
         elif step == "embed":
             open(o(".titanetsent.emb.npy"), "wb").write(npy())
             json.dump(real_seg(vid), open(o(".titanetsent.seg.json"), "w"))
@@ -93,6 +93,8 @@ class Batch(unittest.TestCase):
             run_all.main()
             self.assertEqual(kept(), ["-a.wav", "-a.wav.json", "0001.json", "current.wav", "retry.wav"])   # still needed
             self.start()
+            self.made_of("-a", run_all.audio_file("2027", "-a"))
+            os.replace(os.path.join(self.out, "-a.asr.json"), os.path.join(self.out, "old-words"))
             run_all.TRIED.clear()
             run_all.main()
             self.assertEqual(kept(), ["0001.json"])
@@ -126,21 +128,29 @@ class Batch(unittest.TestCase):
         self.assertEqual(sorted(f for _, _, fs in os.walk(work) for f in fs),
                          ["0001.json", "a1.wav", "current.wav", "current.wav", "retry.wav"])
 
-    def test_new_voiceprints_are_not_made_from_a_newer_sound_file_than_the_words(self):
-        # review: older words do not name their sound file, and the converted one is gone when the video is finished
+    def test_new_voiceprints_only_from_the_sound_the_words_came_from(self):
+        # review: the converted sound is gone when a video is finished, and the original may have been replaced since
         self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        words = os.path.join(self.out, "a.asr.json")
         with self.s.guard():
             self.start()
+            src = run_all.audio_file("2027", "a")
+            first = open(src, "rb").read()
+            self.made_of("a", src)
             run_all.main()
-            words = os.path.join(self.out, "a.asr.json")
-            os.utime(words, (1, 1))
-            self.steps.calls.clear()
+            again = lambda: (self.steps.calls.clear(), run_all.words_and_voices("a", "2027", src), [c[1] for c in self.steps.calls])[1:]
             open(os.path.join(self.out, "a.titanetsent.emb.npy"), "wb").write(b"broken")
-            self.assertFalse(run_all.words_and_voices("a", "2027", run_all.audio_file("2027", "a")))
-            self.assertEqual(self.steps.calls, [])
-            self.assertIn("newer than its words", run_all.LAST_FAIL["a"][1])
-            json.dump({"id": "a", "words": [], "source_sha256": "x"}, open(words, "w"))    # words that name it
-            self.assertTrue(run_all.words_and_voices("a", "2027", run_all.audio_file("2027", "a")))
+            self.swap(src)
+            self.assertEqual(again(), (False, ["sound"]))
+            self.assertEqual(again(), (False, []))                # nor from the sound the first try made
+            self.assertIn("not the one its words came from", run_all.LAST_FAIL["a"][1])
+            run_all.clear_sound("a")
+            named = open(words).read()
+            json.dump({"id": "a", "words": []}, open(words, "w"))          # older words
+            self.assertEqual(again(), (False, []))
+            open(words, "w").write(named)
+            open(src, "wb").write(first)
+            self.assertEqual(again(), (True, ["sound", "embed"]))
 
     def test_every_year_folder_on_the_main_machine(self):
         for y in (2025, 2026, 2027, 2028):
@@ -371,6 +381,8 @@ class Batch(unittest.TestCase):
         self.s.add_clip(root, "sessions", "2027-01-06", 9602)
         json.dump({"words": []}, open(os.path.join(self.out, "asm-9602.asr.json"), "w"))
         open(os.path.join(self.out, "asm-9602.titanetsent.emb.npy"), "wb").write(npy())
+        os.makedirs(os.path.join(self.s.diar, "work"), exist_ok=True)
+        open(os.path.join(self.s.diar, "work", "asm-9602.wav"), "w").write("not finished, so still there")
         with self.s.guard():
             self.start(ASSEMBLY=root)
             run_all.main()
@@ -781,6 +793,8 @@ class Batch(unittest.TestCase):
             elif name == "name":
                 add = {"asr_sha256": run_all.pieces.file_sha256(o(".asr.json"))}
             path = {"asr": ".asr.json", "embed": ".titanetsent.seg.json", "name": run_all.NAMED}.get(name)
+            if name in ("asr", "sound"):
+                json.dump({"source_sha256": run_all.pieces.file_sha256(src)}, open(os.path.join(self.s.diar, "work", f"{v}.wav.json"), "w"))
             if path:
                 d = json.load(open(o(path)))
                 json.dump(d | add, open(o(path), "w"))

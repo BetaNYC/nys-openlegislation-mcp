@@ -91,11 +91,16 @@ class SecondLook(unittest.TestCase):
     def test_a_late_wake_up_does_not_start_it(self):
         _, rec, started = self.look(HOURS="none")
         self.assertEqual((rec["result"], started), ("warn", []))
-        self.assertRegex(rec["finished"], r"[+-]\d{4}$")          # with its zone: the fall night has two 01:30s
+        self.assertRegex(rec["finished"], r"[+-]\d\d:\d\d$")          # with its zone: the fall night has two 01:30s
 
     def test_a_trailing_slash(self):
         self.evening(3)
         self.assertEqual(self.look(MAX_WAIT_MINUTES="0", SENATE_DIARIZE_HOME=self.home + "/")[1]["result"], "warn")
+
+    def test_no_log_yet_is_not_a_new_run(self):
+        os.remove(self.log)
+        self.stub(f'echo "2027-01-06 23:00:00 nightly: FAIL a folder is missing; nothing run" >> "{self.log}"')
+        self.assertEqual(self.look()[1]["result"], "failed")
 
     def test_a_folder_name_with_signs_in_it(self):
         home = os.path.join(self.t, "pipe (main)+audio")

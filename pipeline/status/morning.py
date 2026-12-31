@@ -684,9 +684,12 @@ def senate_nightly(job, now, zone, start) -> Result:
     for i, nxt, after in zip(night, night[1:], night[2:] + [len(rows)]):
         first = Result(now, start)
         late = [row for row in rows[nxt:] if row[2] and row[2] == rows[i][2]]      # its steps that ended after
-        # The next run did not find the step's lock held: that step was over by then.
-        said = {m for _, m, _ in rows[nxt:after]}
-        over = [s for s, busy in (("download", DOWNLOAD_SHARED), ("batch", BATCH_SHARED)) if busy not in said]
+        # The next run started the same step and did not find its lock held: this run's was over by then.
+        said = [m for n, (_, m, x) in enumerate(rows) if nxt <= n < after or n >= after and x and x == rows[nxt][2]]
+        tried = STEPS in said
+        over = ["batch"] if tried and BATCH_SHARED not in said else []
+        if tried and DOWNLOAD_SHARED not in said and not any("bot check" in m or "cooling down" in m for m in said):
+            over.append("download")
         n, _ = nightly_run(first, rows[:nxt] + late, i, job, now, zone, over)
         first.close()
         if first.status != "OK":

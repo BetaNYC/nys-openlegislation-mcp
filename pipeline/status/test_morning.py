@@ -235,9 +235,13 @@ class GoodNight(Base):
                      f"{NIGHT} 23:40:08 batch: already running; not started", f"{NIGHT} 23:40:09 download: finished"]
             self.nightly_log(log[:5] + self.with_ids(first[:-1], "a1") + self.with_ids(second[:-1], "b2") + self.with_ids(third, "c3"))
             by_hand = self.line(self.report(self.job("Senate nightly", batch_lock=lock))[1], "Senate nightly")
+            # The first batch runs on; the second run died before it could look at the lock.
+            self.nightly_log(log[:5] + self.with_ids(first[:-1], "a1") + self.with_ids(second[:1], "b2"))
+            alive = self.line(self.report(self.job("Senate nightly", batch_lock=lock))[1], "Senate nightly")
         for line in (killed, by_hand):                                  # a third run finding the second's lock changes nothing
             self.assertTrue(line.startswith("FAIL"), line)
             self.assertIn("the 21:00 run: batch logged no end line", line)
+        self.assertNotIn("killed?", alive)
         # A STOP file that ended one batch is told of that run only.
         stop, done = "stopped (STOP file)", "all done"
         for one, two, which in ((stop, done, "the 21:00 run: batch: stopped early"), (done, stop, "; batch: stopped early")):
@@ -1206,7 +1210,7 @@ class Example(Base):
         self.write(os.path.join(self.s.root, "status.json"), json.dumps(
             {"started": "2027-01-07T03:05:00-05:00", "finished": "2027-01-07T03:08:00-05:00", "kinds": {"mt": good, "cap": good}}))
         self.write(os.path.join(self.s.diar, "second-look.json"), json.dumps(      # as second_look.sh writes it
-            {"started": "2027-01-06T23:00:00", "finished": "2027-01-06T23:20:00", "result": "ok", "exit": 0, "note": "started the nightly job again"}))
+            {"started": "2027-01-06T23:00:00-05:00", "finished": "2027-01-06T23:20:00-05:00", "result": "ok", "exit": 0, "note": "started the nightly job again"}))
         real = morning.is_mount
         morning.is_mount = lambda p: os.path.abspath(p) == os.path.abspath(self.archive_root)
         self.addCleanup(setattr, morning, "is_mount", real)

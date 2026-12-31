@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -310,6 +311,21 @@ class Nightly(unittest.TestCase):
         code, ran, _ = self.night(ASSEMBLY_ARCHIVE="nas:/x")
         self.assertEqual(code, 0)
         self.assertLess(ran.index("assembly_fetch.py"), ran.index("run_all.py"))
+
+    def test_one_run_id_on_the_start_and_every_end_line(self):
+        # the morning status matches end lines to their run by it; the text before it is as it was
+        texts = [self.night(ASSEMBLY_ARCHIVE="nas:/x")[2], self.night(ASSEMBLY_ARCHIVE="nas:/x")[2]]
+        ids = []
+        for text in texts:
+            found = {}
+            for what in ("nightly start", "nightly: steps started", "download: finished",
+                         "batch: finished (see the unresolved line in run_all.log)"):
+                m = re.search(rf"^\S+ \S+ {re.escape(what)} \[run (\S+)\]$", text, re.M)
+                self.assertTrue(m, (what, text))
+                found[m[1]] = what
+            self.assertEqual(len(found), 1, text)
+            ids += found
+        self.assertNotEqual(*ids)
 
     def test_not_set_up_means_no_copy(self):
         code, ran, _ = self.night()

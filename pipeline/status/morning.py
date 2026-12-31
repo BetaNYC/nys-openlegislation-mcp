@@ -72,6 +72,7 @@ COUNT_FIELDS = ("found", "downloaded", "transcribed", "imported", "failed", "cap
 AUDIO_EXT = (".m4a", ".webm", ".opus", ".mp3", ".ogg", ".aac", ".wav")
 QUEUE_KIND = {0: "floor", 1: "committee or hearing", 2: "event"}   # run_all.py's queue order
 VIEW_KIND = {"6": "floor", "8": "hearing", "7": "event"}           # Granicus views (plan 2.1)
+RUN_ID = re.compile(r" \[run ([\w-]+)\]$")       # nightly.sh ends its lines with it
 LOG_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (.*)$")
 DATED = re.compile(r"^\d")            # a line that starts like a log time but may not parse
 ISO_TIME = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d(?:\.\d{1,6})?)?(?:Z|[+-]\d\d:?\d\d)?")
@@ -487,6 +488,7 @@ COPY = (        # assembly_fetch.py's result line
 )
 # An earlier batch still held the lock. It looks for new videos before each one it starts, so it takes
 # tonight's too. What counts is how THAT batch ends: its line comes after this one.
+DOWNLOAD_SHARED = "download: another job holds the lock; not started"
 BATCH_SHARED = "batch: already running; not started"
 BATCH_STOPPED, BATCH_DONE = "stopped (STOP file)", "all done"     # run_all.py's own last line in run_all.log
 OTHER_DISCOVERY = "discovery: another discovery is running on this folder; not started"
@@ -514,19 +516,27 @@ def stopped_early(r, log, zone) -> bool:
     return bool(ends) and ends[-1] == BATCH_STOPPED
 
 
-BATCH_BUSY = "another batch is already running"      # a second start of run_all.py, in the same log
+# What a start that found the lock held, or a cooldown, adds to a log that is not its own.
+SECOND_START = ("another batch is already running", "not starting: ")
 
 
-def batch_sign(r, log, zone) -> dt.datetime | None:
-    """When the batch itself last wrote. The file's time will not do: every nightly start while a batch
-    runs adds a second start's "already running" line. It counts only for a log with no dated line."""
-    t = r.stamp("batch log", log) if log else None
+def last_line(r, step, log, zone) -> dt.datetime | None:
+    """When the step that is running last wrote. The file's time will not do: every nightly start while it
+    runs adds a second start's line. It counts only for a log with no dated line."""
+    label = f"{step} log"
+    t = r.stamp(label, log) if log else None
     try:
         lines = [m.groups() for m in map(LOG_LINE.match, read_text(log).splitlines()) if m] if t else []
     except (OSError, UnicodeDecodeError):
         return t
-    rows = r.series("batch log", [x for x in lines if not x[1].startswith(BATCH_BUSY)], zone)
+    rows = r.series(label, [x for x in lines if not x[1].startswith(SECOND_START)], zone)
     return rows[-1][0] if rows else None if lines else t
+
+
+def lock_owner(lock) -> str | None:
+    """The job name a downloader wrote in the YouTube lock file it holds (youtube_lock.py)."""
+    d = read_json(lock)
+    return d.get("job") if isinstance(d, dict) else None
 
 
 def senate_nightly(job, now, zone, start) -> Result:
@@ -541,25 +551,27 @@ def senate_nightly(job, now, zone, start) -> Result:
         m = LOG_LINE.match(l)
         items.append((m.group(1), m.group(2).rstrip()) if m else (None, l))
     rows = r.series("nightly log", items, zone)
+    rows = [(t, RUN_ID.sub("", msg), (RUN_ID.search(msg) or [None, None])[1]) for t, msg in rows]
     # A launch that stopped at once because another run was in discovery is not a run, and it
     # does not split the real run's block (it can land in the middle of that run's discovery).
-    starts = [i for i, (_, msg) in enumerate(rows) if msg == START]
+    starts = [i for i, (_, msg, _) in enumerate(rows) if msg == START]
     dup = set()
     for k, i in enumerate(starts):
         nxt = starts[k + 1] if k + 1 < len(starts) else len(rows)
-        if any(m == DUP for _, m in rows[i + 1:nxt]):
+        if any(m == DUP for _, m, _ in rows[i + 1:nxt]):
             dup.add(i)
     # Its own discovery line goes with it: discover.py says so only in a launch that then stops.
     rows = [row for n, row in enumerate(rows) if n not in dup and row[1] != DUP
             and not (dup and row[1] == OTHER_DISCOVERY)]
-    starts = [i for i, (_, msg) in enumerate(rows) if msg == START]
+    starts = [i for i, (_, msg, _) in enumerate(rows) if msg == START]
     if not starts:
         return r
     i = starts[-1]
-    r.last = rows[i][0]
-    own = [m for _, m in rows[i + 1:]]           # steps 2 and 3 may log after a later start
+    r.last, _, run = rows[i]
+    ids = [x for _, _, x in rows[i + 1:]]
+    own = [m for _, m, _ in rows[i + 1:]]        # steps 2 and 3 may log after a later start
     found, discovered, dl_expected, started, failed_line = None, False, True, False, False
-    for m in own:
+    for m, line_run in zip(own, ids):
         if m.startswith("FAIL"):
             failed_line = True
             r.flag("FAIL", scrub(m[4:].strip().split(";")[0]) or "a FAIL line")
@@ -578,7 +590,7 @@ def senate_nightly(job, now, zone, start) -> Result:
             r.flag(status, note)
         elif m.startswith("dictionary: FAILED"):
             r.flag("FAIL", "dictionary step failed")
-        elif m == STEPS:
+        elif m == STEPS and line_run == run:
             started = True
     # Empty is not done: the run must prove it got through its steps and its discovery.
     if not started and not failed_line:
@@ -598,61 +610,52 @@ def senate_nightly(job, now, zone, start) -> Result:
     elif job.get("assembly_copy") and started:
         r.flag("FAIL", "no Assembly copy result in the log")
     ends, shared = {}, {}
-    # nightly.sh starts the download when discovery is over, and the batch when the Assembly copy is too. An
-    # end line before that is last night's step ending late; tonight's may be dead.
+    # Which end lines are tonight's: those with tonight's run id. In a log from before run ids, by place:
+    # nightly.sh starts the download when discovery is over, and the batch when the Assembly copy is too, so
+    # an end line before that is an earlier run's step ending late, and tonight's may be dead.
     begin = {"download": ("discovery:",), "batch": ("discovery:", "assembly copy:")}
     for step, table in (("download", DOWNLOAD), ("batch", BATCH)):
+        at = [n for n, m in enumerate(own) if m.startswith(f"{step}:")]
         began = max([n for n, m in enumerate(own) if m.startswith(begin[step])], default=-1)
-        for late in own[:began + 1]:                          # still say so if it went wrong
-            status = classify(late[len(step) + 1:].strip(), table) if late.startswith(f"{step}:") else "OK"
-            if status != "OK" and late != BATCH_SHARED:
-                r.flag(status or "FAIL", f"last night's {scrub(late)}")
-        lines = [m for m in own[began + 1:] if m.startswith(f"{step}:")]
-        # Two ends can follow: last night's step, a moment late, and tonight's. Anything but a good one
-        # counts, whichever it was.
-        for line in lines:
-            status = classify(line[len(step) + 1:].strip(), table)
-            if status is None and line != BATCH_SHARED:
-                r.flag("FAIL", f"{step} end line not understood (cut short?)")
-            elif status and status != "OK":
-                r.flag(status, line)
-        shared[step] = BATCH_SHARED in lines
-        if BATCH_SHARED in lines:
+        mine = [n for n in at if (ids[n] == run if run else n > began)]
+        for n in at:                                          # a bad end is told, whichever run it was
+            status, whose = classify(own[n][len(step) + 1:].strip(), table), "" if n in mine else "an earlier run's "
+            if own[n] == BATCH_SHARED:
+                continue
+            if status is None:
+                r.flag("FAIL", f"{whose}{step} end line not understood (cut short?)")
+            elif status != "OK":
+                r.flag(status, f"{whose}{own[n]}")
+        skips = [n for n in mine if own[n] == BATCH_SHARED]
+        shared[step] = bool(skips)
+        if skips:                                             # two launches can both find it running
             r.notes.append("an earlier batch was still running at the start")
-            while BATCH_SHARED in lines:                      # two launches can both find it running
-                lines = lines[lines.index(BATCH_SHARED) + 1:]     # none left: still running, or gone (below)
-        if not lines:
-            continue
-        line = lines[0]
-        ends[step] = line
+            mine = [n for n in at if n > skips[-1]]           # none left: still running, or gone (below)
+        if mine:
+            ends[step] = own[mine[-1]]
     if classify(ends.get("batch", "")[6:].strip(), BATCH) == "OK" and stopped_early(r, job.get("batch_log"), zone):
         r.flag("WARN", "batch: stopped early by a STOP file; videos may be left for the next run")
-    pending = []
-
-    def sign_of_life(step, log):
-        if step == "batch":
-            t = batch_sign(r, log, zone)
-            if shared.get(step):                   # an earlier night's batch: tonight's start says nothing of it
-                return t or r.last
-        else:
-            t = r.stamp(f"{step} log", log) if log else None
-        return max(t or r.last, r.last)
-
     for step, expected in (("download", dl_expected), ("batch", True)):
-        log = job.get(f"{step}_log")
-        if started and expected and step not in ends and alive(r, step, job.get(f"{step}_lock"),
-                                                                 sign_of_life(step, log), now, quiet_of(job)):
-            pending.append((step, log))
-    if pending:
+        lock = job.get(f"{step}_lock")
+        if started and expected and step not in ends:
+            sign = last_line(r, step, job.get(f"{step}_log"), zone) or r.last
+            if not shared.get(step):                          # tonight's own: its start is a sign of life too
+                sign = max(sign, r.last)
+            if alive(r, step, lock, sign, now, quiet_of(job)):
+                r.steps.append((step, sign, step == "batch" and bool(lock)))
+        elif ends.get(step) == DOWNLOAD_SHARED and lock and lock_held(lock) and lock_owner(lock) == "senate-download":
+            sign = last_line(r, step, job.get(f"{step}_log"), zone)      # an earlier night's: is it getting anywhere?
+            if sign:
+                r.steps.append((step, sign, False))
+    if r.steps:
         r.running = True
-        r.steps = [(n, sign_of_life(n, p), n == "batch" and bool(job.get("batch_lock"))) for n, p in pending]
         r.activity = max(t for _, t, _ in r.steps)
-        r.notes.append(f"{' and '.join(n for n, _ in pending)} still running")
+        r.notes.append(f"{' and '.join(n for n, _, _ in r.steps)} still running")
     if found is not None:
         r.counts["found"] = found                 # no whole discovery line: found is unknown, not 0
     root = job.get("audio_root")
     if root:
-        downloaded = waiting = stuck = 0
+        downloaded = waiting = retry = stuck = 0
         years = audio_years(root, job.get("mount_point"))
         if years is None:
             r.flag("FAIL", NOT_MOUNTED)
@@ -665,11 +668,14 @@ def senate_nightly(job, now, zone, start) -> Result:
                     if t is not None and t >= r.last:
                         downloaded += 1
             have = ids_in(os.path.join(d, "done.txt"), "done") | ids_in(os.path.join(d, "skip.txt"), "skip")
-            waiting += len(ids_in(os.path.join(d, "urls.txt")) - have)
-            stuck += len(ids_in(os.path.join(d, "unresolved.txt"), "skip"))
+            left = ids_in(os.path.join(d, "urls.txt")) - have
+            person = ids_in(os.path.join(d, "unresolved.txt"), "skip")
+            waiting += len(left)
+            retry += len(left - person)
+            stuck += len(person)
         r.counts["downloaded"] = downloaded
         r.counts["still waiting"] = waiting
-        if waiting and not downloaded and any(m.endswith(DOWNLOAD_PENDING) for m in own if m.startswith("download:")):
+        if retry and not downloaded and ends.get("download", "").endswith(DOWNLOAD_PENDING):
             r.flag("WARN", "no download worked tonight, will retry")
         if stuck:
             r.flag("WARN", f"needs a person {stuck}")
@@ -696,7 +702,7 @@ def audio_batch(job, now, zone, start) -> Result:
         r.last = None
         r.bad("unresolved.json", "record(s) not understood (a list field is not a list)")
         return r
-    log_t = batch_sign(r, job.get("batch_log"), zone)
+    log_t = last_line(r, "batch", job.get("batch_log"), zone)
     if log_t and log_t > r.last + dt.timedelta(minutes=1):
         r.last = log_t                            # the log moved on after the last finish
         if alive(r, "batch", job.get("batch_lock"), log_t, now, quiet_of(job)):
@@ -753,8 +759,9 @@ def audio_batch(job, now, zone, start) -> Result:
     r.counts["capped"] = len(u.get("over_max_hours") or []) + len(u.get("too_big") or [])
     gave_up = [x.get("id") if isinstance(x, dict) else x for x in u.get("failed") or []]
     r.counts["unsent"] = len(u.get("unsent") or [])
-    if failed:
-        r.flag("WARN", f"{len(failed)} failed, will retry")
+    again = [v for v in failed if v not in gave_up]
+    if again:
+        r.flag("WARN", f"{len(again)} failed, will retry")
     earlier = [x for x in u.get("retrying") or [] if (x.get("id") if isinstance(x, dict) else x) not in failed]
     if earlier:
         r.flag("WARN", f"{len(earlier)} failed on an earlier night, will retry")

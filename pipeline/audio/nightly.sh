@@ -40,7 +40,8 @@ AUDIO=$SENATE_AUDIO_ROOT
 PY=${PIPELINE_PYTHON:-$DIAR/.venv/bin/python}
 export SENATE_DIARIZE_HOME=$DIAR SENATE_AUDIO_ROOT=$AUDIO PIPELINE_PYTHON=$PY
 LOG=$DIAR/nightly.log
-log() { echo "$(date '+%F %T') $*" >> $LOG; }
+RUN=$(date +%Y%m%d-%H%M%S)-$$          # at the end of each line: which run a late end line belongs to
+log() { echo "$(date '+%F %T') $* [run $RUN]" >> $LOG; }
 rc=0
 fail() { (( rc )) || rc=$1; }
 

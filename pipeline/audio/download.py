@@ -245,15 +245,17 @@ def download_all(root, years, ytdlp="yt-dlp", cookies="", max_attempts=5, min_fr
     elif not ck:
         log("COOKIES file not found: downloading without sign-in")
     codes = []
+    at_start = years or year_folders(root)
     # Only a year with no list from the start can be an archive year; a list that goes away is lost.
-    listless = {y for y in year_folders(root) if not os.path.lexists(os.path.join(root, y, "urls.txt"))}
+    listless = {y for y in at_start if not os.path.lexists(os.path.join(root, y, "urls.txt"))}
     try:
-        codes.append(drain([Year(root, y, max_attempts) for y in years or year_folders(root)],
+        codes.append(drain([Year(root, y, max_attempts) for y in at_start],
                            [ytdlp, *ck], min_free_gb, pace, sleep, runner))
     finally:
         # However the downloads ended (bot check, low disk, a kill), every year gets its report. The
-        # folders are listed again: discovery may have made one, or added to one, in the meantime.
-        for y in years or year_folders(root):
+        # folders are listed again: discovery may have made one, or added to one, in the meantime. One that
+        # was there at the start is looked at too: a folder that went away is a failure.
+        for y in years or sorted({*at_start, *year_folders(root)}, reverse=True):
             codes.append(report(Year(root, y, max_attempts), may_be_archive=not years and y in listless))
     return min(codes, key=WORST_FIRST.index)
 
@@ -304,6 +306,9 @@ def drain(years, ytdlp, min_free_gb, pace, sleep, runner) -> int:
 def report(yr, may_be_archive) -> int:
     """The last look at one year: what is left, and its unresolved.txt."""
     y, listed = yr.year, yr.urls()
+    if not os.path.isdir(yr.dir):
+        log(f"FAIL {y}: {yr.dir} went away during the run; what is left to download is unknown, not finished")
+        return FAILED
     if (listed is None and may_be_archive and int(y) < datakey.now_ny().year
             and not os.path.lexists(os.path.join(yr.dir, "urls.txt"))
             and os.path.exists(os.path.join(yr.dir, "done.txt"))):

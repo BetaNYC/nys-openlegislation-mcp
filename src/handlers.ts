@@ -313,13 +313,14 @@ async function legislatureSchedule(date: string | undefined, days: number | unde
         "calendars). It is built by scripts/fetch-assembly-site.js (see the README); BetaNYC's hosted server has it."
     );
   }
-  const years = (await sessionDays()) ?? new Map<number, string[]>();
+  const years = (hasSite && (await sessionDays())) || new Map<number, string[]>();
   const inRange = [...years.values()].flat().filter((d) => d >= from && d <= to);
   const all: ScheduleItem[] = [
     ...(senate?.items ?? []),
-    ...((await siteHearings(from, to)) ?? []),
-    ...((await siteAgendas(from, to)) ?? []),
-    ...((await siteFloorCalendars(from, to)) ?? []),
+    // A half-read site has rows but no dates to give for them: leave them out, as the note says.
+    ...((hasSite && (await siteHearings(from, to))) || []),
+    ...((hasSite && (await siteAgendas(from, to))) || []),
+    ...((hasSite && (await siteFloorCalendars(from, to))) || []),
   ].sort((a, b) => String(a.date).localeCompare(String(b.date)) || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
   const items = all.slice(page.offset, page.offset + page.limit);
   const known = [...years.keys()].sort();

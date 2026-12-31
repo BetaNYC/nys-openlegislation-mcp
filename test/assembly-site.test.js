@@ -431,6 +431,9 @@ test("get_legislature_schedule: Senate committee meetings, and the agendas it ha
     const half = await senateOnly();
     assert.equal(half.items.filter((i) => i.kind === "senate_committee_meeting").length, 3);
     assert.match(half.betanyc.note, /^INCOMPLETE: this copy has no nyassembly\.gov data/);
+    // The site's rows are still in this copy, without their dates: none is shown.
+    const spring = json(await call("get_legislature_schedule", { date: "2026-12-14", days: 31 }));
+    assert.deepEqual([spring.sessionDays, spring.items.filter((i) => i.kind !== "senate_committee_meeting")], [[], []]);
   } finally {
     for (const k of keys) db3.prepare("INSERT INTO sync_state (key, value) VALUES (?, ?)").run(k.key, k.value);
   }

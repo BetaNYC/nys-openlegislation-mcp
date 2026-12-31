@@ -30,7 +30,7 @@ import { LATE_TRANSCRIPT_DAYS, selectLateTranscriptBills } from "./lib/assembly-
 export const CAN_FIND = "no link yet; the look back can find it";
 export const CANNOT_FIND = "no link, and no floor vote in this copy; the look back cannot find it";
 
-/** @returns {{ sessions: { session: number, sittings: number, missing: { chamber: string, date: string, recordings: string[], note: string }[] }[], hearings: number, lookBack: null | { days: number, pages: number } }}
+/** @returns {{ sessions: { session: number, sittings: number, missing: { chamber: string, date: string, recordings: string[], note: string }[] }[], hearings: number, canFind: number, cannotFind: number, lookBack: null | { days: number, pages: number } }}
  *   lookBack: the days back to the oldest day a wider look back can find, and the pages it would ask for now */
 export function auditLateTranscripts(db, { now = new Date() } = {}) {
   const has = (t) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t));
@@ -59,7 +59,7 @@ export function auditLateTranscripts(db, { now = new Date() } = {}) {
     // A joint session has one transcript, in either chamber's list.
     const chambers = r.chambers.split(",");
     const key = `${r.event_date} ${chambers.join(" and ")}`;
-    const day = days.get(key) ?? { session: r.session_year, chamber: chambers.join(" and "), date: r.event_date, recordings: new Set(), found: chambers.some((c) => official[c].has(r.event_date)), note: note(chambers[0], r.event_date) };
+    const day = days.get(key) ?? { session: r.session_year, chamber: chambers.join(" and "), date: r.event_date, recordings: new Set(), found: chambers.some((c) => official[c].has(r.event_date)), note: chambers.length === 1 ? note(chambers[0], r.event_date) : chambers.map((c) => `${c[0].toUpperCase()}${c.slice(1)}: ${note(c, r.event_date)}`).join(". ") };
     day.recordings.add(r.source_id);
     days.set(key, day);
   }
@@ -67,11 +67,12 @@ export function auditLateTranscripts(db, { now = new Date() } = {}) {
     const of = [...days.values()].filter((d) => d.session === session).sort((a, b) => (a.date + a.chamber < b.date + b.chamber ? -1 : 1));
     return { session, sittings: of.length, missing: of.filter((d) => !d.found).map(({ chamber, date, recordings: ids, note: why }) => ({ chamber, date, recordings: [...ids].sort(), note: why })) };
   });
-  const oldest = sessions.flatMap((s) => s.missing).filter((m) => m.note === CAN_FIND).map((m) => m.date).sort()[0];
+  const noted = (what) => sessions.flatMap((s) => s.missing).filter((m) => m.note.includes(what)).map((m) => m.date).sort();
+  const oldest = noted(CAN_FIND)[0];
   const back = oldest ? Math.ceil((Date.parse(nyDate(now)) - Date.parse(oldest)) / 86_400_000) : 0;
   const pages = (lookBackDays) => selectLateTranscriptBills(db, { now, lookBackDays }).length;
   const older = back > LATE_TRANSCRIPT_DAYS && pages(back) > pages(LATE_TRANSCRIPT_DAYS);
-  return { sessions, hearings: new Set(recordings.filter((r) => r.kind === "hearing").map((r) => r.source_id)).size, lookBack: older ? { days: back, pages: pages(back) } : null };
+  return { sessions, hearings: new Set(recordings.filter((r) => r.kind === "hearing").map((r) => r.source_id)).size, canFind: noted(CAN_FIND).length, cannotFind: noted(CANNOT_FIND).length, lookBack: older ? { days: back, pages: pages(back) } : null };
 }
 
 async function main() {
@@ -89,8 +90,7 @@ async function main() {
     for (const m of missing) console.log(`  ${m.date}  ${m.chamber}  ${m.recordings.join(", ")}  ${m.note}`);
   }
   console.log(`Hearings with a recording: ${report.hearings}, not matched (the official list gives no dates).`);
-  const count = (note) => report.sessions.flatMap((s) => s.missing).filter((m) => m.note === note).length;
-  console.log(`Assembly days with no link: ${count(CAN_FIND)} the look back can find, ${count(CANNOT_FIND)} it cannot. The weekly build looks back ${LATE_TRANSCRIPT_DAYS} days.`);
+  console.log(`Assembly days with no link: ${report.canFind} the look back can find, ${report.cannotFind} it cannot. The weekly build looks back ${LATE_TRANSCRIPT_DAYS} days.`);
   console.log(report.lookBack
     ? `Nothing was asked of any website. To look further back (${report.lookBack.pages} pages of the Assembly's site): node scripts/fetch-assembly-bills.js --late-transcripts --look-back-days=${report.lookBack.days}`
     : "Nothing was asked of any website, and there is nothing older to look for now.");

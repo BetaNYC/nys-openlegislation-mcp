@@ -167,6 +167,8 @@ test("the command and the weekly build step", { skip }, () => {
   assert.deepEqual(listed(run("--late-transcripts", "--look-back-days=20")), []);
   assert.equal(run("--late-transcripts", "--backfill", "--session=2025").status, 1);
   assert.equal(run("--look-back-days=20").status, 1);
+  for (const other of ["--skip-days=3", "--since=2026-01-01T00:00:00Z", "--session=2025"]) assert.equal(run("--late-transcripts", other).status, 1, `${other} would be ignored`);
+  assert.doesNotMatch(run("--late-transcripts").stdout, /skip_days/);
   const wf = readFileSync(join(ROOT, ".github", "workflows", "corpus-build.yml"), "utf8");
   assert.match(wf, /late\(\) \{ case "\$MODE" in weekly \| monthly\) step --late-transcripts --max-minutes=5 ;; esac; \}/, "weekly and monthly builds only");
   assert.match(wf, /if step --max-minutes=30 [^\n]+ && late && \[ "\$MODE" != "session" \]; then/, "after a stop nothing more is asked");
@@ -231,5 +233,29 @@ test("the audit says which days the look back can find, and gives the command on
   assert.equal(audit("2026-06-20T12:00:00Z").lookBack, null, "the weekly build still looks that far back");
   db.prepare("UPDATE assembly_bill_reads SET tried_at = '2027-02-18T08:00:00.000Z'").run();
   assert.equal(audit("2027-02-20T12:00:00Z").lookBack, null, "asked for this week already");
+  db.close();
+});
+
+test("the look back counts whole New York days, also across a clock change", { skip }, () => {
+  const db = corpus("days.db", [["A1", "2026-05-21", "2026-05-22T08:00:00.000Z"]]);
+  db.exec("CREATE TABLE assembly_clips (source_id TEXT, event_date TEXT, session_year INTEGER, chamber TEXT, kind TEXT); INSERT INTO assembly_clips VALUES ('granicus:1', '2026-05-21', 2025, 'assembly', 'floor')");
+  for (const now of ["2027-02-17T04:30:00Z", "2027-02-17T05:30:00Z", "2026-11-01T05:30:00Z"]) { // 11:30 p.m. and 12:30 a.m. in New York; the night clocks change
+    const today = now === "2027-02-17T04:30:00Z" ? "2027-02-16" : now.slice(0, 10);
+    const days = (Date.parse(today) - Date.parse("2026-05-21")) / DAY;
+    assert.deepEqual([picked(db, now, { lookBackDays: days }), picked(db, now, { lookBackDays: days - 1 })], [["A1"], []], now);
+  }
+  assert.deepEqual(auditLateTranscripts(db, { now: new Date("2027-02-17T04:30:00Z") }).lookBack, { days: 271, pages: 1 });
+  db.close();
+});
+
+test("a joint sitting's note speaks of both houses, and its Assembly side counts in the advice", { skip }, () => {
+  const db = corpus("joint.db", [["A1", "2026-02-10", "2026-03-01T08:00:00.000Z"]]);
+  db.exec("CREATE TABLE assembly_clips (source_id TEXT, event_date TEXT, session_year INTEGER, chamber TEXT, kind TEXT); INSERT INTO assembly_clips VALUES ('granicus:1', '2026-02-10', 2025, 'joint', 'floor'), ('granicus:2', '2026-01-07', 2025, 'joint', 'floor')");
+  const a = auditLateTranscripts(db, { now: new Date("2027-02-20T12:00:00Z") });
+  assert.deepEqual(a.sessions[0].missing.map((m) => [m.date, m.chamber, m.note]), [
+    ["2026-01-07", "senate and assembly", "Senate: not in the Senate's list. Assembly: no link, and no floor vote in this copy; the look back cannot find it"],
+    ["2026-02-10", "senate and assembly", "Senate: not in the Senate's list. Assembly: no link yet; the look back can find it"],
+  ]);
+  assert.deepEqual([a.canFind, a.cannotFind, a.lookBack], [1, 1, { days: 375, pages: 1 }]);
   db.close();
 });

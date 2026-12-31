@@ -94,6 +94,7 @@ const SKIP_DAYS = int("skip-days") ?? (opts.backfill ? 180 : 7);
 const SESSION = int("session");
 const LOOK_BACK = int("look-back-days");
 if (opts.backfill && opts["late-transcripts"]) fail("--backfill and --late-transcripts are two different runs");
+for (const o of ["since", "session", "skip-days"]) if (opts["late-transcripts"] && opts[o] !== undefined) fail(`--${o} does not go with --late-transcripts`);
 if (LOOK_BACK !== null && !opts["late-transcripts"]) fail("--look-back-days goes with --late-transcripts");
 if (opts.backfill && !SESSION) fail("--backfill needs --session=YYYY");
 if (opts.since && (!/(?:Z|[+-]\d{2}:\d{2})$/.test(opts.since) || Number.isNaN(Date.parse(opts.since)))) {
@@ -130,7 +131,7 @@ const bills = mode === "late-transcripts"
   : selectBills(db, { mode, since: since.toISOString(), session: SESSION, now: runStart, skipDays: SKIP_DAYS });
 log("start", {
   mode, db: DB_PATH, ...(mode === "changed" ? { since: since.toISOString() } : mode === "backfill" ? { session: sessionOf(SESSION) } : { look_back_days: lookBackDays }),
-  bills: bills.length, limit: LIMIT, max_minutes: MAX_MINUTES, skip_days: SKIP_DAYS, user_agent: USER_AGENT,
+  bills: bills.length, limit: LIMIT, max_minutes: MAX_MINUTES, ...(mode === "late-transcripts" ? {} : { skip_days: SKIP_DAYS }), user_agent: USER_AGENT,
 });
 
 if (opts["dry-run"]) {

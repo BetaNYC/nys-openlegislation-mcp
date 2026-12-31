@@ -346,7 +346,7 @@ export function selectLateTranscriptBills(db, { now = new Date(), lookBackDays =
     FROM assembly_votes v JOIN assembly_bill_reads r USING (session_year, print_no) JOIN bills b USING (session_year, print_no)
     WHERE v.kind = 'floor' AND v.vote_date >= ? AND NOT EXISTS (SELECT 1 FROM assembly_transcripts t WHERE t.date = v.vote_date)
     ORDER BY v.vote_date, asked_at, v.print_no
-  `).all(nyDate(new Date(now.getTime() - lookBackDays * DAY_MS)));
+  `).all(new Date(Date.parse(nyDate(now)) - lookBackDays * DAY_MS).toISOString().slice(0, 10)); // whole days from the New York date
   const lately = now.getTime() - 6.5 * DAY_MS; // a week, less half a day for a build that starts early
   const done = new Set(rows.filter((r) => Date.parse(r.asked_at) > lately).map((r) => r.vote_date));
   const out = [];

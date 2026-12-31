@@ -47,7 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tests now run in CI. In the repository's scripts only, not the package.
 - **A replaced recording is noticed.** The batch used the old sound, words and voices when a video's sound file was
   replaced under the same id. Each step now records what it was made from. An unfinished video is transcribed anew;
-  a finished one is reported, and a person starts it. Finished videos from before are left as they are. `[unclear]` markers no longer get a voice of their own, and voiceprints of two different voice
+  a finished one is reported and not published with the new sound's details, and a person starts it with
+  `run_all.py --redo <id>`. Finished videos from before are left as they are. `[unclear]` markers no longer get a voice of their own, and voiceprints of two different voice
   models are never compared. In the repository's scripts only, not the package.
 - **The morning check reads the right night.** The end of last night's download no longer hides that tonight's died.
   Each nightly run now marks its log lines with its own id, so an end line is matched to its run. A download hung since

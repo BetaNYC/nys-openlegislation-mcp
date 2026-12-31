@@ -563,17 +563,22 @@ system ran out of memory.
   transcribed anew.
 - A **finished** video whose sound file was replaced is not done again by itself: its published
   transcript, guest check and dictionary candidates belong to the old sound. It is listed as
-  `sound_replaced` each night, the batch exits 7 and the morning status warns, until a person either puts
-  the old file back or starts it. To start it, on the main machine, move five files aside, the manifest
-  first, and leave the rest (above all `<id>.meta.json`: without it the publisher takes the video as
-  removed):
+  `sound_replaced` each night, the batch exits 7, the morning status warns, and the export holds it as
+  pending, so what is published stays, until a person either puts the old file back or starts it. To
+  start it, on the main machine:
 
-      cd <SENATE_DIARIZE_HOME>/out && d=replaced/$(date +%F)-<id> && mkdir -p "$d"
-      mv ./<id>.manifest.json "$d"; mv ./<id>.asr.json ./<id>.named.thr0.6.json "$d"
-      mv ./<id>.guests.json ./<id>.dict.json "$d"
+  1. Put the new sound file in place, and for a Senate video its own `<id>.info.json` (the length is read
+     there).
+  2. Let the batch end, or `touch <SENATE_DIARIZE_HOME>/STOP` and wait: the command does not run next to it.
+  3. In `<SENATE_DIARIZE_HOME>`, with the nightly job's settings (`SENATE_DIARIZE_HOME`,
+     `SENATE_AUDIO_ROOT`, `ASSEMBLY`):
 
-  (an Assembly clip has no named file, some videos no guest or dictionary file). The next batch does it again; until then what is
-  published stays. The new sound's own `<id>.info.json` (Senate) belongs next to it: the length is read there.
+         .venv/bin/python run_all.py --redo <id>
+
+  4. If it was cut off, run it again from step 2. When it says "the next batch does it again", it is done.
+
+  It moves the video's files to `out/replaced/<id>-<time>/` and deletes nothing. The next batch makes them
+  anew.
 - Finished files from before 2027 have no such records. They are taken as they are and never redone for it.
 - Voiceprints are compared only with others of the same voice model (`model_sha256` in `.seg.json`,
   `_model` in a voiceprint library). A library made with another model is not used, and `run_all.log`

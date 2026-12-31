@@ -132,6 +132,7 @@ from zoneinfo import ZoneInfo
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "common"))   # in the repository
 sys.path.insert(0, HERE)                                  # copied next to the scripts on a machine
+import pieces  # noqa: E402  (which sound file words were made from)
 import session_clock  # noqa: E402
 import titles  # noqa: E402  (the date a title names)
 
@@ -139,6 +140,7 @@ NY = ZoneInfo(session_clock.NY_TIME_ZONE)
 NAMED = ".named.thr0.6.json"
 SUFFIX = ".machine-transcript.json"
 ROLES = {"PRESIDING", "SECRETARY", "CHAIR", "CLERK"}
+AUDIO_EXTS = ("m4a", "webm", "opus", "mp3", "ogg", "aac", "mka")     # what the downloader saves
 NAME_SOURCES = {"cue", "voiceprint", "official-transcript-alignment"}
 VIEW_OF_FOLDER = {"sessions": "6", "hearings": "8", "events": "7"}   # pipeline/archive session_key.VIEW_KINDS
 GRANICUS = "https://nystateassembly.granicus.com/MediaPlayer.php?view_id={view}&clip_id={clip}"
@@ -685,6 +687,28 @@ def slack(seconds):
     return max(60.0, 0.02 * seconds)
 
 
+def other_sound(vid, out_dir, audio, roots, meta):
+    """Why this video waits because its words were made from another sound than the one published with them,
+    or None. The words name their sound file (asr.py); words from before that do not, and pass as always."""
+    asr = read_json(os.path.join(out_dir, vid + ".asr.json"))
+    if not asr.get("source_sha256"):
+        return None
+    if vid.startswith("asm-"):
+        sha = ((clip_media(roots, meta.get("clip_dir")).get("files") or {}).get("mp3") or {}).get("sha256")
+        return "media.json names another sound file than the words were made from" if sha and sha != asr["source_sha256"] else None
+    files = [p for y in glob.glob(os.path.join(audio, "[12][0-9][0-9][0-9]")) for e in AUDIO_EXTS
+             if os.path.isfile(p := os.path.join(y, f"{vid}.{e}"))]
+    try:
+        if files and not any(pieces.is_that_sound(p, asr) for p in files):
+            return "its sound file is not the one the words were made from"
+    except OSError:
+        return "its sound file cannot be read"
+    listed, heard = number(senate_info(audio, vid).get("duration")), number(asr.get("source_seconds"))
+    if listed and heard and abs(listed - heard) > slack(heard):
+        return f"its info.json says {listed:g} s, the sound the words were made from is {heard:g} s long"
+    return None
+
+
 def build(vid, out_dir, audio, assembly_roots, pipeline_commit, meta=None):
     """(the export record for one finished video (sitting_id filled in later), the media fields whose
     source is missing), or Unexportable. A missing source: no info.json timestamp (published_at), no
@@ -1184,7 +1208,7 @@ def run(out, home=None, audio=None, assembly=None, now=None, pipeline_commit=Non
     pending, transient, problems, records, missing = [], set(), [], {}, {}
     for vid in ids:
         meta = read_json(os.path.join(out_dir, vid + ".meta.json"))
-        why = pending_reason(out_dir, vid)
+        why = pending_reason(out_dir, vid) or other_sound(vid, out_dir, audio, roots, meta)
         unknown = bool(why)
         if not why:
             review, why = date_review(out_dir, vid)

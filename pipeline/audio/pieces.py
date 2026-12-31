@@ -118,6 +118,21 @@ def file_sha256(path, block=4 << 20):
     return h.hexdigest()
 
 
+SAME_SOUND = {}     # (path, size, time, expected hash) -> whether that file has it: each is read once a run
+
+
+def is_that_sound(src, was):
+    """Whether src is the sound file this record speaks of (source_sha256, source_bytes, source_mtime_ns, as
+    asr.py writes them). Same size and time: yes. Else its content decides."""
+    st = os.stat(src)
+    if st.st_size != was["source_bytes"] or st.st_mtime_ns == was["source_mtime_ns"]:
+        return st.st_size == was["source_bytes"]
+    key = src, st.st_size, st.st_mtime_ns, was["source_sha256"]
+    if key not in SAME_SOUND:
+        SAME_SOUND[key] = file_sha256(src) == was["source_sha256"]
+    return SAME_SOUND[key]
+
+
 def cut(src, start, end, dst, block_seconds=10, pad=0.0):
     """Copy src[start:end] (seconds) to dst, a block at a time, so memory stays small whatever the
     length of src. pad: seconds of silence written first. Writes dst under a temp name first."""

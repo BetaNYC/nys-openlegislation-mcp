@@ -18,7 +18,7 @@ work/<id>.wav.json records that file's content hash. Another file under the same
 transcribed anew, and so is a WAV with no record. No sound file, or one that changes while it is
 converted (still being copied): stop, and nothing is kept from it. Only a run by hand without --src may use
 a WAV whose sound file is gone; its output then names none. The output names its
-source file the same way (source_sha256, source_bytes, source_mtime_ns).
+source file the same way (source_sha256, source_bytes, source_mtime_ns), and its length (source_seconds).
 
 MLX_CACHE_GB: cap on MLX's cache of freed GPU buffers (default 0, no cache). It is emptied after
 every Whisper pass, so GPU memory stays near the model plus one piece (#222).
@@ -125,6 +125,7 @@ def main(argv):
         source = source_record(src)
         if not wav_made_from(wav, source):
             convert(src, wav, source)
+        source["source_seconds"] = round(pieces.wav_seconds(wav), 1)
 
     def whisper_words(path):
         try:

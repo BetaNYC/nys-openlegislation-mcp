@@ -748,19 +748,12 @@ class Batch(unittest.TestCase):
             self.assertEqual(run_all.main(), run_all.UNFINISHED)
             self.assertEqual((self.unresolved()["sound_replaced"], self.steps.calls), (["a"], []))
             self.assertEqual(before, {f: open(os.path.join(self.out, f), "rb").read() for f in before})
-            # a person starts it, as the README says
-            self.move_aside()
+            # a person starts it
+            self.assertEqual(run_all.main("a"), 0)
             self.assertEqual(run_all.main(), 0)
             self.assertEqual([s for _, s in self.steps.calls], ["asr", "embed", "name", "guests"])
             self.assertTrue(run_all.outputs_ok("a") and os.path.exists(o(".manifest.json")))
             self.assertEqual(self.unresolved()["sound_replaced"], [])
-
-    def move_aside(self):
-        """What the README tells a person to do."""
-        aside = os.path.join(self.out, "replaced", "2027-01-08-a")
-        os.makedirs(aside)
-        for ext in (".manifest.json", ".asr.json", run_all.NAMED, ".guests.json"):
-            os.replace(os.path.join(self.out, "a" + ext), os.path.join(aside, "a" + ext))
 
     def test_a_redo_makes_the_guest_check_again_whatever_stops_it(self):
         # review: stopped right after the redo, or with the guest step failing once, the old check stayed
@@ -773,7 +766,7 @@ class Batch(unittest.TestCase):
                 self.made_of("a", src)
                 self.assertEqual(run_all.main(), 0)
                 self.swap(src)
-                self.move_aside()
+                self.assertEqual(run_all.main("a"), 0)
                 self.start(fail={"guests"} if how == "fail" else ())
                 self.made_of("a", src)
                 step = run_all.run
@@ -786,6 +779,94 @@ class Batch(unittest.TestCase):
                 self.assertEqual(run_all.main(), 0)
                 self.assertTrue(os.path.exists(guests))
                 os.rename(os.path.join(self.out, "replaced"), os.path.join(self.out, "replaced-" + how))
+
+    def test_a_redo_cut_off_anywhere_is_just_run_again(self):
+        # review: cut off between the words and the guests, new words got the old guests, and exit 0
+        class Cut(Exception):
+            pass
+        real = os.replace
+        for record in (True, False):                          # words that name their sound, and older ones
+            n, cut = 0, True
+            while cut:
+                n += 1
+                vid = f"v{int(record)}{n}"
+                self.s.add_video(2027, vid, "Senate Session 01/06/2027")
+                src = os.path.join(self.s.audio, "2027", f"{vid}.m4a")
+                o = lambda ext: os.path.join(self.out, vid + ext)          # noqa: E731
+                with self.subTest(record=record, moves=n), self.s.guard():
+                    self.start()
+                    self.made_of(vid, src) if record else None
+                    self.assertEqual(run_all.main(), 0)
+                    json.dump(["old"], open(o(".guests.json"), "w"))
+                    open(o(".dict.json"), "w").write('{"date": "2027-01-06"}')
+                    self.swap(src)
+                    moved = []
+
+                    def counted(a, b):
+                        if "/replaced/" in b:
+                            if len(moved) == n:
+                                raise Cut
+                            moved.append(a)
+                        real(a, b)
+                    os.replace = counted
+                    try:
+                        cut = False
+                        run_all.main(vid)
+                    except Cut:
+                        cut = True
+                    finally:
+                        os.replace = real
+                    self.made_of(vid, src)
+                    old_words = os.path.exists(o(".asr.json"))
+                    run_all.main()                            # a batch between the two halves
+                    guests = json.load(open(o(".guests.json"))) if os.path.exists(o(".guests.json")) else None
+                    self.assertTrue(guests != ["old"] or old_words, "old guests next to new words")
+                    if cut:
+                        self.assertEqual(run_all.main(vid), 0)
+                        self.assertEqual(run_all.main(), 0)
+                    self.assertEqual(json.load(open(o(".guests.json"))), [])
+                    self.assertFalse(os.path.exists(o(".dict.json")))
+                    self.assertEqual(run_all.words(vid)["source"]["source_sha256"], run_all.pieces.file_sha256(src))
+            self.assertGreater(n, 5)
+
+    def test_a_redo_reads_the_length_again_and_starts_its_tries_afresh(self):
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027", hours=1)
+        info, meta = os.path.join(self.s.audio, "2027", "a.info.json"), os.path.join(self.out, "a.meta.json")
+        with self.s.guard():
+            self.start()
+            self.assertEqual(run_all.main(), 0)
+            d = json.load(open(meta))
+            json.dump(d | {"kept": "by hand"}, open(meta, "w"))
+            json.dump({"attempts": 2}, open(os.path.join(self.out, "a.failed"), "w"))     # a crash right after finish()
+            json.dump(json.load(open(info)) | {"duration": 7200}, open(info, "w"))
+            self.assertEqual(run_all.main("a"), 0)
+            m = json.load(open(meta))                         # there all the time: the export needs it
+            self.assertEqual((m["hours"], m["kept"], m["event_date"]), (2.0, "by hand", "2027-01-06"))
+            self.assertEqual(run_all.attempts("a"), 0)
+            self.assertEqual(run_all.main(), 0)
+            self.assertEqual(json.load(open(meta))["hours"], 2.0)
+
+    def test_a_redo_that_nothing_would_follow_is_refused(self):
+        root = os.path.join(self.s.root, "archive")
+        d = self.s.add_clip(root, "sessions", "2027-01-06", 9630)
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        with self.s.guard():
+            self.start(ASSEMBLY=root)
+            self.assertEqual(run_all.main(), 0)
+            before = sorted(os.listdir(self.out))
+            self.assertEqual(run_all.main("nobody"), 1)
+            os.replace(os.path.join(self.s.audio, "2027", "a.m4a"), os.path.join(self.s.root, "a.m4a"))
+            self.assertEqual(run_all.main("a"), 1)            # no sound file
+            with open(os.path.join(d, "captions.vtt"), "w") as f:
+                f.write("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n" + "word " * 9000 + "\n")
+            m = os.path.join(d, "media.json")
+            json.dump(json.load(open(m)) | {"captions": "yes"}, open(m, "w"))
+            self.assertEqual(run_all.main("asm-9630"), 1)     # captions came: the batch leaves it out now
+            self.start(ASSEMBLY=root, SEND_TO="main:out/")
+            self.assertEqual(run_all.main("a"), 1)
+            with youtube_lock.hold(os.path.join(self.s.diar, "run_all.lock"), os.path.join(self.s.root, "x"), job="batch"):
+                self.assertEqual(run_all.main("a"), run_all.BUSY)
+            self.assertEqual(sorted(os.listdir(self.out)), before)
 
     def test_an_old_voiceprint_file_is_not_hashed(self):
         self.whole("a")

@@ -29,7 +29,7 @@ when there is nothing to do.
 The words name the sound file they were made from, the voiceprints and names the words file. A step's
 output is used again only while that still fits, so an unfinished video whose sound file was replaced is
 transcribed anew. A finished one is left as it is and listed ("sound_replaced"): a person decides, and
-starts it (README, "What is used again"). Files from before this was recorded (2026) say nothing and are
+starts it with `run_all.py --redo <id>` (redo()). Files from before this was recorded (2026) say nothing and are
 taken as they are.
 
 "Finished" is judged on the files, not on the done mark: a video marked done whose outputs here are
@@ -115,7 +115,6 @@ UNREADABLE = []     # roots that could not be read this run
 WANTED = set()      # ids this machine still has to finish, by its last look: queued, or out of tries
 STEP_FAILED = {}    # (id, step) -> reason: a step after the video was finished that failed this run
 WORDS = {}          # id -> (size and time of its words file, what words() says of it)
-SAME_SOUND = {}     # (path, size, time, expected hash) -> whether that file has it: each is read once a run
 REPLACED = set()    # unfinished ids whose words were made from another sound file, by the last look
 SOUND_REPLACED = [] # finished ones: for a person
 WHOLE = {}          # id -> the size and time of its output files when they were last found whole
@@ -219,23 +218,12 @@ def of_these_words(vid, made):
     return made["asr_sha256"] == w["sha"] if made.get("asr_sha256") else not w["source"]
 
 
-def is_that_sound(src, was):
-    """Whether src is the sound file of this record. Same size and time: yes. Else its content decides."""
-    st = os.stat(src)
-    if st.st_size != was["source_bytes"] or st.st_mtime_ns == was["source_mtime_ns"]:
-        return st.st_size == was["source_bytes"]
-    key = src, st.st_size, st.st_mtime_ns, was["source_sha256"]
-    if key not in SAME_SOUND:
-        SAME_SOUND[key] = pieces.file_sha256(src) == was["source_sha256"]
-    return SAME_SOUND[key]
-
-
 def sound_replaced(vid, sources):
     """True if this id has sound files, and the words were made from none of them (an id can be in two year
     folders). Words with no record: not known, so not replaced."""
     was = words(vid)["source"]
     try:
-        return bool(was) and any(sources) and not any(is_that_sound(s, was) for s in sources if s)
+        return bool(was) and any(sources) and not any(pieces.is_that_sound(s, was) for s in sources if s)
     except OSError:
         return False
 
@@ -955,8 +943,43 @@ def process(pick):
     return result
 
 
+def redo(vid):
+    """`run_all.py --redo <id>`, by a person: a finished video is to be done again from the sound file that is
+    there now. Its files go to out/replaced/ (nothing is deleted) and the next batch makes them anew. The
+    manifest goes first, so the export waits and keeps what it published; the words go last, after everything
+    made from them. So cut off anywhere, old guests never stand next to new words, and it is just run again.
+    The metadata stays (without it the export takes the video as removed), with the length read again."""
+    clip = next((c for c in assembly.clips(ASM_ROOTS, None, ASM_CAPTIONS) if c["id"] == vid), None) if ASM_ROOTS else None
+    if SEND_TO:
+        why = "this is a helper; run it on the main machine"
+    elif not os.path.exists(out(vid, ".asr.json")):
+        why = "it has no words here; the next batch does it anyway"
+    elif not clip and not any(vid in done_ids(y) and audio_file(y, vid) and info_json(y, vid) for y in year_dirs()):
+        why = "the batch could not do it again: no sound file with its .info.json, or no Assembly clip that is still to be transcribed"
+    else:
+        why = None
+    if why:
+        log(f"redo {vid}: not started: {why}")
+        return 1
+    if clip:
+        ASM[vid] = clip
+    aside = f"{H}/out/replaced/{vid}-{time.strftime('%Y%m%d-%H%M%S')}"
+    os.makedirs(aside, exist_ok=True)
+    stays = [out(vid, e) for e in (".asr.json", ".meta.json", ".date-review.json")]
+    first = [out(vid, e) for e in (".manifest.json", ".manifest.json.tmp", ".failed", ".failed.tmp", ".toobig")]
+    for f in [f for f in first if os.path.exists(f)] + [f for f in bundle_files(vid) if f not in stays]:
+        os.replace(f, os.path.join(aside, os.path.basename(f)))
+    old, new = read_json(out(vid, ".meta.json")), fresh_meta(vid)
+    if old and new:
+        write_json_atomic(out(vid, ".meta.json"), merge_meta({k: v for k, v in old.items() if k != "hours"}, new))
+    os.replace(out(vid, ".asr.json"), os.path.join(aside, f"{vid}.asr.json"))
+    log(f"redo {vid}: its files are in {aside}; the next batch does it again")
+    return 0
+
+
 # --- the run --------------------------------------------------------------------------------------
-def main():
+def main(again=None):
+    """The batch, or with an id: redo() that video. Never both at once (run_all.lock)."""
     # the pipeline folder: unset, missing or unmarked -> say which setting, make nothing. (The audio
     # folder is checked in _main, which records it in unresolved.json for the morning status.)
     why = folders.problem(["SENATE_DIARIZE_HOME"], env=ENV)
@@ -972,7 +995,7 @@ def main():
             log("another batch is already running on this machine (run_all.lock); exiting")
             return BUSY
         try:
-            return _main()
+            return redo(again) if again else _main()
         finally:
             fcntl.flock(lockf, fcntl.LOCK_UN)
 
@@ -1051,4 +1074,6 @@ def _main():
 if __name__ == "__main__":
     folders.require(["SENATE_DIARIZE_HOME"])   # exit 2 before anything is made; main() reports the audio folder
     configure()
-    sys.exit(main())
+    if sys.argv[1:2] == ["--redo"] and len(sys.argv) != 3 or sys.argv[1:2] not in ([], ["--redo"]):
+        sys.exit("usage: run_all.py [--redo <id>]")
+    sys.exit(main(*sys.argv[2:]))

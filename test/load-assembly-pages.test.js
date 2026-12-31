@@ -94,3 +94,15 @@ test("another bill's page is never stored under this bill", { skip }, () => {
   assert.deepEqual([done(r).written, done(r).failed], [1, 1]);
   assert.deepEqual(c.all("SELECT print_no FROM assembly_bill_reads"), [{ print_no: "S6953" }]);
 });
+
+test("loading saved pages never counts as asking the site today (#203)", { skip }, () => {
+  const c = setup(["S6953"]);
+  c.put("2025-S06953", page("bill_S06953.html"), { readAt: "2026-12-10T05:00:00.000Z" });
+  assert.equal(c.run().status, 0);
+  c.put("2025-S06953", page("bill_S06953.html"), { readAt: "2026-12-12T05:00:00.000Z" });
+  assert.equal(c.run().status, 0);
+  assert.deepEqual(c.all("SELECT read_at, tried_at FROM assembly_bill_reads"), [{ read_at: "2026-12-12T05:00:00.000Z", tried_at: null }]);
+  c.put("2025-S06953", "<html>not a bill page</html>", { readAt: "2026-12-14T05:00:00.000Z" });
+  c.run();
+  assert.deepEqual(c.all("SELECT read_at, tried_at FROM assembly_bill_reads"), [{ read_at: "2026-12-12T05:00:00.000Z", tried_at: "2026-12-14T05:00:00.000Z" }], "a saved page that does not parse: when it was read, not now");
+});

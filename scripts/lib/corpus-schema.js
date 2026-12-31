@@ -31,7 +31,7 @@
 //           index assembly_caption_fts, and sync_state.assembly_captions_imported_at, _generation,
 //           _created_at, _sha256 and _count.
 //
-//   6       assembly_bill_reads.tried_at (#203): when a bill's page was last asked for, read or not.
+//   6       assembly_bill_reads.tried_at (#203): when a bill's page was last asked for and gave nothing usable.
 //           Null in a copy from before; no table or row is added.
 //
 // Bump it when a table or column the server or a script relies on is added, and say here what

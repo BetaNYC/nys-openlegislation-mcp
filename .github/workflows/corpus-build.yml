@@ -297,6 +297,11 @@ jobs:
           node scripts/load-assembly-pages.js "--db=$NYS_CORPUS_DB" "--dir=$D/pages"
           echo "Loaded Assembly bill pages from $PAGES_TAG" >> "$GITHUB_STEP_SUMMARY"
 
+      # In every mode: a flag left by an earlier build, on a machine that keeps its files, stops nothing here.
+      - name: No Assembly refusal yet
+        run: |
+          rm -f "$RUNNER_TEMP/assembly-stopped"
+
       # Assembly votes and sponsor memos from nyassembly.gov (#95, #96), which the Senate's API
       # does not carry: the bill pages of bills the sync just stored with action in the Assembly,
       # then, with the time left, the next part of the current session's passed bills (resumable;
@@ -320,7 +325,6 @@ jobs:
           NYS_ASSEMBLY_LOCK_DIR: ${{ runner.temp }}/assembly-lock
         run: |
           set -euo pipefail
-          rm -f "$RUNNER_TEMP/assembly-stopped" # an earlier build's, on a machine that keeps its files
           step() {
             set +e
             node scripts/fetch-assembly-bills.js "$@"

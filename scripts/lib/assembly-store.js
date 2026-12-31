@@ -11,8 +11,8 @@
 //                         a hash of the parsed page, and which sections the page held. A bill
 //                         with a row here and no votes is a bill nyassembly.gov showed no
 //                         Assembly votes for, which is not the same as a bill never read.
-//                         tried_at: when a page read before was last asked for again, whether or
-//                         not that worked (read_at is a read that worked).
+//                         tried_at: when a page read before was last asked for again and gave
+//                         nothing usable (read_at is a read that worked).
 //   assembly_votes        one row per vote: kind 'floor' or 'committee', seq (its order on the
 //                         page), committee and chair (committee votes), vote_date (ISO), yeas and
 //                         nays as the caption prints them (AYE/NAY for a committee, YEA/NAY on the
@@ -98,9 +98,10 @@ export function ensureAssemblyTables(db) {
   ensureColumn(db, "assembly_bill_reads", "tried_at", "TEXT"); // a copy from before schema 6
 }
 
-/** Note that a bill's page is about to be asked for, before the answer: a failure counts too. */
+/** Note when a bill's page was asked for and gave nothing usable (a page that worked has its read_at).
+ * Never for a refusal, which changes nothing. An older time never replaces a newer one. */
 export function markPageTried(db, session, printNo, at) {
-  db.prepare("UPDATE assembly_bill_reads SET tried_at = ? WHERE session_year = ? AND print_no = ?").run(at, session, printNo);
+  db.prepare("UPDATE assembly_bill_reads SET tried_at = max(coalesce(tried_at, ''), ?) WHERE session_year = ? AND print_no = ?").run(at, sessionOf(session), basePrint(printNo));
 }
 
 /** The odd year a session starts (API Conventions, "Session years"). */

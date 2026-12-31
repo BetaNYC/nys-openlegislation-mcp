@@ -64,7 +64,6 @@ export async function readBillPages(o) {
     }
     const url = billPageUrl(printNo, session, sectionsFor(bill, printNo));
     let res;
-    markPageTried(o.db, session, printNo, new Date(now()).toISOString());
     try {
       res = await o.fetcher.get(url);
       out.read++;
@@ -77,6 +76,7 @@ export async function readBillPages(o) {
       }
       if (e instanceof AssemblyFetchError) {
         out.failed++;
+        markPageTried(o.db, session, printNo, new Date(now()).toISOString());
         log("fetch-failed", { bill: `${printNo}-${session}`, url, status: e.status, kind: e.kind });
         continue;
       }
@@ -90,6 +90,7 @@ export async function readBillPages(o) {
     } catch (e) {
       if (!(e instanceof ContractError)) throw e;
       out.failed++;
+      markPageTried(o.db, session, printNo, res.fetchedAt); // a page from disk: when it was read, not now
       let saved = null;
       if (o.failedDir && res.body) {
         mkdirSync(o.failedDir, { recursive: true });

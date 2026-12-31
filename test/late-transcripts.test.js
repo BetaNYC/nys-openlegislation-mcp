@@ -20,7 +20,7 @@ const skip = Database ? false : "better-sqlite3 unavailable";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const page = (f) => readFileSync(join(ROOT, "test", "fixtures", "nyassembly", f), "latin1");
-const { ensureAssemblyTables, selectLateTranscriptBills } = await import("../scripts/lib/assembly-store.js");
+const { ensureAssemblyTables, markPageTried, selectLateTranscriptBills } = await import("../scripts/lib/assembly-store.js");
 const { readBillPages } = await import("../scripts/lib/assembly-bills.js");
 const { createAssemblyFetcher } = await import("../scripts/assembly/fetch.js");
 const { parseFloorTranscript } = await import("../scripts/assembly/parse/index.js");
@@ -154,6 +154,8 @@ test("a stop by the site ends the look back at once", { skip }, async () => {
   const r = await readBillPages({ db, fetcher: s.fetcher, bills: selectLateTranscriptBills(db, { now: new Date("2026-06-14T08:41:00Z") }) });
   assert.equal(r.stopped.status, 403);
   assert.equal(s.calls.length, 1);
+  assert.deepEqual(db.prepare("SELECT tried_at FROM assembly_bill_reads").all(), [{ tried_at: null }, { tried_at: null }], "a refusal changes nothing");
+  assert.deepEqual(picked(db, "2026-06-15T11:17:00Z"), ["A1", "A2"], "so the next build is the retry");
   db.close();
 });
 
@@ -298,5 +300,14 @@ test("the audit says what the selector would do: a broken record is not findable
   const a = auditLateTranscripts(db, { now: new Date("2027-02-20T12:00:00Z") });
   assert.deepEqual(a.sessions[0].missing.map((m) => /cannot/.test(m.note)), [true, false, false]);
   assert.deepEqual([a.canFind, a.cannotFind, a.lookBack], [2, 1, { days: 375, pages: 1 }]);
+  db.close();
+});
+
+test("the last-tried time finds its row however the bill is written", { skip }, () => {
+  const db = corpus("norm.db", [["A1", "2026-06-01", "2026-06-02T08:00:00.000Z"]]);
+  markPageTried(db, 2026, "a00001b", "2026-06-14T08:41:00.000Z");
+  assert.equal(db.prepare("SELECT tried_at FROM assembly_bill_reads").get().tried_at, "2026-06-14T08:41:00.000Z");
+  markPageTried(db, 2025, "A1", "2026-06-10T08:41:00.000Z");
+  assert.equal(db.prepare("SELECT tried_at FROM assembly_bill_reads").get().tried_at, "2026-06-14T08:41:00.000Z", "an older page never moves it back");
   db.close();
 });

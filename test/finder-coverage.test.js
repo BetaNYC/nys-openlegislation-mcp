@@ -380,3 +380,61 @@ test("bill video: local floor and hearing evidence each carry their own copy's d
     d2.close();
   }
 });
+
+test("remarks with until: a page of matches after the cutoff does not hide an eligible one on the next page", { skip }, async () => {
+  const pages = [];
+  serve((u) => {
+    if (u.pathname === "/api/3/transcripts/2028/search") {
+      const off = u.searchParams.get("offset") ?? "1";
+      pages.push(off);
+      return off === "1"
+        ? searchBody([["2028-03-10T11:00", "SENATOR KRUEGER"], ["2028-03-11T11:00", "SENATOR KRUEGER"]], 3)
+        : searchBody([["2028-01-12T11:00", "SENATOR KRUEGER"]], 3);
+    }
+    if (decodeURIComponent(u.pathname).startsWith("/api/3/transcripts/2028-01-12T11:00")) return transcriptBody("2028-01-12T11:00", "1  SENATOR KRUEGER:  On the budget, in January.");
+    if (decodeURIComponent(u.pathname).startsWith("/api/3/transcripts/2027-02-01T11:00")) return transcriptBody("2027-02-01T11:00", "");
+    if (/\/search$/.test(u.pathname)) return "transcripts-2026-search-empty";
+    return failed();
+  });
+  const found = await findRemarks(KEY, { chamber: "senate", shortName: "KRUEGER", session: 2027, kinds: ["floor"], until: "2028-02-28" });
+  assert.ok(pages.length >= 2, `pages: ${pages.join(",")}`);
+  assert.ok(found.remarks.some((r) => r.date === "2028-01-12T11:00"));
+});
+
+test("remarks: a transcript answer with no text is unread, not a transcript without the member's turns", { skip }, async () => {
+  serve((u) => {
+    if (u.pathname === "/api/3/transcripts/2028/search") return searchBody([["2028-01-20T11:00", "SENATOR KRUEGER"]], 1);
+    if (decodeURIComponent(u.pathname).startsWith("/api/3/transcripts/2028-01-20T11:00")) return transcriptBody("2028-01-20T11:00", null);
+    if (/\/search$/.test(u.pathname)) return "transcripts-2026-search-empty";
+    return failed();
+  });
+  const found = await findRemarks(KEY, { chamber: "senate", shortName: "KRUEGER", session: 2027, kinds: ["floor"] });
+  assert.match(found.notes.join(" "), /2028-01-20T11:00 \(no text in the answer\)/);
+  assert.match(found.answered_from.senate_floor, /\(partial\)$/);
+});
+
+test("bill video floor rows: the Senate's year list fills every asked day, not only the missing one", { skip }, async () => {
+  const { findBillVideoFloorRows } = await import("../dist/videoFinder.js");
+  serve((u) => {
+    if (u.pathname !== "/api/3/transcripts/2027") return null;
+    const body = structuredClone(fixture("transcripts-2025-list").body);
+    body.result.items = [{ dateTime: "2027-01-06T12:00", sessionType: "Regular Session" }, { dateTime: "2027-01-05T18:00", sessionType: "Extraordinary Session" }];
+    body.total = 2;
+    return ok(body);
+  });
+  const r = await findBillVideoFloorRows(KEY, ["2027-01-05", "2027-01-06"]);
+  assert.deepEqual(r.rows.map((x) => x.dateTime).sort(), ["2027-01-05T15:00", "2027-01-05T18:00", "2027-01-06T12:00"]);
+});
+
+test("discussion: a search that answers its first page and fails its second keeps both sources named", { skip }, async () => {
+  const f = fixture("hearings-2025-search-s8583");
+  const page1 = structuredClone(f.body);
+  page1.result.items = [{ ...page1.result.items[0], result: { ...page1.result.items[0].result, filename: "h-2027-a.txt", date: "2027-01-20" }, highlights: { text: ["Senate Bill <em>1</em>"] } }];
+  page1.total = 5;
+  serve((u) => {
+    if (u.pathname === "/api/3/hearings/2027/search") return (u.searchParams.get("offset") ?? "1") === "1" ? ok(page1) : failed();
+    return emptySearch(u);
+  });
+  const found = await findSenate(KEY, "S1", 2027);
+  assert.equal(found.hearings.coverage[2027], "local copy and Open Legislation API search (partial)");
+});

@@ -520,3 +520,44 @@ test("find_bill_video: a bill with more events than one answer holds is paged by
   assert.deepEqual(past.events, []);
   assert.match(past.notes[0], /No events at offset 500: there are 60 in all/);
 });
+
+// ── Review round 3 ────────────────────────────────────────────────────────────
+
+test("H6: a hyphenated amendment letter does not hide another session's year", async () => {
+  assert.deepEqual(passagesIn("We take up Senate Print 1-A of 2025 today.", "S", "1", { session: 2027 }), []);
+  assert.equal(passagesIn("We take up Senate Print 1-A today.", "S", "1", { session: 2027 }).length, 1);
+  const { blocksFor } = await import("../dist/floorBlocks.js");
+  const t = (item) => ` 1                 THE SECRETARY:   Calendar Number 12, ${item}, by Senator Krueger.\n 2                 ACTING PRESIDENT MAYER:   Read the last section.`;
+  assert.equal(blocksFor(t("Senate Print 1-A of 2025"), ["S1"], 2027).length, 0);
+  assert.equal(blocksFor(t("Senate Print 1-A"), ["S1"], 2027)[0].print_no, "S1A");
+});
+
+test("floor moments: a chamberless item never borrows the next item's sponsor", async () => {
+  const { blocksFor } = await import("../dist/floorBlocks.js");
+  const t = " 1                 THE SECRETARY:   Calendar Number 12, Bill Number 1, an act; Calendar Number 13, Senate Print 5, by Senator Krueger.\n 2                 ACTING PRESIDENT MAYER:   Read the last section.";
+  assert.deepEqual(blocksFor(t, ["S1"], 2027), []);
+  assert.equal(blocksFor(t, ["S5"], 2027).length, 1);
+});
+
+
+
+test("H6: a year dates the bill it is said with, not a later bill in the sentence", async () => {
+  assert.equal(passagesIn("In 2025, we passed S2, and today we are debating S1.", "S", "1", { session: 2027 }).length, 1);
+  assert.deepEqual(passagesIn("In 2025, we passed S2, and today we are debating S1.", "S", "2", { session: 2027 }), []);
+  const { blocksFor } = await import("../dist/floorBlocks.js");
+  const t = " 1                 THE SECRETARY:   Calendar Number 12, Senate Print 1, which we passed in June 2025, by Senator Krueger.\n 2                 ACTING PRESIDENT MAYER:   Read the last section.";
+  assert.deepEqual(blocksFor(t, ["S1"], 2027), []);
+});
+
+test("M4: a sitting whose transcript reads the bill (floor moments) is not called 'not known to name the bill'", { skip }, async () => {
+  const db = new Database(CORPUS);
+  const ins = db.prepare("INSERT INTO floor_transcripts VALUES (?, 2027, 1, ?)");
+  ins.run("2027-05-03T10:00", JSON.stringify({ dateTime: "2027-05-03T10:00", sessionType: "Regular Session", text: "THE SECRETARY: Calendar Number 50, Senate Print 1, by Senator Krueger." }));
+  ins.run("2027-05-03T18:00", JSON.stringify({ dateTime: "2027-05-03T18:00", sessionType: "Extraordinary Session", text: " 1                 THE SECRETARY:   Calendar Number 51, Print 1, by Senator Krueger.\n 2                 ACTING PRESIDENT MAYER:   Read the last section." }));
+  db.close();
+  noNetwork();
+  const p = payload(await callTool(null, "find_bill_video", { print_no: "S1", session_year: 2027 }));
+  const evening = p.events.find((e) => e.sitting?.date_time === "2027-05-03T18:00");
+  assert.ok(evening?.moments?.length, JSON.stringify(evening));
+  assert.doesNotMatch(evening.what_happened.join(" "), /not known to name the bill/);
+});

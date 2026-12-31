@@ -581,7 +581,12 @@ export async function findBillVideo(apiKey: ApiKey, printNoIn: string, sessionIn
         if (!text || !numbers.some((n) => text!.includes(n))) continue;
         for (const m of blocksFor(text, prints, session)) moments.push(dts.length > 1 ? { ...m, transcript: dt } : m);
       }
-      if (moments.length) e.moments = moments;
+      if (moments.length) {
+        e.moments = moments;
+        // This sitting's transcript does read the bill, so it is no longer "not known to name" it.
+        const i = e.what_happened.findIndex((w) => w.startsWith(ANOTHER_SITTING));
+        if (i >= 0) e.what_happened[i] = "Read on the floor in this sitting (see moments)";
+      }
     }
     if (unread.length) {
       // Days that were only on the calendar are named in calendar_only, not again here.
@@ -680,7 +685,8 @@ export async function findBillVideoFloorRows(apiKey: ApiKey, days: string[]): Pr
         live = true;
         for (const t of (list.items ?? []) as Obj[]) {
           const dt = String(t.dateTime);
-          if (lacking.includes(dt.slice(0, 10)) && !rows.some((r) => r.dateTime === dt)) rows.push({ dateTime: dt, sessionType: t.sessionType ?? null });
+          // Every asked day, not only the ones the copy lacks: a day it lists may have a second sitting.
+          if (want.includes(dt.slice(0, 10)) && !rows.some((r) => r.dateTime === dt)) rows.push({ dateTime: dt, sessionType: t.sessionType ?? null });
         }
       } catch (err) {
         notes.push(`Senate floor: the Senate's transcript list for ${y} did not answer (${failure(err)}), so floor transcripts for ${lacking.filter((d) => d.startsWith(String(y))).join(", ")} are not known.`);

@@ -29,6 +29,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Finder fixes from the last review round that never reached this version.**
+  - `find_bill_video`: a second sitting the Senate lists for a day is found even when the local copy has the day's
+    first one, and a sitting whose transcript reads the bill no longer says it is "not known to name the bill".
+  - Floor moments: "Senate Print 1-A of 2025" and "Senate Print 1, which we passed in June 2025" are the 2025 bill, not
+    this session's; a number read with no house named never takes the house of the next bill's sponsor.
+  - `search_remarks`: with `until`, a page of later matches no longer hides an earlier one; a transcript that comes back
+    with no text is named as not read; matches left unread after three pages are said.
+  - A search that answers one page and then fails names both of its sources, marked partial.
+  - A transcript link of an unknown kind on an Assembly bill page is set aside for a person to see, not dropped.
 - **Long videos cut into 30-minute pieces join up correctly.** Where two pieces heard the same words
   differently, the join could mix the two ("I cannot vote" could lose its "cannot"), swap words, or keep
   made-up text over clear speech. It now keeps one piece's reading whole, the clearer one, in spoken order. A

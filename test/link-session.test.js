@@ -100,3 +100,33 @@ test("link_session: a file name with extra text (1-6-27.html.bak) is unreadable,
   assert.equal(r.quarantined, 1);
   assert.deepEqual(links(db).map((l) => l.file_name), ["1-6-27"]);
 });
+
+// ── Review round 3 ────────────────────────────────────────────────────────────
+
+test("link_session: a page whose transcript links are not .html/.pdf files does not wipe good links", { skip }, async () => {
+  const { readFileSync } = await import("node:fs");
+  const { parseBillPage } = await import("../scripts/assembly/parse/index.js");
+  const db = new Database(":memory:");
+  const page = readFileSync(new URL("./fixtures/nyassembly/bill_A11560_vt.html", import.meta.url), "latin1");
+  const good = parseBillPage(page).transcripts;
+  storeAssemblyTranscriptLinks(db, "A11560", 2025, good, READ);
+  const before = links(db).length;
+  assert.ok(before > 0);
+  const odd = parseBillPage(page.replace(/(\/transcripts\/2025\/[\d-]+)\.(?:html|pdf)/g, "$1.txt")).transcripts;
+  const r = storeAssemblyTranscriptLinks(db, "A11560", 2025, odd, READ);
+  assert.ok(r.quarantined > 0);
+  assert.equal(links(db).length, before);
+});
+
+test("link_session: a page whose rows hold no recognizable transcript link keeps the bill's links", { skip }, async () => {
+  const { readFileSync } = await import("node:fs");
+  const { parseBillPage } = await import("../scripts/assembly/parse/index.js");
+  const db = new Database(":memory:");
+  const page = readFileSync(new URL("./fixtures/nyassembly/bill_A11560_vt.html", import.meta.url), "latin1");
+  storeAssemblyTranscriptLinks(db, "A11560", 2025, parseBillPage(page).transcripts, READ);
+  const before = links(db).length;
+  const moved = parseBillPage(page.replace(/\/transcripts\//g, "/transcript/")).transcripts;
+  assert.ok(moved.length > 0);
+  storeAssemblyTranscriptLinks(db, "A11560", 2025, moved, READ);
+  assert.equal(links(db).length, before);
+});

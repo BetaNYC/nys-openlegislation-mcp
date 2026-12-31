@@ -18,7 +18,7 @@ import { search } from "./search.js";
 import { getFloorTranscript, getHearingTranscript } from "./transcripts.js";
 import { localTranscriptTexts, localAssemblyTranscriptTexts, sessionOf } from "./db.js";
 import { plainPassage } from "./billDiscussion.js";
-import { planYears, yearSource, overallSource, failure, copyDate } from "./coverage.js";
+import { planYears, yearSource, partlyAnswered, overallSource, failure, copyDate } from "./coverage.js";
 
 const LIVE_SOURCE = "Open Legislation API (search, then the newest matching transcripts read whole)";
 
@@ -170,6 +170,8 @@ export type RemarksFound = {
   more: boolean;
 };
 
+const NO_TEXT = new Error("no text in the answer");
+
 /**
  * Find a member's remarks for a session: Senate floor and hearings (local text, else the live
  * search plus at most LIVE_TRANSCRIPTS whole transcripts, newest first) and, for an Assembly
@@ -212,6 +214,8 @@ export async function findRemarks(apiKey: ApiKey, o: {
 
     const failed = new Map<number, string>();
     const readFailed = new Set<number>();
+    const answered = new Set<number>(); // years whose live search gave at least one page
+    const leftUnread: number[] = [];
     const liveYears = plan.filter((p) => p.live).map((p) => p.year);
     if (liveYears.length) {
       out.live = true;
@@ -222,21 +226,24 @@ export async function findRemarks(apiKey: ApiKey, o: {
       const cands: Obj[] = [];
       for (const year of [...liveYears].reverse()) {
         try {
-          // Past pages filled with transcripts the copy already holds (at most three pages).
+          // Past pages filled with transcripts the copy already holds, or dated after `until` (at most three pages).
           let offset = 0;
           for (let pageNo = 0; pageNo < 3; pageNo++) {
             const res = await search(apiKey, term, kind === "floor" ? "transcripts" : "hearings", year, 25, offset);
             const items = (res.items ?? []) as Array<{ result?: Obj }>;
+            answered.add(year);
             let dropped = 0;
             for (const it of items) {
               if (!it.result) continue;
               if (seen.has(String(kind === "floor" ? it.result.dateTime : it.result.filename ?? it.result.id))) { dropped++; continue; }
+              if (!before(String((kind === "floor" ? it.result.dateTime : it.result.date) ?? "") || null)) dropped++;
               cands.push(it.result);
             }
             offset += items.length;
             const more = typeof res.total === "number" && res.total > offset;
             if (more) out.more = true;
             if (!dropped || !more || !items.length) break;
+            if (pageNo === 2) leftUnread.push(year);
           }
         } catch (err) {
           failed.set(year, failure(err));
@@ -253,8 +260,10 @@ export async function findRemarks(apiKey: ApiKey, o: {
         let full: Obj;
         try {
           full = (kind === "floor" ? await getFloorTranscript(apiKey, String(c.r.dateTime)) : await getHearingTranscript(apiKey, String(c.r.id ?? c.r.filename))) as unknown as Obj;
+          // An answer with no text is a transcript not read, never one without the member's turns.
+          if (typeof full?.text !== "string" || !full.text.trim()) throw NO_TEXT;
         } catch (err) {
-          unread.push(`${c.date || String(c.r.filename ?? c.r.id ?? "")} (${failure(err)})`);
+          unread.push(`${c.date || String(c.r.filename ?? c.r.id ?? "")} (${err === NO_TEXT ? NO_TEXT.message : failure(err)})`);
           const y = Number((c.date || "").slice(0, 4));
           readFailed.add(liveYears.includes(y) ? y : liveYears[liveYears.length - 1]);
           continue;
@@ -264,6 +273,7 @@ export async function findRemarks(apiKey: ApiKey, o: {
           : { kind: "senate_hearing", date: c.date || null, title: full.title ?? c.r.title, text: String(full.text ?? ""), record: { tool: { name: "get_hearing_transcript", arguments: { filename: String(c.r.filename ?? c.r.id) } } } };
         keep(remarksIn([src], matcher, terms));
       }
+      if (leftUnread.length) out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: more matches for ${leftUnread.join(" and ")} were left unread after three pages of the Senate's search.`);
       if (unread.length) out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: the Senate's API did not return ${unread.length} matching transcript(s): ${unread.join(", ")}; they were not read.`);
       if (dated.length && out.remarks.length === had && unread.length < Math.min(dated.length, LIVE_TRANSCRIPTS)) {
         out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: ${terms.length ? "the transcripts read mention this member and the topic, but none has a turn by the member holding every topic word" : "the transcripts read mention this member, but none has a turn labeled as theirs"}.`);
@@ -276,7 +286,7 @@ export async function findRemarks(apiKey: ApiKey, o: {
     }
 
     const sources = plan.map((p) => {
-      const src = yearSource(p, failed.has(p.year));
+      const src = failed.has(p.year) && answered.has(p.year) ? partlyAnswered(p) : yearSource(p, failed.has(p.year));
       // A matching transcript that could not be read leaves its year partial.
       if (!readFailed.has(p.year)) return src;
       return src === "Open Legislation API search" ? "Open Legislation API search (partial)"

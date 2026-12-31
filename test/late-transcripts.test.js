@@ -293,7 +293,7 @@ test("the day asked for longest ago comes first, so slow failures never keep lat
 
 test("the audit says what the selector would do: a broken record is not findable, and an older day counts even at the same number of pages", { skip }, () => {
   // A1 was on the floor on the recent day only, A2 on both: a wider look asks one page as well, A2's.
-  const db = corpus("same.db", [["A2", "2026-02-10", "2026-12-02T08:00:00.000Z"], ["A1", "2026-12-01", "2026-12-01T08:00:00.000Z"], ["A2", "2026-12-01", "2026-12-02T08:00:00.000Z"], ["A3", "2026-01-07", "2026-01-08T08:00:00.000Z"]]);
+  const db = corpus("same.db", [["A2", "2026-02-10", "2026-12-01T08:00:00.000Z"], ["A1", "2026-12-01", "2026-12-02T08:00:00.000Z"], ["A2", "2026-12-01", "2026-12-01T08:00:00.000Z"], ["A3", "2026-01-07", "2026-01-08T08:00:00.000Z"]]);
   db.prepare("UPDATE bills SET raw_json = '{broken' WHERE print_no = 'A3'").run();
   db.exec("CREATE TABLE assembly_clips (source_id TEXT, event_date TEXT, session_year INTEGER, chamber TEXT, kind TEXT)");
   for (const [i, d] of ["2026-01-07", "2026-02-10", "2026-12-01"].entries()) db.prepare("INSERT INTO assembly_clips VALUES (?, ?, 2025, 'assembly', 'floor')").run(`granicus:${i}`, d);
@@ -309,5 +309,43 @@ test("the last-tried time finds its row however the bill is written", { skip }, 
   assert.equal(db.prepare("SELECT tried_at FROM assembly_bill_reads").get().tried_at, "2026-06-14T08:41:00.000Z");
   markPageTried(db, 2025, "A1", "2026-06-10T08:41:00.000Z");
   assert.equal(db.prepare("SELECT tried_at FROM assembly_bill_reads").get().tried_at, "2026-06-14T08:41:00.000Z", "an older page never moves it back");
+  db.close();
+});
+
+test("each day has its own longest-waiting bill, so a bill that always fails never holds back another day", { skip }, () => {
+  const db = corpus("own.db", [["B1", "2026-06-02", "2026-06-03T08:00:00.000Z"], ["B2", "2026-06-01", "2026-06-04T08:00:00.000Z"], ["B2", "2026-06-02", "2026-06-04T08:00:00.000Z"]]);
+  assert.deepEqual(selectLateTranscriptBills(db, { now: new Date("2026-06-15T08:41:00Z") }).map((b) => [b.printNo, b.days]), [["B2", ["2026-06-01"]], ["B1", ["2026-06-02"]]]);
+  db.prepare("DELETE FROM assembly_votes WHERE print_no = 'B1'").run();
+  assert.deepEqual(selectLateTranscriptBills(db, { now: new Date("2026-06-15T08:41:00Z") }).map((b) => [b.printNo, b.days]), [["B2", ["2026-06-01", "2026-06-02"]]], "one page for a bill, however many days it stands for");
+  db.close();
+});
+
+test("the audit gives no command that would change nothing, and a clock a little ahead hides no day", { skip }, () => {
+  const clips = (db, ...days) => {
+    db.exec("CREATE TABLE assembly_clips (source_id TEXT, event_date TEXT, session_year INTEGER, chamber TEXT, kind TEXT)");
+    days.forEach((d, i) => db.prepare("INSERT INTO assembly_clips VALUES (?, ?, 2025, 'assembly', 'floor')").run(`granicus:${i}`, d));
+  };
+  const audit = (db) => auditLateTranscripts(db, { now: new Date("2027-02-20T12:00:00Z") });
+  // Asked for this week, so the weekly look leaves it out: a 40-day look would ask no more.
+  const near = corpus("near.db", [["A1", "2027-01-11", "2027-01-12T08:00:00.000Z"], ["A2", "2027-01-12", "2027-02-19T08:00:00.000Z"]]);
+  clips(near, "2027-01-11", "2027-01-12");
+  assert.equal(audit(near).lookBack, null);
+  near.close();
+  // The older day was asked for yesterday by A2's page; A1, on both days, is due for the recent one.
+  const asked = corpus("asked.db", [["A1", "2026-02-10", "2027-01-12T08:00:00.000Z"], ["A1", "2027-01-11", "2027-01-12T08:00:00.000Z"], ["A2", "2026-02-10", "2027-02-19T08:00:00.000Z"]]);
+  clips(asked, "2026-02-10", "2027-01-11");
+  assert.deepEqual([audit(asked).lookBack, audit(asked).canFind], [null, 2]);
+  asked.prepare("UPDATE assembly_bill_reads SET tried_at = '2027-02-20T12:04:00.000Z'").run();
+  assert.deepEqual([audit(asked).canFind, audit(asked).cannotFind], [2, 0], "times 4 minutes ahead");
+  asked.close();
+});
+
+test("the last-tried time is kept as UTC, whatever form it comes in, and never cleared", { skip }, () => {
+  const db = corpus("utc.db", [["A1", "2026-06-01", "2026-06-02T08:00:00.000Z"]]);
+  const after = (at) => { markPageTried(db, 2025, "A1", at); return db.prepare("SELECT tried_at FROM assembly_bill_reads").get().tried_at; };
+  assert.equal(after(null), null);
+  assert.equal(after("2026-06-14T01:00:00.000Z"), "2026-06-14T01:00:00.000Z");
+  assert.equal(after("2026-06-13T23:00:00-04:00"), "2026-06-14T03:00:00.000Z", "two hours later, though its text sorts first");
+  for (const bad of [null, undefined, "", "not a time"]) assert.equal(after(bad), "2026-06-14T03:00:00.000Z", String(bad));
   db.close();
 });

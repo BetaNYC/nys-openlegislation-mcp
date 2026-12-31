@@ -99,9 +99,11 @@ export function ensureAssemblyTables(db) {
 }
 
 /** Note when a bill's page was asked for and gave nothing usable (a page that worked has its read_at).
- * Never for a refusal, which changes nothing. An older time never replaces a newer one. */
+ * Never for a refusal, which changes nothing. Kept as UTC; an older time never replaces a newer one. */
 export function markPageTried(db, session, printNo, at) {
-  db.prepare("UPDATE assembly_bill_reads SET tried_at = max(coalesce(tried_at, ''), ?) WHERE session_year = ? AND print_no = ?").run(at, sessionOf(session), basePrint(printNo));
+  const time = Date.parse(at);
+  if (Number.isNaN(time)) return;
+  db.prepare("UPDATE assembly_bill_reads SET tried_at = max(coalesce(tried_at, ''), ?) WHERE session_year = ? AND print_no = ?").run(new Date(time).toISOString(), sessionOf(session), basePrint(printNo));
 }
 
 /** The odd year a session starts (API Conventions, "Session years"). */
@@ -334,13 +336,15 @@ export function selectBills(db, { mode, since, session, now = new Date(), skipDa
 export const LATE_TRANSCRIPT_DAYS = 194;
 
 /**
- * The bills whose pages can show a late floor transcript's link (#203): one bill for each Assembly
- * floor vote day of the last `lookBackDays` that no transcript link is known for, in the shape
- * selectBills gives, and `days`, the missing days its page would show. The day asked for longest ago comes
- * first, so pages that fail slowly never keep the others from their turn. A day is left alone when a page of one of its bills was asked for in the last
- * week, read or not, so it is asked for once a week however often this runs. The bill asked for
- * longest ago stands for the day: a different one each week, also after a page that failed. The audit
- * passes `waitDays: 0` for every day that can be found at all. Only reads the corpus; its Assembly tables must exist.
+ * The bills whose pages can show a late floor transcript's link (#203): for each Assembly floor vote day
+ * of the last `lookBackDays` that no transcript link is known for, the bill of that day asked for longest
+ * ago, in the shape selectBills gives, with `days`, the days it stands for. The next week another bill of
+ * the day stands for it, also after a page that failed. A page can show other days too, which may then be
+ * covered twice; a day never waits for another day's bill.
+ * A day is left alone when a page of one of its bills was asked for in the last week, read or not, so it is
+ * picked once a week however often this runs. The day asked for longest ago comes first, so pages that
+ * fail slowly never keep the others from their turn. The audit passes `waitDays: 0`, for every day that
+ * can be found at all. Only reads the corpus; its Assembly tables must exist.
  */
 export function selectLateTranscriptBills(db, { now = new Date(), lookBackDays = LATE_TRANSCRIPT_DAYS, waitDays = 6.5 } = {}) {
   const tried = db.prepare("SELECT 1 FROM pragma_table_info('assembly_bill_reads') WHERE name = 'tried_at'").get() ? "max(r.read_at, coalesce(r.tried_at, ''))" : "r.read_at";
@@ -351,8 +355,8 @@ export function selectLateTranscriptBills(db, { now = new Date(), lookBackDays =
     ORDER BY MAX(${tried}) OVER (PARTITION BY v.vote_date), v.vote_date, asked_at, v.print_no
   `).all(new Date(Date.parse(nyDate(now)) - lookBackDays * DAY_MS).toISOString().slice(0, 10)); // whole days from the New York date
   const lately = now.getTime() - waitDays * DAY_MS; // a week, less half a day for a build that starts early
-  const done = new Set(rows.filter((r) => Date.parse(r.asked_at) > lately).map((r) => r.vote_date));
-  const out = [];
+  const done = new Set(rows.filter((r) => waitDays > 0 && Date.parse(r.asked_at) > lately).map((r) => r.vote_date));
+  const out = new Map();
   for (const row of rows) {
     if (done.has(row.vote_date)) continue;
     let bill = null;
@@ -362,10 +366,10 @@ export function selectLateTranscriptBills(db, { now = new Date(), lookBackDays =
       // a record that cannot be read: another bill of the day stands for it
     }
     if (!bill) continue;
-    // One page lists every day its bill was on the floor.
-    const days = rows.filter((r) => r.session_year === row.session_year && r.print_no === row.print_no).map((r) => r.vote_date);
-    for (const d of days) done.add(d);
-    out.push({ printNo: row.print_no, session: row.session_year, bill, apiHash: apiHash(bill), days });
+    done.add(row.vote_date);
+    const key = `${row.session_year} ${row.print_no}`;
+    if (!out.has(key)) out.set(key, { printNo: row.print_no, session: row.session_year, bill, apiHash: apiHash(bill), days: [] });
+    out.get(key).days.push(row.vote_date);
   }
-  return out;
+  return [...out.values()];
 }

@@ -73,7 +73,7 @@ export function auditLateTranscripts(db, { now = new Date() } = {}) {
   const back = oldest ? Math.ceil((Date.parse(nyDate(now)) - Date.parse(oldest)) / 86_400_000) : 0;
   const wide = pick(back);
   const weekly = daysOf(pick(LATE_TRANSCRIPT_DAYS));
-  const older = [...daysOf(wide)].some((d) => !weekly.has(d));
+  const older = back > LATE_TRANSCRIPT_DAYS && [...daysOf(wide)].some((d) => !weekly.has(d));
   return { sessions, hearings: new Set(recordings.filter((r) => r.kind === "hearing").map((r) => r.source_id)).size, canFind: noted(CAN_FIND).length, cannotFind: noted(CANNOT_FIND).length, lookBack: older ? { days: back, pages: wide.length } : null };
 }
 

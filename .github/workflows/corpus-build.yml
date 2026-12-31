@@ -28,7 +28,7 @@
 #                (fetch-data.js --types=members,committees --start-year=current), the State's
 #                district shapes (fetch-districts.js, #102; no API key), and the Assembly's
 #                committees, rosters, leadership and members (--part=weekly), and a look back for floor
-#                transcripts posted late (fetch-assembly-bills.js --late-transcripts, #203: about 8 pages
+#                transcripts posted late (fetch-assembly-bills.js --late-transcripts, #203: 8 to 9 pages
 #                a week over the year, 24 at the busiest, none when no day is missing one)
 #   monthly      weekly, plus every law again (fetch-data.js --types=laws), the backstop for the
 #                law changes the daily feed misses, and the Assembly's subcommittee rosters

@@ -18,7 +18,7 @@
  *                        link yet (#203): the Assembly posts a transcript a median 15 days late, and up to
  *                        173, after the bill's page was read. The page's links are stored as always, and
  *                        scripts/fetch-assembly-transcripts.js then reads the file (it also tries every
- *                        linked file it could not read again, each run). A day is asked for once a week,
+ *                        linked file it could not read again, each run). A day is picked once a week,
  *                        with another of its bills after a page that failed.
  * In the first two a bill read within --skip-days whose API record has not changed since is skipped.
  *

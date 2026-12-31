@@ -75,6 +75,8 @@ test("about_data's full list covers everything an answer's line can say", () => 
   for (const k of Object.keys(DID)) {
     if (k === "filled") assert.match(detail("corpus"), /betanyc\.filled/);
     else if (k === "schedule") assert.match(detail("corpus"), /get_legislature_schedule lists the committee meetings/);
+    else if (k === "committee") assert.match(live, /picks out the bills now in one committee/);
+    else if (k === "votes") assert.match(live, /picks this member's votes out of each bill's roll calls/);
     else assert.match(live, full[k] ?? /never/, k);
   }
   assert.match(live, /without the wrapper the API puts around each answer/);

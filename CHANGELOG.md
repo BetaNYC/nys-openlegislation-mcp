@@ -28,6 +28,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`list_bills` lists the bills now in, or held in, a committee** (#131): give `committee` and `chamber`. It covers both
+  houses and every session in the local copy, latest move first, and says as of when. Each bill has its last action,
+  which says when the committee held or defeated it.
+- **`get_member_bills` gives a member's voting record** (#127): `role: "voter"`, or a `vote` (aye, nay, excused,
+  absent). Each bill lists every vote the member cast on it, in committee and on the floor. A senator's record is
+  complete as far as the Senate's API goes, and needs an API key. An Assemblymember's comes from BetaNYC's copy of
+  nyassembly.gov, and the answer says how many roll calls that copy has and which names could not be matched.
+  `get_member_profile` links it.
 - **`find_bill_video` opens Senate video at the second a bill comes up** (#181, #182, #184), even where the machine
   transcript misheard the bill's number: S8646A's debate of January 12, 2026 now has a link. Each floor moment has its own
   `video`, found by lining up the official transcript with BetaNYC's machine transcript of the same video. A

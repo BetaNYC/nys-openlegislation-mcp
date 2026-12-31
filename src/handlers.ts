@@ -149,8 +149,10 @@ import { assemblyVideosOn, captionMentions, captionsCountLine, captionsImportedA
 import { titleNames } from "./momentTimes.js";
 import { YOUTUBE_SOURCE_LINE } from "./senateVideo.js";
 import { findRemarks } from "./remarks.js";
+import { committeeBillsNote, liveCommitteeBills, localCommitteeBills, type House } from "./committeeBills.js";
+import { VOTER_MAX, VOTES, assemblyVotesOf, senateVotes, type Vote } from "./memberVotes.js";
 import { seatsIn, senateCommittees, billCounts, assemblyParts } from "./memberProfile.js";
-import { findMember, memberHead, liveMemberBills, memberBillRow, COSPONSOR_NEEDS_KEY, MULTISPONSOR_NOTE, type Role } from "./memberBills.js";
+import { findMember, memberHead, liveMemberBills, memberBillRow, COSPONSOR_NEEDS_KEY, MULTISPONSOR_NOTE, ROLES, type Role } from "./memberBills.js";
 
 /** A list's page. `lowered`: the caller asked for more than the tool's maximum, so `limit` is
  * the maximum. `cut`: the page held this many results, more than fit one answer (#76), so only
@@ -743,14 +745,22 @@ async function callToolUncapped(
       }
 
       case "list_bills": {
-        const { session_year, limit, offset } = parseArgs(name, {
+        const { session_year, committee, chamber, limit, offset } = parseArgs(name, {
           session_year: YEAR.optional(),
+          committee: ID("a committee name, such as Codes").optional(),
+          chamber: CHAMBER.optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
         const page = pageOf(limit, offset, 25, 500);
         const year = session_year ?? currentSessionYear();
         const hint = tryAnotherYear(year, session_year !== undefined, "session");
+        if (committee !== undefined || chamber !== undefined) {
+          if (committee === undefined || chamber === undefined) {
+            return toolError("list_bills: committee and chamber go together: the committee's name, such as Codes, and its house, senate or assembly. Both houses have a Codes committee.");
+          }
+          return committeeBills(apiKey, year, chamber, committee, page, session_year === undefined ? hint : null);
+        }
         const local = await localListBills(year, page.limit, page.offset);
         const localResp = await localResponse(billRows(local), "bills", page, localOrderLine("newest published first"), hint);
         if (localResp) return localResp;
@@ -933,15 +943,20 @@ async function callToolUncapped(
       }
 
       case "get_member_bills": {
-        const { member_id, chamber, session_year, role, include_resolutions, limit, offset } = parseArgs(name, {
+        const { member_id, chamber, session_year, role, vote, include_resolutions, limit, offset } = parseArgs(name, {
           member_id: WHOLE,
           chamber: CHAMBER,
           session_year: YEAR.optional(),
-          role: z.enum(["sponsor", "cosponsor", "multisponsor"]).optional(),
+          role: z.enum(ROLES).optional(),
+          vote: z.enum(VOTES).optional(),
           include_resolutions: z.boolean().optional(),
           limit: LIMIT,
           offset: OFFSET,
         }, args);
+        if (vote !== undefined && role !== undefined && role !== "voter") {
+          return toolError("get_member_bills: vote goes with role 'voter', the bills this member voted on. Leave vote out for bills the member sponsored.");
+        }
+        if (role === "voter" || vote !== undefined) return memberVotes(apiKey, member_id, chamber, session_year, vote, include_resolutions ?? false, pageOf(limit, offset, 10, VOTER_MAX));
         return memberBills(apiKey, member_id, chamber, session_year, (role ?? "sponsor") as Role, include_resolutions ?? false, pageOf(limit, offset, 25, 100));
       }
 
@@ -1504,6 +1519,58 @@ async function memberBills(apiKey: ApiKey, memberId: number, chamber: "senate" |
   return answer(payload, "live", page, undefined, hint, undefined, (n) => (n ? ["fields"] : []));
 }
 
+/** list_bills with a committee (#131): the bills now in it, from the local copy, else the live search. */
+async function committeeBills(apiKey: ApiKey, year: number, house: House, committee: string, page: Page, hint: string | null): Promise<CallToolResult> {
+  const local = await localCommitteeBills(year, house, committee, page.limit, page.offset);
+  if (local && "names" in local) {
+    return toolError(`list_bills: no ${house} committee named '${committee}' has bills in session ${sessionOf(year)}. The ${house}'s committees with bills: ${local.names.join("; ")}.`);
+  }
+  if (!local && !apiKey) return toolError(`list_bills: the local copy has no bills of session ${sessionOf(year)}, and there is no API key to ask the Senate's API.`);
+  const found = local ?? (await liveCommitteeBills(apiKey, year, house, committee, page.limit, page.offset));
+  const payload = {
+    committee: found.committee, chamber: house, session: sessionOf(year),
+    ...(found.held !== undefined ? { held_for_consideration: found.held, defeated_in_committee: found.defeated } : {}),
+    items: found.items, size: found.items.length, total: found.total,
+    betanyc: { note: committeeBillsNote(sessionOf(year) < currentSessionYear()) },
+  };
+  return answer(payload, local ? await corpusDateFor("bills") : "live", page, localOrderLine("latest move first"), hint, undefined, (n) => (n ? ["committee", "fields"] : ["committee"]));
+}
+
+/** get_member_bills with role "voter" (#127): how a member voted, a senator's from the live API and an
+ * Assemblymember's from BetaNYC's copy of nyassembly.gov. */
+async function memberVotes(apiKey: ApiKey, memberId: number, chamber: "senate" | "assembly", sessionYear: number | undefined, vote: Vote | undefined, resolutions: boolean, page: Page): Promise<CallToolResult> {
+  const year = sessionOf(sessionYear ?? currentSessionYear());
+  const m = await findMember(apiKey, year, chamber, memberId, "get_member_bills");
+  if (!m.ok) return toolError(m.message);
+  const member = memberHead(m.record, year);
+  const hint = sessionYear === undefined ? tryAnotherYear(year, false, "session") : null; // for a senator
+  const head = { member, session: year, role: "voter", ...(vote ? { vote } : {}) };
+  const EACH = "Each bill lists every vote this member cast on it, in committee and on the floor, so one bill can hold two different votes, and bills_by_vote counts it under both.";
+  if (chamber === "senate") {
+    if (!apiKey) return toolError("get_member_bills: a senator's votes come only from the Senate's live API, which needs an API key this server does not have. The local copy holds the votes of a few bills only, so a record made from it would be misleading.");
+    const r = await senateVotes(apiKey, year, memberId, vote, resolutions, page.limit, page.offset);
+    const notes = ["These are all the bills where a roll call in the Senate's record names this member.", EACH, "AYEWR is an aye without recommendation, given in committee.", ...(resolutions ? [] : ["Resolutions are left out; pass include_resolutions true to list them."]), ...r.notes];
+    return answer({ ...head, ...(r.bills_by_vote ? { bills_by_vote: r.bills_by_vote } : {}), items: r.items, size: r.items.length, total: r.total, betanyc: { note: notes.join(" ") } }, "live", page, undefined, hint, undefined, (n) => (n ? ["fields", "votes"] : []));
+  }
+  const r = await assemblyVotesOf(year, memberId, m.record.shortName ? String(memberHead(m.record, year).shortName ?? m.record.shortName) : null, vote, page.limit, page.offset);
+  if (!r) return toolError(`get_member_bills: this server's local copy has no Assembly votes for session ${year}. They are read from nyassembly.gov into the local copy, for the 2025 session on; the Senate's API has none.`);
+  const { floor, committee } = r.coverage;
+  const notes = [
+    `NOT COMPLETE: BetaNYC has the roll call of ${floor.with_votes} of the ${floor.bills} bills with an Assembly floor result this session, and of ${committee.with_votes} of the ${committee.bills} with an Assembly committee result.`,
+    ...(r.by_initial.length ? [`Votes nyassembly.gov prints as ${r.by_initial.join(" or ")} are counted as this member's: no one else in the Assembly has that surname and first initial.`] : []),
+    ...(r.not_matched.length ? [`not_matched: votes nyassembly.gov prints under a name BetaNYC could not match to one member${r.speaker ? " (it prints the Speaker's floor votes as Mr. Speaker)" : ""}. Some may be this member's. They are not counted here.`] : []),
+    EACH, "ER is a floor code nyassembly.gov does not explain, so it is not counted as an excused or absent vote.",
+  ];
+  const p = provenance({
+    ...ASSEMBLY_SITE_SOURCE, kind: "snapshot", asOf: r.read.to,
+    changedByBetanyc: { kind: "modified-by-betanyc", detail: "BetaNYC read each roll call on the bills' nyassembly.gov pages, matched the names to members, and picked out this member's votes" },
+  });
+  const bills = await corpusDateFor("bills");
+  const titles = `Titles and status: ${provenance({ sourceName: "Open Legislation API", publisher: "New York State Senate", sourceUrl: VERIFY_AT, kind: "snapshot", asOf: bills.asOf, changedByBetanyc: localChanges(null) }).text}`;
+  const payload = { ...head, coverage: r.coverage, ...(r.not_matched.length ? { not_matched: r.not_matched } : {}), ...(r.bills_by_vote ? { bills_by_vote: r.bills_by_vote } : {}), items: r.items, size: r.items.length, total: r.total, betanyc: { note: notes.join(" ") } };
+  return respond(payload, { local: true, footer: () => [p.text, titles, ASSEMBLY_SITE_CAVEAT] }, page, "Order: newest vote first, BetaNYC's order.", r.not_matched.length ? "This does not mean the member did not vote: see coverage and not_matched." : "This does not mean the member did not vote: see coverage.");
+}
+
 /** get_member_profile (#125): the member, seats, committees, bill counts and links, each part
  * with its source; a part with no data says why. */
 async function memberProfile(apiKey: ApiKey, memberId: number, chamber: "senate" | "assembly", sessionYear: number | undefined): Promise<CallToolResult> {
@@ -1539,6 +1606,7 @@ async function memberProfile(apiKey: ApiKey, memberId: number, chamber: "senate"
   let committees: unknown;
   let links: Record<string, unknown> = {
     bills: { tool: "get_member_bills", arguments: { member_id: memberId, chamber, session_year: year } },
+    votes: { tool: "get_member_bills", arguments: { member_id: memberId, chamber, session_year: year, role: "voter" } },
     member_record: { tool: "get_member", arguments: { member_id: memberId, chamber, session_year: year } },
   };
   let siteAsOf: string | null = null;

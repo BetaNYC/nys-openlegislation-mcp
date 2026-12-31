@@ -28,6 +28,8 @@ export const DID = {
   asked: "only the part asked for is shown",
   asOf: "member records are read as of the session asked",
   meetings: "one committee's meetings are picked out of the Senate's list, one row for each meeting",
+  committee: "BetaNYC picked out the bills now in one committee",
+  votes: "BetaNYC picked this member's votes out of each bill's roll calls",
   // Answers put together from several records.
   passages: "BetaNYC picked out the passages and cut them short",
   profile: "BetaNYC put this profile together from the member, committee and bill records",

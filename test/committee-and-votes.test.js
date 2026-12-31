@@ -1,0 +1,165 @@
+// The bills now in a committee (list_bills with committee, #131) and a member's voting record
+// (get_member_bills with role voter, #127). No network: a small local copy, and a pretend API.
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { mkdtempSync, rmSync } from "node:fs";
+const tmp = mkdtempSync(join(tmpdir(), "nys-committee-votes-"));
+process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
+process.env.NYS_CORPUS_DB = join(tmp, "corpus.db");
+
+import { test, beforeEach, afterEach, mock } from "node:test";
+import assert from "node:assert/strict";
+let Database = null;
+try { ({ default: Database } = await import("better-sqlite3")); } catch { Database = null; }
+const skip = Database ? false : "better-sqlite3 unavailable";
+
+const act = (date, chamber, text) => ({ date, chamber, text });
+const bill = (print, status, committee, actions, more = {}) => ({
+  basePrintNo: print, printNo: print, session: 2025, title: `Title of ${print}`, sponsor: { member: { shortName: "LIU" } }, billType: { chamber: print[0] === "A" ? "ASSEMBLY" : "SENATE" },
+  status: { statusType: status, statusDesc: { IN_SENATE_COMM: "In Senate Committee", IN_ASSEMBLY_COMM: "In Assembly Committee", SENATE_FLOOR: "Senate Floor Calendar" }[status] ?? "Passed Assembly", actionDate: actions.at(-1).date, committeeName: committee },
+  actions: { items: actions, size: actions.length }, ...more,
+});
+const BILLS = [
+  bill("S1", "IN_SENATE_COMM", "Codes", [act("2025-01-10", "SENATE", "REFERRED TO CODES")]),
+  // Amended in committee: still there.
+  bill("S2", "IN_SENATE_COMM", "Codes", [act("2025-01-10", "SENATE", "REFERRED TO CODES"), act("2025-03-01", "SENATE", "AMEND AND RECOMMIT TO CODES")]),
+  // Reported to the floor, then sent to Rules: only under Rules.
+  bill("S3", "IN_SENATE_COMM", "Rules", [act("2025-01-10", "SENATE", "REFERRED TO CODES"), act("2025-02-01", "SENATE", "1ST REPORT CAL.12"), act("2025-06-13", "SENATE", "COMMITTED TO RULES")]),
+  // On the floor calendar: in no committee.
+  bill("S4", "SENATE_FLOOR", null, [act("2025-01-10", "SENATE", "REFERRED TO CODES"), act("2025-02-01", "SENATE", "1ST REPORT CAL.13")]),
+  // The other house has a Codes committee too.
+  bill("A5", "IN_ASSEMBLY_COMM", "Codes", [act("2025-01-10", "ASSEMBLY", "REFERRED TO CODES"), act("2026-05-05", "ASSEMBLY", "HELD FOR CONSIDERATION IN CODES")]),
+  bill("S6", "IN_SENATE_COMM", "Codes", [act("2025-01-10", "SENATE", "REFERRED TO CODES"), act("2025-04-01", "SENATE", "DEFEATED IN CODES")], { substitutedBy: { basePrintNo: "A6", session: 2025 } }),
+  bill("A7", "IN_ASSEMBLY_COMM", "Rules 77a", [act("2025-06-01", "ASSEMBLY", "REPORTED REFERRED TO RULES")]),
+  bill("A8", "PASSED_ASSEMBLY", null, [act("2025-05-01", "ASSEMBLY", "REPORTED"), act("2025-05-20", "ASSEMBLY", "PASSED ASSEMBLY")]),
+  bill("A9", "PASSED_ASSEMBLY", null, [act("2025-05-01", "ASSEMBLY", "REPORTED"), act("2025-05-21", "ASSEMBLY", "PASSED ASSEMBLY")]),
+];
+if (Database) {
+  const db = new Database(process.env.NYS_CORPUS_DB);
+  db.exec(`
+    CREATE TABLE sync_state (key TEXT PRIMARY KEY, value TEXT);
+    INSERT INTO sync_state VALUES ('fresh_at_bills', '2026-12-30T19:31:17-05:00');
+    CREATE TABLE bills (session_year INTEGER, print_no TEXT, base_print_no TEXT, title TEXT, summary TEXT, sponsor_name TEXT, status_desc TEXT, committee TEXT, published_date TEXT, last_updated TEXT, active_version TEXT, raw_json TEXT, detail_level TEXT, PRIMARY KEY (session_year, print_no));
+    CREATE TABLE committees (session_year INTEGER, chamber TEXT, name TEXT, raw_json TEXT, PRIMARY KEY (session_year, chamber, name));
+    INSERT INTO committees VALUES (2025, 'SENATE', 'Women''s Issues', '{}');
+    CREATE TABLE members (member_id INTEGER, session_year INTEGER, chamber TEXT, short_name TEXT, district INTEGER, raw_json TEXT, full_name TEXT, detail_level TEXT, PRIMARY KEY (member_id, session_year, chamber));
+    CREATE TABLE assembly_votes (session_year INTEGER, print_no TEXT, kind TEXT, seq INTEGER, committee TEXT, chair TEXT, vote_date TEXT, yeas INTEGER, nays INTEGER, action TEXT, label TEXT, read_at TEXT, source_url TEXT, record_hash TEXT, PRIMARY KEY (session_year, print_no, kind, seq));
+    CREATE TABLE assembly_vote_members (session_year INTEGER, print_no TEXT, kind TEXT, seq INTEGER, position INTEGER, name TEXT, vote TEXT, remote INTEGER DEFAULT 0, member_id INTEGER, PRIMARY KEY (session_year, print_no, kind, seq, position));
+    CREATE TABLE assembly_leadership (key TEXT, version INTEGER, removed INTEGER DEFAULT 0, title TEXT, name TEXT);
+    INSERT INTO assembly_leadership VALUES ('majority|Speaker', 1, 0, 'Speaker', 'Carl E. Heastie');
+  `);
+  const ins = db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, status_desc, committee, raw_json, detail_level) VALUES (2025, ?, ?, ?, ?, ?, ?, 'summary')");
+  for (const b of BILLS) ins.run(b.printNo, b.basePrintNo, b.title, b.status.statusDesc, b.status.committeeName, JSON.stringify(b));
+  const mem = db.prepare("INSERT INTO members VALUES (?, 2025, ?, ?, 1, ?, ?, 'full')");
+  for (const [id, chamber, short, full] of [[1, "ASSEMBLY", "CARROLL R", "Robert Carroll"], [2, "ASSEMBLY", "CARROLL P", "Patrick Carroll"], [3, "ASSEMBLY", "HEASTIE", "Carl Heastie"], [9, "SENATE", "MYRIE", "Zellnor Myrie"]]) {
+    mem.run(id, chamber, short, JSON.stringify({ memberId: id, chamber, shortName: short, fullName: full, sessionYear: 2025, districtCode: 1 }), full);
+  }
+  const vote = db.prepare("INSERT INTO assembly_votes (session_year, print_no, kind, seq, committee, vote_date, read_at, source_url, record_hash) VALUES (2025, ?, ?, 0, ?, ?, '2026-12-24T08:00:00Z', 'u', 'h')");
+  const cast = db.prepare("INSERT INTO assembly_vote_members (session_year, print_no, kind, seq, position, name, vote, member_id) VALUES (2025, ?, ?, 0, ?, ?, ?, ?)");
+  vote.run("A8", "floor", null, "2025-05-20");
+  [["Carroll RC", "Yes", null], ["Carroll P", "No", 2], ["Mr. Speaker", "Yes", null]].forEach(([n, v, id], i) => cast.run("A8", "floor", i, n, v, id));
+  vote.run("A8", "committee", "CODES", "2025-05-01");
+  [["Carroll", "Aye", null], ["Heastie", "Excused", 3]].forEach(([n, v, id], i) => cast.run("A8", "committee", i, n, v, id));
+  vote.run("A5", "committee", "CODES", "2026-05-05");
+  [["Carroll P", "Aye", 2]].forEach(([n, v, id], i) => cast.run("A5", "committee", i, n, v, id));
+  db.close();
+}
+const { callTool } = await import("../dist/handlers.js");
+const { timing } = await import("../dist/http.js");
+const gap = timing.minGapMs;
+beforeEach(() => { timing.minGapMs = 0; mock.method(globalThis, "fetch", async (u) => { throw new Error(`no network in tests: ${u}`); }); });
+afterEach(() => { mock.restoreAll(); timing.minGapMs = gap; });
+const run = async (tool, args, key = null) => {
+  const r = await callTool(key, tool, { session_year: 2025, ...args });
+  assert.notEqual(r.isError, true, r.content[0].text);
+  return { p: JSON.parse(r.content[0].text), foot: r.content[1].text };
+};
+const refused = async (tool, args, key = null) => { const r = await callTool(key, tool, { session_year: 2025, ...args }); assert.equal(r.isError, true); return r.content[0].text; };
+
+test("list_bills with a committee: only bills whose latest place is that committee, in that house, latest move first", { skip }, async () => {
+  const { p, foot } = await run("list_bills", { committee: "codes", chamber: "senate" });
+  assert.deepEqual(p.items.map((b) => b.printNo), ["S6", "S2", "S1"]);
+  assert.deepEqual([p.committee, p.total, p.held_for_consideration, p.defeated_in_committee], ["Codes", 3, 0, 1]);
+  assert.deepEqual(p.items[0].last_action, { date: "2025-04-01", text: "DEFEATED IN CODES" });
+  assert.equal(p.items[0].substitutedBy, "A6");
+  assert.match(p.betanyc.note, /amended in committee stays.*sent back is under the committee it was sent back to.*substitutedBy/);
+  assert.match(foot, /As of 2026-12-30T19:31:17-05:00/);
+  assert.match(foot, /picked out the bills now in one committee/);
+  const asm = (await run("list_bills", { committee: "Codes", chamber: "assembly" })).p;
+  assert.deepEqual([asm.items.map((b) => b.printNo), asm.held_for_consideration], [["A5"], 1]);
+  assert.deepEqual((await run("list_bills", { committee: "Rules", chamber: "senate" })).p.items.map((b) => b.printNo), ["S3"]);
+  // "Rules 77a" is how some records name Rules.
+  assert.deepEqual((await run("list_bills", { committee: "Rules", chamber: "assembly" })).p.items.map((b) => b.printNo), ["A7"]);
+});
+
+test("list_bills with a committee: pages, an empty committee, a wrong name and a missing house", { skip }, async () => {
+  const { p, foot } = await run("list_bills", { committee: "Codes", chamber: "senate", limit: 1, offset: 1 });
+  assert.deepEqual(p.items.map((b) => b.printNo), ["S2"]);
+  assert.match(foot, /Showing results 2–2 of 3\. For the next 1, call again with offset 2\./);
+  assert.equal((await run("list_bills", { committee: "Women's Issues", chamber: "senate" })).p.total, 0);
+  assert.match(await refused("list_bills", { committee: "Cookies", chamber: "senate" }), /no senate committee named 'Cookies'.*Codes; Rules; Women's Issues/);
+  assert.match(await refused("list_bills", { committee: "Codes" }), /committee and chamber go together/);
+  assert.equal((await run("list_bills", {})).p.items.length, BILLS.length, "without them, every bill");
+});
+
+test("list_bills with a committee, a session the copy lacks: the live search, scoped by status and committee", { skip }, async () => {
+  let asked;
+  mock.method(globalThis, "fetch", async (u) => { asked = new URL(String(u)); return { ok: true, status: 200, headers: new Headers(), json: async () => ({ success: true, message: "", responseType: "bill-info list", total: 7, result: { items: [{ result: BILLS[0], rank: 1 }], size: 1 } }) }; });
+  const { p } = await run("list_bills", { committee: "Codes", chamber: "senate", session_year: 2023, limit: 1 }, "k");
+  assert.equal(asked.pathname, "/api/3/bills/2023/search");
+  assert.equal(asked.searchParams.get("term"), 'status.statusType:"IN_SENATE_COMM" AND status.committeeName:"Codes"');
+  assert.deepEqual([p.total, p.items[0].printNo], [7, "S1"]);
+  assert.match(p.betanyc.note, /That Legislature is over/);
+});
+
+test("an Assemblymember's votes: coverage and unmatched names are said, and an odd spelling is matched only when it can be no one else", { skip }, async () => {
+  const { p, foot } = await run("get_member_bills", { member_id: 1, chamber: "assembly", role: "voter" });
+  assert.deepEqual(p.coverage, { floor: { bills: 2, with_votes: 1 }, committee: { bills: 4, with_votes: 2 } });
+  assert.deepEqual(p.items.map((b) => [b.printNo, b.votes]), [["A8", [{ date: "2025-05-20", where: "floor", vote: "aye", code: "Yes" }]]]);
+  assert.deepEqual(p.not_matched, [{ name: "Carroll", votes: 1 }], "the plain surname could be either Carroll");
+  assert.match(p.betanyc.note, /^NOT COMPLETE: BetaNYC has the roll call of 1 of the 2 bills with an Assembly floor result/);
+  assert.match(p.betanyc.note, /prints as Carroll RC are counted as this member's/);
+  assert.match(foot, /Official record: nyassembly\.gov/);
+  const other = (await run("get_member_bills", { member_id: 2, chamber: "assembly", role: "voter" })).p;
+  assert.deepEqual(other.items.map((b) => b.printNo), ["A5", "A8"]);
+  assert.deepEqual(other.bills_by_vote, { aye: 1, nay: 1, excused: 0, absent: 0 });
+  assert.doesNotMatch(other.betanyc.note, /Carroll RC/);
+  assert.deepEqual((await run("get_member_bills", { member_id: 2, chamber: "assembly", vote: "nay" })).p.items.map((b) => b.printNo), ["A8"]);
+});
+
+test("the Speaker's floor votes, printed as Mr. Speaker, are named and not counted; no votes found is not \"did not vote\"", { skip }, async () => {
+  const { p } = await run("get_member_bills", { member_id: 3, chamber: "assembly", role: "voter" });
+  assert.deepEqual(p.not_matched, [{ name: "Mr. Speaker", votes: 1 }]);
+  assert.match(p.betanyc.note, /prints the Speaker's floor votes as Mr\. Speaker/);
+  assert.match((await run("get_member_bills", { member_id: 3, chamber: "assembly", vote: "nay" })).foot, /No results\. This does not mean the member did not vote: see coverage and not_matched/);
+});
+
+const roll = (voteType, voteDate, committee, votes) => ({ voteType, voteDate, ...(committee ? { committee: { name: committee } } : {}), memberVotes: { items: Object.fromEntries(Object.entries(votes).map(([c, ids]) => [c, { items: ids.map((memberId) => ({ memberId })), size: ids.length }])) } });
+test("a senator's votes: found by the live search, read from each bill, and a bill that cannot be read is named", { skip }, async () => {
+  const terms = [];
+  mock.method(globalThis, "fetch", async (u) => {
+    const url = new URL(String(u));
+    const ok = (body) => ({ ok: true, status: 200, headers: new Headers(), json: async () => ({ success: true, message: "", responseType: "x", ...body }) });
+    if (/search$/.test(url.pathname)) {
+      terms.push(url.searchParams.get("term"));
+      return ok({ total: url.searchParams.get("limit") === "1" ? 5 : 2, result: { items: [BILLS[0], BILLS[1]].map((result) => ({ result, rank: 1 })), size: 2 } });
+    }
+    if (/\/S1$/.test(url.pathname)) return ok({ result: { ...BILLS[0], votes: { items: [roll("FLOOR", "2025-05-01", null, { AYE: [8], NAY: [9] }), roll("COMMITTEE", "2025-02-01", "Codes", { AYEWR: [9], NAY: [8] })], size: 2 } } });
+    return { ok: false, status: 404, headers: new Headers(), text: async () => "{}", json: async () => ({}) };
+  });
+  const { p, foot } = await run("get_member_bills", { member_id: 9, chamber: "senate", role: "voter" }, "k");
+  assert.equal(terms[0], "(votes.items.memberVotes.items.\\*.items.memberId:9) AND billType.resolution:false");
+  assert.deepEqual(p.items[0].votes, [{ date: "2025-02-01", where: "committee", committee: "Codes", vote: "aye", code: "AYEWR" }, { date: "2025-05-01", where: "floor", vote: "nay", code: "NAY" }]);
+  assert.deepEqual(p.bills_by_vote, { aye: 5, nay: 5, excused: 5, absent: 5 });
+  assert.deepEqual(p.items[1].votes, []);
+  assert.match(p.betanyc.note, /The votes on S2 \(HTTP 404\) could not be read just now/);
+  assert.match(foot, /picked this member's votes out of each bill's roll calls/);
+  terms.length = 0;
+  await run("get_member_bills", { member_id: 9, chamber: "senate", vote: "aye" }, "k");
+  assert.deepEqual(terms, ["(votes.items.memberVotes.items.AYE.items.memberId:9 OR votes.items.memberVotes.items.AYEWR.items.memberId:9) AND billType.resolution:false"]);
+});
+
+test("a senator's votes without a key: refused, never a partial record; and vote goes only with voter", { skip }, async () => {
+  assert.match(await refused("get_member_bills", { member_id: 9, chamber: "senate", role: "voter" }), /needs an API key.*would be misleading/);
+  assert.match(await refused("get_member_bills", { member_id: 9, chamber: "senate", role: "sponsor", vote: "nay" }), /vote goes with role 'voter'/);
+});

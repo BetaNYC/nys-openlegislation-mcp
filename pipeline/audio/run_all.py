@@ -776,7 +776,8 @@ def finish(vid):
 
 
 def reconcile():
-    """At start: finish what older versions left half done, once. Never deletes anything.
+    """At start: finish what older versions or a cut-off run left half done, once. Deletes nothing but the
+    converted sound of finished videos (clear_sound).
     Nothing is certified unless every output is whole (outputs_ok)."""
     ids = {os.path.basename(f)[: -len(NAMED)] for f in glob.glob(f"{H}/out/*{NAMED}")}
     ids |= {os.path.basename(f)[: -len(".meta.json")] for f in glob.glob(f"{H}/out/{assembly.PREFIX}*.meta.json")}
@@ -793,6 +794,7 @@ def reconcile():
         if not bundle_complete(vid):
             continue
         write_manifest(vid)
+        clear_sound(vid)                 # a run cut off right after the last step, or an older version, left it
         if SEND_TO and not os.path.exists(out(vid, ".delivery.json")):
             write_json_atomic(out(vid, ".delivery.json"), {"sent": False, "attempts": 0,
                                                            "at": time.strftime("%FT%T"), "to": "SEND_TO"})
@@ -903,10 +905,14 @@ def words_and_voices(vid, year, src, *more):
 def clear_sound(vid):
     """A finished video needs its converted sound no more (about 115 MB an hour). It is made again from the
     original, with the same bytes, whenever a step needs it. The original and the saved pieces stay."""
-    v = glob.escape(vid)
-    for f in glob.glob(f"{H}/work/{v}.wav") + glob.glob(f"{H}/work/{v}.wav.json") + glob.glob(f"{H}/work/{v}.pieces/*.wav"):
+    names = [f"{H}/work/{vid}.wav", f"{H}/work/{vid}.wav.json"]
+    for d, _, _ in os.walk(f"{H}/work/{vid}.pieces"):       # one folder per setting and sound (pieces.Store)
+        names += [f"{d}/current.wav", f"{d}/retry.wav"]
+    for f in names:
         try:
             os.remove(f)
+        except FileNotFoundError:
+            pass
         except OSError as e:
             log(f"WARN {vid}: its converted sound stays: {e}")
 

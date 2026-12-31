@@ -1,9 +1,10 @@
 """Step 1: local transcript with word timestamps (mlx-whisper, Apple Silicon GPU).
-Usage: asr.py <video_id> [calendar year] [--src PATH] [--chamber senate|assembly]   -> out/<id>.asr.json
+Usage: asr.py <video_id> [calendar year] [--src PATH] [--chamber senate|assembly] [--convert-only]   -> out/<id>.asr.json
 
 calendar year  the folder under SENATE_AUDIO_ROOT holding <id>.m4a. Without it, asr.py looks in
            every year folder and stops with an error if the video is in none or in more than one.
 --src      audio file to read (default: <SENATE_AUDIO_ROOT>/<year>/<id>.m4a, a Senate YouTube download)
+--convert-only  only make work/<id>.wav again, for a later step; no words
 --chamber  picks Whisper's prompt: the words it should expect (default: senate)
 Folders: SENATE_AUDIO_ROOT and SENATE_DIARIZE_HOME (folders.py); work/ and out/ are under
 SENATE_DIARIZE_HOME.

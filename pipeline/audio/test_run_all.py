@@ -39,8 +39,9 @@ class FakeSteps:
         if step == "asr":
             json.dump({"id": vid, "words": []}, open(o(".asr.json"), "w"))
         if step in ("asr", "sound"):
-            os.makedirs(os.path.join(self.out, "..", "work", f"{vid}.pieces"), exist_ok=True)
-            for f in (f"{vid}.wav", f"{vid}.wav.json", f"{vid}.pieces/current.wav", f"{vid}.pieces/0001.json"):
+            store = f"{vid}.pieces/p1800.0-o30.0-fixture"          # as pieces.Store names it
+            os.makedirs(os.path.join(self.out, "..", "work", store), exist_ok=True)
+            for f in (f"{vid}.wav", f"{vid}.wav.json", f"{store}/current.wav", f"{store}/retry.wav", f"{store}/0001.json"):
                 open(os.path.join(self.out, "..", "work", f), "w").write("fixture")
         elif step == "embed":
             open(o(".titanetsent.emb.npy"), "wb").write(npy())
@@ -90,7 +91,7 @@ class Batch(unittest.TestCase):
         with self.s.guard():
             self.start(fail=["name"])
             run_all.main()
-            self.assertEqual(kept(), ["-a.wav", "-a.wav.json", "0001.json", "current.wav"])   # still needed
+            self.assertEqual(kept(), ["-a.wav", "-a.wav.json", "0001.json", "current.wav", "retry.wav"])   # still needed
             self.start()
             run_all.TRIED.clear()
             run_all.main()
@@ -103,6 +104,21 @@ class Batch(unittest.TestCase):
             run_all.main()                                 # and the words are not
         self.assertEqual([s for v, s in self.steps.calls if s in ("asr", "sound", "embed")], ["sound", "embed"])
         self.assertEqual(kept(), ["0001.json"])
+
+    def test_converted_sound_left_by_a_cut_off_run_is_cleared_and_only_its_own(self):
+        self.s.add_video(2027, "a[1]", "Senate Session 01/06/2027")
+        work = os.path.join(self.s.diar, "work")
+        with self.s.guard():
+            self.start()
+            clear, run_all.clear_sound = run_all.clear_sound, lambda vid: None      # cut off right before it
+            try:
+                run_all.main()
+            finally:
+                run_all.clear_sound = clear
+            open(os.path.join(work, "a1.wav"), "w").write("another video, not finished")
+            self.assertTrue(os.path.exists(os.path.join(work, "a[1].wav")))
+            self.assertEqual(run_all.main(), 0)
+        self.assertEqual(sorted(f for _, _, fs in os.walk(work) for f in fs), ["0001.json", "a1.wav"])
 
     def test_every_year_folder_on_the_main_machine(self):
         for y in (2025, 2026, 2027, 2028):

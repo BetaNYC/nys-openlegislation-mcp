@@ -348,7 +348,7 @@ def classify(heard: tuple[str, ...], record: tuple[str, ...],
     """'bill-number', 'number', 'name' or 'word'; None means noise."""
     if not heard or not record:
         return None                                        # punctuation only
-    numbers = [any(any(c.isdigit() for c in t) or _is_numberish(t) for t in side) for side in (heard, record)]
+    numbers = [any(any(c.isdigit() for c in t) or _is_numberish(t) or t == "half" for t in side) for side in (heard, record)]
     split = any(numbers) and len(heard) > 1 and len(record) > 1      # "1 15" / "11 5" are other numbers
     if not split and "".join(heard) == "".join(record):
         return None                                        # spacing

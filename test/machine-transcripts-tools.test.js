@@ -184,5 +184,21 @@ test("a committee event points only at a recording of its own committee (4.1.0 r
   assert.equal(status("Higher Education", "Joint Standing Committee on Finance and Higher Education - 06/02/26"), "see machine_transcripts");
   assert.equal(status("Education", "Joint Standing Committee on Finance and Higher Education - 06/02/26"), "not linked");
   assert.equal(status("Finance", "Joint Senate Standing Committee Meeting - 06/10/2025"), "not linked");
+  // Words after the list, or inside a longer name, name no committee.
+  const { titleNames } = await import("../dist/handlers.js");
+  const list = "Joint Senate Standing Committee on Finance and Transportation";
+  for (const [title, committee, want] of [
+    [`${list} \u2013 Health and Safety Briefing`, "Health", false], [`${list} \u2013 Health and Safety Briefing`, "Transportation", true],
+    [`${list} - Rules for Public Comment - 06/03/2026`, "Rules", false], [`${list} - Rules for Public Comment - 06/03/2026`, "Finance", true],
+    ["Senate Standing Committee on Mental Health and Developmental Disabilities - 01/12/2019", "Disabilities", false],
+    ["Senate Standing Committee on Mental Health and Developmental Disabilities - 01/12/2019", "Mental Health", false],
+    ["Joint Standing Committee on Finance, Mental Health and Developmental Disabilities - 01/12/2019", "Mental Health And Developmental Disabilities", true],
+    ["Senate Standing Committee on Cities 1 - 04/08/2025", "Cities", false], ["Joint Standing Committee on Cities 1 and Finance - 04/08/2025", "Cities 1", true],
+    ["Senate Standing Committee on Environmental Conservation- 05/12/2026", "Environmental Conservation", true],
+    ["Senate Standing Committee on Housing, Construction, and Community Development - 05/12/2026", "Housing, Construction And Community Development", true],
+    ["Senate Standing Committee on Health - January 7, 2027 (part 2)", "Health", true],
+    ["2026 Joint Budget Subcommittee on Health - 03/18/2026", "Health", false],
+    ["Senate Standing Committee on Artificial Intelligence - 01/12/2027", "Artificial Intelligence", true],
+  ]) assert.equal(titleNames(title, committee), want, `${committee}: ${title}`);
   assert.deepEqual(withMachineVideo(event("Elections"), items("Senate Standing Committee on Elections - 01/12/2026")).missing, []);
 });

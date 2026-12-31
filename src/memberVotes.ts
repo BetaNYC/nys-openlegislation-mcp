@@ -122,11 +122,16 @@ export function assemblyVotesOf(session: number, memberId: number, shortName: st
         votes: (all.all(...mineArgs, p) as Obj[]).map((v) => ({ date: v.vote_date ?? null, where: v.kind, ...(v.committee ? { committee: v.committee } : {}), vote: inWords(ASSEMBLY_CODES, v.vote), code: v.vote })),
       };
     });
-    const by: Record<string, number> = Object.fromEntries(VOTES.map((v) => [v, 0]));
+    // Bills, not votes: a floor "Yes" and a committee "Aye" on one bill are one bill under aye.
+    const billsBy = new Map<string, Set<string>>(VOTES.map((v) => [v, new Set<string>()]));
     if (!vote && !offset) {
-      for (const r of db.prepare(`SELECT m.vote AS code, m.print_no AS p ${mine} GROUP BY 1, 2`).all(...mineArgs) as Obj[]) by[inWords(ASSEMBLY_CODES, r.code)] = (by[inWords(ASSEMBLY_CODES, r.code)] ?? 0) + 1;
+      for (const r of db.prepare(`SELECT DISTINCT m.vote AS code, m.print_no AS p ${mine}`).all(...mineArgs) as Obj[]) {
+        const word = inWords(ASSEMBLY_CODES, r.code);
+        if (!billsBy.has(word)) billsBy.set(word, new Set());
+        billsBy.get(word)!.add(r.p);
+      }
     }
     const not_matched = loose.filter((r) => !by_initial.includes(r.name) && ((speaker && /speaker/i.test(r.name)) || (me.surname !== "" && nameParts(r.name).surname === me.surname && nameParts(r.name).initials === "")));
-    return { items, total, ...(!vote && !offset ? { bills_by_vote: by } : {}), notes: [], coverage: coverage(db, year), not_matched, by_initial, speaker, read: { from: read.from, to: read.to! } };
+    return { items, total, ...(!vote && !offset ? { bills_by_vote: Object.fromEntries([...billsBy].map(([word, bills]) => [word, bills.size])) } : {}), notes: [], coverage: coverage(db, year), not_matched, by_initial, speaker, read: { from: read.from, to: read.to! } };
   });
 }

@@ -51,17 +51,19 @@ if (Database) {
   const ins = db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, status_desc, committee, raw_json, detail_level) VALUES (2025, ?, ?, ?, ?, ?, ?, 'summary')");
   for (const b of BILLS) ins.run(b.printNo, b.basePrintNo, b.title, b.status.statusDesc, b.status.committeeName, JSON.stringify(b));
   const mem = db.prepare("INSERT INTO members VALUES (?, 2025, ?, ?, 1, ?, ?, 'full')");
-  for (const [id, chamber, short, full] of [[1, "ASSEMBLY", "CARROLL R", "Robert Carroll"], [2, "ASSEMBLY", "CARROLL P", "Patrick Carroll"], [3, "ASSEMBLY", "HEASTIE", "Carl Heastie"], [9, "SENATE", "MYRIE", "Zellnor Myrie"]]) {
+  for (const [id, chamber, short, full] of [[1, "ASSEMBLY", "CARROLL R", "Robert Carroll"], [2, "ASSEMBLY", "CARROLL P", "Patrick Carroll"], [3, "ASSEMBLY", "HEASTIE", "Carl Heastie"], [4, "ASSEMBLY", "ZACCARO", "John Zaccaro"], [9, "SENATE", "MYRIE", "Zellnor Myrie"]]) {
     mem.run(id, chamber, short, JSON.stringify({ memberId: id, chamber, shortName: short, fullName: full, sessionYear: 2025, districtCode: 1 }), full);
   }
   const vote = db.prepare("INSERT INTO assembly_votes (session_year, print_no, kind, seq, committee, vote_date, read_at, source_url, record_hash) VALUES (2025, ?, ?, 0, ?, ?, '2026-12-24T08:00:00Z', 'u', 'h')");
   const cast = db.prepare("INSERT INTO assembly_vote_members (session_year, print_no, kind, seq, position, name, vote, member_id) VALUES (2025, ?, ?, 0, ?, ?, ?, ?)");
   vote.run("A8", "floor", null, "2025-05-20");
-  [["Carroll RC", "Yes", null], ["Carroll P", "No", 2], ["Mr. Speaker", "Yes", null]].forEach(([n, v, id], i) => cast.run("A8", "floor", i, n, v, id));
+  [["Carroll RC", "Yes", null], ["Carroll P", "No", 2], ["Mr. Speaker", "Yes", null], ["Zaccaro", "Yes", 4]].forEach(([n, v, id], i) => cast.run("A8", "floor", i, n, v, id));
   vote.run("A8", "committee", "CODES", "2025-05-01");
-  [["Carroll", "Aye", null], ["Heastie", "Excused", 3]].forEach(([n, v, id], i) => cast.run("A8", "committee", i, n, v, id));
+  [["Carroll", "Aye", null], ["Heastie", "Excused", 3], ["Zaccaro", "Aye", 4]].forEach(([n, v, id], i) => cast.run("A8", "committee", i, n, v, id));
   vote.run("A5", "committee", "CODES", "2026-05-05");
-  [["Carroll P", "Aye", 2]].forEach(([n, v, id], i) => cast.run("A5", "committee", i, n, v, id));
+  [["Carroll P", "Aye", 2], ["Zaccaro", "Nay", 4]].forEach(([n, v, id], i) => cast.run("A5", "committee", i, n, v, id));
+  vote.run("A5", "floor", null, "2026-05-06");
+  cast.run("A5", "floor", 0, "Zaccaro", "No", 4);
   db.close();
 }
 const { callTool } = await import("../dist/handlers.js");
@@ -125,6 +127,12 @@ test("an Assemblymember's votes: coverage and unmatched names are said, and an o
   assert.deepEqual(other.bills_by_vote, { aye: 1, nay: 1, excused: 0, absent: 0 });
   assert.doesNotMatch(other.betanyc.note, /Carroll RC/);
   assert.deepEqual((await run("get_member_bills", { member_id: 2, chamber: "assembly", vote: "nay" })).p.items.map((b) => b.printNo), ["A8"]);
+});
+
+test("bills_by_vote counts a bill once under a vote, however the floor and the committee word it, and equals the filtered total", { skip }, async () => {
+  const { bills_by_vote: by, total } = (await run("get_member_bills", { member_id: 4, chamber: "assembly", role: "voter" })).p;
+  assert.deepEqual([by, total], [{ aye: 1, nay: 1, excused: 0, absent: 0 }, 2]); // A8: Yes and Aye; A5: No and Nay
+  for (const vote of ["aye", "nay", "excused", "absent"]) assert.equal((await run("get_member_bills", { member_id: 4, chamber: "assembly", vote })).p.total, by[vote], vote);
 });
 
 test("the Speaker's floor votes, printed as Mr. Speaker, are named and not counted; no votes found is not \"did not vote\"", { skip }, async () => {

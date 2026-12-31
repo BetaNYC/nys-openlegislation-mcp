@@ -28,7 +28,7 @@ import { LATE_TRANSCRIPT_DAYS, selectLateTranscriptBills } from "./lib/assembly-
 
 /** Notes the look back can do something about, and cannot. */
 export const CAN_FIND = "no link yet; the look back can find it";
-export const CANNOT_FIND = "no link, and no floor vote in this copy; the look back cannot find it";
+export const CANNOT_FIND = "no link, and no usable floor vote in this copy; the look back cannot find it";
 
 /** @returns {{ sessions: { session: number, sittings: number, missing: { chamber: string, date: string, recordings: string[], note: string }[] }[], hearings: number, canFind: number, cannotFind: number, lookBack: null | { days: number, pages: number } }}
  *   lookBack: the days back to the oldest day a wider look back can find, and the pages it would ask for now */
@@ -44,15 +44,16 @@ export function auditLateTranscripts(db, { now = new Date() } = {}) {
     senate: new Set(all("floor_transcripts", "SELECT substr(date_time, 1, 10) AS date FROM floor_transcripts").map((r) => r.date)),
     assembly: new Set(files.filter((f) => f.fetched_at).map((f) => f.date)),
   };
-  // As selectLateTranscriptBills picks them: a floor vote of a bill whose page was read before.
+  // What the look back itself would pick, so the two never disagree.
   const canLook = ["assembly_votes", "assembly_bill_reads", "assembly_transcripts", "bills"].every(has);
-  const voted = new Set(canLook ? db.prepare(`SELECT DISTINCT v.vote_date AS date FROM assembly_votes v JOIN assembly_bill_reads USING (session_year, print_no)
-    JOIN bills USING (session_year, print_no) WHERE v.kind = 'floor'`).all().map((r) => r.date) : []);
+  const pick = (lookBackDays, more = {}) => (canLook ? selectLateTranscriptBills(db, { now, lookBackDays, ...more }) : []);
+  const daysOf = (bills) => new Set(bills.flatMap((b) => b.days));
+  const findable = daysOf(pick(10_000, { waitDays: 0 }));
   const note = (chamber, date) => {
     if (chamber === "senate") return "not in the Senate's list";
     const file = files.find((f) => f.date === date);
     if (file) return `linked, not read yet; every build tries it again${file.last_error ? ` (${file.last_error})` : ""}`;
-    return voted.has(date) ? CAN_FIND : CANNOT_FIND;
+    return findable.has(date) ? CAN_FIND : CANNOT_FIND;
   };
   const days = new Map();
   for (const r of recordings.filter((x) => x.kind === "floor")) {
@@ -70,9 +71,10 @@ export function auditLateTranscripts(db, { now = new Date() } = {}) {
   const noted = (what) => sessions.flatMap((s) => s.missing).filter((m) => m.note.includes(what)).map((m) => m.date).sort();
   const oldest = noted(CAN_FIND)[0];
   const back = oldest ? Math.ceil((Date.parse(nyDate(now)) - Date.parse(oldest)) / 86_400_000) : 0;
-  const pages = (lookBackDays) => selectLateTranscriptBills(db, { now, lookBackDays }).length;
-  const older = back > LATE_TRANSCRIPT_DAYS && pages(back) > pages(LATE_TRANSCRIPT_DAYS);
-  return { sessions, hearings: new Set(recordings.filter((r) => r.kind === "hearing").map((r) => r.source_id)).size, canFind: noted(CAN_FIND).length, cannotFind: noted(CANNOT_FIND).length, lookBack: older ? { days: back, pages: pages(back) } : null };
+  const wide = pick(back);
+  const weekly = daysOf(pick(LATE_TRANSCRIPT_DAYS));
+  const older = [...daysOf(wide)].some((d) => !weekly.has(d));
+  return { sessions, hearings: new Set(recordings.filter((r) => r.kind === "hearing").map((r) => r.source_id)).size, canFind: noted(CAN_FIND).length, cannotFind: noted(CANNOT_FIND).length, lookBack: older ? { days: back, pages: wide.length } : null };
 }
 
 async function main() {

@@ -14,7 +14,7 @@
  *                        that session's bills that passed the Assembly, in print-number order.
  *                        Resumable: a bill already read is skipped, so nightly runs with --limit
  *                        work through the session (about 1,850 bills in 2025-26) a part at a time.
- *   --late-transcripts   one bill for each floor vote day of the last 180 days with no floor transcript
+ *   --late-transcripts   one bill for each floor vote day of the last 194 days with no floor transcript
  *                        link yet (#203): the Assembly posts a transcript a median 15 days late, and up to
  *                        173, after the bill's page was read. The page's links are stored as always, and
  *                        scripts/fetch-assembly-transcripts.js then reads the file (it also tries every
@@ -30,7 +30,7 @@
  *                          start of the last complete run; else 2 days ago). Needs a zone.
  *   --backfill             Read passed bills of --session instead of the window.
  *   --late-transcripts     Read the pages that can show a late transcript instead of the window.
- *   --look-back-days=N     How far back --late-transcripts looks (default 180).
+ *   --look-back-days=N     How far back --late-transcripts looks (default 194).
  *   --session=YYYY         The session for --backfill (an even year means the session it is in).
  *   --limit=N              Read at most N bills this run.
  *   --max-minutes=N        Start no new bill after N minutes (time box); the rest wait for the

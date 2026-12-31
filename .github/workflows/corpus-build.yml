@@ -320,6 +320,7 @@ jobs:
           NYS_ASSEMBLY_LOCK_DIR: ${{ runner.temp }}/assembly-lock
         run: |
           set -euo pipefail
+          rm -f "$RUNNER_TEMP/assembly-stopped" # an earlier build's, on a machine that keeps its files
           step() {
             set +e
             node scripts/fetch-assembly-bills.js "$@"

@@ -328,26 +328,28 @@ export function selectBills(db, { mode, since, session, now = new Date(), skipDa
   return out;
 }
 
-/** How far back a missing floor transcript is looked for: files have come up to 173 days late (#203). */
-export const LATE_TRANSCRIPT_DAYS = 180;
+/** How far back a missing floor transcript is looked for (#203). Files have come up to 173 days late; the
+ * two weeks more give every day a look after its 180th day, whatever week it was last asked in. */
+export const LATE_TRANSCRIPT_DAYS = 194;
 
 /**
  * The bills whose pages can show a late floor transcript's link (#203): one bill for each Assembly
  * floor vote day of the last `lookBackDays` that no transcript link is known for, in the shape
- * selectBills gives. A day is left alone when a page of one of its bills was asked for in the last
+ * selectBills gives, and `days`, the missing days its page would show. The day asked for longest ago comes
+ * first, so pages that fail slowly never keep the others from their turn. A day is left alone when a page of one of its bills was asked for in the last
  * week, read or not, so it is asked for once a week however often this runs. The bill asked for
- * longest ago stands for the day: a different one each week, also after a page that failed. Only reads
- * the corpus; its Assembly tables must exist.
+ * longest ago stands for the day: a different one each week, also after a page that failed. The audit
+ * passes `waitDays: 0` for every day that can be found at all. Only reads the corpus; its Assembly tables must exist.
  */
-export function selectLateTranscriptBills(db, { now = new Date(), lookBackDays = LATE_TRANSCRIPT_DAYS } = {}) {
+export function selectLateTranscriptBills(db, { now = new Date(), lookBackDays = LATE_TRANSCRIPT_DAYS, waitDays = 6.5 } = {}) {
   const tried = db.prepare("SELECT 1 FROM pragma_table_info('assembly_bill_reads') WHERE name = 'tried_at'").get() ? "max(r.read_at, coalesce(r.tried_at, ''))" : "r.read_at";
   const rows = db.prepare(`
     SELECT DISTINCT v.session_year, v.print_no, v.vote_date, ${tried} AS asked_at, b.raw_json
     FROM assembly_votes v JOIN assembly_bill_reads r USING (session_year, print_no) JOIN bills b USING (session_year, print_no)
     WHERE v.kind = 'floor' AND v.vote_date >= ? AND NOT EXISTS (SELECT 1 FROM assembly_transcripts t WHERE t.date = v.vote_date)
-    ORDER BY v.vote_date, asked_at, v.print_no
+    ORDER BY MAX(${tried}) OVER (PARTITION BY v.vote_date), v.vote_date, asked_at, v.print_no
   `).all(new Date(Date.parse(nyDate(now)) - lookBackDays * DAY_MS).toISOString().slice(0, 10)); // whole days from the New York date
-  const lately = now.getTime() - 6.5 * DAY_MS; // a week, less half a day for a build that starts early
+  const lately = now.getTime() - waitDays * DAY_MS; // a week, less half a day for a build that starts early
   const done = new Set(rows.filter((r) => Date.parse(r.asked_at) > lately).map((r) => r.vote_date));
   const out = [];
   for (const row of rows) {
@@ -360,8 +362,9 @@ export function selectLateTranscriptBills(db, { now = new Date(), lookBackDays =
     }
     if (!bill) continue;
     // One page lists every day its bill was on the floor.
-    for (const r of rows) if (r.session_year === row.session_year && r.print_no === row.print_no) done.add(r.vote_date);
-    out.push({ printNo: row.print_no, session: row.session_year, bill, apiHash: apiHash(bill) });
+    const days = rows.filter((r) => r.session_year === row.session_year && r.print_no === row.print_no).map((r) => r.vote_date);
+    for (const d of days) done.add(d);
+    out.push({ printNo: row.print_no, session: row.session_year, bill, apiHash: apiHash(bill), days });
   }
   return out;
 }

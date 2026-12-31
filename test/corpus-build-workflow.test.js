@@ -102,11 +102,12 @@ function shellOf(name) {
   const run = /\n        run: \|\n((?:          .*\n|\n)+)/.exec(step.slice(0, step.indexOf("\n      - name:", 10)))[1];
   return run.replace(/^ {10}/gm, "");
 }
-function assemblySteps(mode, exits) {
+function assemblySteps(mode, exits, leftover = false) {
   const dir = mkdtempSync(join(tmpdir(), "nys-wf-"));
   try {
     const asked = join(dir, "asked");
     writeFileSync(asked, "");
+    if (leftover) writeFileSync(join(dir, "assembly-stopped"), "");
     writeFileSync(join(dir, "node"), `#!/bin/bash
 case "$*" in *late-transcripts*) what=late ;; *backfill*) what=backfill ;; *assembly-bills*) what=bills ;; *assembly-transcripts*) what=files ;; *assembly-site*) what=site ;; *) what=other ;; esac
 echo "$what" >> "${asked}"
@@ -138,6 +139,10 @@ test("a refusal by the Assembly's site stops every later Assembly step of the bu
     assert.match(r.said.join(""), /::warning::/);
     if (asked.at(-1) !== "site") assert.match(r.said[2], /::warning::.*not asked for/, "the step left out says so");
   }
+});
+
+test("a refusal in an earlier build on the same machine does not silence this one", { skip: noBash }, () => {
+  assert.deepEqual(assemblySteps("daily", {}, true).asked, ["bills", "backfill", "files", "site"]);
 });
 
 test("pages that do not parse are not a refusal, and a bug still fails its step", { skip: noBash }, () => {

@@ -156,7 +156,7 @@ Once, after the new Legislature is seated, on a copy of the newest corpus:
     NYS_CORPUS_DB=<corpus.db> node scripts/audit-late-transcripts.js
 
 It lists, by session year, each floor day with a recording and no official transcript, and why. It asks no
-website anything. The weekly build looks back 180 days by itself. The look back can find only days the copy holds
+website anything. The weekly build looks back 194 days by itself. The look back can find only days the copy holds
 a floor vote of; the audit marks each day "can find" or "cannot find". When there are older days it can find,
 the audit prints the command that asks the Assembly's site for them, and how many pages that is. Run that only
 on purpose, and never while a corpus build is running.

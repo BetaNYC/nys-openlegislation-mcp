@@ -197,8 +197,11 @@ test("a bill never takes the vote of the next one, read under another label or a
 });
 
 test("a count in capitals is read like any other", () => {
-  assert.deepEqual(seen(page("THE SECRETARY: Calendar Number 649, Senate Print 8272, by Senator Stec, an act to amend the Executive Law.", VOTE("AYES, 60."))),
-    [["S8272", "voted", "passed, Ayes 60"]]);
+  for (const count of ["Ayes, 60.", "Ayes, 37. Nays, 21.", "Ayes, 37. Ayes, 21.", "Ayes, 61. Ayes, 60. Nays, 1."]) {
+    const read = (said) => seen(page("THE SECRETARY: Calendar Number 649, Senate Print 8272, by Senator Stec, an act to amend the Executive Law.", VOTE(said)));
+    assert.deepEqual(read(count.toUpperCase()), read(count), count);
+    assert.match(read(count)[0][2], /^passed, Ayes/);
+  }
 });
 
 test("a later vote in the block is not the bill's: a nomination after it, or anything after an earlier vote is reconsidered", () => {

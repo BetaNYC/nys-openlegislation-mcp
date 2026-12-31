@@ -108,9 +108,9 @@ const SPEAKER = /\b(SENATOR [A-Z'\-]+(?: [A-Z'\-]+)?):/g;
 const LAID_ASIDE = /Lay it aside|laid aside/i;
 const DEBATE = /why do you rise|Will the sponsor yield|on the bill/i;
 const VOTE_START = /Read the last section/i;
-const TALLY = /Ayes,\s*(\d+)\.\s*Nays,\s*(\d+)/;
+const TALLY = /Ayes,\s*(\d+)\.\s*Nays,\s*(\d+)/i;
 /** "Ayes, 37. Ayes, 21." (2026-04-22, 3669): the second is likely the nays, and is given as printed. */
-const AYES_TWICE = /Ayes,\s*(\d+)\.\s+Ayes,\s*(\d+)\./;
+const AYES_TWICE = /Ayes,\s*(\d+)\.\s+Ayes,\s*(\d+)\./i;
 const AYES_ONLY = /Ayes,\s*(\d+)\.(?=\s*(?:[A-Z][A-Z .'\-]+:\s*)?(?:If\s+)?The bill is (?:passed|lost)|\s*(?:[A-Z][A-Z .'\-]+:\s*)?the bill fails)/i;
 /** The chair closing the bill, not a speaker's "if the bill is passed": its outcome, or its return to the
  * calendar when an earlier vote is reconsidered (2025-05-21, 3801), after which no vote is this bill's. */
@@ -150,7 +150,7 @@ function statusOf(body: string): BlockStatus {
   // Taken back: "Lay it aside." then "Read the last section" and a roll call (2026-01-12, 48:16).
   if (aside && !VOTE_START.test(body.slice(aside.index))) {
     const before = body.slice(0, aside.index);
-    if (body.length < 900 || (!DEBATE.test(before) && !/Ayes,\s*\d+/.test(before))) return "laid aside";
+    if (body.length < 900 || (!DEBATE.test(before) && !/Ayes,\s*\d+/i.test(before))) return "laid aside";
   }
   if (body.slice(0, 600).toLowerCase().includes("substitute") && body.length < 900) return "substituted";
   if (DEBATE.test(body)) return "debated";

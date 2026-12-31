@@ -50,23 +50,32 @@ REAL = ["nightly.sh", "discover.py", "download.py", "download_retry_v2.sh", "run
         "folders.py", "folders.sh", "pieces.py"]
 COMMON = ["session_clock.py", "revision_check.py"]   # pipeline/common, copied next to the scripts the same way
 
-STEP = f"NPY = {npy()!r}\n" + r'''import json, os, sys
+STEP = f"NPY = {npy()!r}\n" + r'''import hashlib, json, os, sys
 step = os.path.basename(sys.argv[0])
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 vid = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else (args[0] if args else "")
 out = lambda ext: os.path.join("out", vid + ext)
+sha = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()
 if step == "asr.py":
     os.makedirs("work", exist_ok=True)
-    open(os.path.join("work", vid + ".wav"), "w").write("rehearsal stub")
-    json.dump({"id": vid, "model": "rehearsal-stub", "words": [{"s": 0.5, "e": 2.25, "w": "Fixture words.", "p": 1}]},
+    src, wav = sys.argv[sys.argv.index("--src") + 1], os.path.join("work", vid + ".wav")
+    open(wav, "w").write("rehearsal stub")
+    st, w = os.stat(src), os.stat(wav)
+    source = {"source_sha256": sha(src), "source_bytes": st.st_size,
+              "source_mtime_ns": st.st_mtime_ns}
+    json.dump({**source, "wav": [w.st_size, w.st_mtime_ns]}, open(wav + ".json", "w"))
+    if "--convert-only" in sys.argv:
+        sys.exit()
+    json.dump({**source, "id": vid, "model": "rehearsal-stub", "words": [{"s": 0.5, "e": 2.25, "w": "Fixture words.", "p": 1}]},
               open(out(".asr.json"), "w"))
 elif step == "embed_sentences.py":
     open(out(".titanetsent.emb.npy"), "wb").write(NPY)
     # the shape embed_sentences.py writes: an object with one window per voiceprint
     json.dump({"id": vid, "emb": "titanetsent", "audio_min": 1.0, "seg_seconds": 0, "total_seconds": 1.0,
-               "sherpa_speakers": None, "windows": [[0.0, 1.0, 0]]}, open(out(".titanetsent.seg.json"), "w"))
+               "sherpa_speakers": None, "windows": [[0.0, 1.0, 0]],
+               "npy_sha256": sha(out(".titanetsent.emb.npy")), "asr_sha256": sha(out(".asr.json"))}, open(out(".titanetsent.seg.json"), "w"))
 elif step == "name.py":
-    json.dump({"result": {}, "turns": [{"s": 0.5, "e": 2.25, "voice": 0, "name": None, "name_source": None,
+    json.dump({"result": {}, "asr_sha256": sha(out(".asr.json")), "turns": [{"s": 0.5, "e": 2.25, "voice": 0, "name": None, "name_source": None,
                                         "text": "Fixture words."}]}, open(out(".named.thr0.6.json"), "w"))
 elif step == "verify_guests.py":
     json.dump([], open(out(".guests.json"), "w"))

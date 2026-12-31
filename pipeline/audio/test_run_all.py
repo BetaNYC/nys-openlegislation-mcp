@@ -36,18 +36,30 @@ class FakeSteps:
             run_all.LAST_FAIL[vid] = (step, "exit 1: fixture")
             return False
         o = lambda ext: os.path.join(self.out, f"{vid}{ext}")
-        if step == "asr":
-            json.dump({"id": vid, "words": []}, open(o(".asr.json"), "w"))
         if step in ("asr", "sound"):
+            source = {}                                            # no command given: as an older version left it
+            if cmd:
+                src = cmd[cmd.index("--src") + 1]
+                st = os.stat(src)
+                source = {"source_sha256": run_all.pieces.file_sha256(src), "source_bytes": st.st_size, "source_mtime_ns": st.st_mtime_ns}
+            if step == "asr":
+                json.dump({"id": vid, "words": [], **source}, open(o(".asr.json"), "w"))
             store = f"{vid}.pieces/p1800.0-o30.0-fixture"          # as pieces.Store names it
             os.makedirs(os.path.join(self.out, "..", "work", store), exist_ok=True)
             for f in (f"{vid}.wav", f"{vid}.wav.json", f"{store}/current.wav", f"{store}/retry.wav", f"{store}/0001.json"):
                 open(os.path.join(self.out, "..", "work", f), "w").write("{}")
-        elif step == "embed":
+            wav = os.path.join(self.out, "..", "work", f"{vid}.wav")
+            json.dump({**source, "wav": [os.stat(wav).st_size, os.stat(wav).st_mtime_ns]}, open(wav + ".json", "w"))
+        elif step in ("embed", "name"):                           # each says what it was made from, if the words do
+            sha = run_all.pieces.file_sha256
+            named = json.load(open(o(".asr.json"))).get("source_sha256") if os.path.exists(o(".asr.json")) else None
+            made = {"asr_sha256": sha(o(".asr.json"))} if named else {}
+        if step == "embed":
             open(o(".titanetsent.emb.npy"), "wb").write(npy())
-            json.dump(real_seg(vid), open(o(".titanetsent.seg.json"), "w"))
+            made |= {"npy_sha256": sha(o(".titanetsent.emb.npy"))} if named else {}
+            json.dump({**real_seg(vid), **made}, open(o(".titanetsent.seg.json"), "w"))
         elif step == "name":
-            json.dump({"result": {}, "turns": []}, open(o(".named.thr0.6.json"), "w"))
+            json.dump({"result": {}, "turns": [], **made}, open(o(".named.thr0.6.json"), "w"))
         elif step == "guests":
             json.dump([], open(o(".guests.json"), "w"))
         return True
@@ -93,7 +105,6 @@ class Batch(unittest.TestCase):
             run_all.main()
             self.assertEqual(kept(), ["-a.wav", "-a.wav.json", "0001.json", "current.wav", "retry.wav"])   # still needed
             self.start()
-            self.made_of("-a", run_all.audio_file("2027", "-a"))
             os.replace(os.path.join(self.out, "-a.asr.json"), os.path.join(self.out, "old-words"))
             run_all.TRIED.clear()
             run_all.main()
@@ -112,7 +123,7 @@ class Batch(unittest.TestCase):
         work = os.path.join(self.s.diar, "work")
         with self.s.guard():
             self.start()
-            clear, run_all.clear_sound = run_all.clear_sound, lambda vid: None      # cut off right before it
+            clear, run_all.clear_sound = run_all.clear_sound, lambda vid, src: None      # cut off right before it
             try:
                 run_all.main()
             finally:
@@ -136,21 +147,56 @@ class Batch(unittest.TestCase):
             self.start()
             src = run_all.audio_file("2027", "a")
             first = open(src, "rb").read()
-            self.made_of("a", src)
             run_all.main()
             again = lambda: (self.steps.calls.clear(), run_all.words_and_voices("a", "2027", src), [c[1] for c in self.steps.calls])[1:]
             open(os.path.join(self.out, "a.titanetsent.emb.npy"), "wb").write(b"broken")
             self.swap(src)
             self.assertEqual(again(), (False, ["sound"]))
-            self.assertEqual(again(), (False, []))                # nor from the sound the first try made
+            self.assertEqual(again(), (False, ["sound"]))         # nor from the sound the first try made
             self.assertIn("not the one its words came from", run_all.LAST_FAIL["a"][1])
-            run_all.clear_sound("a")
+            run_all.clear_sound("a", src)
             named = open(words).read()
             json.dump({"id": "a", "words": []}, open(words, "w"))          # older words
             self.assertEqual(again(), (False, []))
             open(words, "w").write(named)
             open(src, "wb").write(first)
             self.assertEqual(again(), (True, ["sound", "embed"]))
+            # review: a conversion of another recording, cut off between the WAV and its record; a record that is no record
+            wav = os.path.join(self.s.diar, "work", "a.wav")
+            for harm in (lambda: open(wav, "w").write("made from another recording"), lambda: open(wav + ".json", "w").write("[1]")):
+                harm()
+                open(os.path.join(self.out, "a.titanetsent.emb.npy"), "wb").write(b"broken")
+                self.assertEqual(again(), (True, ["sound", "embed"]))
+            json.dump({"id": "a", "words": []}, open(words, "w"))          # older words, and a WAV that may be anything
+            open(os.path.join(self.out, "a.titanetsent.emb.npy"), "wb").write(b"broken")
+            self.assertEqual(again(), (False, []))
+
+    def test_converted_sound_stays_when_it_may_be_the_only_copy(self):
+        self.s.add_video(2027, "a", "Senate Session 01/06/2027")
+        wav = os.path.join(self.s.diar, "work", "a.wav")
+        with self.s.guard():
+            self.start()
+            src = run_all.audio_file("2027", "a")
+            run_all.main()
+            self.steps(["--src", src], "a", "sound")
+            rec = open(wav + ".json").read()
+            os.replace(src, src + ".gone")                 # the original is not there
+            run_all.reconcile()
+            self.assertTrue(os.path.exists(wav) and os.path.exists(wav + ".json"))
+            os.replace(src + ".gone", src)
+            for other in ("{}", "[1]", rec.replace('"wav": [', '"wav": [1')):      # no record, or one of another WAV
+                open(wav + ".json", "w").write(other)
+                run_all.reconcile()
+                self.assertTrue(os.path.exists(wav), other)
+            open(wav + ".json", "w").write(rec)
+            first, was = open(src, "rb").read(), os.stat(src)
+            self.swap(src)                                 # another recording in the original's place, of the same
+            os.utime(src, ns=(was.st_atime_ns, was.st_mtime_ns))        # size and time
+            run_all.reconcile()
+            self.assertTrue(os.path.exists(wav))
+            open(src, "wb").write(first)
+            run_all.reconcile()
+            self.assertFalse(os.path.exists(wav) or os.path.exists(wav + ".json"))
 
     def test_every_year_folder_on_the_main_machine(self):
         for y in (2025, 2026, 2027, 2028):
@@ -379,10 +425,7 @@ class Batch(unittest.TestCase):
     def test_interruption_between_embed_and_metadata(self):
         root = os.path.join(self.s.root, "archive")
         self.s.add_clip(root, "sessions", "2027-01-06", 9602)
-        json.dump({"words": []}, open(os.path.join(self.out, "asm-9602.asr.json"), "w"))
-        open(os.path.join(self.out, "asm-9602.titanetsent.emb.npy"), "wb").write(npy())
-        os.makedirs(os.path.join(self.s.diar, "work"), exist_ok=True)
-        open(os.path.join(self.s.diar, "work", "asm-9602.wav"), "w").write("not finished, so still there")
+        self.whole("asm-9602", ".titanetsent.seg.json", ".meta.json", run_all.NAMED)
         with self.s.guard():
             self.start(ASSEMBLY=root)
             run_all.main()
@@ -592,8 +635,10 @@ class Batch(unittest.TestCase):
     # --- #247: finished means whole, and a night that is not finished says so -----------------------
     def whole(self, vid, *leave_out):
         """The outputs of a finished video, without those that end in leave_out."""
+        src = [os.path.join(d, f) for d, _, fs in os.walk(self.s.root) for f in fs
+               if f == f"{vid}.m4a" or f == "audio.mp3" and d.endswith("-c" + vid.split("-")[-1])]
         for step in ("asr", "embed", "name"):
-            FakeSteps(self.out)(None, vid, step)
+            FakeSteps(self.out)(["--src", src[0]] if src else None, vid, step)
         json.dump({"id": vid}, open(os.path.join(self.out, f"{vid}.meta.json"), "w"))
         for ext in leave_out:
             os.replace(os.path.join(self.out, vid + ext), os.path.join(self.s.root, vid + ext))
@@ -776,30 +821,12 @@ class Batch(unittest.TestCase):
                 self.assertEqual("all done" in self.logs, not left)
 
     # --- #246: another sound file under the same id ----------------------------------------------------
-    def made_of(self, vid, src):
-        """The steps as they are now: each says what it was made from."""
-        real = self.steps.__call__
-
-        def step(cmd, v, name):
-            if not real(cmd, v, name):
-                return False
-            o = lambda ext: os.path.join(self.out, f"{v}{ext}")        # noqa: E731
-            add = {}
-            if name == "asr":
-                st = os.stat(src)
-                add = {"source_sha256": run_all.pieces.file_sha256(src), "source_bytes": st.st_size, "source_mtime_ns": st.st_mtime_ns}
-            elif name == "embed":
-                add = {"npy_sha256": run_all.pieces.file_sha256(o(".titanetsent.emb.npy")), "asr_sha256": run_all.pieces.file_sha256(o(".asr.json"))}
-            elif name == "name":
-                add = {"asr_sha256": run_all.pieces.file_sha256(o(".asr.json"))}
-            path = {"asr": ".asr.json", "embed": ".titanetsent.seg.json", "name": run_all.NAMED}.get(name)
-            if name in ("asr", "sound"):
-                json.dump({"source_sha256": run_all.pieces.file_sha256(src)}, open(os.path.join(self.s.diar, "work", f"{v}.wav.json"), "w"))
-            if path:
-                d = json.load(open(o(path)))
-                json.dump(d | add, open(o(path), "w"))
-            return True
-        run_all.run = step
+    def as_an_older_version_left_it(self, vid):
+        """Files from before each said what it was made from."""
+        for ext in (".asr.json", ".titanetsent.seg.json", run_all.NAMED):
+            p = os.path.join(self.out, vid + ext)
+            d = {k: v for k, v in json.load(open(p)).items() if not k.startswith("source_") and not k.endswith("_sha256")}
+            json.dump(d, open(p, "w"))
 
     def swap(self, src):
         """Other sound in the same place, as big as before."""
@@ -817,7 +844,6 @@ class Batch(unittest.TestCase):
         o = lambda ext: os.path.join(self.out, f"a{ext}")          # noqa: E731
         with self.s.guard():
             self.start()
-            self.made_of("a", src)
             self.assertEqual(run_all.main(), 0)
             before = {f: open(os.path.join(self.out, f), "rb").read() for f in os.listdir(self.out) if f.startswith("a.")}
             self.swap(src)
@@ -840,19 +866,16 @@ class Batch(unittest.TestCase):
         for how in ("stop", "fail"):
             with self.subTest(how=how), self.s.guard():
                 self.start()
-                self.made_of("a", src)
                 self.assertEqual(run_all.main(), 0)
                 self.swap(src)
                 self.assertEqual(run_all.main("a"), 0)
                 self.start(fail={"guests"} if how == "fail" else ())
-                self.made_of("a", src)
                 step = run_all.run
                 if how == "stop":
                     run_all.run = lambda cmd, v, name: (step(cmd, v, name), open(stop, "w").close() if name == "name" else None)[0]
                 run_all.main()
                 self.assertFalse(os.path.exists(guests))
                 self.start()
-                self.made_of("a", src)
                 self.assertEqual(run_all.main(), 0)
                 self.assertTrue(os.path.exists(guests))
                 os.rename(os.path.join(self.out, "replaced"), os.path.join(self.out, "replaced-" + how))
@@ -872,8 +895,8 @@ class Batch(unittest.TestCase):
                 o = lambda ext: os.path.join(self.out, vid + ext)          # noqa: E731
                 with self.subTest(record=record, moves=n), self.s.guard():
                     self.start()
-                    self.made_of(vid, src) if record else None
                     self.assertEqual(run_all.main(), 0)
+                    None if record else self.as_an_older_version_left_it(vid)
                     json.dump(["old"], open(o(".guests.json"), "w"))
                     open(o(".dict.json"), "w").write('{"date": "2027-01-06"}')
                     self.swap(src)
@@ -893,7 +916,6 @@ class Batch(unittest.TestCase):
                         cut = True
                     finally:
                         os.replace = real
-                    self.made_of(vid, src)
                     old_words = os.path.exists(o(".asr.json"))
                     run_all.main()                            # a batch between the two halves
                     guests = json.load(open(o(".guests.json"))) if os.path.exists(o(".guests.json")) else None
@@ -941,7 +963,6 @@ class Batch(unittest.TestCase):
         old, new = (os.path.join(self.s.audio, y, "a.m4a") for y in ("2027", "2028"))
         with self.s.guard():
             self.start()
-            self.made_of("a", old)
             self.assertEqual(run_all.main(), 0)
             self.s.add_video(2028, "a", "Senate Session 01/06/2027", hours=1)
             self.swap(new)
@@ -950,7 +971,6 @@ class Batch(unittest.TestCase):
             self.assertEqual((run_all.main(), run_all.find_year("a")), (0, "2027"))
             self.assertEqual(run_all.main("a"), 0)
             self.assertEqual(json.load(open(os.path.join(self.out, "a.meta.json")))["hours"], 2.0)
-            self.made_of("a", old)
             self.assertEqual(run_all.main(), 0)
             os.replace(listed + ".later", listed)
             self.assertEqual((run_all.main(), run_all.find_year("a")), (run_all.UNFINISHED, "2028"))
@@ -961,7 +981,6 @@ class Batch(unittest.TestCase):
         src, info = (os.path.join(self.s.audio, "2027", "a" + e) for e in (".m4a", ".info.json"))
         with self.s.guard():
             self.start()
-            self.made_of("a", src)
             self.assertEqual(run_all.main(), 0)
             self.swap(src)
             os.replace(info, os.path.join(self.s.year_dir(2028), "a.info.json"))
@@ -1094,11 +1113,9 @@ class Batch(unittest.TestCase):
         src = os.path.join(self.s.audio, "2027", "a.m4a")
         with self.s.guard():
             self.start(fail={"embed"})
-            self.made_of("a", src)
             self.assertEqual(run_all.main(), run_all.UNFINISHED)
             self.swap(src)
             self.start()
-            self.made_of("a", src)
             self.assertEqual(run_all.main(), 0)
             self.assertEqual([s for _, s in self.steps.calls], ["asr", "embed", "name", "guests"])
 
@@ -1109,16 +1126,12 @@ class Batch(unittest.TestCase):
         self.swap(os.path.join(self.s.audio, "2026", "a.m4a"))
         with self.s.guard():
             self.start()
-            self.made_of("a", os.path.join(self.s.audio, "2027", "a.m4a"))
             step = run_all.run
 
             def bounded(cmd, v, name):
                 if len(self.steps.calls) > 20:
                     raise AssertionError("the same video again and again")
-                # each step's words say which folder's file they came from
-                self.made_of("a", cmd[cmd.index("--src") + 1]) if name == "asr" else None
-                done, run_all.run = (run_all.run if name == "asr" else step)(cmd, v, name), bounded
-                return done
+                return step(cmd, v, name)
             run_all.run = bounded
             for _ in range(2):
                 self.assertEqual(run_all.main(), 0)
@@ -1134,7 +1147,6 @@ class Batch(unittest.TestCase):
         self.s.scenario(rsync=23)
         with self.s.guard():
             self.start(SEND_TO=main_out + "/", SHARED=nas)
-            self.made_of("a", src)
             run_all.SH = shared_state.Shared(nas, os.path.join(self.out, "done"), self.logs.append, me="h")
             self.assertEqual(run_all.main(), run_all.UNFINISHED)
             self.swap(src)
@@ -1152,7 +1164,6 @@ class Batch(unittest.TestCase):
         src = os.path.join(self.s.audio, "2027", "a.m4a")
         with self.s.guard():
             self.start()
-            self.made_of("a", src)
             self.assertEqual(run_all.main(), 0)
             os.utime(src, (1, 1))                              # the same content, another time
             real, read = run_all.pieces.file_sha256, []
@@ -1170,7 +1181,6 @@ class Batch(unittest.TestCase):
         self.s.add_video(2027, "a", "Senate Session 01/06/2027")
         with self.s.guard():
             self.start()
-            self.made_of("a", os.path.join(self.s.audio, "2027", "a.m4a"))
             self.assertEqual(run_all.main(), 0)
             self.assertIsNone(export_transcripts.pending_reason(self.out, "a"))
             words = os.path.join(self.out, "a.asr.json")
@@ -1199,9 +1209,9 @@ class Batch(unittest.TestCase):
         with self.s.guard():
             self.start()
             self.whole("a")
-            self.made_of("a", src)
+            self.as_an_older_version_left_it("a")
             self.assertTrue(run_all.outputs_ok("a"))
-            run_all.run([], "a", "asr")
+            run_all.run(["--src", src], "a", "asr")
             self.assertFalse(run_all.emb_ok("a") or run_all.named_ok("a"))      # from before the words
             run_all.run([], "a", "embed")
             run_all.run([], "a", "name")

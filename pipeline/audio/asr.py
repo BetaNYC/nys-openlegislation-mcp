@@ -53,17 +53,6 @@ def source_record(src):
     return {"source_sha256": pieces.file_sha256(src), "source_bytes": st.st_size, "source_mtime_ns": st.st_mtime_ns}
 
 
-def wav_made_from(wav, source):
-    """True if this WAV is the one its record speaks of, made from this source."""
-    try:
-        with open(wav + ".json") as f:
-            rec = json.load(f)
-        st = os.stat(wav)
-        return rec["source_sha256"] == source["source_sha256"] and rec["wav"] == [st.st_size, st.st_mtime_ns]
-    except (OSError, ValueError, TypeError, KeyError):
-        return False
-
-
 def convert(src, wav, source):
     # written under a temp name: a half-written WAV left by a crash would look finished next time
     subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-i", src, "-ac", "1", "-ar", "16000",
@@ -124,7 +113,7 @@ def main(argv):
         if not (os.path.isfile(src) and os.path.getsize(src)):
             raise SystemExit(f"asr.py: no sound in {src} (missing or empty; is its disk there?)")
         source = source_record(src)
-        if not wav_made_from(wav, source):
+        if not pieces.wav_made_from(wav, source):
             convert(src, wav, source)
         source["source_seconds"] = round(pieces.wav_seconds(wav), 1)
     if "convert-only" in opts:

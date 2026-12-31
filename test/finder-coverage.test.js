@@ -413,6 +413,7 @@ test("remarks with until: a page of matches after the cutoff does not hide an el
   const found = await findRemarks(KEY, { chamber: "senate", shortName: "KRUEGER", session: 2027, kinds: ["floor"], until: "2028-02-28" });
   assert.ok(pages.length >= 2, `pages: ${pages.join(",")}`);
   assert.ok(found.remarks.some((r) => r.date === "2028-01-12T11:00"));
+  assert.equal(found.more, false, "the search was read to its end, so nothing is said to be unread");
 });
 
 test("remarks: a transcript answer with no text is unread, not a transcript without the member's turns", { skip }, async () => {
@@ -466,5 +467,6 @@ test("remarks: matches left after three pages of the Senate's search are said", 
   });
   const found = await findRemarks(KEY, { chamber: "senate", shortName: "KRUEGER", session: 2027, kinds: ["floor"], until: "2028-02-28" });
   assert.equal(pages, 3);
+  assert.equal(found.more, true);
   assert.match(found.notes.join(" "), /more matches for 2028 were left unread after three pages of the Senate's search/);
 });

@@ -227,6 +227,7 @@ export async function findRemarks(apiKey: ApiKey, o: {
       const term = `${who}${terms.length ? ` AND ${terms.map((t) => (/\s/.test(t) ? `"${t}"` : t)).join(" AND ")}` : ""}`;
       const cands: Obj[] = [];
       for (const year of [...liveYears].reverse()) {
+        let outstanding = false; // matches past the last page read
         try {
           // Past pages filled with transcripts the copy already holds, or dated after `until` (at most three pages).
           let offset = 0;
@@ -242,14 +243,14 @@ export async function findRemarks(apiKey: ApiKey, o: {
               cands.push(it.result);
             }
             offset += items.length;
-            const more = typeof res.total === "number" && res.total > offset;
-            if (more) out.more = true;
+            const more = outstanding = typeof res.total === "number" && res.total > offset;
             if (!dropped || !more || !items.length) break;
             if (pageNo === 2) leftUnread.push(year);
           }
         } catch (err) {
           failed.set(year, failure(err));
         }
+        if (outstanding) out.more = true;
       }
       const dated = cands
         .map((r) => ({ r, date: kind === "floor" ? String(r.dateTime ?? "") : String(r.date ?? "") }))

@@ -167,6 +167,8 @@ export type RemarksFound = {
   live: boolean;
   local: boolean;
   assemblyCopy: boolean;
+  /** The remarks read from the live API; the others come from the local copy. */
+  fromLive: Set<Remark>;
   more: boolean;
 };
 
@@ -184,7 +186,7 @@ export async function findRemarks(apiKey: ApiKey, o: {
   const years = [session, session + 1];
   const matcher = speakerMatcher(o.chamber, o.shortName);
   const terms = topicTerms(o.topic);
-  const out: RemarksFound = { remarks: [], ambiguous: 0, answered_from: {}, notes: [], live: false, local: false, assemblyCopy: false, more: false };
+  const out: RemarksFound = { remarks: [], ambiguous: 0, answered_from: {}, notes: [], live: false, local: false, assemblyCopy: false, fromLive: new Set(), more: false };
   const keep = (r: { remarks: Remark[]; ambiguous: number }) => { out.remarks.push(...r.remarks); out.ambiguous += r.ambiguous; };
   const before = (d: string | null) => !o.until || (d !== null && d.slice(0, 10) <= o.until);
   const senateLabelNeedle = o.chamber === "senate" ? matcher.needle : `ASSEMBLYMEMBER`;
@@ -271,7 +273,9 @@ export async function findRemarks(apiKey: ApiKey, o: {
         const src: Source = kind === "floor"
           ? { kind: "senate_floor", date: c.date || null, text: String(full.text ?? ""), record: { tool: { name: "get_floor_transcript", arguments: { date_time: c.r.dateTime } } } }
           : { kind: "senate_hearing", date: c.date || null, title: full.title ?? c.r.title, text: String(full.text ?? ""), record: { tool: { name: "get_hearing_transcript", arguments: { filename: String(c.r.filename ?? c.r.id) } } } };
-        keep(remarksIn([src], matcher, terms));
+        const read = remarksIn([src], matcher, terms);
+        for (const r of read.remarks) out.fromLive.add(r);
+        keep(read);
       }
       if (leftUnread.length) out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: more matches for ${leftUnread.join(" and ")} were left unread after three pages of the Senate's search.`);
       if (unread.length) out.notes.push(`Senate ${kind === "floor" ? "floor" : "hearings"}: the Senate's API did not return ${unread.length} matching transcript(s): ${unread.join(", ")}; they were not read.`);

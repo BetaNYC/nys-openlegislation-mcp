@@ -123,3 +123,16 @@ test("get_law_tree with a location_id says only the part asked for is shown", as
   assert.match((await run("get_law_tree", { law_id: "EDN", location_id: "A1" })).source, /only the part asked for is shown/);
   assert.doesNotMatch((await run("get_law_tree", { law_id: "EDN" })).source, /only the part asked for/);
 });
+
+test("the Assembly's votes are there: no \"empty vote list\" is claimed; a district with no member claims nothing of the rows left out", async () => {
+  const { liveChanges } = await import("../dist/changes.js");
+  assert.match(liveChanges({ items: [] }, ["emptyVotes"]).detail, /empty vote list/);
+  const past = { memberId: 1, shortName: "SMITH", fullName: "A Smith", chamber: "SENATE", sessionYear: 2027, districtCode: 1, sessionShortNameMap: { 2025: [{ sessionMemberId: 9, shortName: "SMITH", districtCode: 1 }] } };
+  const now = { memberId: 2, shortName: "LEE", fullName: "B Lee", chamber: "SENATE", sessionYear: 2025, districtCode: 2 };
+  api({ items: [past, now], size: 2 });
+  const of = async (district) => (await run("list_members", { chamber: "senate", session_year: 2025, district })).source;
+  assert.match(await of(1), /as of the session asked/);
+  assert.doesNotMatch(await of(2), /as of the session asked/, "the other member's record");
+  assert.match(await of(2), /some fields are left out/);
+  assert.doesNotMatch(await of(3), /as of the session asked|fields are left out/, "no member, nothing left out");
+});

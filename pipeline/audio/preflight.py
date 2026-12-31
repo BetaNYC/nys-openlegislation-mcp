@@ -118,7 +118,9 @@ def run(a, now=datakey.now_ny) -> int:
         envs.append((f"batch job {os.path.basename(a.transcribe_job)}", job_env(a.transcribe_job)))
 
     # nightly_installed
-    if a.role == "helper":
+    if not a.jobs_dir or not os.path.isdir(a.jobs_dir):
+        c.add("nightly_installed", False, "jobs folder not given or not found (--jobs-dir)")
+    elif a.role == "helper":
         if nightly:
             c.add("nightly_installed", False, f"{', '.join(n for n, _, _ in nightly)}: runs nightly.sh on a helper, which"
                   " never downloads from YouTube (the login stays on the main machine); remove that job")
@@ -127,8 +129,6 @@ def run(a, now=datakey.now_ny) -> int:
         else:
             c.add("nightly_installed", True, "helper machine: no nightly job, as it should be; its batch job is"
                   f" {os.path.basename(a.transcribe_job)}")
-    elif not a.jobs_dir or not os.path.isdir(a.jobs_dir):
-        c.add("nightly_installed", False, "jobs folder not given or not found (--jobs-dir)")
     elif not nightly:
         c.add("nightly_installed", False, "no job runs this pipeline's nightly.sh")
     else:

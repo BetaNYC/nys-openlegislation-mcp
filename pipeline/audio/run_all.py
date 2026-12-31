@@ -737,11 +737,10 @@ backfill_done = reconcile   # the old name
 def deliver_pending():
     """Helper: send results whose earlier copy failed. Returns how many are still unsent."""
     left = 0
-    for f in sorted(glob.glob(f"{H}/out/*.delivery.json")):
-        vid = os.path.basename(f)[: -len(".delivery.json")]
-        if delivered(vid) or not bundle_complete(vid):
+    for vid in unsent():
+        if not bundle_complete(vid):
             continue
-        if int((read_json(f) or {}).get("attempts", 0)) >= MAX_DELIVERY:
+        if int((read_json(out(vid, ".delivery.json")) or {}).get("attempts", 0)) >= MAX_DELIVERY:
             left += 1                       # listed as unsent; a person decides
             continue
         if deliver(vid):
@@ -752,19 +751,24 @@ def deliver_pending():
 
 
 def unsent():
-    """Helper: finished videos whose results the main machine does not have yet."""
+    """Helper: finished videos whose results the main machine does not have yet. One marked done is
+    there already, whoever finished it; its old record here is left as it is."""
     ids = [os.path.basename(f)[: -len(".delivery.json")] for f in sorted(glob.glob(f"{H}/out/*.delivery.json"))]
-    return [vid for vid in ids if not delivered(vid)]
+    return [vid for vid in ids if not delivered(vid) and not SH.is_done(vid)]
 
 
 def failures():
     """(out of tries, to be tried again): the videos with a .failed marker that are still this machine's
     to finish. One that is not wanted any more (too big for this machine, an Assembly clip whose captions
-    came) is in neither. With a folder that cannot be read nobody can tell, so every marker counts."""
-    failed, retrying = [], []
+    came) is in neither. With a folder that cannot be read nobody can tell, so there every marker counts,
+    except for a clip that a folder this run did read has, and does not want done."""
+    failed, retrying, known = [], [], set()
+    if UNREADABLE and A not in UNREADABLE:            # the Senate side was read, and these roots
+        known = {c["id"] for c in assembly.clips(ASM_ROOTS, None, "all", need_audio=False)}
     for f in sorted(glob.glob(f"{H}/out/*.failed")):
         vid = os.path.basename(f)[: -len(".failed")]
-        if finished(vid) or os.path.exists(out(vid, ".toobig")) or not (vid in WANTED or UNREADABLE):
+        if finished(vid) or os.path.exists(out(vid, ".toobig")) or not (
+                vid in WANTED or A in UNREADABLE or (UNREADABLE and assembly.is_assembly(vid) and vid not in known)):
             continue
         d = read_json(f)
         (failed if attempts(vid) >= MAX_ATTEMPTS else retrying).append({
@@ -900,10 +904,10 @@ def _main():
                 f" the share is down); Assembly clips skipped this run")
             ASM_ROOTS.remove(r)
             UNREADABLE.append(r)
+    SH.sync()          # first: what another machine finished meanwhile needs no work or copy from this one
     reconcile()
     if SEND_TO:
         deliver_pending()
-    SH.sync()
     waiting = rescanned = False
     while True:
         if os.path.exists(STOP):

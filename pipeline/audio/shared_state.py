@@ -4,11 +4,11 @@ Why: each machine used to know only its own out/ folder. On 2026-12-21 one machi
 about 61 videos the other had already finished. Now both share a folder (SHARED, on the NAS):
 
   <SHARED>/done/<id>     a video that is finished, on any machine (an empty file)
-  <SHARED>/claims/<id>/<machine>@<time>   a video some machine is working on now. The folder is made
-                         with mkdir, which is atomic, so two machines can never both claim the same
-                         video; the file inside says whose claim it is, so a machine that restarts
-                         can pick its own video back up (which renews it). Older versions wrote the
-                         file without "@<time>"; it counts the same.
+  <SHARED>/claims/<id>/own.<n>   a video some machine is working on now. The file with the highest
+                         number names that machine. Only one machine can create a given number, so two
+                         can never both claim the same video, and one that restarts can pick its own
+                         video back up (which renews it). Every machine must run this same version:
+                         stop every worker, then update them all together.
 
 SHARED is "host:/path" (reached over ssh) or a plain local path. Each machine keeps a copy of the
 done list in out/done/ and swaps it with the shared one (new entries only, both ways), so a
@@ -95,30 +95,24 @@ class Shared:
         repair: vid is marked done but its outputs are not whole, so the done mark does not refuse it."""
         if not self.shared:
             return True
-        # The owner is the newest file in claims/<id>. Renewing or taking over renames exactly the file
-        # that was read, to a name with a new time in it: a rename works once, so when two machines go
-        # for one old claim, or its owner comes back at that moment, only one of them gets it.
-        # A folder with no owner yet (just made, or left empty by a machine that stopped there) has no
-        # file to rename. There the shell's own exclusive create decides (set -C, noclobber): .start<n>, n
-        # counting those already there. It is never removed, so of the machines that saw the same empty
-        # folder only one can make it. mkdir alone is not enough: some systems' mkdir says yes twice when
-        # two run at the same instant.
-        # Any other owner's file is put aside (.was-<name>): an older version looks only for its own.
+        # claims/<id>/own.1, own.2, ... each name a machine; the highest one is the owner. Taking a claim
+        # (new, renewed or over 24 h old) means creating the next number, with the shell's exclusive create
+        # (set -C). The files are never changed or removed, so whatever a machine saw stays true, and of
+        # all that saw the same owner only one can make the next number, however long any of them paused.
+        # What an older version left has no number: its own single file is taken back up, else it counts
+        # as someone's claim until the folder is over 24 h old.
         d, me = shlex.quote("./" + vid), shlex.quote(self.me)   # "./": an id can start with "-"
         done = "" if repair else f"if [ -e ../done/{shlex.quote(vid)} ]; then echo done; exit; fi; "
         out = self._sh(
-            f"cd {shlex.quote(self.path)}/claims || exit 1; me={me}; new=\"$me@$(date +%s).$$\"; {done}"
-            f"start() {{ (set -C; : > {d}/.start$1) 2>/dev/null && : > {d}/\"$new\"; }}; "
-            f"if mkdir {d} 2>/dev/null && start 0; then echo new; exit; fi; "
-            f"[ -d {d} ] || exit 1; "
-            f"all=$(ls -At {d}); cur=$(printf '%s\\n' \"$all\" | grep -v '^[.@]' | head -n 1); how=busy; "
-            f"case \"$cur\" in \"$me\"|\"$me\"@*) how=mine;; "
-            f"*) [ -z \"$(find {d} -maxdepth 0 -mmin +{CLAIM_HOURS * 60})\" ] || how=stale;; esac; "
-            f"if [ $how = busy ]; then echo busy; "
-            f"elif if [ -z \"$cur\" ]; then start $(printf '%s\\n' \"$all\" | grep -c '^\\.start'); "
-            f"else mv {d}/\"$cur\" {d}/\"$new\"; fi 2>/dev/null; then echo $how; "
-            f"for f in $(ls {d}); do [ \"$f\" = \"$new\" ] || [ ! -f {d}/\"$f\" ] || mv {d}/\"$f\" {d}/.was-\"$f\"; done; "
-            f"else echo busy; fi")
+            f"cd {shlex.quote(self.path)}/claims || exit 1; {done}mkdir -p {d} || exit 1; "
+            f"all=$(ls {d}); n=$(printf '%s\\n' \"$all\" | sed -n 's/^own\\.//p' | sort -n | tail -n 1); "
+            f"if [ -n \"$n\" ]; then seen={d}/own.$n; who=$(cat \"$seen\"); else seen={d}; who=$all; fi; "
+            f"if [ -z \"$all\" ]; then how=new; elif [ \"$who\" = {me} ]; then how=mine; "
+            f"elif [ -n \"$(find \"$seen\" -maxdepth 0 -mmin +{CLAIM_HOURS * 60})\" ]; then how=stale; "
+            f"else echo busy; exit; fi; "
+            f"next={d}/own.$((${{n:-0}} + 1)); "
+            f"if (set -C; printf '%s\\n' {me} > \"$next\") 2>/dev/null; then echo $how; "
+            f"elif [ -e \"$next\" ]; then echo busy; else exit 1; fi")
         if out is None:
             return True
         out = out.strip()

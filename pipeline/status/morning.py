@@ -19,7 +19,9 @@ Rules:
     "red_after_missed": 2, one missed run is a WARNING and the second a FAILURE.
   * OK needs evidence. A missing, empty, unreadable, stale or future-dated record is a FAILURE
     line, never OK and never a traceback; a check that hangs past "read_timeout_seconds" is one.
-  * A job that is still running but has written nothing for "stall_hours" is a FAILURE (stalled);
+  * A job that is still running but has written nothing for "stall_hours" is a FAILURE (stalled).
+    The batch writes nothing while it works on one video, so while it holds its "batch_lock" a quiet
+    batch is a WARNING, and a FAILURE only after a day (LONG_STEP);
     a step with no end line whose lock file is free is a FAILURE at once (not running).
   * A disk below its floor, a disk that does not answer, or a "mount_point" not mounted is a
     FAILURE.
@@ -99,6 +101,7 @@ class Result:
         self.notes: list[str] = []
         self.last: dt.datetime | None = None       # last start or finish, aware
         self.running = False
+        self.batch_held = False                    # running, and only the batch, which holds its lock
         self.activity: dt.datetime | None = None   # last sign of life while running
         self.now, self.start = now, start
         self.problems: dict[tuple[str, str], int] = {}
@@ -484,6 +487,7 @@ COPY = (        # assembly_fetch.py's result line
 # tonight's too. What counts is how THAT batch ends: its line comes after this one.
 BATCH_SHARED = "batch: already running; not started"
 BATCH_STOPPED, BATCH_DONE = "stopped (STOP file)", "all done"     # run_all.py's own last line in run_all.log
+OTHER_DISCOVERY = "discovery: another discovery is running on this folder; not started"
 START, STEPS, DUP = ("nightly start", "nightly: steps started",
                      "nightly: another nightly run is in discovery; this one stops (nothing started)")
 
@@ -528,7 +532,9 @@ def senate_nightly(job, now, zone, start) -> Result:
         nxt = starts[k + 1] if k + 1 < len(starts) else len(rows)
         if any(m == DUP for _, m in rows[i + 1:nxt]):
             dup.add(i)
-    rows = [row for n, row in enumerate(rows) if n not in dup and row[1] != DUP]
+    # Its own discovery line goes with it: discover.py says so only in a launch that then stops.
+    rows = [row for n, row in enumerate(rows) if n not in dup and row[1] != DUP
+            and not (dup and row[1] == OTHER_DISCOVERY)]
     starts = [i for i, (_, msg) in enumerate(rows) if msg == START]
     if not starts:
         return r
@@ -575,8 +581,16 @@ def senate_nightly(job, now, zone, start) -> Result:
     elif job.get("assembly_copy") and started:
         r.flag("FAIL", "no Assembly copy result in the log")
     ends = {}
+    # nightly.sh starts the download when discovery is over, and the batch when the Assembly copy is too. An
+    # end line before that is last night's step ending late; tonight's may be dead.
+    begin = {"download": ("discovery:",), "batch": ("discovery:", "assembly copy:")}
     for step, table in (("download", DOWNLOAD), ("batch", BATCH)):
-        lines = [m for m in own if m.startswith(f"{step}:")]
+        began = max([n for n, m in enumerate(own) if m.startswith(begin[step])], default=-1)
+        for late in own[:began + 1]:                          # still say so if it went wrong
+            status = classify(late[len(step) + 1:].strip(), table) if late.startswith(f"{step}:") else "OK"
+            if status != "OK" and late != BATCH_SHARED:
+                r.flag(status or "FAIL", f"last night's {scrub(late)}")
+        lines = [m for m in own[began + 1:] if m.startswith(f"{step}:")]
         if BATCH_SHARED in lines:
             r.notes.append("an earlier batch was still running at the start")
             while BATCH_SHARED in lines:                      # two launches can both find it running
@@ -604,6 +618,7 @@ def senate_nightly(job, now, zone, start) -> Result:
             pending.append((step, log))
     if pending:
         r.running = True
+        r.batch_held = [n for n, _ in pending] == ["batch"] and bool(job.get("batch_lock"))
         r.activity = max(sign_of_life(n, p) for n, p in pending)
         r.notes.append(f"{' and '.join(n for n, _ in pending)} still running")
     if found is not None:
@@ -657,6 +672,7 @@ def audio_batch(job, now, zone, start) -> Result:
         r.last = log_t                            # the log moved on after the last finish
         if alive(r, "batch", job.get("batch_lock"), log_t, now, quiet_of(job)):
             r.running, r.activity = True, log_t
+            r.batch_held = bool(job.get("batch_lock"))
             r.notes.append("still running")
     done, failed, by = 0, 0, {}
     items, unreadable = [], 0
@@ -950,6 +966,9 @@ RECORD_LABEL = {"senate-nightly": "nightly log", "audio-batch": "unresolved.json
                 "granicus-archive": "archive record", "media-publish": "publish status", "record": "status record"}
 
 
+LONG_STEP = dt.timedelta(hours=24)     # no video takes the batch this long (shared_state.py: CLAIM_HOURS)
+
+
 # --- the checks ----------------------------------------------------------------------------------
 def check_job(job, now, zone) -> tuple[str, str]:
     sched = parse_schedule(job["schedule"])
@@ -968,7 +987,11 @@ def check_job(job, now, zone) -> tuple[str, str]:
         late = "FAIL" if r.last < red_from(job, start) or r.status == "FAIL" else "WARN"
         return late, f"did not run: expected after {due_text}, last run {ny(r.last)}; last run's counts: {old}"
     elif r.running and now - (r.activity or r.last) > stall:
-        r.flag("FAIL", f"stalled: nothing written since {ny(r.activity or r.last)}")
+        quiet = ny(r.activity or r.last)
+        if r.batch_held and now - (r.activity or r.last) <= LONG_STEP:
+            r.flag("WARN", f"on one video since {quiet} (the batch holds its lock)")
+        else:
+            r.flag("FAIL", f"stalled: nothing written since {quiet}")
     return r.status, r.text()
 
 
@@ -1312,8 +1335,11 @@ def main(argv=None, out=print) -> int:
     p.add_argument("--config", default=os.environ.get("MORNING_STATUS_CONFIG"))
     p.add_argument("--log", help="local log to append to (default: the config's 'log')")
     a = p.parse_args(argv)
-    now = datakey.now_ny().astimezone(UTC)
     try:
+        try:
+            now = datakey.now_ny().astimezone(UTC)
+        except ValueError:
+            raise ConfigError("PIPELINE_FAKE_NOW is not an ISO time (it is for tests only: remove it)") from None
         if not a.config:
             raise ConfigError("no config: pass --config or set MORNING_STATUS_CONFIG")
         cfg = read_config(a.config)

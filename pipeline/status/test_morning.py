@@ -376,6 +376,83 @@ class Failures(Base):
                                 "result": "ok"}) + "\n")
         self.assertIn("joint hearing 1", self.line(self.report()[1], "Transcription"))
 
+    # #207 -----------------------------------------------------------------------------------------
+    def test_last_nights_step_ending_late_is_not_tonights(self):
+        log = self.read_log()
+        lock = self.write(os.path.join(self.s.root, "free.lock"), "")
+        cfg = self.job("Senate nightly", download_lock=lock, batch_lock=lock)
+        for step, end in (("download", log[9]), ("batch", log[10])):
+            late = f"{NIGHT} 21:00:20 {end[20:]}"             # while tonight's discovery runs
+            self.nightly_log(log[:6] + [late] + [x for x in log[6:] if x != end])
+            l = self.line(self.report(cfg)[1], "Senate nightly")
+            self.assertTrue(l.startswith("FAIL"), (step, l))
+            self.assertIn(f"{step} not running", l)
+        # the batch starts only after the Assembly copy, which can take most of an hour
+        self.nightly_log(log[:7] + [f"{NIGHT} 21:20:00 {log[10][20:]}"] + log[7:10])
+        self.assertIn("batch not running", self.line(self.report(cfg)[1], "Senate nightly"))
+        # and one that went wrong is still told, next to tonight's good one
+        self.nightly_log(log[:7] + [f"{NIGHT} 21:20:00 batch: FAILED (exit 1)"] + log[7:])
+        l = self.line(self.report(cfg)[1], "Senate nightly")
+        self.assertTrue(l.startswith("FAIL"), l)
+        self.assertIn("last night's batch: FAILED (exit 1)", l)
+        self.assertNotIn("not running", l)
+
+    def test_one_long_video_is_not_a_stalled_batch(self):
+        log = self.read_log()
+        self.nightly_log(log[:10])                            # the download ended, the batch has not
+        lock = self.write(os.path.join(self.s.diar, "run_all.lock"), "")
+        cfg = self.job("Senate nightly", batch_lock=lock)
+        for job in cfg["jobs"]:
+            if job["name"] == "Transcription":
+                job["batch_lock"] = lock
+        run_log = os.path.join(self.s.diar, "run_all.log")
+        self.write(os.path.join(self.s.diar, "out", "unresolved.json"),
+                   json.dumps({"at": "2027-01-06T21:30:00", "failed": []}))
+        with open(lock) as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.write(run_log, "x\n", mtime="2027-01-07T00:30:00-05:00")      # 4.5 h ago, stall_hours 3
+            _, lines = self.report(cfg)
+            for name in ("Senate nightly", "Transcription"):
+                self.assertTrue(self.line(lines, name).startswith("WARN"), lines)
+                self.assertIn("on one video since 2027-01-07 00:30", self.line(lines, name))
+            self.nightly_log(log[:9])                         # a download that is quiet too is not excused
+            cfg["jobs"][0]["download_lock"] = lock
+            self.assertIn("stalled", self.line(self.report(cfg)[1], "Senate nightly"))
+
+    def test_a_batch_quiet_for_a_day_is_stalled(self):
+        r = morning.Result()
+        r.last = r.activity = dt.datetime(2027, 1, 7, 4, tzinfo=dt.timezone.utc)
+        r.running = r.batch_held = True
+        real = morning.ADAPTERS["record"]
+        morning.ADAPTERS["record"] = lambda *a: r
+        job = {"name": "x", "type": "record", "schedule": "every 48h", "path": "x", "stall_hours": 3}
+        try:
+            for hours, status in ((23, "WARN"), (25, "FAIL")):
+                self.assertEqual(morning.check_job(job, r.last + dt.timedelta(hours=hours), morning.NY)[0], status)
+        finally:
+            morning.ADAPTERS["record"] = real
+
+    def test_a_second_launch_leaves_no_warning(self):
+        log = self.read_log()
+        self.nightly_log(log[:6] + [f"{NIGHT} 21:00:05 nightly start",
+                                    f"{NIGHT} 21:00:06 discovery: another discovery is running on this folder; not started",
+                                    f"{NIGHT} 21:00:06 nightly: another nightly run is in discovery; this one stops (nothing started)"]
+                         + log[6:])
+        l = self.line(self.report()[1], "Senate nightly")
+        self.assertTrue(l.startswith("OK"), l)
+
+    def test_a_bad_test_clock_is_a_config_error(self):
+        real = os.environ.get("PIPELINE_FAKE_NOW")
+        os.environ["PIPELINE_FAKE_NOW"] = "tomorrow"
+        said = []
+        try:
+            self.assertEqual(morning.main(["--config", self.config()], out=said.append), 2)
+        finally:
+            os.environ.pop("PIPELINE_FAKE_NOW")
+            if real is not None:
+                os.environ["PIPELINE_FAKE_NOW"] = real
+        self.assertIn("PIPELINE_FAKE_NOW", said[0])
+
     def test_low_disk_and_missing_destination(self):
         cfg = self.load_config()
         cfg["disks"] = [{"name": "NAS", "path": self.s.audio, "min_free_gb": 10 ** 9},

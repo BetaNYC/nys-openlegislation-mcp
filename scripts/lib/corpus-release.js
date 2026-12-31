@@ -34,6 +34,7 @@
  *   node scripts/lib/corpus-release.js current-build <db>
  *   node scripts/lib/corpus-release.js check-newer <manifest.json> <db>
  *   node scripts/lib/corpus-release.js quick-check <db>
+ *   node scripts/lib/corpus-release.js serves <db>   (the columns the server reads; run quick-check first)
  *   node scripts/lib/corpus-release.js swap <link> <target> [--checked]   (--checked: quick_check just passed on it)
  *   node scripts/lib/corpus-release.js prune-plan <releases.json> <new-tag> [--now=ISO]
  *   node scripts/lib/corpus-release.js text-flags <db>
@@ -458,6 +459,11 @@ async function main(argv) {
       const problems = await sqliteCheck(pos[0], flags.integrity !== undefined ? "integrity_check" : "quick_check");
       for (const p of problems) console.error(p);
       return problems.length ? 1 : 0;
+    }
+    case "serves": {
+      const why = await notACorpus(pos[0], { checked: true });
+      if (why) console.error(why);
+      return why ? 1 : 0;
     }
     case "swap": {
       // The target must be the plain file name of a corpus beside the link, not the link itself

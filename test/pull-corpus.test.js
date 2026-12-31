@@ -150,6 +150,27 @@ test("swaps keep the previous corpus and move older ones (with their manifests) 
   assert.equal(readlinkSync(join(data, "corpus.db")), `${c.manifest.build_id}.db`);
 });
 
+test("a build the server cannot read is refused before anything moves, in a dry run too", { skip: skipPull }, () => {
+  const data = join(tmp, "unreadable");
+  makeCorpus(join(data, "corpus.db"), { bills: 3, syncState: { build_id: "hand-built" } });
+  const src = makeCorpus(join(tmp, "unreadable-src", "corpus.db"));
+  const db = new Database(src);
+  db.exec("ALTER TABLE bills RENAME COLUMN raw_json TO raw");
+  db.close();
+  const dir = join(tmp, "unreadable-release");
+  const built = buildRelease(src, dir, { now: "2026-12-10T08:41:00Z" });
+  assert.equal(built.status, 0, built.stderr);
+  const before = snapshot(data);
+  for (const extra of [["--dry-run"], []]) {
+    const r = pullCorpus(["--from-dir", dir, "--data-dir", data, ...extra]);
+    assert.equal(r.status, 1, r.stderr + r.stdout);
+    assert.match(r.stderr, /no such column: raw_json/);
+    assert.doesNotMatch(r.stdout, /passed every check/);
+    assert.deepEqual(snapshot(data), before, "corpus.db is still the old regular file");
+    assert.equal(corpusIn(data), "hand-built", "and it still serves");
+  }
+});
+
 test("--dry-run checks everything and changes nothing", { skip: skipPull }, () => {
   const data = join(tmp, "dry");
   makeCorpus(join(data, "corpus.db"), { bills: 3 });

@@ -242,7 +242,7 @@ test("import: the fixtures go into the explicit database; official tables untouc
     assert.equal(state.machine_transcripts_imported_at, "2027-01-06T22:00:00-05:00");
     assert.equal(state.machine_transcripts_count, "4");
     assert.equal(state.machine_transcripts_generation, load("manifest.json").generation);
-    assert.equal(state.schema_version, String(SCHEMA_VERSION));
+    assert.equal(state.schema_version, "4", "an import adds its own tables (4), not the columns that came later");
     // The Assembly's speaker names stay null; the Senate's guess is kept, labeled by its source.
     assert.equal(d.prepare("SELECT COUNT(*) n FROM machine_transcript_segments WHERE source_id LIKE 'granicus:%' AND speaker_name_guess IS NOT NULL").get().n, 0);
     assert.ok(d.prepare("SELECT COUNT(*) n FROM machine_transcript_segments WHERE source_id = 'yt:fixtureSen1' AND speaker_name_guess IS NOT NULL AND speaker_name_source IS NOT NULL").get().n > 0);

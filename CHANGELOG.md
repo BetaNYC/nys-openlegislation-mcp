@@ -14,10 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bill, law section or Assembly committee now say `Link to this record:` with that record's own page, above the
   source line, and a list says to use each result's own `url`. `get_bill_votes` gains `url`. Bills answered from
   the local copy had no `url` at all in `get_bill`, `search_bills` and `list_bills`; they have it now.
-- **The JSON of an answer is now alone in its first text block** (#140), so a program can parse it as it is. The
-  source lines, which followed it after a `---` line, are the second block. This holds for every tool, and for an answer
-  cut to fit the size limit. A notice from BetaNYC is still last, and an error is still one plain sentence. A
-  program that split the first block at `---` still gets the JSON, but must read the second block for the source.
+- **The JSON of a data answer is now alone in its first text block** (#140), so a program can parse it as it is. The
+  source lines, which followed it after a `---` line, are the second block, also when the answer is cut to fit the
+  size limit. The three shared tools (`whats_changed`, `about_betanyc`, `about_data`) keep their own format. An
+  error is plain sentences marked `isError`, not JSON. A notice from BetaNYC, when there is one, is a last block on
+  any of them. **If you built on this server: read every text block, not only the first.** The source, the date
+  and the paging line are no longer in the first one.
 - **Each answer names only what BetaNYC did to that answer** (#52). The source line listed every change BetaNYC may
   make to any answer, so a law section spoke of vote lists. It now says only what applies, such as "links to
   nysenate.gov". `about_data` keeps the full list, and an answer cut to fit says so in its last lines too.

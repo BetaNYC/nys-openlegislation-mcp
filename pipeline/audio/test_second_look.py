@@ -14,7 +14,8 @@ class SecondLook(unittest.TestCase):
         self.home, self.calls = os.path.join(self.t, "pipe"), os.path.join(self.t, "calls")
         os.makedirs(self.home)
         self.write("pipe/.pipeline-folder", "pipeline\n")
-        self.stub("exit 0")
+        self.log = self.write("pipe/nightly.log", "2027-01-06 18:30:00 nightly start [run a]\n")
+        self.stub(f'echo "2027-01-06 23:00:00 nightly start [run b]" >> "{self.log}"')
 
     def write(self, name, text):
         p = os.path.join(self.t, name)
@@ -33,7 +34,7 @@ class SecondLook(unittest.TestCase):
     def look(self, **env):
         r = subprocess.run(["/bin/zsh", os.path.join(HERE, "second_look.sh"), LABEL], capture_output=True, text=True, timeout=30,
                            env={"PATH": self.t + ":" + os.environ["PATH"], "HOME": self.t, "SENATE_DIARIZE_HOME": self.home,
-                                "POLL_SECONDS": "0.1", "GAP_SECONDS": "0", **env})
+                                "POLL_SECONDS": "0.1", "GAP_SECONDS": "0", "START_TRIES": "2", **env})
         try:
             with open(os.path.join(self.home, "second-look.json")) as f:
                 rec = json.load(f)
@@ -62,6 +63,20 @@ class SecondLook(unittest.TestCase):
         self.stub("exit 113")
         code, rec, _ = self.look()
         self.assertEqual((code, rec["result"], rec["exit"]), (1, "failed", 1))
+
+    def test_a_start_with_no_new_run_in_the_log_is_a_failure(self):
+        self.stub("exit 0")                                       # nightly.sh stopped before its first line
+        code, rec, started = self.look()
+        self.assertEqual((code, rec["result"], len(started)), (1, "failed", 1))
+        self.assertIn("no new run", rec["note"])
+
+    def test_a_folder_name_with_signs_in_it(self):
+        home = os.path.join(self.t, "pipe (main)+audio")
+        os.rename(self.home, home)
+        self.home, self.log = home, os.path.join(home, "nightly.log")
+        subprocess.run(["/bin/zsh", "-c", 'print -r -- "( sleep 3; : ) &!" > "$0/nightly.sh"', home], check=True)
+        subprocess.run(["/bin/zsh", os.path.join(home, "nightly.sh")], check=True)
+        self.assertEqual(self.look(MAX_WAIT_MINUTES="0")[1]["result"], "warn")
 
     def test_no_folder_no_run(self):
         code, rec, started = self.look(SENATE_DIARIZE_HOME=os.path.join(self.t, "nope"))

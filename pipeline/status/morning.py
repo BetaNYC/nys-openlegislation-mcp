@@ -515,16 +515,16 @@ def classify(text, table):
     return None
 
 
-def stopped_early(r, log, zone) -> bool:
+def stopped_early(r, log, zone, end) -> bool:
     """run_all.py exits 0 both when its queue is empty ("all done") and when a STOP file ended it:
-    did the last batch to end since this run started end on a STOP file?"""
+    did the last batch to end from this run's start to `end`, when it logged its own end, end on a STOP file?"""
     try:
         lines = read_text(log).splitlines() if log else []
     except (OSError, UnicodeDecodeError):
         return False                              # the batch log is the Transcription job's to report
     ends = [m.groups() for m in map(LOG_LINE.match, lines)
             if m and m.group(2).rstrip() in (BATCH_STOPPED, BATCH_DONE)]
-    ends = [msg.rstrip() for t, msg in r.series("batch log", ends, zone) if t >= r.last]
+    ends = [msg.rstrip() for t, msg in r.series("batch log", ends, zone) if r.last <= t <= end]
     return bool(ends) and ends[-1] == BATCH_STOPPED
 
 
@@ -597,7 +597,7 @@ def nightly_run(r, rows, i, job, now, zone) -> tuple[int | None, dict]:
             r.notes.append(f"Assembly clips waiting for a later night {left}")
     elif job.get("assembly_copy") and started:
         r.flag("FAIL", "no Assembly copy result in the log")
-    ends, shared = {}, {}
+    ends, at_end, shared = {}, {}, {}
     # Which end lines are tonight's: those with tonight's run id. In a log from before run ids, by place:
     # nightly.sh starts the download when discovery is over, and the batch when the Assembly copy is too, so
     # an end line before that is an earlier run's step ending late, and tonight's may be dead.
@@ -620,8 +620,8 @@ def nightly_run(r, rows, i, job, now, zone) -> tuple[int | None, dict]:
             r.notes.append("an earlier batch was still running at the start")
             mine = [n for n in at if n > skips[-1]]           # none left: still running, or gone (below)
         if mine:
-            ends[step] = own[mine[-1]]
-    if classify(ends.get("batch", "")[6:].strip(), BATCH) == "OK" and stopped_early(r, job.get("batch_log"), zone):
+            ends[step], at_end[step] = own[mine[-1]], rows[i + 1 + mine[-1]][0]
+    if classify(ends.get("batch", "")[6:].strip(), BATCH) == "OK" and stopped_early(r, job.get("batch_log"), zone, at_end["batch"]):
         r.flag("WARN", "batch: stopped early by a STOP file; videos may be left for the next run")
     for step, expected in (("download", dl_expected), ("batch", True)):
         lock = job.get(f"{step}_lock")

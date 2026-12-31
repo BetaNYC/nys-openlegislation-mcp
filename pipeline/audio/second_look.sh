@@ -22,14 +22,22 @@ finish() {   # result, exit code, note: the record is written once, at the end
   print -r -- "$(date '+%F %T') second look: $1: $3"
   exit $2
 }
-# nightly.sh's download and batch run in copies of its own process, until each has logged its end.
-busy() { pgrep -f "zsh $SENATE_DIARIZE_HOME/nightly\.sh$" > /dev/null }
-waited=0
+# nightly.sh's download and batch run in copies of its own process, until each has logged its end. The path is
+# compared as plain text, so start the job by hand with launchctl or by its full path.
+busy() { [[ "$(ps -axww -o args=)"$'\n' == *"zsh $SENATE_DIARIZE_HOME/nightly.sh"$'\n'* ]] }
+starts() { grep -c ' nightly start' "$SENATE_DIARIZE_HOME/nightly.log" 2>/dev/null }
 while busy; do
-  (( SECONDS >= ${MAX_WAIT_MINUTES:-180} * 60 )) && finish warn 0 "the evening run was still going; late videos wait for the next evening"
-  waited=1
-  sleep ${POLL_SECONDS:-60}
+  while busy; do
+    (( SECONDS >= ${MAX_WAIT_MINUTES:-180} * 60 )) && finish warn 0 "the evening run was still going; late videos wait for the next evening"
+    sleep ${POLL_SECONDS:-60}
+  done
+  sleep ${GAP_SECONDS:-600}                    # the gap youtube_lock.py keeps after a download; then look again
 done
-(( waited )) && sleep ${GAP_SECONDS:-600}      # the gap youtube_lock.py keeps after a download
+before=$(starts)
 launchctl kickstart "gui/$(id -u)/$label" || finish failed 1 "could not start the nightly job"
-finish ok 0 "started the nightly job again"
+# nightly.sh stops before its first line when a folder is missing: only that line proves it runs.
+for i in {1..${START_TRIES:-60}}; do
+  [[ $(starts) != $before ]] && finish ok 0 "started the nightly job again"
+  sleep 1
+done
+finish failed 1 "the nightly job was started, but its log shows no new run"

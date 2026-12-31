@@ -224,6 +224,14 @@ class GoodNight(Base):
         cut = said([first[0], first[1][:60]] + first[2:], second)       # found is unknown, never "found 1"
         self.assertTrue(cut.startswith("FAIL"), cut)
         self.assertNotIn("found 1", cut)
+        # A STOP file that ended one batch is told of that run only.
+        stop, done = "stopped (STOP file)", "all done"
+        for one, two, which in ((stop, done, "the 21:00 run: batch: stopped early"), (done, stop, "; batch: stopped early")):
+            self.write(os.path.join(self.s.diar, "run_all.log"), f"{NIGHT} 22:49:59 {one}\n{NIGHT} 23:19:59 {two}\n", mtime="2027-01-06T23:20:00-05:00")
+            line = said(first, second)
+            self.assertTrue(line.startswith("WARN"), line)
+            self.assertIn(which, line)
+            self.assertEqual(line.count("stopped early"), 1, line)
         died = said(first, second[:1])
         self.assertTrue(died.startswith("FAIL"), died)
         self.assertNotIn("the 21:00 run", died)

@@ -384,7 +384,9 @@ test("get_bill_votes S6953-2025: the Senate's votes from the API plus the Assemb
 test("get_bill_votes A6453-2025: no votes in the API; the Assembly's three committee votes from the copy", { skip }, async () => {
   await corpusWithPages();
   serveApi("bill-A6453-2025-assembly-committees");
-  const p = payload(await callTool("test-key", "get_bill_votes", { print_no: "A6453", session_year: 2025 }));
+  const r = await callTool("test-key", "get_bill_votes", { print_no: "A6453", session_year: 2025 });
+  const p = payload(r);
+  assert.doesNotMatch(r.content.map((c) => c.text).join("\n"), /an empty vote list, as the API gave none/, "the list is not empty");
   assert.deepEqual(p.items.map((v) => `${v.voteType} ${v.committee?.name} ${v.caption.AYE}/${v.caption.NAY}`), [
     "COMMITTEE SCIENCE AND TECHNOLOGY 9/0", "COMMITTEE RULES 21/8", "COMMITTEE WAYS AND MEANS 25/9",
   ]);

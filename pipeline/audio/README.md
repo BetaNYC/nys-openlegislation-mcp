@@ -506,8 +506,8 @@ transcription. A helper machine never downloads from YouTube.
    `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist`
    To look again late in the evening, for videos posted after the first run, also install
    `launchd/second-look.plist.example` (11 pm). `second_look.sh` waits until the evening's run is over, its
-   batch too, then starts the same job again, so two runs never overlap. After three hours of waiting it gives up, and
-   late videos wait for the next evening. It writes `second-look.json`, which the morning status reads as a `record` job.
+   batch too, then starts the same job again, so two runs never overlap. After three hours of waiting, after a
+   STOP file ended the batch, or when a sleeping Mac wakes after 3 am, it leaves it: late videos wait for the next evening. It writes `second-look.json`, which the morning status reads as a `record` job.
 3. Check the setup: `python3 preflight.py --jobs-dir <launchd folder> --archive-job <archive job>` (add
    `--transcribe-job <batch job>` if a separate batch job is installed). Every line should say PASS.
 4. Test it now: `launchctl kickstart gui/$(id -u)/<label>`, then

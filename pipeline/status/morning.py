@@ -552,9 +552,9 @@ def our_download(lock) -> dict | None:
     return d if isinstance(d, dict) and d.get("job") == "senate-download" else None
 
 
-def nightly_run(r, rows, i, job, now, zone) -> tuple[int | None, dict]:
+def nightly_run(r, rows, i, job, now, zone, over=()) -> tuple[int | None, dict]:
     """One run of nightly.sh, from its start at rows[i]: what went wrong goes on r. Returns how many new videos
-    it found (None: not known) and its steps' end lines."""
+    it found (None: not known) and its steps' end lines. over: the steps that cannot still be running."""
     r.last, _, run = rows[i]
     ids = [x for _, _, x in rows[i + 1:]]
     own = [m for _, m, _ in rows[i + 1:]]        # steps 2 and 3 may log after a later start
@@ -625,7 +625,9 @@ def nightly_run(r, rows, i, job, now, zone) -> tuple[int | None, dict]:
         r.flag("WARN", "batch: stopped early by a STOP file; videos may be left for the next run")
     for step, expected in (("download", dl_expected), ("batch", True)):
         lock = job.get(f"{step}_lock")
-        if started and expected and step not in ends:
+        if started and expected and step not in ends and step in over:
+            r.flag("FAIL", f"{step} logged no end line (killed?)")
+        elif started and expected and step not in ends:
             if step == "download" and lock and lock_held(lock) and not our_download(lock):
                 r.flag("FAIL", "download not running (another job holds its lock) and logged no end line")
                 continue
@@ -682,7 +684,10 @@ def senate_nightly(job, now, zone, start) -> Result:
     for i, nxt in zip(night, night[1:]):
         first = Result(now, start)
         late = [row for row in rows[nxt:] if row[2] and row[2] == rows[i][2]]      # its steps that ended after
-        n, _ = nightly_run(first, rows[:nxt] + late, i, job, now, zone)
+        # A later run that did not find the step's lock held proves that step was over.
+        said = {m for _, m, _ in rows[nxt:]}
+        over = [s for s, busy in (("download", DOWNLOAD_SHARED), ("batch", BATCH_SHARED)) if busy not in said]
+        n, _ = nightly_run(first, rows[:nxt] + late, i, job, now, zone, over)
         first.close()
         if first.status != "OK":
             r.flag(first.status, f"the {rows[i][0].astimezone(NY):%H:%M} run: {'; '.join(first.notes)}")

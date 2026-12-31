@@ -224,6 +224,14 @@ class GoodNight(Base):
         cut = said([first[0], first[1][:60]] + first[2:], second)       # found is unknown, never "found 1"
         self.assertTrue(cut.startswith("FAIL"), cut)
         self.assertNotIn("found 1", cut)
+        # The first batch was killed; the second holds the lock now, which proves nothing of the first.
+        lock = self.write(os.path.join(self.s.diar, "run_all.lock"), "")
+        with open(lock) as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.nightly_log(log[:5] + self.with_ids(first[:-1], "a1") + self.with_ids(second[:-1], "b2"))
+            killed = self.line(self.report(self.job("Senate nightly", batch_lock=lock))[1], "Senate nightly")
+        self.assertTrue(killed.startswith("FAIL"), killed)
+        self.assertIn("the 21:00 run: batch logged no end line", killed)
         # A STOP file that ended one batch is told of that run only.
         stop, done = "stopped (STOP file)", "all done"
         for one, two, which in ((stop, done, "the 21:00 run: batch: stopped early"), (done, stop, "; batch: stopped early")):

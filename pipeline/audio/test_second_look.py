@@ -1,6 +1,6 @@
 """second_look.sh: waits for the evening's run to end, then starts the nightly job again. launchctl is
 a stand-in that writes down what it was asked."""
-import json, os, subprocess, tempfile, time, unittest
+import fcntl, json, os, subprocess, sys, tempfile, time, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LABEL = "org.example.audio-nightly"
@@ -34,7 +34,8 @@ class SecondLook(unittest.TestCase):
     def look(self, **env):
         r = subprocess.run(["/bin/zsh", os.path.join(HERE, "second_look.sh"), LABEL], capture_output=True, text=True, timeout=30,
                            env={"PATH": self.t + ":" + os.environ["PATH"], "HOME": self.t, "SENATE_DIARIZE_HOME": self.home,
-                                "POLL_SECONDS": "0.1", "GAP_SECONDS": "0", "START_TRIES": "2", **env})
+                                "POLL_SECONDS": "0.1", "GAP_SECONDS": "0", "START_TRIES": "2",
+                                "PIPELINE_PYTHON": sys.executable, "HOURS": " ".join(f"{h:02}" for h in range(24)), **env})
         try:
             with open(os.path.join(self.home, "second-look.json")) as f:
                 rec = json.load(f)
@@ -69,6 +70,30 @@ class SecondLook(unittest.TestCase):
         code, rec, started = self.look()
         self.assertEqual((code, rec["result"], len(started)), (1, "failed", 1))
         self.assertIn("no new run", rec["note"])
+
+    def test_a_batch_started_some_other_way_is_waited_for(self):
+        with open(os.path.join(self.home, "run_all.lock"), "a") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            self.assertEqual(self.look(MAX_WAIT_MINUTES="0")[1]["result"], "warn")
+
+    def test_a_person_who_stopped_the_batch_is_not_overruled(self):
+        batch = lambda last: self.write("pipe/run_all.log", f"2027-01-05 23:00:00 stopped (STOP file)\n2027-01-06 21:00:00 {last}\n2027-01-06 21:00:01 unresolved: 0\n")
+        batch("all done")
+        self.assertEqual(self.look()[1]["result"], "ok")
+        batch("stopped (STOP file)")
+        self.assertEqual((self.look()[1]["result"], len(self.look()[2])), ("warn", 1))
+        batch("all done")
+        self.write("pipe/STOP", "")
+        self.assertEqual(self.look()[1]["result"], "warn")
+
+    def test_a_late_wake_up_does_not_start_it(self):
+        _, rec, started = self.look(HOURS="none")
+        self.assertEqual((rec["result"], started), ("warn", []))
+        self.assertRegex(rec["finished"], r"[+-]\d{4}$")          # with its zone: the fall night has two 01:30s
+
+    def test_a_trailing_slash(self):
+        self.evening(3)
+        self.assertEqual(self.look(MAX_WAIT_MINUTES="0", SENATE_DIARIZE_HOME=self.home + "/")[1]["result"], "warn")
 
     def test_a_folder_name_with_signs_in_it(self):
         home = os.path.join(self.t, "pipe (main)+audio")

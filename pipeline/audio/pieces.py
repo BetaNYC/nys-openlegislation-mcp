@@ -183,10 +183,8 @@ def _align(A, B, tol=MATCH_SECONDS, lo=-math.inf, hi=math.inf):
     most pairs it prefers exact spellings, then the smallest time differences. Order, not the nearest
     time alone, decides which copy goes with which, so dense quick repeats ("Aye. Aye. Aye.") pair copy
     to copy even when each piece's clock is a little off. A word only one piece heard pairs with
-    nothing. [lo, hi] is the audio both pieces have. A word near its edge or outside it may have been heard
-    by one piece only, so it adds next to nothing to a pair (EDGE_WORTH): else one word said over and over all
-    through the overlap ("Aye. Aye. ...") shifts by one copy, to pair one more, and a copy is lost.
-    Both lists are in time order; the overlap holds a few dozen words, so O(len A * len B)."""
+    nothing. lo, hi: the audio both pieces have; then a word near its edge or outside it, which one piece may
+    not have heard, adds next to nothing to a pair (EDGE_WORTH). See _pairs. Both lists are in time order; the overlap holds a few dozen words, so O(len A * len B)."""
     n, m = len(A), len(B)
     sure = [[1.0 if lo + CLOCK_SECONDS <= _mid(w) <= hi - CLOCK_SECONDS else EDGE_WORTH for w in ws] for ws in (A, B)]
 
@@ -197,10 +195,7 @@ def _align(A, B, tol=MATCH_SECONDS, lo=-math.inf, hi=math.inf):
         same = _same_word(x, y) if d <= tol else 0.0
         if not same:
             return 0.0
-        a, b = sure[0][i], sure[1][j]
-        # one of the two is near the edge: half, but only as far apart as the clocks can be off; further, it is
-        # another copy of the word
-        return same * ((a + b) / 2 if d <= CLOCK_SECONDS else min(a, b)) - 0.01 * d / tol
+        return same * (sure[0][i] + sure[1][j]) / 2 - 0.01 * d / tol
     score = [[0.0] * (m + 1) for _ in range(n + 1)]
     for i in range(n - 1, -1, -1):
         for j in range(m - 1, -1, -1):
@@ -445,8 +440,15 @@ def _one_clock(A, B, pairs):
 
 
 def _pairs(A, B, lo, hi):
-    """_align, without the near-spelled pairs that are two words by the clock of the exact ones."""
-    pairs = _align(A, B, lo=lo, hi=hi)
+    """The words both pieces heard, paired. The alignment with the most pairs has one weak spot: one word said
+    over and over all through the overlap ("Aye. Aye. ...") moves by one copy, to pair one more, and a copy is
+    lost (#206). The alignment that leaves the edges out has another, two repeats right at the edge. Where
+    they differ, a wrong one pairs words that are further apart in time: keep the closer one.
+    Then near-spelled pairs that are two words, by the clock of the exact ones, are taken out."""
+    pairs, inner = _align(A, B), _align(A, B, lo=lo, hi=hi)
+    apart = lambda ps: sum(abs(_mid(A[a]) - _mid(B[b])) for a, b in ps) / len(ps)       # noqa: E731
+    if pairs != inner and apart(inner) < apart(pairs):
+        pairs = inner
     X, Y = _one_clock(A, B, [(a, b) for a, b in pairs if _norm(A[a]["w"]) == _norm(B[b]["w"])])
     return [(a, b) for a, b in pairs if not _two_words(X[a], Y[b])]
 

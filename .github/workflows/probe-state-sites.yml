@@ -1,0 +1,19 @@
+# Scratch branch only, never merged: can a GitHub runner read the pages of #301 with our honest User-Agent?
+name: Probe state sites
+on:
+  push:
+    branches: [probe/state-sites-reach]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          UA="BetaNYC-nys-openlegislation-mcp/4.4.1 (+https://github.com/BetaNYC/nys-openlegislation-mcp)"
+          for U in https://www.governor.ny.gov/robots.txt https://www.governor.ny.gov/executiveorders https://www.cs.ny.gov/attendance_leave/2027_legal_holidays.cfm; do
+            curl -sS -A "$UA" -D h -o b -w "%{http_code} %{size_download} $U\n" "$U"
+            grep -i -E "^(server|cf-ray|cf-mitigated|content-type)" h || true
+            grep -o -i -E "<title>[^<]*|class=.count.>[0-9,]+" b | head -3 || true
+            sleep 6
+          done

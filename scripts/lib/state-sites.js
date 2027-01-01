@@ -36,7 +36,8 @@ export function isoDay(s) {
   const month = m ? MONTHS.findIndex((x) => x.startsWith(m[1].toLowerCase())) + 1 : 0;
   if (!month) return null;
   const iso = `${m[3]}-${pad(month)}-${pad(m[2])}`;
-  return new Date(`${iso}T00:00:00Z`).toISOString().startsWith(iso) ? iso : null;
+  const day = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(iso) ? iso : null;
 }
 
 /** The text of an article, one line for each paragraph, heading, list item and line break. */
@@ -95,9 +96,8 @@ export function parseHolidays(html, year) {
 // ─── Lists on governor.ny.gov ─────────────────────────────────────────────────
 
 /** What a list page says it has, and its rows' HTML. */
-function listPage(html, page, what) {
-  const count = new RegExp(`<span class="count">([\\d,]+)</span>\\s*<span class="filter-labels">\\s*${what}`, "i").exec(html)?.[1]
-    ?? /<span class="count">([\d,]+)<\/span>/i.exec(html)?.[1];
+function listPage(html, page) {
+  const count = /<span class="count">([\d,]+)<\/span>/i.exec(html)?.[1];
   need(count, page, "the number of results");
   const total = Number(count.replace(/,/g, ""));
   const rows = elements(html, "div", "views-row").map((r) => r.inner);
@@ -105,18 +105,20 @@ function listPage(html, page, what) {
   return { total, rows };
 }
 
-/** The fields every list row has. */
-function listRow(row, page) {
+/** The fields every list row has; `path`: what its link must start with, so one list is never read as the other. */
+function listRow(row, page, path) {
   const h3 = first(row, "h3", "content-title");
   const href = h3 && attr(/<a\b[^>]*>/i.exec(h3)?.[0] ?? "", "href");
   const dates = first(row, "div", "content-dates");
   const title = h3 && text(h3);
   const date = isoDay(text(dates ?? ""));
   need(href && title && date, page, `a link, a title and a date in every row ("${text(row).slice(0, 80)}")`);
+  const url = absolute(href);
+  need(url.startsWith(`${GOVERNOR}${path}`), page, `links under ${path} (${url})`);
   const description = first(row, "div", "content-description");
   return {
-    url: absolute(href), title, date,
-    time: /(\d{1,2}:\d{2} [AP]M [A-Z]{2,4})/.exec(text(dates))?.[1].padStart(12, "0") ?? null,
+    url, title, date,
+    time: /(\d{1,2}:\d{2} [AP]M [A-Z]{2,4})/.exec(text(dates))?.[1].replace(/^(\d):/, "0$1:") ?? null,
     summary: text(description ?? "") || null,
   };
 }
@@ -127,9 +129,9 @@ const ORDER_TITLE = /^(?:Executive Order(?: No\.?)?|No\.?)\s*(\d+(?:\.\d+)?)\s*:
 
 /** A page of /executiveorders: { total, orders }. An order whose title has no number keeps it as null. */
 export function parseOrderList(html) {
-  const { total, rows } = listPage(html, "orders list", "Executive Orders");
+  const { total, rows } = listPage(html, "orders list");
   const orders = rows.map((row) => {
-    const r = listRow(row, "orders list");
+    const r = listRow(row, "orders list", "/executive-order/");
     const m = ORDER_TITLE.exec(r.title);
     const pdf = /<a\b[^>]*href="([^"]+\.pdf[^"]*)"/i.exec(row)?.[1];
     return { ...r, number: m?.[1] ?? null, pdf_url: pdf ? absolute(pdf) : null };
@@ -140,7 +142,7 @@ export function parseOrderList(html) {
 /** An order's own page: its text, or null when the page has none that can be read. */
 export function parseOrderPage(html) {
   const page = dropNonContent(html);
-  need(/class="[^"]*node--type-executive-order/.test(page), "order", "an executive order's page");
+  need(/class="[^"]*-executiveOrderPage/.test(page), "order", "an executive order's own page");
   const body = elements(page, "div", "executive_order").map((d) => articleText(d.inner)).join("\n");
   return { text: body.length >= 200 ? body : null };
 }
@@ -184,10 +186,10 @@ export function parsePastOrders(html) {
 
 /** A page of /news: { total, items }. */
 export function parseNewsList(html) {
-  const { total, rows } = listPage(html, "news list", "");
+  const { total, rows } = listPage(html, "news list");
   const items = rows.map((row) => {
     const types = text(first(row, "div", "content-category") ?? "").split(",").map((t) => t.trim()).filter(Boolean);
-    return { ...listRow(row, "news list"), types, language: /<div lang="([a-z-]+)" class="content-right"/i.exec(row)?.[1] ?? "en" };
+    return { ...listRow(row, "news list", "/news/"), types, language: /<div lang="([a-z-]+)" class="content-right"/i.exec(row)?.[1] ?? "en" };
   });
   return { total, items };
 }
@@ -195,7 +197,7 @@ export function parseNewsList(html) {
 /** A news item's own page: its text, or null when the page has none that can be read. */
 export function parseNewsPage(html) {
   const page = dropNonContent(html);
-  need(/newsPage|node--type-news/.test(page), "news item", "a news item's page");
+  need(/class="[^"]*-newsPage/.test(page), "news item", "a news item's own page");
   const under = articleText(first(page, "div", "p-subheadline") ?? "");
   const body = elements(page, "div", "a-text__html").filter((d) => !/contactDetail/.test(d.open)).map((d) => articleText(d.inner)).join("\n");
   return { text: body.length >= 80 ? [under, body].filter(Boolean).join("\n\n") : null };
@@ -225,7 +227,7 @@ export function parseAssemblyNews(html) {
 export function parseAssemblyPost(html) {
   const page = dropNonContent(html);
   const story = first(page, "article", "storytext");
-  const pdf = /<a\b[^>]*href="([^"]+\.pdf[^"]*)"/i.exec(page)?.[1];
+  const pdf = story === null && /<a\b[^>]*href="([^"]+\.pdf[^"]*)"/i.exec(page)?.[1];
   need(story !== null || /id="storytitle"/.test(page), "Assembly post", "a story or a PDF's page");
   const body = story === null ? "" : articleText(story.replace(/<header>[\s\S]*?<\/header>/i, ""));
   return { text: body.length >= 40 ? body : null, pdf_url: pdf ? absolute(pdf, ASSEMBLY) : null };
@@ -245,14 +247,14 @@ export function ensureStateSitesSchema(db) {
     CREATE TABLE IF NOT EXISTS executive_orders (
       id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, governor TEXT NOT NULL, number TEXT, also_json TEXT NOT NULL DEFAULT '[]',
       title TEXT NOT NULL, date TEXT, summary TEXT, pdf_url TEXT, text TEXT, listed INTEGER NOT NULL DEFAULT 1,
-      text_tried_at TEXT, first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL
+      text_tried_at TEXT, text_failed_at TEXT, first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS executive_orders_number ON executive_orders (number);
     CREATE VIRTUAL TABLE IF NOT EXISTS executive_orders_fts USING fts5(title, summary, text, tokenize='porter unicode61 remove_diacritics 2');
     CREATE TABLE IF NOT EXISTS state_news (
       id INTEGER PRIMARY KEY, source TEXT NOT NULL, url TEXT NOT NULL UNIQUE, title TEXT NOT NULL, types_json TEXT NOT NULL, language TEXT NOT NULL,
       date TEXT NOT NULL, time TEXT, summary TEXT, text TEXT, pdf_url TEXT, listed INTEGER NOT NULL DEFAULT 1,
-      text_tried_at TEXT, first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL
+      text_tried_at TEXT, text_failed_at TEXT, first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS state_news_date ON state_news (source, date);
     CREATE VIRTUAL TABLE IF NOT EXISTS state_news_fts USING fts5(title, summary, text, tokenize='porter unicode61 remove_diacritics 2');
@@ -342,7 +344,7 @@ export function saveNews(db, source, items, { total, full }, at) {
 /** Save what a row's own page gave: its text, or that it has none (null), and a PDF when the page gives one. */
 export function saveText(db, table, id, { text: body, pdf_url }, at) {
   db.transaction(() => {
-    db.prepare(`UPDATE ${table} SET text = ?, pdf_url = coalesce(?, pdf_url), text_tried_at = ? WHERE id = ?`).run(body, pdf_url ?? null, at, id);
+    db.prepare(`UPDATE ${table} SET text = ?, pdf_url = coalesce(?, pdf_url), text_tried_at = ?, text_failed_at = NULL WHERE id = ?`).run(body, pdf_url ?? null, at, id);
     index(db, table, id);
   })();
 }

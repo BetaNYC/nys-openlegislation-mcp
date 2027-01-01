@@ -175,6 +175,8 @@ export const GROWS_BY_DESIGN = new Set([
   "video_sittings", "video_recordings", "machine_transcripts", "machine_transcript_segments",
   // #183: the Assembly's older years come after 2025 and 2026.
   "assembly_clips", "assembly_caption_segments", "assembly_index_points",
+  // #300, #303: one source can be there some days before the other, 53 posts and then 12,000 items.
+  "state_news",
 ]);
 
 /**
@@ -182,7 +184,11 @@ export const GROWS_BY_DESIGN = new Set([
  * count is noted, not failed: a re-transcribed recording can have fewer segments (#199). The table
  * they follow (machine_transcripts) is still judged.
  */
-export const MAY_SHRINK = new Set(["machine_transcript_segments", "assembly_caption_segments", "assembly_index_points"]);
+export const MAY_SHRINK = new Set([
+  "machine_transcript_segments", "assembly_caption_segments", "assembly_index_points",
+  // #298: a year is replaced by what its page says now, and a page with fewer than 10 holidays is refused before this.
+  "state_holidays",
+]);
 
 /**
  * Recordings can be retracted, and the import has already refused a mass drop, so a small drop is
@@ -206,7 +212,7 @@ export function compareRowCounts(previous, next, { allowSizeChange = false, maxG
   for (const [table, before] of Object.entries(previous ?? {})) {
     if (!(table in (next ?? {}))) { findings.push(`table ${table} is gone (had ${before} rows)`); continue; }
     const after = next[table];
-    if (after < before && MAY_SHRINK.has(table)) notes.push(`table ${table} has fewer rows, ${before} to ${after} (allowed: re-transcribed recordings)`);
+    if (after < before && MAY_SHRINK.has(table)) notes.push(`table ${table} has fewer rows, ${before} to ${after} (allowed: its source gave fewer)`);
     else if (after < before && RETRACTABLE.has(table) && smallDrop(before, after)) notes.push(`table ${table} has fewer rows, ${before} to ${after} (allowed: retracted recordings)`);
     else if (after < before) findings.push(`table ${table} shrank from ${before} to ${after} rows`);
     else if (before >= minRowsForGrowth && !GROWS_BY_DESIGN.has(table) && after > before * maxGrowth) findings.push(`table ${table} grew from ${before} to ${after} rows, more than ${maxGrowth} times`);

@@ -529,8 +529,8 @@ jobs:
           NYS_STATE_SITES_LOCK_DIR: ${{ runner.temp }}
           NYS_ASSEMBLY_LOCK_DIR: ${{ runner.temp }}/assembly-lock
         run: |
-          PARTS=holidays,orders,news,assembly-news
-          if [ -e "$RUNNER_TEMP/assembly-stopped" ]; then PARTS=holidays,orders,news; fi # it refused earlier in this build
+          PARTS=holidays,news,assembly-news,orders
+          if [ -e "$RUNNER_TEMP/assembly-stopped" ]; then PARTS=holidays,news,orders; fi # it refused earlier in this build
           rc=0
           timeout --signal=TERM 60m node scripts/fetch-state-sites.js --part="$PARTS" || rc=$?
           case "$rc" in

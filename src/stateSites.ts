@@ -54,6 +54,11 @@ export const governorNewsReadAt = () => readAt("fetched_at_governor_news");
 export const assemblyNewsReadAt = () => readAt("fetched_at_assembly_news");
 export const holidaysReadAt = () => readAt("fetched_at_state_holidays");
 
+/** Ask with the term as written; when FTS5 cannot parse it (a parenthesis never closed), once more in its plainer form. */
+async function searched<T>(m: { args: unknown[]; plainer?: string | null }, ask: (term: unknown[]) => Promise<T | null>): Promise<T | null> {
+  return (await ask(m.args)) ?? (m.plainer ? await ask([m.plainer]) : null);
+}
+
 /** The JSON, then the lines and the source. A list too long for one answer loses rows from its end, and says so; a line
  * given as a function gets how many rows are shown. */
 type Line = string | null | false | undefined | ((shown: number) => string);
@@ -147,13 +152,17 @@ const orderRow = (o: Row) => ({
 });
 const ORDER_COLUMNS = "t.id, t.number, t.governor, t.title, t.date, t.summary, t.also_json, t.url, t.pdf_url, t.listed, t.text IS NOT NULL AS has_text";
 
-/** WHERE parts and their values for a term, or null when the term has nothing to look for. */
-function matching(table: string, term: string | undefined): { join: string; where: string[]; args: unknown[]; rank: string } | null {
+/** What a term must be, for the answer to one that cannot be searched. */
+const TERM_RULE = "term needs a word or a phrase in double quotes to look for. AND, OR, NOT after a word, a * at a word's end, and title: or summary: before one also work.";
+
+/** WHERE parts and their values for a term, or null when it cannot be searched. */
+function matching(table: string, term: string | undefined): { join: string; where: string[]; args: unknown[]; rank: string; plainer?: string | null } | null {
   if (term === undefined || !term.trim()) return { join: "", where: [], args: [], rank: "NULL" };
   const q = toFts5(term);
-  if (!q || /\bsponsor_name:/.test(q.query)) return null;
+  // toFts5 is the bills' too: a term that starts with NOT would find what it was to leave out, and sponsor: is not here.
+  if (!q || /^[\s(]*NOT\b/.test(term) || /sponsor_name:"/.test(q.query)) return null;
   return {
-    join: `JOIN ${table}_fts f ON f.rowid = t.id`, where: [`${table}_fts MATCH ?`], args: [q.query],
+    join: `JOIN ${table}_fts f ON f.rowid = t.id`, where: [`${table}_fts MATCH ?`], args: [q.query], plainer: q.fallback,
     // In the title or summary before only in the text.
     rank: `t.id NOT IN (SELECT rowid FROM ${table}_fts WHERE ${table}_fts MATCH ?)`,
   };
@@ -164,12 +173,21 @@ export interface OrderQuery { term?: string; number?: string; governor?: string;
 export async function executiveOrders(q: OrderQuery, page: Page): Promise<CallToolResult> {
   const at = await ordersReadAt();
   if (!at) return toolError(NO_COPY("executive orders"));
-  const number = q.number === undefined ? null : /\d+(?:\.\d+)?/.exec(q.number)?.[0];
+  const number = q.number === undefined ? null : /^(?:e\.?o\.?|executive order)?\s*(?:no\.?|number|#)?\s*0*([1-9]\d*(?:\.\d+)?)$/i.exec(q.number.trim())?.[1];
   if (number === undefined) return toolError("find_executive_orders: number must be an order's number, such as 62 or 65.3.");
+  if (number !== null && q.term) return toolError("find_executive_orders: give term to search, or number to read one order, not both.");
+  if (q.from && q.to && q.from > q.to) return toolError("find_executive_orders: from is after to.");
   const where: string[] = [];
   const args: unknown[] = [];
-  // "Governor Andrew M. Cuomo", "Andrew Cuomo" and "cuomo" all find Andrew M Cuomo.
-  for (const w of (q.governor ?? "").replace(/^gov(?:ernor|\.)?\s+/i, "").split(/[^\p{L}]+/u).filter((w) => w.length > 1)) { where.push("t.governor LIKE ?"); args.push(`%${w}%`); }
+  if (q.governor !== undefined) {
+    // "Governor Andrew M. Cuomo", "A. Cuomo" and "cuomo" find Andrew M Cuomo: each word starts one of the name's.
+    const asked = q.governor.toLowerCase().split(/[^\p{L}]+/u).filter((w) => w && !/^gov(ernor)?$/.test(w));
+    const all = ((await queryCorpus((db) => db.prepare("SELECT DISTINCT governor AS g FROM executive_orders ORDER BY g").all() as Row[])) ?? []).map((r) => r.g as string);
+    const named = all.filter((g) => asked.length && asked.every((w) => g.toLowerCase().split(/[^\p{L}]+/u).some((n) => n.startsWith(w))));
+    if (!named.length) return toolError(`find_executive_orders: no governor by that name in this copy. It has ${all.join(", ")}.`);
+    where.push(`t.governor IN (${named.map(() => "?").join(", ")})`);
+    args.push(...named);
+  }
 
   if (number !== null) {
     const whole = number.split(".")[0];
@@ -202,8 +220,7 @@ export async function executiveOrders(q: OrderQuery, page: Page): Promise<CallTo
       ...orderRow(o), family: family(o.governor), text: o.text ?? null,
     } as Row, "text", q.text_offset ?? 0, size, `find_executive_orders with number ${number}, this governor and text_offset`), [
       o.number !== number && `The site has no entry of its own for ${number}: this one, No. ${o.number}, names it in its title, and the date is No. ${o.number}'s.`,
-      o.text ? null : past ? PAST_CAUTION : o.text_tried_at ? "BetaNYC found no text it could read on this order's page. Its PDF is linked."
-        : "This copy does not have this order's text yet. Its page and PDF are linked.",
+      o.text ? null : past ? PAST_CAUTION : `${o.text_tried_at ? "BetaNYC found no text it could read on this order's page." : "This copy does not have this order's text yet."} Its page${o.pdf_url ? " and PDF are" : " is"} linked.`,
       "date is the one the Governor's site gives the order; the order's last lines say when it was signed.",
       ORDER_CAUTION,
     ])))!;
@@ -212,15 +229,15 @@ export async function executiveOrders(q: OrderQuery, page: Page): Promise<CallTo
   if (q.from) { where.push("t.date >= ?"); args.push(q.from); }
   if (q.to) { where.push("t.date <= ?"); args.push(q.to); }
   const m = matching("executive_orders", q.term);
-  if (!m) return toolError("find_executive_orders: term has nothing to search for. Use words, or a phrase in double quotes.");
-  const found = await queryCorpus((db) => {
+  if (!m) return toolError(`find_executive_orders: ${TERM_RULE}`);
+  const found = await searched(m, (term) => queryCorpus((db) => {
     const cond = [...m.where, ...where].join(" AND ") || "1";
-    const total = (db.prepare(`SELECT count(*) AS n FROM executive_orders t ${m.join} WHERE ${cond}`).get(...m.args, ...args) as { n: number }).n;
-    const rank = m.args.length ? [`{title summary} : (${m.args[0]})`] : [];
+    const total = (db.prepare(`SELECT count(*) AS n FROM executive_orders t ${m.join} WHERE ${cond}`).get(...term, ...args) as { n: number }).n;
+    const rank = term.length ? [`{title summary} : (${term[0]})`] : [];
     return { total, rows: db.prepare(`SELECT ${ORDER_COLUMNS} FROM executive_orders t ${m.join} WHERE ${cond} ORDER BY ${m.rank}, t.date IS NULL, t.date DESC, t.id LIMIT ? OFFSET ?`)
-      .all(...m.args, ...args, ...rank, page.limit, page.offset) as Row[] };
-  });
-  if (!found) return toolError("find_executive_orders: this search could not be read. Use words, or a phrase in double quotes.");
+      .all(...term, ...args, ...rank, page.limit, page.offset) as Row[] };
+  }));
+  if (!found) return toolError(`find_executive_orders: this search could not be read. ${TERM_RULE}`);
   return answerOf("orders", at, { ...(q.term ? { term: q.term } : {}), total: found.total, offset: page.offset, items: found.rows.map(orderRow) }, [
     (shown) => pagingLine("orders", shown, found.total, page),
     q.term && found.total > 1 && "Orders with the words in their title or summary come first, then those with them only in their text.",
@@ -263,36 +280,37 @@ export async function stateNews(q: NewsQuery, page: Page): Promise<CallToolResul
   }
   const here = Object.keys(read).filter((k) => read[k]);
   if (here.length === 0 || (q.source && !read[q.source])) return toolError(NO_COPY(q.source === "assembly" ? "Assembly news" : q.source === "governor" ? "Governor's news" : "State news"));
+  if (q.from && q.to && q.from > q.to) return toolError("search_state_news: from is after to.");
   const committees = await assemblyCommittees();
   if (q.url) {
-    const n = await queryCorpus((db) => db.prepare(`SELECT ${NEWS_COLUMNS}, t.text FROM state_news t WHERE t.url IN (?, ?)`).get(q.url, q.url!.replace(/[/#]+$/, "")) as Row | undefined);
+    const n = await queryCorpus((db) => db.prepare(`SELECT ${NEWS_COLUMNS}, t.text FROM state_news t WHERE t.url IN (?, ?)`).get(q.url, q.url!.replace(/#.*$/, "").replace(/\/$/, "")) as Row | undefined);
     if (!n) return toolError("search_state_news: no news item with that url in this copy. Use a url from a search result.");
     return (await fitText(async (size) => answerOf([SOURCE_OF[n.source]], read[n.source], withTextPage({ ...newsRow(n, committees), text: n.text ?? null } as Row, "text", q.text_offset ?? 0, size, "search_state_news with this url and text_offset"), [
       n.text ? null : n.pdf_url ? "This post is a PDF. BetaNYC does not read its text; pdf_url links it." : "This copy has only the title and summary of this item, not its full text. The link has the whole page.",
       NEWS_CAUTION[n.source],
     ])))!;
   }
+  const sources = q.source ? [q.source] : here;
   const m = matching("state_news", q.term);
-  if (!m) return toolError("search_state_news: term has nothing to search for. Use words, or a phrase in double quotes.");
+  if (!m) return toolError(`search_state_news: ${TERM_RULE}`);
   const where = [...m.where];
-  const args = [...m.args];
+  const args: unknown[] = [];
   if (q.source) { where.push("t.source = ?"); args.push(q.source); }
   if (q.from) { where.push("t.date >= ?"); args.push(q.from); }
   if (q.to) { where.push("t.date <= ?"); args.push(q.to); }
   if (q.language) { where.push("t.language = ?"); args.push(q.language.toLowerCase()); }
   if (q.type) { where.push("EXISTS (SELECT 1 FROM json_each(t.types_json) j WHERE lower(j.value) = ?)"); args.push(q.type.toLowerCase()); }
-  const found = await queryCorpus((db) => {
+  const found = await searched(m, (term) => queryCorpus((db) => {
     const cond = where.join(" AND ") || "1";
     return {
-      total: (db.prepare(`SELECT count(*) AS n FROM state_news t ${m.join} WHERE ${cond}`).get(...args) as { n: number }).n,
-      rows: db.prepare(`SELECT ${NEWS_COLUMNS} FROM state_news t ${m.join} WHERE ${cond} ORDER BY t.date DESC, ${NEWS_MINUTE} DESC, t.id LIMIT ? OFFSET ?`).all(...args, page.limit, page.offset) as Row[],
-      types: [...new Set((db.prepare("SELECT DISTINCT types_json FROM state_news").all() as Row[]).flatMap((r) => JSON.parse(r.types_json) as string[]))].sort(),
+      total: (db.prepare(`SELECT count(*) AS n FROM state_news t ${m.join} WHERE ${cond}`).get(...term, ...args) as { n: number }).n,
+      rows: db.prepare(`SELECT ${NEWS_COLUMNS} FROM state_news t ${m.join} WHERE ${cond} ORDER BY t.date DESC, ${NEWS_MINUTE} DESC, t.id LIMIT ? OFFSET ?`).all(...term, ...args, page.limit, page.offset) as Row[],
+      types: [...new Set((db.prepare("SELECT DISTINCT types_json FROM state_news WHERE source IN (SELECT value FROM json_each(?))").all(JSON.stringify(sources)) as Row[]).flatMap((r) => JSON.parse(r.types_json) as string[]))].sort(),
       assemblyFrom: (db.prepare("SELECT min(date) AS d FROM state_news WHERE source = 'assembly'").get() as { d: string | null }).d,
     };
-  });
-  if (!found) return toolError("search_state_news: this search could not be read. Use words, or a phrase in double quotes.");
-  const sources = q.source ? [q.source] : here;
-  const wantsOld = !q.to || q.to < "2027-01-01" || !q.from || q.from < "2027-01-01";
+  }));
+  if (!found) return toolError(`search_state_news: this search could not be read. ${TERM_RULE}`);
+  const wantsOld = !q.from || q.from < "2027-01-01";
   return answerOf(sources.map((k) => SOURCE_OF[k]), sources.map((k) => read[k]), {
     ...(q.term ? { term: q.term } : {}), sources, total: found.total, offset: page.offset, items: found.rows.map((n) => newsRow(n, committees)), ...(found.total ? {} : { types_in_copy: found.types }),
   }, [

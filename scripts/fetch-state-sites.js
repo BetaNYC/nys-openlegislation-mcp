@@ -6,10 +6,10 @@
  * (#300, governor.ny.gov), and the Assembly's news (#303, nyassembly.gov/new/) into the local corpus. Build time only: the server never calls these sites.
  *
  * Usage:
- *   node scripts/fetch-state-sites.js [--part=holidays,orders,news,assembly-news] [--max-pages=N]
+ *   node scripts/fetch-state-sites.js [--part=holidays,news,assembly-news,orders] [--max-pages=N]
  *
  *   --part       which to read (default: all)
- *   --max-pages  the most order and news pages to read for their text in this run (default 300)
+ *   --max-pages  the most pages each part reads for their text in this run (default 300)
  *
  * The sites are read with scripts/assembly/fetch.js: one request at a time, at least 5 seconds apart (4 on the
  * Assembly's site, in one budget with its other readers), robots.txt obeyed, an honest User-Agent, and a full stop on a
@@ -43,7 +43,8 @@ import {
   ensureStateSitesSchema, saveHolidays, saveOrders, saveNews, saveText, state,
 } from "./lib/state-sites.js";
 
-export const PARTS = ["holidays", "orders", "news", "assembly-news"];
+// The orders come last: their many texts are saved one by one, and a run that is cut short goes on with them.
+export const PARTS = ["holidays", "news", "assembly-news", "orders"];
 const MAX_LIST_PAGES = 400;
 const OVERLAP_DAYS = 7;
 const RETRY_DAYS = 7;
@@ -69,10 +70,29 @@ export async function readHolidays({ db, get, now, log }) {
   for (const y of missing) log(`holidays ${y}: no page yet`);
 }
 
-/** The text of rows that have none yet, newest first; `where` picks them. Returns { read, empty, failed }. */
+/** A list's pages from the first one on: every one, or until `enough` says so of the rows so far.
+ * @returns {Promise<{ rows: Map<string, any>, totals: number[], first: string }>} `totals`: what each page said it has */
+async function listPages(get, url, parse, enough = () => false) {
+  const rows = new Map();
+  const totals = [];
+  let first = "";
+  for (let page = 0; ; page++) {
+    if (page >= MAX_LIST_PAGES) throw new Error(`more than ${MAX_LIST_PAGES} pages of ${url}; nothing saved`);
+    const { body } = await get(`${url}?items_per_page=${PAGE_SIZE}&page=${page}`);
+    first ||= body;
+    const { total, items } = parse(body);
+    totals.push(total);
+    for (const r of items) if (!rows.has(r.url)) rows.set(r.url, r);
+    const last = (page + 1) * PAGE_SIZE >= total;
+    if (!last && items.length < PAGE_SIZE) throw new Error(`page ${page} of ${url} has ${items.length} of ${PAGE_SIZE} rows; nothing saved`);
+    if (last || enough(items, rows)) return { rows, totals, first };
+  }
+}
+
+/** The text of rows that have none yet, newest first and those that failed before last; `where` picks them. Returns { read, empty, failed }. */
 async function readTexts({ db, get, now, log, maxPages }, table, where, parse) {
   const again = daysBefore(nyWallTime(now()), RETRY_DAYS);
-  const rows = db.prepare(`SELECT id, url FROM ${table} WHERE text IS NULL AND (text_tried_at IS NULL OR substr(text_tried_at, 1, 10) < ?) AND ${where} ORDER BY date DESC, id DESC LIMIT ?`)
+  const rows = db.prepare(`SELECT id, url FROM ${table} WHERE text IS NULL AND (text_tried_at IS NULL OR substr(text_tried_at, 1, 10) < ?) AND ${where} ORDER BY text_failed_at IS NOT NULL, text_failed_at, date DESC, id DESC LIMIT ?`)
     .all(again, maxPages);
   const n = { read: 0, empty: 0, failed: 0 };
   for (const r of rows) {
@@ -85,6 +105,7 @@ async function readTexts({ db, get, now, log, maxPages }, table, where, parse) {
       if (e instanceof AssemblyStopError) throw e;
       n.failed++;
       log(`${r.url}: ${e.message}`);
+      db.prepare(`UPDATE ${table} SET text_failed_at = ? WHERE id = ?`).run(nyStamp(now()), r.id);
       if (e.status === 404) saveText(db, table, r.id, { text: null }, nyStamp(now()));
       if (n.failed >= 5) throw new Error(`${n.failed} pages of ${table} could not be read; stopped`);
     }
@@ -94,40 +115,17 @@ async function readTexts({ db, get, now, log, maxPages }, table, where, parse) {
 
 export async function readOrders(ctx) {
   const { db, get, now, log } = ctx;
-  const orders = new Map();
-  let total = null;
-  let governor = null;
-  for (let page = 0; page < MAX_LIST_PAGES; page++) {
-    const { body } = await get(`${ORDERS_URL}?items_per_page=${PAGE_SIZE}&page=${page}`);
-    const p = parseOrderList(body);
-    governor ??= /<title>[^<]*\|\s*Governor ([^|<]+?)\s*[|<]/i.exec(body)?.[1] ?? null;
-    total = p.total;
-    for (const o of p.orders) orders.set(o.url, o);
-    if (p.orders.length < PAGE_SIZE) break;
-  }
+  const { rows: orders, totals, first } = await listPages(get, ORDERS_URL, (body) => { const { total, orders: items } = parseOrderList(body); return { total, items }; });
+  const governor = /<title>[^<]*\|\s*Governor ([^|<]+?)\s*[|<]/i.exec(first)?.[1];
   if (!governor) throw new Error("the orders list does not name its Governor");
-  if (orders.size !== total) throw new Error(`read ${orders.size} orders and the site says it has ${total}; nothing saved`);
+  // A few pages, so a list that changed while it was read waits for the next run.
+  if (totals.some((t) => t !== orders.size)) throw new Error(`read ${orders.size} orders and the site says it has ${[...new Set(totals)].join(", then ")}; nothing saved`);
   const past = parsePastOrders((await get(PAST_ORDERS_URL)).body);
   const added = saveOrders(db, { governor, orders: [...orders.values()], past }, nyStamp(now()));
   for (const o of orders.values()) if (!o.number) log(`order with no number in its title: ${o.title}`);
   log(`orders: ${orders.size} by Governor ${governor}, ${past.length} of earlier governors, ${added} new`);
   const t = await readTexts(ctx, "executive_orders", "listed = 1 AND url LIKE '%/executive-order/%'", parseOrderPage);
   log(`order texts: ${t.read} read, ${t.empty} with no readable text, ${t.failed} failed`);
-}
-
-/** The list pages from the first one on: every one, or until `enough` says so of a page. */
-async function newsPages(get, enough = () => false) {
-  const items = new Map();
-  let total = Infinity; // the least the site said while it was read: an item can be posted or removed meanwhile
-  for (let page = 0; ; page++) {
-    if (page >= MAX_LIST_PAGES) throw new Error(`more than ${MAX_LIST_PAGES} news pages; nothing saved`);
-    const p = parseNewsList((await get(`${NEWS_URL}?items_per_page=${PAGE_SIZE}&page=${page}`)).body);
-    total = Math.min(total, p.total);
-    for (const n of p.items) if (!items.has(n.url)) items.set(n.url, n);
-    const last = (page + 1) * PAGE_SIZE >= p.total;
-    if (!last && p.items.length < PAGE_SIZE) throw new Error(`news page ${page} has ${p.items.length} of ${PAGE_SIZE} items; nothing saved`);
-    if (last || enough(p.items)) return { items, total };
-  }
 }
 
 export async function readNews(ctx) {
@@ -138,14 +136,23 @@ export async function readNews(ctx) {
   const until = last && daysBefore(last, OVERLAP_DAYS);
   let full = !fullAt || fullAt.slice(0, 10) < daysBefore(nyWallTime(now()), FULL_DAYS);
   // The order is not strictly by date, so an old date alone does not end the daily read: nothing on the page is new either.
-  let { items, total } = await newsPages(get, full ? undefined : (page) => page.every((n) => listed.has(n.url) && n.date < until));
+  let { rows: items, totals } = await listPages(get, NEWS_URL, parseNewsList, full ? undefined : (page) => page.every((n) => listed.has(n.url) && n.date < until));
   const have = new Set([...listed, ...items.keys()]).size;
-  if (!full && have !== total) {
-    log(`news: the copy would have ${have} items and the site says it has ${total}; reading every page`);
+  if (!full && have !== totals.at(-1)) {
+    log(`news: the copy would have ${have} items and the site says it has ${totals.at(-1)}; reading every page`);
     full = true;
-    ({ items, total } = await newsPages(get));
+    ({ rows: items, totals } = await listPages(get, NEWS_URL, parseNewsList));
   }
-  if (full && items.size < total) throw new Error(`read ${items.size} news items and the site says it has ${total}; nothing saved`);
+  // Items can be posted, moved or removed in the quarter of an hour this takes. The least the site said must be there;
+  // one that slipped from a page not read yet to one already read is looked for once more from the top.
+  let total = Math.min(...totals);
+  if (full && items.size < total) {
+    log(`news: ${items.size} of ${total} items; looking for the rest`);
+    const again = await listPages(get, NEWS_URL, parseNewsList, (_, rows) => new Set([...items.keys(), ...rows.keys()]).size >= total);
+    for (const [url, n] of again.rows) items.set(url, n);
+    total = Math.min(total, ...again.totals);
+    if (items.size < total) throw new Error(`read ${items.size} news items and the site says it has ${total}; nothing saved`);
+  }
   const added = saveNews(db, "governor", [...items.values()], { total, full }, nyStamp(now()));
   const stored = db.prepare("SELECT count(*) AS n FROM state_news WHERE source = 'governor'").get().n;
   log(`news: ${items.size} rows read${full ? " (every page)" : ""}, ${added} new, ${stored} stored, the site says ${total}`);
@@ -200,7 +207,8 @@ async function main() {
   });
   const sites = { "www.governor.ny.gov": site("governor.ny.gov", "www.governor.ny.gov"), "www.cs.ny.gov": site("cs.ny.gov", "www.cs.ny.gov"), "nyassembly.gov": createAssemblyFetcher() };
   try {
-    return await run(parts, { db, maxPages, now: () => new Date(), log: (s) => console.log(s), get: (url) => sites[new URL(url).hostname].get(url) });
+    return await run(parts, { db, maxPages, now: () => new Date(), log: (s) => console.log(s), // Any other address goes to the Assembly's reader, which refuses what is not the Assembly's.
+      get: (url) => (sites[new URL(url).hostname] ?? sites["nyassembly.gov"]).get(url) });
   } finally {
     db.close();
   }

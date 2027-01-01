@@ -335,7 +335,7 @@
       },
       "update_frequency": "daily",
       "coverage": {
-        "start": "2021-08-24",
+        "start": "1970-10-14",
         "end": null,
         "geography": "New York State",
         "known_gaps": [

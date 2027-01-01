@@ -387,10 +387,10 @@ Not downloaded: COELIG's bi-monthly lobbyist reports ([`t9kf-dqbc`](https://data
 
 ```bash
 node scripts/fetch-state-sites.js                  # all of it; about 420 requests the first time, 45 minutes
-node scripts/fetch-state-sites.js --part=holidays  # one part: holidays, orders, news or assembly-news
+node scripts/fetch-state-sites.js --part=holidays  # one part: holidays, news, assembly-news or orders
 ```
 
-It reads one page at a time, at least 5 seconds apart (4 on the Assembly's site), with an honest User-Agent, obeys `robots.txt` and stops at once on a 403, a 429 or a robot check, with the same reader as the Assembly's site. Each part is saved whole or not at all: a page that changed shape, or a list that does not hold as many orders as the site says it has, writes nothing and the earlier copy stays with its date. The first news read takes every list page; later ones take the newest, with a week of overlap. When the copy would then hold another number of items than the site says it has, or after 30 days, every page is read again. `--max-pages=N` (default 300) caps how many orders and news items are read for their full text in one run; the next run goes on from there. Exit codes: 0 all read, 1 a part failed, 2 usage, 3 a site refused. The corpus build runs it every day.
+It reads one page at a time, at least 5 seconds apart (4 on the Assembly's site), with an honest User-Agent, obeys `robots.txt` and stops at once on a 403, a 429 or a robot check, with the same reader as the Assembly's site. Each part is saved whole or not at all: a page that changed shape, or a list that does not hold as many orders as the site says it has, writes nothing and the earlier copy stays with its date. The first news read takes every list page; later ones take the newest, with a week of overlap. When the copy would then hold another number of items than the site says it has, or after 30 days, every page is read again. `--max-pages=N` (default 300) caps how many pages each part reads for their full text in one run; the next run goes on from there. Exit codes: 0 all read, 1 a part failed, 2 usage, 3 a site refused. The corpus build runs it every day.
 
 ---
 

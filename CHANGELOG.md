@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`find_executive_orders`** (#297): governors' executive orders from governor.ny.gov. Search them by words, or read one
+  by number with its full text and the orders that extend it. Every order of Governor Hochul; of earlier governors, the
+  105 PDFs her site links.
+- **`search_governor_news`** (#300): the Governor's press releases and statements, by words, dates, type and language. Full
+  text for items dated 2027 or later; older ones have the title and summary.
+- **`get_state_holidays`** (#298): the Department of Civil Service's holiday calendar for State employees, by year or date,
+  with its footnotes. `get_legislature_schedule` names a State holiday in its range as `stateHolidays`.
+- `scripts/fetch-state-sites.js` reads those pages into the local copy, gently, and the corpus build runs it every day.
+  The freshness watcher reports one that is more than 9 days old; a build does not wait for it. Corpus schema 7.
+
 ### Fixed
 
 - **A phrase in a law is found when it runs over a line's end** (#299). `search` with type `laws` and `"clean air and water"`

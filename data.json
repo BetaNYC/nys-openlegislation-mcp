@@ -119,6 +119,108 @@
       ]
     },
     {
+      "@id": "https://www.governor.ny.gov/executiveorders",
+      "@type": "Dataset",
+      "title": "Executive Orders, and Past Executive Orders",
+      "description": "Executive Orders, and Past Executive Orders, published by Office of the Governor of New York State.",
+      "identifier": "https://www.governor.ny.gov/executiveorders",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "BetaNYC (lists this dataset; report errors in the data to Office of the Governor of New York State: https://www.governor.ny.gov/content/governor-contact-form)",
+        "hasEmail": "mailto:lab@beta.nyc"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Office of the Governor of New York State",
+        "@id": "https://www.governor.ny.gov/"
+      },
+      "landingPage": {
+        "@type": "Document",
+        "title": "Executive Orders, and Past Executive Orders",
+        "accessURL": "https://www.governor.ny.gov/executiveorders"
+      },
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://www.governor.ny.gov/executiveorders"
+        }
+      ],
+      "accrualPeriodicity": "daily",
+      "rights": [
+        "License: None stated by the publisher",
+        "Terms of use: https://www.governor.ny.gov/website-disclaimer"
+      ]
+    },
+    {
+      "@id": "https://www.governor.ny.gov/news",
+      "@type": "Dataset",
+      "title": "Pressroom",
+      "description": "Pressroom, published by Office of the Governor of New York State.",
+      "identifier": "https://www.governor.ny.gov/news",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "BetaNYC (lists this dataset; report errors in the data to Office of the Governor of New York State: https://www.governor.ny.gov/content/governor-contact-form)",
+        "hasEmail": "mailto:lab@beta.nyc"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Office of the Governor of New York State",
+        "@id": "https://www.governor.ny.gov/"
+      },
+      "landingPage": {
+        "@type": "Document",
+        "title": "Pressroom",
+        "accessURL": "https://www.governor.ny.gov/news"
+      },
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://www.governor.ny.gov/news"
+        }
+      ],
+      "accrualPeriodicity": "daily",
+      "rights": [
+        "License: None stated by the publisher",
+        "Terms of use: https://www.governor.ny.gov/website-disclaimer"
+      ]
+    },
+    {
+      "@id": "https://www.cs.ny.gov/attendance_leave/",
+      "@type": "Dataset",
+      "title": "Calendar of Legal Holidays for State Employees in the Classified Service of the Executive Branch",
+      "description": "Calendar of Legal Holidays for State Employees in the Classified Service of the Executive Branch, published by New York State Department of Civil Service.",
+      "identifier": "https://www.cs.ny.gov/attendance_leave/",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "BetaNYC (lists this dataset; report errors in the data to New York State Department of Civil Service: https://www.cs.ny.gov/home/contact.cfm)",
+        "hasEmail": "mailto:lab@beta.nyc"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "New York State Department of Civil Service",
+        "@id": "https://www.cs.ny.gov/"
+      },
+      "landingPage": {
+        "@type": "Document",
+        "title": "Calendar of Legal Holidays for State Employees in the Classified Service of the Executive Branch",
+        "accessURL": "https://www.cs.ny.gov/attendance_leave/"
+      },
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://www.cs.ny.gov/attendance_leave/"
+        }
+      ],
+      "accrualPeriodicity": "weekly",
+      "rights": [
+        "License: None stated by the publisher",
+        "Terms of use: https://www.cs.ny.gov/home/disclaimer.cfm"
+      ]
+    },
+    {
       "@id": "https://nyassembly.gov/leg/",
       "@type": "Dataset",
       "title": "New York State Assembly website (nyassembly.gov)",
@@ -594,6 +696,296 @@
         "Terms of use: https://data.ny.gov/dataset/OPEN-NY-Terms-Of-Use/77gx-ii52"
       ],
       "scopeNote": "Known gap: Only filings that give a bill number are found. Many filings describe their focus in words (such as Environment and Utility Matters); a filing about a bill that does not give its number is not found, so an empty answer means no filing named that bill number, not that no one lobbied on the bill. Known gap: Registrations only. COELIG's bi-monthly lobbyist reports (t9kf-dqbc, https://data.ny.gov/d/t9kf-dqbc), which say what lobbying was done and with whom, and client semi-annual reports (qym9-xzj6, https://data.ny.gov/d/qym9-xzj6) are not in the copy: they hold about 178 million and 76 million rows, and data.ny.gov timed out on a filtered query of one year of the bi-monthly reports (BetaNYC, 2026-12-13). Known gap: Lobbying reported only to the NYC Lobbying Bureau is not in COELIG's datasets. Known gap: Bill numbers are typed by the filer and are not checked against the Legislature's records (COELIG's note on the dataset). BetaNYC does not check them either: a mistyped number points at another bill. Caveat: A registration says what lobbying the filer expected to do during the two-year period, and whom it expected to lobby. It is not a record that the lobbying happened. Caveat: People lobbied are as the filer wrote them, sometimes a title, a committee, a whole chamber or Not Known at this Time. Caveat: The copy is only as current as its last download; each answer gives that date."
+    },
+    {
+      "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#executive-orders",
+      "@type": "Dataset",
+      "title": "Governors' executive orders (governor.ny.gov), local copy (NYS Open Legislation MCP server)",
+      "description": "The executive orders the New York Governor's website lists: each order's number, governor, title, date, summary and PDF link, and for the current Governor's orders the full text on the order's own page. find_executive_orders answers from it.",
+      "identifier": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#executive-orders",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "BetaNYC (serves this dataset; report errors in the data to BetaNYC: https://github.com/BetaNYC/nys-openlegislation-mcp/issues; errors in the original records to Office of the Governor of New York State: https://www.governor.ny.gov/content/governor-contact-form)",
+        "hasEmail": "mailto:lab@beta.nyc"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.beta.nyc/",
+        "name": "BetaNYC",
+        "subOrganizationOf": [
+          {
+            "@type": "Organization",
+            "name": "Fund for the City of New York"
+          }
+        ]
+      },
+      "source": [
+        {
+          "@id": "https://www.governor.ny.gov/executiveorders",
+          "@type": "Dataset",
+          "title": "Executive Orders, and Past Executive Orders",
+          "description": "Executive Orders, and Past Executive Orders, published by Office of the Governor of New York State.",
+          "identifier": "https://www.governor.ny.gov/executiveorders",
+          "contactPoint": {
+            "@type": "Kind",
+            "fn": "BetaNYC (lists this dataset; report errors in the data to Office of the Governor of New York State: https://www.governor.ny.gov/content/governor-contact-form)",
+            "hasEmail": "mailto:lab@beta.nyc"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "Office of the Governor of New York State",
+            "@id": "https://www.governor.ny.gov/"
+          },
+          "landingPage": {
+            "@type": "Document",
+            "title": "Executive Orders, and Past Executive Orders",
+            "accessURL": "https://www.governor.ny.gov/executiveorders"
+          },
+          "page": [
+            {
+              "@type": "Document",
+              "title": "Check a figure at the source",
+              "accessURL": "https://www.governor.ny.gov/executiveorders"
+            }
+          ],
+          "accrualPeriodicity": "daily",
+          "rights": [
+            "License: None stated by the publisher",
+            "Terms of use: https://www.governor.ny.gov/website-disclaimer"
+          ]
+        }
+      ],
+      "provenance": [
+        "BetaNYC modified this data: reshaped it and left some fields out. This copy should not be considered the official record. Official record: Executive Orders, and Past Executive Orders (Office of the Governor of New York State), https://www.governor.ny.gov/executiveorders",
+        "Built on your own machine, not shipped in the package: scripts/fetch-state-sites.js reads the public web pages, one request at a time and at least 5 seconds apart, with an honest User-Agent, obeying robots.txt and stopping at once if the site refuses. No key is needed. The corpus build in GitHub Actions runs it. The server then reads that copy with no network call; there is no live lookup.",
+        "Modified by BetaNYC: Each list row and order page is read into fields. BetaNYC takes the order's number out of its title, and shows orders with the same whole number (65, 65.1, 65.2) as a family. The text is kept as published without its layout; runs of spaces are closed. Translations and pictures are left out. On the page of earlier governors' orders, a link that is only a number (147.28) gets a title made of that number and the date beside it."
+      ],
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://www.governor.ny.gov/executiveorders"
+        }
+      ],
+      "temporal": [
+        {
+          "@type": "PeriodOfTime",
+          "startDate": "2021-08-24"
+        }
+      ],
+      "spatial": {
+        "@type": "Location",
+        "prefLabel": "New York State"
+      },
+      "wasGeneratedBy": [
+        {
+          "@type": "Activity",
+          "label": "reshaped"
+        },
+        {
+          "@type": "Activity",
+          "label": "fields-removed"
+        }
+      ],
+      "accrualPeriodicity": "daily",
+      "rights": [
+        "License: None stated by the publisher",
+        "Credit: Source: Office of the Governor of New York State, governor.ny.gov.",
+        "Terms of use: https://www.governor.ny.gov/website-disclaimer"
+      ],
+      "scopeNote": "Known gap: Of earlier governors, only the orders the Governor's site lists are here (105 PDF links, Rockefeller to Andrew Cuomo), not every order they signed. Their text is only in the linked PDFs, which BetaNYC does not read. Known gap: The pages do not say whether an order is in force today. Known gap: An order's date is the one the site gives it. An order changed on its own page, with the same title and summary in the list, is not read again. Caveat: Say that an order is in force or has expired only when the order's own text does. Caveat: The signed PDF is the record; the text on the page can differ."
+    },
+    {
+      "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#governor-news",
+      "@type": "Dataset",
+      "title": "The Governor's press releases and statements (governor.ny.gov), local copy (NYS Open Legislation MCP server)",
+      "description": "The items in the New York Governor's online pressroom: title, labels (press release, statement), language, date, time, summary and link, and the full text of items dated January 1, 2027 or later. search_governor_news answers from it.",
+      "identifier": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#governor-news",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "BetaNYC (serves this dataset; report errors in the data to BetaNYC: https://github.com/BetaNYC/nys-openlegislation-mcp/issues; errors in the original records to Office of the Governor of New York State: https://www.governor.ny.gov/content/governor-contact-form)",
+        "hasEmail": "mailto:lab@beta.nyc"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.beta.nyc/",
+        "name": "BetaNYC",
+        "subOrganizationOf": [
+          {
+            "@type": "Organization",
+            "name": "Fund for the City of New York"
+          }
+        ]
+      },
+      "source": [
+        {
+          "@id": "https://www.governor.ny.gov/news",
+          "@type": "Dataset",
+          "title": "Pressroom",
+          "description": "Pressroom, published by Office of the Governor of New York State.",
+          "identifier": "https://www.governor.ny.gov/news",
+          "contactPoint": {
+            "@type": "Kind",
+            "fn": "BetaNYC (lists this dataset; report errors in the data to Office of the Governor of New York State: https://www.governor.ny.gov/content/governor-contact-form)",
+            "hasEmail": "mailto:lab@beta.nyc"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "Office of the Governor of New York State",
+            "@id": "https://www.governor.ny.gov/"
+          },
+          "landingPage": {
+            "@type": "Document",
+            "title": "Pressroom",
+            "accessURL": "https://www.governor.ny.gov/news"
+          },
+          "page": [
+            {
+              "@type": "Document",
+              "title": "Check a figure at the source",
+              "accessURL": "https://www.governor.ny.gov/news"
+            }
+          ],
+          "accrualPeriodicity": "daily",
+          "rights": [
+            "License: None stated by the publisher",
+            "Terms of use: https://www.governor.ny.gov/website-disclaimer"
+          ]
+        }
+      ],
+      "provenance": [
+        "BetaNYC modified this data: reshaped it and left some fields out. This copy should not be considered the official record. Official record: Pressroom (Office of the Governor of New York State), https://www.governor.ny.gov/news",
+        "Built on your own machine, not shipped in the package: scripts/fetch-state-sites.js reads the public web pages, one request at a time and at least 5 seconds apart, with an honest User-Agent, obeying robots.txt and stopping at once if the site refuses. No key is needed. The corpus build in GitHub Actions runs it. The server then reads that copy with no network call; there is no live lookup.",
+        "Modified by BetaNYC: Each list row and item page is read into fields. The text is kept as published without its layout, pictures, video and contact lines; runs of spaces are closed."
+      ],
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://www.governor.ny.gov/news"
+        }
+      ],
+      "temporal": [
+        {
+          "@type": "PeriodOfTime",
+          "startDate": "2018-02-12"
+        }
+      ],
+      "spatial": {
+        "@type": "Location",
+        "prefLabel": "New York State"
+      },
+      "wasGeneratedBy": [
+        {
+          "@type": "Activity",
+          "label": "reshaped"
+        },
+        {
+          "@type": "Activity",
+          "label": "fields-removed"
+        }
+      ],
+      "accrualPeriodicity": "daily",
+      "rights": [
+        "License: None stated by the publisher",
+        "Credit: Source: Office of the Governor of New York State, governor.ny.gov.",
+        "Terms of use: https://www.governor.ny.gov/website-disclaimer"
+      ],
+      "scopeNote": "Known gap: Items dated before 2027 have only the title and summary, so a word that is only in an older item's text is not found. Known gap: Only what the pressroom lists: it starts in 2018, with few items before 2020. BetaNYC has not checked it against what earlier governors published. Caveat: This is the Governor's office's own account, not independent reporting."
+    },
+    {
+      "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#state-holidays",
+      "@type": "Dataset",
+      "title": "State holidays for Executive Branch employees (Department of Civil Service), local copy (NYS Open Legislation MCP server)",
+      "description": "The calendar of legal holidays the New York State Department of Civil Service posts for each year: date, weekday, name and footnotes. get_state_holidays answers from it, and get_legislature_schedule names a holiday that falls in its range.",
+      "identifier": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#state-holidays",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "BetaNYC (serves this dataset; report errors in the data to BetaNYC: https://github.com/BetaNYC/nys-openlegislation-mcp/issues; errors in the original records to New York State Department of Civil Service: https://www.cs.ny.gov/home/contact.cfm)",
+        "hasEmail": "mailto:lab@beta.nyc"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.beta.nyc/",
+        "name": "BetaNYC",
+        "subOrganizationOf": [
+          {
+            "@type": "Organization",
+            "name": "Fund for the City of New York"
+          }
+        ]
+      },
+      "source": [
+        {
+          "@id": "https://www.cs.ny.gov/attendance_leave/",
+          "@type": "Dataset",
+          "title": "Calendar of Legal Holidays for State Employees in the Classified Service of the Executive Branch",
+          "description": "Calendar of Legal Holidays for State Employees in the Classified Service of the Executive Branch, published by New York State Department of Civil Service.",
+          "identifier": "https://www.cs.ny.gov/attendance_leave/",
+          "contactPoint": {
+            "@type": "Kind",
+            "fn": "BetaNYC (lists this dataset; report errors in the data to New York State Department of Civil Service: https://www.cs.ny.gov/home/contact.cfm)",
+            "hasEmail": "mailto:lab@beta.nyc"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "New York State Department of Civil Service",
+            "@id": "https://www.cs.ny.gov/"
+          },
+          "landingPage": {
+            "@type": "Document",
+            "title": "Calendar of Legal Holidays for State Employees in the Classified Service of the Executive Branch",
+            "accessURL": "https://www.cs.ny.gov/attendance_leave/"
+          },
+          "page": [
+            {
+              "@type": "Document",
+              "title": "Check a figure at the source",
+              "accessURL": "https://www.cs.ny.gov/attendance_leave/"
+            }
+          ],
+          "accrualPeriodicity": "weekly",
+          "rights": [
+            "License: None stated by the publisher",
+            "Terms of use: https://www.cs.ny.gov/home/disclaimer.cfm"
+          ]
+        }
+      ],
+      "provenance": [
+        "BetaNYC modified this data: reshaped it. This copy should not be considered the official record. Official record: Calendar of Legal Holidays for State Employees in the Classified Service of the Executive Branch (New York State Department of Civil Service), https://www.cs.ny.gov/attendance_leave/",
+        "Built on your own machine, not shipped in the package: scripts/fetch-state-sites.js reads the public web pages, one request at a time and at least 5 seconds apart, with an honest User-Agent, obeying robots.txt and stopping at once if the site refuses. No key is needed. The corpus build in GitHub Actions runs it. The server then reads that copy with no network call; there is no live lookup.",
+        "Modified by BetaNYC: Each year's table is read into rows with a full date, and the footnote a row points to is put beside it. Names and footnotes are as published."
+      ],
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://www.cs.ny.gov/attendance_leave/"
+        }
+      ],
+      "temporal": [
+        {
+          "@type": "PeriodOfTime",
+          "startDate": "2026-01-01"
+        }
+      ],
+      "spatial": {
+        "@type": "Location",
+        "prefLabel": "New York State"
+      },
+      "wasGeneratedBy": [
+        {
+          "@type": "Activity",
+          "label": "reshaped"
+        }
+      ],
+      "accrualPeriodicity": "weekly",
+      "rights": [
+        "License: None stated by the publisher",
+        "Credit: Source: New York State Department of Civil Service, cs.ny.gov.",
+        "Terms of use: https://www.cs.ny.gov/home/disclaimer.cfm"
+      ],
+      "scopeNote": "Known gap: The calendar applies only to classified service employees in the Executive Branch. It is not the calendar of the Legislature, the courts, New York City, schools or private employers. Known gap: A year is here once the Department has posted its page. The pages change during the year, when floating holidays are named. Caveat: A holiday on a weekend, or a floating one, is not a day off for everyone: read its footnote. Caveat: A State holiday does not by itself mean the Legislature is out."
     },
     {
       "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#nyassembly",

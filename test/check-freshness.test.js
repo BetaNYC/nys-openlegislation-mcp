@@ -32,6 +32,7 @@ const fresh = (over = {}) => ({
   fresh_at_floor_transcripts: DAY, fresh_at_hearing_transcripts: DAY,
   fetched_at_members: "2026-12-10T03:00:00-05:00", fetched_at_committees: "2026-12-10T03:00:00-05:00",
   fetched_at_districts: "2026-12-10T03:00:00-05:00", fetched_at_lobbying: DAY,
+  fetched_at_executive_orders: DAY, fetched_at_governor_news: DAY, fetched_at_state_holidays: DAY,
   ...over,
 });
 
@@ -99,6 +100,17 @@ test("CLI: members 5 days old pass in December and fail in the January 2027 wind
   assert.equal(out.build_id, "corpus-2026-12-13-abc1234");
   const m = out.rows.find((x) => x.type === "members");
   assert.deepEqual([m.ok, m.limitDays, m.ageDays], [false, 2, 5]);
+});
+
+test("#301: a stale Governor's page is reported, and does not stop a build", () => {
+  const state = fresh({ fetched_at_governor_news: "2026-12-01T12:00:00-05:00", fetched_at_state_holidays: undefined });
+  const r = checkFreshness(state, new Date(NOW));
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.rows.filter((x) => !x.ok).map((x) => [x.type, x.watched]), [["governor_news", true], ["state_holidays", true]]);
+  const cli = run([`--manifest=${manifest(state)}`, `--now=${NOW}`]);
+  assert.equal(cli.status, 0, cli.stderr);
+  assert.match(cli.stdout, /Stale or undated, and not a reason to stop: the Governor's news, State holidays\./);
+  assert.doesNotMatch(cli.stdout, /Every type is fresh/);
 });
 
 test("lib: district shapes have a 9-day limit, seating window or not (#102)", () => {

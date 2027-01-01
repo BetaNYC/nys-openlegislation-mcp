@@ -20,6 +20,8 @@
  *    Assembly step at once and change nothing. No retry.
  *  - 5xx, a timeout or a network error: one retry after `retryDelayMs` (60 s), then AssemblyFetchError
  *    (callers skip that page and count it). Other 4xx (404): AssemblyFetchError, no retry.
+ *  - Another State site (scripts/fetch-state-sites.js, #301) gets the same rules with its own `hosts`, `site`
+ *    name, pace and lock directory.
  *  - Static files (`/write/upload/...`, where the site sends ETag/Last-Modified): conditional GET
  *    with If-None-Match / If-Modified-Since from a validator store; a 304 returns `notModified`.
  *    PHP pages send no validators (If-Modified-Since is ignored), so callers hash parsed records
@@ -81,8 +83,8 @@ export class AssemblyFetchError extends Error {
   }
 }
 
-/** Throws AssemblyRefusedError unless `url` is an http(s) URL on one of the two Assembly hosts. */
-export function checkUrl(url) {
+/** Throws AssemblyRefusedError unless `url` is an http(s) URL on one of `hosts` (the two Assembly hosts). */
+export function checkUrl(url, hosts = ALLOWED_HOSTS) {
   let u;
   try {
     u = new URL(url);
@@ -93,8 +95,8 @@ export function checkUrl(url) {
   if (host === "granicus.com" || host.endsWith(".granicus.com")) {
     throw new AssemblyRefusedError(`refused: ${host} is the Assembly's video host; its robots.txt disallows bots. Link to it, never fetch it.`, u.href);
   }
-  if (!ALLOWED_HOSTS.has(host)) {
-    throw new AssemblyRefusedError(`refused: ${host} is not nyassembly.gov or www2.assembly.state.ny.us`, u.href);
+  if (!hosts.has(host)) {
+    throw new AssemblyRefusedError(`refused: ${host} is not ${[...hosts].join(" or ")}`, u.href);
   }
   if (u.protocol !== "https:" && u.protocol !== "http:") throw new AssemblyRefusedError(`refused: ${u.protocol} URL`, u.href);
   return u;
@@ -302,7 +304,7 @@ function charsetOf(contentType) {
  *   fetchImpl?: typeof fetch, sleep?: (ms:number)=>Promise<void>, now?: ()=>number,
  *   lockDir?: string, minIntervalMs?: number, retryDelayMs?: number, timeoutMs?: number,
  *   lockStaleMs?: number, validators?: { get(url:string): any, set(url:string, v:any): void },
- *   userAgent?: string, onEvent?: (e: object) => void,
+ *   userAgent?: string, onEvent?: (e: object) => void, hosts?: Set<string>, site?: string,
  * }} [opts]
  */
 export function createAssemblyFetcher(opts = {}) {
@@ -313,6 +315,8 @@ export function createAssemblyFetcher(opts = {}) {
   const retryDelayMs = opts.retryDelayMs ?? RETRY_DELAY_MS;
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
   const userAgent = opts.userAgent ?? USER_AGENT;
+  const hosts = opts.hosts ?? ALLOWED_HOSTS;
+  const site = opts.site ?? "Assembly";
   const validators = opts.validators ?? memoryValidatorStore();
   const onEvent = opts.onEvent ?? (() => {});
   const lock = createLock({ lockDir: opts.lockDir ?? defaultLockDir(), now, sleep, staleMs: opts.lockStaleMs });
@@ -379,7 +383,7 @@ export function createAssemblyFetcher(opts = {}) {
   async function followRedirects(url, headers) {
     let current = url;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-      checkUrl(current);
+      checkUrl(current, hosts);
       await checkRobots(current);
       const res = await pacedRequest(current, headers);
       if (res.status >= 300 && res.status < 400 && res.status !== 304) {
@@ -395,9 +399,9 @@ export function createAssemblyFetcher(opts = {}) {
 
   function stopOn(res, body, url) {
     const headers = res.headers;
-    if (res.status === 429) return new AssemblyStopError(`429 Too Many Requests from ${url}: stop the Assembly step`, { url, status: 429, kind: "rate-limited" });
-    if (looksLikeChallenge(res.status, headers, body)) return new AssemblyStopError(`a robot check (CAPTCHA or challenge) answered ${url}: stop the Assembly step`, { url, status: res.status, kind: "challenge" });
-    if (res.status === 403) return new AssemblyStopError(`403 Forbidden from ${url}: stop the Assembly step`, { url, status: 403, kind: "blocked" });
+    if (res.status === 429) return new AssemblyStopError(`429 Too Many Requests from ${url}: stop the ${site} step`, { url, status: 429, kind: "rate-limited" });
+    if (looksLikeChallenge(res.status, headers, body)) return new AssemblyStopError(`a robot check (CAPTCHA or challenge) answered ${url}: stop the ${site} step`, { url, status: res.status, kind: "challenge" });
+    if (res.status === 403) return new AssemblyStopError(`403 Forbidden from ${url}: stop the ${site} step`, { url, status: 403, kind: "blocked" });
     return null;
   }
 
@@ -442,7 +446,7 @@ export function createAssemblyFetcher(opts = {}) {
      */
     async get(url) {
       if (stopped) throw stopped;
-      checkUrl(url);
+      checkUrl(url, hosts);
       const conditional = isStaticFile(url);
       const key = url.replace(/#.*$/, "");
       const prior = conditional ? validators.get(key) : null;

@@ -309,6 +309,165 @@
       "corrections": []
     },
     {
+      "id": "executive-orders",
+      "title": "Governors' executive orders (governor.ny.gov), local copy",
+      "what": "The executive orders the New York Governor's website lists: each order's number, governor, title, date, summary and PDF link, and for the current Governor's orders the full text on the order's own page. find_executive_orders answers from it.",
+      "source_name": "Executive Orders, and Past Executive Orders",
+      "publisher": {
+        "name": "Office of the Governor of New York State",
+        "url": "https://www.governor.ny.gov/"
+      },
+      "source_url": "https://www.governor.ny.gov/executiveorders",
+      "official": true,
+      "how_gathered": "Built on your own machine, not shipped in the package: scripts/fetch-state-sites.js reads the public web pages, one request at a time and at least 5 seconds apart, with an honest User-Agent, obeying robots.txt and stopping at once if the site refuses. No key is needed. The corpus build in GitHub Actions runs it. The server then reads that copy with no network call; there is no live lookup.",
+      "changes": {
+        "changed": true,
+        "steps": [
+          "reshaped",
+          "fields-removed"
+        ],
+        "detail": "Each list row and order page is read into fields. BetaNYC takes the order's number out of its title, and shows orders with the same whole number (65, 65.1, 65.2) as a family. The text is kept as published without its layout; runs of spaces are closed. Translations and pictures are left out. On the page of earlier governors' orders, a link that is only a number (147.28) gets a title made of that number and the date beside it."
+      },
+      "verify_at": "https://www.governor.ny.gov/executiveorders",
+      "freshness": {
+        "kind": "hook",
+        "key": "executive_orders_read"
+      },
+      "update_frequency": "daily",
+      "coverage": {
+        "start": "2021-08-24",
+        "end": null,
+        "geography": "New York State",
+        "known_gaps": [
+          "Of earlier governors, only the orders the Governor's site lists are here (105 PDF links, Rockefeller to Andrew Cuomo), not every order they signed. Their text is only in the linked PDFs, which BetaNYC does not read.",
+          "The pages do not say whether an order is in force today.",
+          "An order's date is the one the site gives it. An order changed on its own page, with the same title and summary in the list, is not read again."
+        ]
+      },
+      "terms": {
+        "license_name": "None stated by the publisher",
+        "terms_url": "https://www.governor.ny.gov/website-disclaimer",
+        "credit_line": "Source: Office of the Governor of New York State, governor.ny.gov."
+      },
+      "report_errors": {
+        "upstream_url": "https://www.governor.ny.gov/content/governor-contact-form",
+        "upstream_name": "Office of the Governor of New York State"
+      },
+      "tools": [
+        "find_executive_orders"
+      ],
+      "caveats": [
+        "Say that an order is in force or has expired only when the order's own text does.",
+        "The signed PDF is the record; the text on the page can differ."
+      ],
+      "corrections": []
+    },
+    {
+      "id": "governor-news",
+      "title": "The Governor's press releases and statements (governor.ny.gov), local copy",
+      "what": "The items in the New York Governor's online pressroom: title, labels (press release, statement), language, date, time, summary and link, and the full text of items dated January 1, 2027 or later. search_governor_news answers from it.",
+      "source_name": "Pressroom",
+      "publisher": {
+        "name": "Office of the Governor of New York State",
+        "url": "https://www.governor.ny.gov/"
+      },
+      "source_url": "https://www.governor.ny.gov/news",
+      "official": true,
+      "how_gathered": "Built on your own machine, not shipped in the package: scripts/fetch-state-sites.js reads the public web pages, one request at a time and at least 5 seconds apart, with an honest User-Agent, obeying robots.txt and stopping at once if the site refuses. No key is needed. The corpus build in GitHub Actions runs it. The server then reads that copy with no network call; there is no live lookup.",
+      "changes": {
+        "changed": true,
+        "steps": [
+          "reshaped",
+          "fields-removed"
+        ],
+        "detail": "Each list row and item page is read into fields. The text is kept as published without its layout, pictures, video and contact lines; runs of spaces are closed."
+      },
+      "verify_at": "https://www.governor.ny.gov/news",
+      "freshness": {
+        "kind": "hook",
+        "key": "governor_news_read"
+      },
+      "update_frequency": "daily",
+      "coverage": {
+        "start": "2018-02-12",
+        "end": null,
+        "geography": "New York State",
+        "known_gaps": [
+          "Items dated before 2027 have only the title and summary, so a word that is only in an older item's text is not found.",
+          "Only what the pressroom lists: it starts in 2018, with few items before 2020. BetaNYC has not checked it against what earlier governors published."
+        ]
+      },
+      "terms": {
+        "license_name": "None stated by the publisher",
+        "terms_url": "https://www.governor.ny.gov/website-disclaimer",
+        "credit_line": "Source: Office of the Governor of New York State, governor.ny.gov."
+      },
+      "report_errors": {
+        "upstream_url": "https://www.governor.ny.gov/content/governor-contact-form",
+        "upstream_name": "Office of the Governor of New York State"
+      },
+      "tools": [
+        "search_governor_news"
+      ],
+      "caveats": [
+        "This is the Governor's office's own account, not independent reporting."
+      ],
+      "corrections": []
+    },
+    {
+      "id": "state-holidays",
+      "title": "State holidays for Executive Branch employees (Department of Civil Service), local copy",
+      "what": "The calendar of legal holidays the New York State Department of Civil Service posts for each year: date, weekday, name and footnotes. get_state_holidays answers from it, and get_legislature_schedule names a holiday that falls in its range.",
+      "source_name": "Calendar of Legal Holidays for State Employees in the Classified Service of the Executive Branch",
+      "publisher": {
+        "name": "New York State Department of Civil Service",
+        "url": "https://www.cs.ny.gov/"
+      },
+      "source_url": "https://www.cs.ny.gov/attendance_leave/",
+      "official": true,
+      "how_gathered": "Built on your own machine, not shipped in the package: scripts/fetch-state-sites.js reads the public web pages, one request at a time and at least 5 seconds apart, with an honest User-Agent, obeying robots.txt and stopping at once if the site refuses. No key is needed. The corpus build in GitHub Actions runs it. The server then reads that copy with no network call; there is no live lookup.",
+      "changes": {
+        "changed": true,
+        "steps": [
+          "reshaped"
+        ],
+        "detail": "Each year's table is read into rows with a full date, and the footnote a row points to is put beside it. Names and footnotes are as published."
+      },
+      "verify_at": "https://www.cs.ny.gov/attendance_leave/",
+      "freshness": {
+        "kind": "hook",
+        "key": "state_holidays_read"
+      },
+      "update_frequency": "weekly",
+      "coverage": {
+        "start": "2026-01-01",
+        "end": null,
+        "geography": "New York State",
+        "known_gaps": [
+          "The calendar applies only to classified service employees in the Executive Branch. It is not the calendar of the Legislature, the courts, New York City, schools or private employers.",
+          "A year is here once the Department has posted its page. The pages change during the year, when floating holidays are named."
+        ]
+      },
+      "terms": {
+        "license_name": "None stated by the publisher",
+        "terms_url": "https://www.cs.ny.gov/home/disclaimer.cfm",
+        "credit_line": "Source: New York State Department of Civil Service, cs.ny.gov."
+      },
+      "report_errors": {
+        "upstream_url": "https://www.cs.ny.gov/home/contact.cfm",
+        "upstream_name": "New York State Department of Civil Service"
+      },
+      "tools": [
+        "get_state_holidays",
+        "get_legislature_schedule"
+      ],
+      "caveats": [
+        "A holiday on a weekend, or a floating one, is not a day off for everyone: read its footnote.",
+        "A State holiday does not by itself mean the Legislature is out."
+      ],
+      "corrections": []
+    },
+    {
       "id": "nyassembly",
       "title": "Assembly votes and sponsor memos, from nyassembly.gov",
       "what": "The New York State Assembly's committee votes and floor votes on bills (each member's vote, as the site prints it) and the sponsor's memo of Assembly bills, which the Senate's Open Legislation API does not carry. Read from each bill's page on nyassembly.gov into the local copy; get_bill_votes adds the votes to the Senate's, get_member_bills with role voter gives one member's votes, and get_bill adds an Assembly bill's memo.",

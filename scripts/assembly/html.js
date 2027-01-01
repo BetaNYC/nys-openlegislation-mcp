@@ -20,8 +20,8 @@ export class ContractError extends Error {
    * @param {string} page   which parser ("bill", "members", ...)
    * @param {string} check  which check failed, in plain words
    */
-  constructor(page, check) {
-    super(`nyassembly.gov ${page} page failed its contract: ${check}`);
+  constructor(page, check, site = "nyassembly.gov") {
+    super(`${site} ${page} page failed its contract: ${check}`);
     this.name = "ContractError";
     this.page = page;
     this.check = check;

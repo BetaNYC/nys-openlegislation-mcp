@@ -54,7 +54,7 @@ const CALLS = {
   find_video_by_date: { date: "2025-01-01" }, get_updates: { from: "2025-01-01T00:00:00", to: "2025-01-02T00:00:00" }, search: { term: "x" },
 };
 /** Answered from a local copy only; their own test files read the first block with a strict JSON.parse too. */
-const LOCAL_ONLY = ["get_bill_lobbying", "find_district", "get_legislature_schedule"];
+const LOCAL_ONLY = ["get_bill_lobbying", "find_district", "get_legislature_schedule", "find_executive_orders", "search_governor_news", "get_state_holidays"];
 const SHARED = ["whats_changed", "about_betanyc", "about_data"]; // text and structuredContent, from the shared module
 
 const strict = (r, what) => {

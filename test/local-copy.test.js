@@ -1,7 +1,7 @@
 // The local copy finds a bill however the API would (#62), and the corpus scripts store calendars
 // (#63). Offline: the scripts run with fetch answered from recorded API replies
 // (test/fixtures/live) through a preload; the key is a dummy.
-import { test } from "node:test";
+import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { fixture } from "./helpers/fixtures.js";
+import { frozenClockPreload, importFlag } from "../scripts/lib/frozen-clock.js";
 
 let Database = null;
 try {
@@ -51,9 +52,12 @@ globalThis.fetch = async (url) => {
 };
 `);
 
+// The recorded answers are for 2025 and 2026, so the scripts run on a clock in late 2026.
+const CLOCK = frozenClockPreload(tmp);
+
 function run(script, args) {
-  const r = spawnSync(process.execPath, ["--import", pathToFileURL(PRELOAD).href, join(ROOT, "scripts", script), ...args, "--delay-ms=0"], {
-    env: { ...process.env, NYS_LEGISLATION_API_KEY: "not-a-real-key-offline", NYS_CORPUS_DB: CORPUS },
+  const r = spawnSync(process.execPath, [importFlag(CLOCK), "--import", pathToFileURL(PRELOAD).href, join(ROOT, "scripts", script), ...args, "--delay-ms=0"], {
+    env: { ...process.env, NYS_LEGISLATION_API_KEY: "not-a-real-key-offline", NYS_CORPUS_DB: CORPUS, FROZEN_NOW: "2026-12-30T12:00:00-05:00" },
     encoding: "utf8",
   });
   assert.equal(r.status, 0, `${script} failed:\n${r.stdout}\n${r.stderr}`);
@@ -136,4 +140,23 @@ test("the local copy lists its hearings, newest first (it sorted by a column the
   const r = await callTool(null, "list_hearing_transcripts", { year: 2025 }); // no key: the local copy only
   const p = JSON.parse(r.content[0].text);
   assert.deepEqual(p.items.map((h) => h.filename), ["New.txt", "Old.txt", "ListOnly.txt"], r.content[0].text.slice(0, 300));
+});
+
+test("January 2027: a 2025 bill asked for with no session_year is pointed to, never swapped in", { skip }, async () => {
+  const { callTool } = await import("../dist/handlers.js");
+  const last = async (args, tool = "get_bill") => (await callTool(null, tool, args)).content.at(-1).text;
+  const NOTE = /asked the current session, 2027\..*the 2025-2026 session has a bill with this number \(".+"\)\..*again with session_year 2025\./;
+  mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-01T12:00:00-05:00") });
+  try {
+    assert.match(await last({ print_no: "S11" }), NOTE);
+    assert.match(await last({ print_no: "S11" }, "find_bill_video"), NOTE);
+    assert.doesNotMatch(await last({ print_no: "S11", session_year: 2027 }), NOTE, "the year was given");
+    assert.doesNotMatch(await last({ print_no: "S99999" }), NOTE, "no such bill before either");
+    const db = new Database(CORPUS);
+    db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, raw_json) VALUES (2027, 'S11', 'S11', 'new', ?)").run(JSON.stringify({ basePrintNo: "S11", printNo: "S11", session: 2027, title: "new" }));
+    db.close();
+    assert.doesNotMatch(await last({ print_no: "S11" }), NOTE, "2027 has its own S11");
+  } finally {
+    mock.timers.reset();
+  }
 });

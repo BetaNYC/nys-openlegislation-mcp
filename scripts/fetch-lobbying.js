@@ -13,9 +13,9 @@
  * 2026-12-13: 2023 grouped 5,491,560 rows to 190,626 in 88 s (1.8 MB sent compressed); 2025
  * 327,651 rows to 49,689 in 39 s.
  *
- * Before downloading it reads the dataset's metadata (one request). When the dataset has not
- * changed since the last download and every asked-for session is in the copy, it downloads
- * nothing (--force downloads anyway).
+ * Before downloading it reads the dataset's metadata (one request) and downloads only the
+ * sessions the copy lacks or took from an older version of the dataset: none when nothing
+ * changed, and only the new one when a new session starts (--force downloads every one).
  *
  * Usage:
  *   node scripts/fetch-lobbying.js [options]
@@ -147,7 +147,6 @@ db.exec(`
   );
 `);
 const setSyncState = db.prepare("INSERT INTO sync_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value");
-const getSyncState = (key) => db.prepare("SELECT value FROM sync_state WHERE key = ?").get(key)?.value ?? null;
 
 // ─── HTTP: one request at a time, honest User-Agent, 429 and 5xx retried ──────
 
@@ -172,7 +171,7 @@ async function get(url) {
     }
     if (res.ok) return res;
     await res.body?.cancel();
-    const retryable = res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504;
+    const retryable = res.status === 429 || res.status >= 500;
     if (!retryable || attempt >= RETRIES) throw new Error(`data.ny.gov answered HTTP ${res.status} ${res.statusText}`);
     const after = res.status === 429 ? parseRetryAfter(res.headers.get("retry-after")) : null;
     await sleep(Math.min(after ?? 1000 * 2 ** attempt, 5 * 60_000));
@@ -282,16 +281,21 @@ console.log(`  DB:       ${DB_PATH}`);
 
 let sourceUpdatedAt = null;
 let failed = 0;
+let todo = SESSIONS;
 try {
   if (!FROM_DIR) {
     const meta = await (await get(METADATA_URL(REGISTRATIONS_ID))).json();
     if (Number.isFinite(meta?.rowsUpdatedAt)) sourceUpdatedAt = new Date(meta.rowsUpdatedAt * 1000).toISOString();
     console.log(`  Dataset last updated: ${sourceUpdatedAt ?? "not given"}`);
-    const have = new Set(db.prepare("SELECT session_year FROM lobbying_sessions").all().map((r) => r.session_year));
-    const unchanged = sourceUpdatedAt !== null && sourceUpdatedAt === getSyncState("lobbying_source_updated_at");
-    if (!FORCE && unchanged && SESSIONS.every((s) => have.has(s))) {
+    if (!FORCE && sourceUpdatedAt !== null) {
+      const current = new Set(db.prepare("SELECT session_year FROM lobbying_sessions WHERE source_updated_at = ?").pluck().all(sourceUpdatedAt));
+      todo = SESSIONS.filter((s) => !current.has(s));
+      if (todo.length && todo.length < SESSIONS.length) console.log(`  To download: ${todo.join(", ")} (the others have not changed)`);
+    }
+    if (!todo.length) {
       console.log("\nThe dataset has not changed since the last download: nothing to download (--force downloads anyway).");
       setSyncState.run("fetched_at_lobbying", started);
+      setSyncState.run("lobbying_source_updated_at", sourceUpdatedAt);
       db.close();
       process.exit(0);
     }
@@ -299,7 +303,7 @@ try {
 
   const tmp = SAVE_DIR ?? (FROM_DIR ? null : mkdtempSync(join(tmpdir(), "nys-lobbying-")));
   if (SAVE_DIR) mkdirSync(SAVE_DIR, { recursive: true });
-  for (const session of SESSIONS) {
+  for (const session of todo) {
     const name = `${REGISTRATIONS_ID}-${session}.csv`;
     const ts = Date.now();
     try {

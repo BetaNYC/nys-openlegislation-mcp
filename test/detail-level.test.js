@@ -125,7 +125,7 @@ const body = (name) => JSON.parse(readFileSync(dir + "/" + name + ".json", "utf8
 const ok = (b) => ({ ok: true, status: 200, statusText: "OK", json: async () => b });
 const empty = { success: true, message: "", responseType: "empty list", total: 0, offsetStart: 0, offsetEnd: 0, limit: 0, result: { items: [], size: 0 } };
 const failPath = process.env.FAIL_PATH ? new RegExp(process.env.FAIL_PATH) : null;
-// FAKE_NOW fixes the clock, for --start-year=current.
+// FAKE_NOW fixes the clock. The recorded answers are 2025's, so it is late 2026 unless a test says.
 if (process.env.FAKE_NOW) {
   const RealDate = Date, now = new RealDate(process.env.FAKE_NOW).getTime(), t0 = RealDate.now();
   globalThis.Date = class extends RealDate {
@@ -160,7 +160,7 @@ function run(script, args, db, env = {}) {
   const log = join(tmp, `log-${Math.random().toString(36).slice(2)}.txt`);
   writeFileSync(log, "");
   const r = spawnSync(process.execPath, ["--import", pathToFileURL(PRELOAD).href, join(ROOT, "scripts", script), ...args], {
-    env: { ...process.env, NYS_LEGISLATION_API_KEY: "not-a-real-key-offline", NYS_CORPUS_DB: db, NYS_API_MIN_INTERVAL_MS: "0", LOG_FILE: log, ...env },
+    env: { ...process.env, NYS_LEGISLATION_API_KEY: "not-a-real-key-offline", NYS_CORPUS_DB: db, NYS_API_MIN_INTERVAL_MS: "0", LOG_FILE: log, FAKE_NOW: "2026-12-30T12:00:00-05:00", ...env },
     encoding: "utf8",
   });
   const asked = spawnSync("cat", [log], { encoding: "utf8" }).stdout.split("\n").filter(Boolean);

@@ -25,6 +25,9 @@ try {
 }
 const skip = Database ? false : "better-sqlite3 unavailable";
 
+// These tests are about session 2025 while it was the current one: the clock is fixed there.
+mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-30T12:00:00-05:00") });
+
 const member = (id, chamber, short, full, district, incumbent) => ({
   memberId: id, chamber, incumbent, fullName: full, shortName: short, sessionYear: 2025, districtCode: district,
   sessionShortNameMap: { 2025: [{ shortName: short, sessionYear: 2025, districtCode: district, memberId: id }] },

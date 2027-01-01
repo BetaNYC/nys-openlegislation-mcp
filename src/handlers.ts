@@ -617,7 +617,28 @@ function fitList(
  * BetaNYC's shared tools (whats_changed, about_betanyc, about_data) page their own answers. */
 export async function callTool(apiKey: ApiKey, name: string, args: unknown): Promise<CallToolResult> {
   const r = await withCorpus(() => callToolUncapped(apiKey, name, args));
-  return betanyc.handles(name) ? r : capAnswer(name, r);
+  if (betanyc.handles(name)) return r;
+  const capped = capAnswer(name, r);
+  const note = await withCorpus(() => earlierBillNote(args));
+  return note ? { ...capped, content: [...capped.content, { type: "text", text: note }] } : capped;
+}
+
+/**
+ * Bill numbers start over with each Legislature. From January 1, 2027 a bill asked for with no
+ * session_year is looked for in 2027, so S6995 of 2025 came back "not found", or with no video.
+ * When the local copy has the number in the session before and not in the current one, the answer
+ * says so and how to ask for it. It never answers with the older bill by itself.
+ */
+async function earlierBillNote(args: unknown): Promise<string | null> {
+  const { print_no, session_year } = (args ?? {}) as { print_no?: unknown; session_year?: unknown };
+  if (typeof print_no !== "string" || session_year !== undefined || !billNumber(print_no)) return null;
+  const now = currentSessionYear();
+  if (await localGetBill(now, print_no)) return null;
+  const before = (await localGetBill(now - 2, print_no)) as { title?: string } | null;
+  if (!before) return null;
+  return `No session_year was given, so this asked the current session, ${now}. Bill numbers start over every two years, and ` +
+    `the ${now - 2}-${now - 1} session has a bill with this number${before.title ? ` ("${before.title}")` : ""}. ` +
+    `If that is the one meant, call this tool again with session_year ${now - 2}.`;
 }
 
 async function callToolUncapped(

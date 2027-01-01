@@ -583,6 +583,8 @@ jobs:
           TAG=$(jq -r .build_id "$R/manifest.json")
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           cp "$R/manifest.json" "$R/$(jq -r .files.compressed.name "$R/manifest.json")" "$OUT/"
+          # For the audio pipeline's names. A release without it is still a good corpus.
+          node scripts/export-senators.js "$R/$(jq -r .files.raw.name "$R/manifest.json")" "$OUT/senators.json" || echo "::warning::No senators.json in this release"
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[]' | jq -s . > "$RUNNER_TEMP/releases.json"
           node scripts/lib/corpus-release.js prune-plan "$RUNNER_TEMP/releases.json" "$TAG" > "$OUT/prune.txt"
           jq -r '
@@ -702,7 +704,7 @@ jobs:
           OURS=1
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
             --title "Corpus $(echo "$TAG" | cut -d- -f2-4) ($(echo "$TAG" | cut -d- -f5-))" \
-            --notes-file release-notes.md "$ZST" manifest.json
+            --notes-file release-notes.md "$ZST" manifest.json $([ -f senators.json ] && echo senators.json)
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
           DONE=1
           echo "Published https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"

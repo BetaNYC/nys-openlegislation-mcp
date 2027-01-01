@@ -38,6 +38,7 @@ meetings have no transcript at all. Local transcription gives both.
 | 2. Words | `asr.py` | mlx-whisper `whisper-large-v3-turbo` on the Apple GPU, word timestamps; long audio in pieces with `LONG_AUDIO=pieces` (`pieces.py`) |
 | 2a. Assembly clips | `assembly.py`, `caption_offset.py` | Granicus archive audio instead of YouTube; queues clips with no usable captions; measures caption-to-audio offset (see "Assembly clips") |
 | 2b. Assembly copy | `assembly_fetch.py` | each night, over ssh: copies new and changed `media.json` and captions from the archive on another machine, and the sound of clips with no usable captions (see "Assembly clips") |
+| 2c. Senators | `senators.py` | each night: takes `senators.json` from the newest corpus release that has one and puts it in `work/senators.json`, the senators of every session. `name.py` names only senators of the video's own session; when two share a last name ("Senator Murray" in 2027) it needs the first name too, or leaves the name empty. If the list cannot be renewed the old one stays and the morning status warns |
 | 3. Voiceprints | `embed_sentences.py` | one TitaNet voiceprint per spoken sentence (sherpa-onnx) |
 | 4. Names | `name.py` | groups voices, then names them from (a) cues like "Thank you, Senator X", (b) the official floor transcript, aligned word by word, (c) a voiceprint library |
 | 5. Guest names | `verify_guests.py` | checks each guest name (nominee, witness) against official lists; keeps the official spelling and its page and line, or marks the name unverified |
@@ -533,7 +534,7 @@ A second Mac can take some years so the batch goes faster. Nothing stays loaded:
 own process, so the models leave memory between videos, and the batch holds nothing once it exits.
 
 1. On the helper, make the scripts folder (`SENATE_DIARIZE_HOME`) with `out/`, `work/` and `models/`, copy the models,
-   `work/steno/`, `work/members.json` and `out/lib_floor.npz` from the main machine, and build the
+   `work/steno/`, `work/senators.json` and `out/lib_floor.npz` from the main machine, and build the
    Python environment (`mlx-whisper sherpa-onnx soundfile scipy numpy scikit-learn`). The audio
    must be at `<SENATE_AUDIO_ROOT>/<year>/`. Mark both folders as on the main machine
    (`echo pipeline > .pipeline-folder` in the scripts folder, `echo audio > .pipeline-folder` in

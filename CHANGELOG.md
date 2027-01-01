@@ -35,7 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   finds nothing says that this does not show the law does not say it.
 - **`AND NOT` leaves out what it should in the local copy.** `search_bills` with a local copy took `tax AND NOT income` as
   both words: it gave the bills the search was to leave out. So did `-"income tax"` and `-(income OR sales)`, and
-  `tax OR NOT income` was read as `tax NOT income`.
+  `tax OR NOT income` was read as `tax NOT income`, and `tax -income credit` as "tax, but not income with credit".
+  `!`, `&&` and `||` are now read as NOT, AND and OR.
 
 ### Changed
 

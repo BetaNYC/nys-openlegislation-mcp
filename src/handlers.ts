@@ -70,7 +70,7 @@ import {
 } from "./transcripts.js";
 import { getUpdates } from "./updates.js";
 import { billLobbying } from "./lobbying.js";
-import { executiveOrders, governorNews, holidaysBetween, stateHolidays } from "./stateSites.js";
+import { executiveOrders, stateNews, holidaysBetween, stateHolidays } from "./stateSites.js";
 import {
   isEmptyLocalResult,
   annotateLocalResult,
@@ -904,12 +904,12 @@ async function callToolUncapped(
         }, args);
         return await executiveOrders(q, pageOf(limit, offset, 20, 50));
       }
-      case "search_governor_news": {
+      case "search_state_news": {
         const { limit, offset, ...q } = parseArgs(name, {
-          term: z.string().optional(), from: DAY.optional(), to: DAY.optional(), type: ID("a type, such as Press Release").optional(),
+          term: z.string().optional(), source: z.enum(["governor", "assembly", "senate"]).optional(), from: DAY.optional(), to: DAY.optional(), type: ID("a type, such as Press Release").optional(),
           language: ID("a language code, such as en").optional(), url: ID("a url from a result").optional(), limit: LIMIT, offset: OFFSET, text_offset: TEXT_OFFSET,
         }, args);
-        return await governorNews(q, pageOf(limit, offset, 20, 50));
+        return await stateNews(q, pageOf(limit, offset, 20, 50));
       }
       case "get_state_holidays": {
         const { year, date } = parseArgs(name, { year: YEAR.optional(), date: DAY.optional() }, args);

@@ -57,9 +57,9 @@ test("every tool is annotated: read-only, with openWorldHint and a title", () =>
 // 539 characters over, rounded up to the next 100. Two new tools would have cost about 1,500.
 // 2027-01-01: +200 for the State Constitution's law_id on get_law_tree, get_law_section and search (#299):
 // 134 characters over, rounded up to the next 100.
-// 2027-01-01: +2,900 for find_executive_orders, search_governor_news and get_state_holidays (#301): their
-// definitions are 2,805 characters over, rounded up to the next 100.
-const BUDGET_CHARS = 41_400;
+// 2027-01-01: +3,100 for find_executive_orders, search_state_news and get_state_holidays (#301): 3,057 characters over,
+// rounded up to the next 100. Both houses' and the Governor's news share one tool.
+const BUDGET_CHARS = 41_600;
 
 test("tool definitions plus server instructions stay within the size budget", () => {
   const size = toolListSize(TOOLS, SERVER_INSTRUCTIONS);

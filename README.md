@@ -335,7 +335,7 @@ Law section text and transcript full text fall back to the API unless `--include
 - **Member seats (`member_sessions`).** One row per member, chamber, session and district, with `first_seen_at` and `last_seen_at` (when BetaNYC's fetches saw it), `incumbent_as_of_fetch` (the API's "currently serving" flag, kept for the current session only) and `left_observed_at` (the first fetch that saw the flag false). `left_observed_at` is BetaNYC's observation, not an official end date: the member left on or before it. The API has no start or end dates; `served_from`, `served_until` and `source_url` are empty, kept for a person-reviewed roster (#91). Rows are only ever added or updated, never deleted.
 - **Member full names** come from the API's full records, and otherwise from bill sponsor records already in the corpus, filled in by `npm run sync` and `fetch-data.js` (no extra API calls). The API gives one current name per member, so a name change shows in every session. A member who has never prime-sponsored a bill and was downloaded before 4.0.0 has no full name locally.
 - **District shapes are a separate download.** `find_district` and the party on member rows need the State's district layers in the corpus; see "District shapes" below.
-- **The Governor's pages and State holidays are a separate read.** See [The Governor's pages and State holidays](#the-governors-pages-and-state-holidays-governornygov-csnygov).
+- **The Governor's pages, State news and State holidays are a separate read.** See [that section](#the-governors-pages-state-news-and-state-holidays-governornygov-nyassemblygovnew-csnygov).
 - **Lobbying registrations are a separate download.** `get_bill_lobbying` reads only the copy `scripts/fetch-lobbying.js` builds; see [Lobbying registrations](#lobbying-registrations-coelig).
 - **Local results carry no `total`.** Paginated results served from the local corpus return `items` and `size` only; the `total`, `offsetStart`, `offsetEnd` and `limit` fields come from the live API.
 
@@ -381,16 +381,16 @@ Not downloaded: COELIG's bi-monthly lobbyist reports ([`t9kf-dqbc`](https://data
 
 ---
 
-### The Governor's pages and State holidays (governor.ny.gov, cs.ny.gov)
+### The Governor's pages, State news and State holidays (governor.ny.gov, nyassembly.gov/new/, cs.ny.gov)
 
-`find_executive_orders`, `search_governor_news` and `get_state_holidays` answer from a copy of public web pages. No API key is needed:
+`find_executive_orders`, `search_state_news` and `get_state_holidays` answer from a copy of public web pages. No API key is needed:
 
 ```bash
-node scripts/fetch-state-sites.js                  # all three; about 370 requests the first time, half an hour
-node scripts/fetch-state-sites.js --part=holidays  # one part: holidays, orders or news
+node scripts/fetch-state-sites.js                  # all of it; about 420 requests the first time, 45 minutes
+node scripts/fetch-state-sites.js --part=holidays  # one part: holidays, orders, news or assembly-news
 ```
 
-It reads one page at a time, at least 5 seconds apart, with an honest User-Agent, obeys `robots.txt` and stops at once on a 403, a 429 or a robot check, with the same reader as the Assembly's site. Each part is saved whole or not at all: a page that changed shape, or a list that does not hold as many orders as the site says it has, writes nothing and the earlier copy stays with its date. The first news read takes every list page; later ones take the newest, with a week of overlap. `--max-pages=N` (default 300) caps how many orders and news items are read for their full text in one run; the next run goes on from there. Exit codes: 0 all read, 1 a part failed, 2 usage, 3 a site refused. The corpus build runs it every day.
+It reads one page at a time, at least 5 seconds apart (4 on the Assembly's site), with an honest User-Agent, obeys `robots.txt` and stops at once on a 403, a 429 or a robot check, with the same reader as the Assembly's site. Each part is saved whole or not at all: a page that changed shape, or a list that does not hold as many orders as the site says it has, writes nothing and the earlier copy stays with its date. The first news read takes every list page; later ones take the newest, with a week of overlap. `--max-pages=N` (default 300) caps how many orders and news items are read for their full text in one run; the next run goes on from there. Exit codes: 0 all read, 1 a part failed, 2 usage, 3 a site refused. The corpus build runs it every day.
 
 ---
 
@@ -511,7 +511,7 @@ are whole four-digit numbers and IDs whole numbers; an even session year, such a
 
 Every tool is marked read-only (`readOnlyHint: true`); none changes anything. The
 Open Legislation tools are also marked `openWorldHint: true`, since they may call
-the live API; `find_district`, `get_bill_lobbying`, `find_executive_orders`, `search_governor_news`
+the live API; `find_district`, `get_bill_lobbying`, `find_executive_orders`, `search_state_news`
 and `get_state_holidays` read only the local copy, and the
 three tools under "About this server" read only this package's own files.
 
@@ -725,12 +725,12 @@ and how they reach the corpus: [docs/assembly-captions.md](docs/assembly-caption
 |---|---|
 | `get_bill_lobbying` | Who registered to lobby on a bill (`print_no`, any version; `session_year`, default the current session; `limit` default 20, max 50; `offset`), from COELIG's lobbyist registrations on data.ny.gov (`se5j-cmbb`), 2019 on: one item per filing with the lobbyist, contractual and beneficial clients, each person or body the filing named to be lobbied, the contract period, the focus as filed, the bill numbers BetaNYC read from it, and a link to the filing's rows on data.ny.gov. Local copy only ([Lobbying registrations](#lobbying-registrations-coelig)); without one it says so. Every answer cites COELIG and the dataset and says BetaNYC normalized the bill numbers. A registration says what lobbying the filer expected to do. Filings that describe their focus in words are not found, so an empty answer says no filing named the bill number, not that no one lobbied on it |
 
-### The Governor and State holidays
+### The Governor, State news and State holidays
 
 | Tool | Description |
 |---|---|
 | `find_executive_orders` | Governors' executive orders from [governor.ny.gov](https://www.governor.ny.gov/executiveorders). With `term` (words that must all be there, or a phrase in quotes), `governor`, `from` and `to`: a list, those with the words in their title or summary first, newest first (`limit` default 20, max 50; `offset`). With `number` (such as `65.3`): that order with its full text (`text_offset` for the next part) and its family, 65, 65.1, 65.2 and so on, oldest first. Numbers start over with each governor, so a number two of them used lists both. Of earlier governors, only the orders the Governor's site lists are here, with a title and a PDF link and no text. No answer says an order is in force: only the order's own words can |
-| `search_governor_news` | The Governor's press releases and statements from [governor.ny.gov](https://www.governor.ny.gov/news), newest first: by `term`, `from`, `to`, `type` (such as `Press Release` or `Statement`) and `language` (`en`, `es`), `limit` default 20, max 50, `offset`; or one item by `url`, with its text. Items dated before 2027 have the title and summary only. It is the Governor's office's own account, and the answer says so |
+| `search_state_news` | The Governor's press releases and statements ([governor.ny.gov](https://www.governor.ny.gov/news)) and the Assembly's posts ([nyassembly.gov/new/](https://nyassembly.gov/new/): the Speaker's press, committees, hearing notices, Grants Action News), newest first: by `term`, `source` (`governor`, `assembly`; both by default), `from`, `to`, `type` (such as `Press Release` or `Committee`) and `language` (`en`, `es`), `limit` default 20, max 50, `offset`; or one item by `url`, with its text. The Governor's items dated before 2027 have the title and summary only; the Assembly keeps no archive, so its posts start in July 2026. These are each office's own account, and the answer says so. The Senate's website does not let programs read it: with `source: "senate"` the answer says so and links to [its news page](https://www.nysenate.gov/news-and-issues) |
 | `get_state_holidays` | State holidays for a `year` (default this one), or whether a `date` is one, from the [Department of Civil Service's calendar](https://www.cs.ny.gov/attendance_leave/), with its footnotes. The calendar is for State employees of the Executive Branch, not for the Legislature, the courts, New York City or schools. A year with no page yet is "not posted", never "no holidays" |
 
 ### About this server
@@ -758,6 +758,7 @@ Once connected to Claude Desktop, you can ask:
 - *"What NYS legislation changed this week?"*
 - *"What is the Governor's latest executive order on measles?"*
 - *"What did the Governor announce this week?"*
+- *"What did the Assembly announce this month?"*
 - *"Is July 5, 2027 a State holiday?"*
 - *"What does the State Constitution say about clean air and water?"*
 - *"Search for bills sponsored by Krueger about climate"*

@@ -45,6 +45,7 @@ export const FRESHNESS_TYPES = [
   // does not stop a build: bills and votes must not wait for the Governor's website.
   { type: "executive_orders", label: "executive orders", keys: ["fetched_at_executive_orders"], limit: "weekly-fetch", watched: true },
   { type: "governor_news", label: "the Governor's news", keys: ["fetched_at_governor_news"], limit: "weekly-fetch", watched: true },
+  { type: "assembly_news", label: "the Assembly's news", keys: ["fetched_at_assembly_news"], limit: "weekly-fetch", watched: true },
   { type: "state_holidays", label: "State holidays", keys: ["fetched_at_state_holidays"], limit: "weekly-fetch", watched: true },
 ];
 

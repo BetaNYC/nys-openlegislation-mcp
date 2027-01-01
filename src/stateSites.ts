@@ -1,7 +1,8 @@
 /**
- * get_state_holidays (#298), find_executive_orders (#297) and search_governor_news (#300): the State's holiday
- * calendars (cs.ny.gov) and the Governor's executive orders and news (governor.ny.gov), as read into the local
- * copy by scripts/fetch-state-sites.js. Local only: a question never reaches those sites.
+ * get_state_holidays (#298), find_executive_orders (#297) and search_state_news (#300, #303): the State's holiday
+ * calendars (cs.ny.gov), the Governor's executive orders and news (governor.ny.gov) and the Assembly's news
+ * (nyassembly.gov/new/), as read into the local copy by scripts/fetch-state-sites.js. Local only: a question never
+ * reaches those sites.
  */
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { provenance, toolError, type ChangedByBetanyc } from "./betanyc-tools.js";
@@ -30,32 +31,43 @@ const SOURCES = {
     sourceUrl: `${GOVERNOR_SITE}/executiveorders`,
     changedByBetanyc: copied("a copy of the Governor's web pages, read into rows; BetaNYC took each order's number out of its title, grouped orders with the same whole number as a family, and dropped the layout of the text; the words are as published"),
   },
-  news: {
+  governorNews: {
     sourceName: "Pressroom",
     publisher: "Office of the Governor of New York State",
     sourceUrl: `${GOVERNOR_SITE}/news`,
     changedByBetanyc: copied("a copy of the Governor's web pages, read into rows, without the layout, pictures and contact lines; the words are as published"),
   },
+  assemblyNews: {
+    sourceName: "What's New",
+    publisher: "New York State Assembly",
+    sourceUrl: "https://nyassembly.gov/new/",
+    changedByBetanyc: copied("a copy of the Assembly's web pages, read into rows, without the layout; BetaNYC labeled each post with the part of the site it is from; the words are as published"),
+  },
 };
+type SourceKey = keyof typeof SOURCES;
+const SOURCE_OF: Record<string, SourceKey> = { governor: "governorNews", assembly: "assemblyNews" };
 
 /** sync_state dates written by scripts/lib/state-sites.js, for the answers and for about_data. */
 const readAt = async (key: string): Promise<string | null> => syncedAtWithZone((await getSyncState().catch(() => null))?.[key]) ?? null;
 export const ordersReadAt = () => readAt("fetched_at_executive_orders");
-export const newsReadAt = () => readAt("fetched_at_governor_news");
+export const governorNewsReadAt = () => readAt("fetched_at_governor_news");
+export const assemblyNewsReadAt = () => readAt("fetched_at_assembly_news");
 export const holidaysReadAt = () => readAt("fetched_at_state_holidays");
 
-/** The JSON, then the lines and the source. A list too long for one answer loses rows from its end, and says so. */
-function answerOf(source: keyof typeof SOURCES, asOf: string | null, payload: Row, lines: (string | null | false)[]): CallToolResult {
-  const p = provenance({ ...SOURCES[source], kind: "snapshot", asOf });
+/** The JSON, then the lines and the source. A list too long for one answer loses rows from its end, and says so; a line
+ * given as a function gets how many rows are shown. */
+type Line = string | null | false | undefined | ((shown: number) => string);
+function answerOf(source: SourceKey | SourceKey[], asOf: string | null | (string | null)[], payload: Row, lines: Line[]): CallToolResult {
+  const from = [source].flat().map((k, i) => provenance({ ...SOURCES[k], kind: "snapshot", asOf: [asOf].flat()[i] }).text);
   const link = payload.url ? `Link to this record: ${payload.url}` : null;
   const build = (pl: Row, extra: string[] = []) =>
-    dataAnswer(JSON.stringify(pl, null, 2), [...lines, ...extra, link, p.text].filter(Boolean).join("\n"));
+    dataAnswer(JSON.stringify(pl, null, 2), [...lines.map((l) => (typeof l === "function" ? l((pl.items as unknown[] | undefined)?.length ?? 0) : l)), ...extra, link, ...from].filter(Boolean).join("\n"));
   const items = payload.items as unknown[] | undefined;
   const whole = build(payload);
   if (!items || items.length < 2 || answerBytes(whole) <= ANSWER_BUDGET) return whole;
   let k = items.length - 1;
   while (k > 1 && answerBytes(build({ ...payload, items: items.slice(0, k) }, ["x".repeat(200)])) > ANSWER_BUDGET) k--;
-  return build({ ...payload, items: items.slice(0, k) }, [`Only the first ${k} of the ${items.length} on this page are shown, to keep the answer under ${BUDGET_WORDS}. For the next ones, call again with offset ${Number(payload.offset ?? 0) + k}.`]);
+  return build({ ...payload, items: items.slice(0, k) }, [`Fewer are shown than were asked for (${k} of ${items.length}), to keep the answer under ${BUDGET_WORDS}.`]);
 }
 
 function pagingLine(what: string, shown: number, total: number, page: Page): string {
@@ -199,39 +211,59 @@ export async function executiveOrders(q: OrderQuery, page: Page): Promise<CallTo
   });
   if (!found) return toolError("find_executive_orders: this search could not be read. Use words, or a phrase in double quotes.");
   return answerOf("orders", at, { ...(q.term ? { term: q.term } : {}), total: found.total, offset: page.offset, items: found.rows.map(orderRow) }, [
-    pagingLine("orders", found.rows.length, found.total, page) + (q.term && found.total ? " Orders with the words in their title or summary come first, then those with them only in their text." : ""),
+    (shown) => pagingLine("orders", shown, found.total, page),
+    q.term && found.total > 1 && "Orders with the words in their title or summary come first, then those with them only in their text.",
     found.total ? "To read an order, or see the orders that extend it, call again with its number." : null,
     PAST_CAUTION, ORDER_CAUTION,
   ]);
 }
 
-// ─── The Governor's news ──────────────────────────────────────────────────────
+// ─── News: the Governor and the Assembly (#300, #303) ─────────────────────────
 
-const NEWS_CAUTION = "This is the Governor's office's own account, not independent reporting.";
-const newsRow = (n: Row) => ({
-  title: n.title, types: JSON.parse(n.types_json), language: n.language, date: n.date, time: n.time, summary: n.summary,
-  url: n.url, has_text: n.has_text === 1,
-});
-const NEWS_COLUMNS = "t.id, t.title, t.types_json, t.language, t.date, t.time, t.summary, t.url, t.text IS NOT NULL AS has_text";
+const NEWS_CAUTION: Record<string, string> = {
+  governor: "The Governor's items are the Governor's office's own account, not independent reporting.",
+  assembly: "The Assembly's posts are its own account (most are from the Speaker's office), not independent reporting.",
+};
+export const SENATE_NEWS_URL = "https://www.nysenate.gov/news-and-issues";
+const SENATE_NEWS = `Senate news is not included: the Senate's website does not let programs read it, and BetaNYC does not work around that. This does not mean the Senate published nothing. See ${SENATE_NEWS_URL}`;
+const newsRow = (n: Row, committees: Map<number, string>) => {
+  const id = n.source === "assembly" ? Number(/\/comm\/\?(?:.*&)?id=(\d+)/.exec(n.url)?.[1]) : NaN;
+  return {
+    source: n.source, title: n.title, types: JSON.parse(n.types_json), ...(committees.has(id) ? { committee: committees.get(id) } : {}),
+    language: n.language, date: n.date, ...(n.time ? { time: n.time } : {}), summary: n.summary, url: n.url,
+    ...(n.pdf_url ? { pdf_url: n.pdf_url } : {}), has_text: n.has_text === 1,
+  };
+};
+const NEWS_COLUMNS = "t.id, t.source, t.title, t.types_json, t.language, t.date, t.time, t.summary, t.url, t.pdf_url, t.text IS NOT NULL AS has_text";
+/** The Assembly's committees by the site's id, from BetaNYC's copy of nyassembly.gov (#98); empty without one. */
+const assemblyCommittees = async (): Promise<Map<number, string>> =>
+  new Map(((await queryCorpus((db) => db.prepare("SELECT committee_id AS id, name FROM assembly_committees WHERE committee_id IS NOT NULL ORDER BY version").all() as Row[])) ?? [])
+    .map((r) => [r.id as number, r.name as string]));
 
-export interface NewsQuery { term?: string; from?: string; to?: string; type?: string; language?: string; url?: string; text_offset?: number }
+export interface NewsQuery { term?: string; source?: string; from?: string; to?: string; type?: string; language?: string; url?: string; text_offset?: number }
 
-export async function governorNews(q: NewsQuery, page: Page): Promise<CallToolResult> {
-  const at = await newsReadAt();
-  if (!at) return toolError(NO_COPY("Governor's news"));
+export async function stateNews(q: NewsQuery, page: Page): Promise<CallToolResult> {
+  const read: Record<string, string | null> = { governor: await governorNewsReadAt(), assembly: await assemblyNewsReadAt() };
+  if (q.source === "senate") {
+    return answerOf([], null, { source: "senate", included: false, items: [], page: SENATE_NEWS_URL }, [SENATE_NEWS,
+      "What the Senate does as a body is here in other tools: list_floor_transcripts, search_remarks, get_legislature_schedule and search_bills."]);
+  }
+  const here = Object.keys(read).filter((k) => read[k]);
+  if (here.length === 0 || (q.source && !read[q.source])) return toolError(NO_COPY(q.source === "assembly" ? "Assembly news" : q.source === "governor" ? "Governor's news" : "State news"));
+  const committees = await assemblyCommittees();
   if (q.url) {
-    let path: string;
-    try { path = new URL(q.url, GOVERNOR_SITE).pathname.replace(/\/$/, ""); } catch { path = ""; }
-    const n = await queryCorpus((db) => db.prepare(`SELECT ${NEWS_COLUMNS}, t.text FROM governor_news t WHERE t.url = ?`).get(`${GOVERNOR_SITE}${path}`) as Row | undefined);
-    if (!n) return toolError("search_governor_news: no news item with that url in this copy. Use a url from a search result.");
-    return (await fitText(async (size) => answerOf("news", at, withTextPage({ ...newsRow(n), text: n.text ?? null } as Row, "text", q.text_offset ?? 0, size, "search_governor_news with this url and text_offset"), [
-      n.text ? null : "This copy has only the summary of this item, not its full text. The link has the whole page.", NEWS_CAUTION,
+    const n = await queryCorpus((db) => db.prepare(`SELECT ${NEWS_COLUMNS}, t.text FROM state_news t WHERE t.url IN (?, ?)`).get(q.url, q.url!.replace(/[/#]+$/, "")) as Row | undefined);
+    if (!n) return toolError("search_state_news: no news item with that url in this copy. Use a url from a search result.");
+    return (await fitText(async (size) => answerOf([SOURCE_OF[n.source]], read[n.source], withTextPage({ ...newsRow(n, committees), text: n.text ?? null } as Row, "text", q.text_offset ?? 0, size, "search_state_news with this url and text_offset"), [
+      n.text ? null : n.pdf_url ? "This post is a PDF. BetaNYC does not read its text; pdf_url links it." : "This copy has only the title and summary of this item, not its full text. The link has the whole page.",
+      NEWS_CAUTION[n.source],
     ])))!;
   }
-  const m = matching("governor_news", q.term);
-  if (!m) return toolError("search_governor_news: term has nothing to search for. Use words, or a phrase in double quotes.");
+  const m = matching("state_news", q.term);
+  if (!m) return toolError("search_state_news: term has nothing to search for. Use words, or a phrase in double quotes.");
   const where = [...m.where];
   const args = [...m.args];
+  if (q.source) { where.push("t.source = ?"); args.push(q.source); }
   if (q.from) { where.push("t.date >= ?"); args.push(q.from); }
   if (q.to) { where.push("t.date <= ?"); args.push(q.to); }
   if (q.language) { where.push("t.language = ?"); args.push(q.language.toLowerCase()); }
@@ -239,17 +271,24 @@ export async function governorNews(q: NewsQuery, page: Page): Promise<CallToolRe
   const found = await queryCorpus((db) => {
     const cond = where.join(" AND ") || "1";
     return {
-      total: (db.prepare(`SELECT count(*) AS n FROM governor_news t ${m.join} WHERE ${cond}`).get(...args) as { n: number }).n,
-      rows: db.prepare(`SELECT ${NEWS_COLUMNS} FROM governor_news t ${m.join} WHERE ${cond} ORDER BY t.date DESC, t.id LIMIT ? OFFSET ?`).all(...args, page.limit, page.offset) as Row[],
-      types: [...new Set((db.prepare("SELECT DISTINCT types_json FROM governor_news").all() as Row[]).flatMap((r) => JSON.parse(r.types_json) as string[]))].sort(),
+      total: (db.prepare(`SELECT count(*) AS n FROM state_news t ${m.join} WHERE ${cond}`).get(...args) as { n: number }).n,
+      rows: db.prepare(`SELECT ${NEWS_COLUMNS} FROM state_news t ${m.join} WHERE ${cond} ORDER BY t.date DESC, t.id LIMIT ? OFFSET ?`).all(...args, page.limit, page.offset) as Row[],
+      types: [...new Set((db.prepare("SELECT DISTINCT types_json FROM state_news").all() as Row[]).flatMap((r) => JSON.parse(r.types_json) as string[]))].sort(),
+      assemblyFrom: (db.prepare("SELECT min(date) AS d FROM state_news WHERE source = 'assembly'").get() as { d: string | null }).d,
     };
   });
-  if (!found) return toolError("search_governor_news: this search could not be read. Use words, or a phrase in double quotes.");
-  const summaryOnly = found.rows.some((n) => n.has_text !== 1);
-  return answerOf("news", at, { ...(q.term ? { term: q.term } : {}), total: found.total, offset: page.offset, items: found.rows.map(newsRow), ...(found.total ? {} : { types_in_copy: found.types }) }, [
-    pagingLine("items", found.rows.length, found.total, page),
-    (summaryOnly || !found.total) && "Items dated before 2027 have only their title and summary here, so words that are only in an older item's text are not found.",
+  if (!found) return toolError("search_state_news: this search could not be read. Use words, or a phrase in double quotes.");
+  const sources = q.source ? [q.source] : here;
+  const wantsOld = !q.to || q.to < "2027-01-01" || !q.from || q.from < "2027-01-01";
+  return answerOf(sources.map((k) => SOURCE_OF[k]), sources.map((k) => read[k]), {
+    ...(q.term ? { term: q.term } : {}), sources, total: found.total, offset: page.offset, items: found.rows.map((n) => newsRow(n, committees)), ...(found.total ? {} : { types_in_copy: found.types }),
+  }, [
+    (shown) => pagingLine("items", shown, found.total, page),
+    sources.includes("governor") && q.term && wantsOld && "The Governor's items dated before 2027 have only their title and summary here, so words that are only in an older item's text are not found.",
+    sources.includes("assembly") && found.assemblyFrom && (!q.from || q.from < found.assemblyFrom) && `The Assembly's site keeps no archive of its posts: this copy starts with ${found.assemblyFrom}.`,
     found.rows.some((n) => n.language !== "en") ? "An item with a language other than en is usually a translation of another item." : null,
-    NEWS_CAUTION,
+    ...sources.map((k) => NEWS_CAUTION[k]),
+    q.source ? null : SENATE_NEWS,
+    !q.source && here.length < 2 ? `This copy has no ${here.includes("governor") ? "Assembly" : "Governor's"} news yet.` : null,
   ]);
 }

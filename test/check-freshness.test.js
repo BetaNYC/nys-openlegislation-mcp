@@ -32,7 +32,7 @@ const fresh = (over = {}) => ({
   fresh_at_floor_transcripts: DAY, fresh_at_hearing_transcripts: DAY,
   fetched_at_members: "2026-12-10T03:00:00-05:00", fetched_at_committees: "2026-12-10T03:00:00-05:00",
   fetched_at_districts: "2026-12-10T03:00:00-05:00", fetched_at_lobbying: DAY,
-  fetched_at_executive_orders: DAY, fetched_at_governor_news: DAY, fetched_at_state_holidays: DAY,
+  fetched_at_executive_orders: DAY, fetched_at_governor_news: DAY, fetched_at_assembly_news: DAY, fetched_at_state_holidays: DAY,
   ...over,
 });
 

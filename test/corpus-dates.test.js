@@ -256,7 +256,7 @@ test("about_data names the corpus release and a date for every type of a current
     fresh_at_bills: F, fresh_at_agendas: F, fresh_at_calendars: F, fresh_at_laws: F,
     fresh_at_floor_transcripts: F, fresh_at_hearing_transcripts: F, fetched_at_laws: "2026-12-01T00:00:00-05:00",
     fetched_at_members: MEMBERS_AT, fetched_at_committees: MEMBERS_AT, fetched_at_districts: MEMBERS_AT,
-    fetched_at_lobbying: MEMBERS_AT, fetched_at_executive_orders: F, fetched_at_governor_news: F, fetched_at_state_holidays: F,
+    fetched_at_lobbying: MEMBERS_AT, fetched_at_executive_orders: F, fetched_at_governor_news: F, fetched_at_assembly_news: F, fetched_at_state_holidays: F,
   };
   const s = typeDatesSentence(F, state);
   assert.equal(s, `release corpus-2026-12-13-abc1234 (built 2026-12-13T03:41:00-05:00). Last sync: ${F}. By type: ` +

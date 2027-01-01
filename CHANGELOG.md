@@ -12,8 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`find_executive_orders`** (#297): governors' executive orders from governor.ny.gov. Search them by words, or read one
   by number with its full text and the orders that extend it. Every order of Governor Hochul; of earlier governors, the
   105 PDFs her site links.
-- **`search_governor_news`** (#300): the Governor's press releases and statements, by words, dates, type and language. Full
-  text for items dated 2027 or later; older ones have the title and summary.
+- **`search_state_news`** (#300, #303): the Governor's press releases and statements, and the Assembly's posts, by words,
+  source, dates, type and language. The Governor's items have their full text from 2027 on, older ones the title and
+  summary; the Assembly's start in July 2026. The Senate's website does not let programs read it: the answer says so
+  and links to its news page.
 - **`get_state_holidays`** (#298): the Department of Civil Service's holiday calendar for State employees, by year or date,
   with its footnotes. `get_legislature_schedule` names a State holiday in its range as `stateHolidays`.
 - `scripts/fetch-state-sites.js` reads those pages into the local copy, gently, and the corpus build runs it every day.

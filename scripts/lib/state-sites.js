@@ -1,9 +1,9 @@
 /**
  * scripts/lib/state-sites.js
  *
- * Pages of the Governor's and the Department of Civil Service's websites, read into the local corpus by
- * scripts/fetch-state-sites.js (#301): State holidays (#298), executive orders (#297) and the Governor's
- * news (#300). Parsers, tables and writers; no network here.
+ * Pages of the Governor's, the Department of Civil Service's and the Assembly's websites, read into the local corpus by
+ * scripts/fetch-state-sites.js (#301): State holidays (#298), executive orders (#297), the Governor's news (#300) and the
+ * Assembly's news (#303). Parsers, tables and writers; no network here. (Its other Assembly pages: scripts/assembly/.)
  *
  * Each parser checks the page's shape and throws ContractError when it is not the one it knows, so a
  * page that changed writes nothing and the earlier copy stays. Names, titles and text are kept as
@@ -17,12 +17,14 @@ export const ORDERS_URL = `${GOVERNOR}/executiveorders`;
 export const PAST_ORDERS_URL = `${GOVERNOR}/past-executive-orders`;
 export const NEWS_URL = `${GOVERNOR}/news`;
 export const holidaysUrl = (year) => `https://www.cs.ny.gov/attendance_leave/${year}_legal_holidays.cfm`;
+export const ASSEMBLY = "https://nyassembly.gov";
+export const ASSEMBLY_NEWS_URL = `${ASSEMBLY}/new/`;
 export const PAGE_SIZE = 100;
-/** News items dated from this day on get their full text; older ones have the summary only (#300, part 2). */
+/** Governor's news items dated from this day on get their full text; older ones have the summary only (#300, part 2). */
 export const NEWS_TEXT_FROM = "2027-01-01";
 
 const need = (ok, page, check) => {
-  if (!ok) throw new ContractError(page, check, page === "holidays" ? "cs.ny.gov" : "governor.ny.gov");
+  if (!ok) throw new ContractError(page, check, page === "holidays" ? "cs.ny.gov" : page.startsWith("Assembly") ? "nyassembly.gov" : "governor.ny.gov");
 };
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -44,7 +46,7 @@ export function articleText(html) {
 }
 
 const first = (html, tag, cls) => elements(html, tag, cls)[0]?.inner ?? null;
-const absolute = (href) => new URL(decodeEntities(href), GOVERNOR).href;
+const absolute = (href, site = GOVERNOR) => new URL(decodeEntities(href), site).href;
 
 // ─── State holidays (#298) ────────────────────────────────────────────────────
 
@@ -192,6 +194,36 @@ export function parseNewsPage(html) {
   return { text: body.length >= 80 ? [under, body].filter(Boolean).join("\n\n") : null };
 }
 
+// ─── The Assembly's news (#303) ───────────────────────────────────────────────
+
+/** Where a post on /new/ comes from, by the first part of its address. */
+const ASSEMBLY_SECTIONS = { press: "Speaker's Press", comm: "Committee", publichearing: "Public Hearing", gan: "Grants Action News" };
+
+/** nyassembly.gov/new/: one page of dated posts, newest first. */
+export function parseAssemblyNews(html) {
+  const posts = elements(dropNonContent(html), "a", "post-link").map((a) => {
+    const href = attr(a.open, "href");
+    const title = text(first(a.inner, "h3", "post-item-title") ?? "");
+    const date = isoDay(text(first(a.inner, "div", "post-date") ?? ""));
+    need(href && title && date, "Assembly news", `a link, a title and a date in every post ("${text(a.inner).slice(0, 80)}")`);
+    const url = absolute(href, ASSEMBLY);
+    const where = new URL(url).pathname.split("/")[1].toLowerCase();
+    return { url, title, date, time: null, summary: text(first(a.inner, "div", "post-blurb") ?? "") || null, types: [ASSEMBLY_SECTIONS[where] ?? where], language: "en" };
+  });
+  need(posts.length >= 10, "Assembly news", `at least 10 posts (found ${posts.length})`);
+  return posts;
+}
+
+/** A post's own page: its text, or the PDF it is. */
+export function parseAssemblyPost(html) {
+  const page = dropNonContent(html);
+  const story = first(page, "article", "storytext");
+  const pdf = /<a\b[^>]*href="([^"]+\.pdf[^"]*)"/i.exec(page)?.[1];
+  need(story !== null || /id="storytitle"/.test(page), "Assembly post", "a story or a PDF's page");
+  const body = story === null ? "" : articleText(story.replace(/<header>[\s\S]*?<\/header>/i, ""));
+  return { text: body.length >= 40 ? body : null, pdf_url: pdf ? absolute(pdf, ASSEMBLY) : null };
+}
+
 // ─── Tables ───────────────────────────────────────────────────────────────────
 
 export function ensureStateSitesSchema(db) {
@@ -210,12 +242,12 @@ export function ensureStateSitesSchema(db) {
     );
     CREATE INDEX IF NOT EXISTS executive_orders_number ON executive_orders (number);
     CREATE VIRTUAL TABLE IF NOT EXISTS executive_orders_fts USING fts5(title, summary, text, tokenize='porter unicode61 remove_diacritics 2');
-    CREATE TABLE IF NOT EXISTS governor_news (
-      id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, title TEXT NOT NULL, types_json TEXT NOT NULL, language TEXT NOT NULL,
-      date TEXT NOT NULL, time TEXT, summary TEXT, text TEXT, text_tried_at TEXT, first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL
+    CREATE TABLE IF NOT EXISTS state_news (
+      id INTEGER PRIMARY KEY, source TEXT NOT NULL, url TEXT NOT NULL UNIQUE, title TEXT NOT NULL, types_json TEXT NOT NULL, language TEXT NOT NULL,
+      date TEXT NOT NULL, time TEXT, summary TEXT, text TEXT, pdf_url TEXT, text_tried_at TEXT, first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL
     );
-    CREATE INDEX IF NOT EXISTS governor_news_date ON governor_news (date);
-    CREATE VIRTUAL TABLE IF NOT EXISTS governor_news_fts USING fts5(title, summary, text, tokenize='porter unicode61 remove_diacritics 2');
+    CREATE INDEX IF NOT EXISTS state_news_date ON state_news (source, date);
+    CREATE VIRTUAL TABLE IF NOT EXISTS state_news_fts USING fts5(title, summary, text, tokenize='porter unicode61 remove_diacritics 2');
     CREATE TABLE IF NOT EXISTS sync_state (key TEXT PRIMARY KEY, value TEXT);
   `);
 }
@@ -280,23 +312,24 @@ export function saveOrders(db, { governor, orders, past }, at) {
   })();
 }
 
-/** Save news rows; `full` when every page was read. `total` is the number the site showed. */
-export function saveNews(db, items, { total, full }, at) {
+/** Save one source's news rows ("governor", "assembly"). Rows that are no longer on the site's page stay.
+ * `full` when every page was read; `total` is the number the site showed. */
+export function saveNews(db, source, items, { total, full }, at) {
   return db.transaction(() => {
-    const added = upsert(db, "governor_news", items.map((n) => ({
-      url: n.url, title: n.title, types_json: JSON.stringify(n.types), language: n.language, date: n.date, time: n.time, summary: n.summary,
+    const added = upsert(db, "state_news", items.map((n) => ({
+      source, url: n.url, title: n.title, types_json: JSON.stringify(n.types), language: n.language, date: n.date, time: n.time, summary: n.summary,
     })), at);
-    setState(db, "fetched_at_governor_news", at);
-    setState(db, "governor_news_shown", total);
-    if (full) setState(db, "governor_news_full_at", at);
+    setState(db, `fetched_at_${source}_news`, at);
+    setState(db, `${source}_news_shown`, total);
+    if (full) setState(db, `${source}_news_full_at`, at);
     return added;
   })();
 }
 
-/** Save what a row's own page gave: its text, or that it has none (null). */
-export function saveText(db, table, id, body, at) {
+/** Save what a row's own page gave: its text, or that it has none (null), and a PDF when the page gives one. */
+export function saveText(db, table, id, { text: body, pdf_url }, at) {
   db.transaction(() => {
-    db.prepare(`UPDATE ${table} SET text = ?, text_tried_at = ? WHERE id = ?`).run(body, at, id);
+    db.prepare(`UPDATE ${table} SET text = ?, pdf_url = coalesce(?, pdf_url), text_tried_at = ? WHERE id = ?`).run(body, pdf_url ?? null, at, id);
     index(db, table, id);
   })();
 }

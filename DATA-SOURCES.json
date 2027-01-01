@@ -365,7 +365,7 @@
     {
       "id": "governor-news",
       "title": "The Governor's press releases and statements (governor.ny.gov), local copy",
-      "what": "The items in the New York Governor's online pressroom: title, labels (press release, statement), language, date, time, summary and link, and the full text of items dated January 1, 2027 or later. search_governor_news answers from it.",
+      "what": "The items in the New York Governor's online pressroom: title, labels (press release, statement), language, date, time, summary and link, and the full text of items dated January 1, 2027 or later. search_state_news answers from it.",
       "source_name": "Pressroom",
       "publisher": {
         "name": "Office of the Governor of New York State",
@@ -394,7 +394,7 @@
         "geography": "New York State",
         "known_gaps": [
           "Items dated before 2027 have only the title and summary, so a word that is only in an older item's text is not found.",
-          "Only what the pressroom lists: it starts in 2018, with few items before 2020. BetaNYC has not checked it against what earlier governors published."
+          "Only what the pressroom lists: one item is from 2018 and the rest from January 2020 on. BetaNYC has not checked it against what earlier governors published."
         ]
       },
       "terms": {
@@ -407,10 +407,62 @@
         "upstream_name": "Office of the Governor of New York State"
       },
       "tools": [
-        "search_governor_news"
+        "search_state_news"
       ],
       "caveats": [
         "This is the Governor's office's own account, not independent reporting."
+      ],
+      "corrections": []
+    },
+    {
+      "id": "assembly-news",
+      "title": "The Assembly's news (nyassembly.gov/new/), local copy",
+      "what": "The posts on the New York State Assembly's What's New page: title, date, excerpt, link, the part of the site each is from (Speaker's Press, a committee, a public hearing, Grants Action News), and the full text of posts that are web pages. search_state_news answers from it.",
+      "source_name": "What's New",
+      "publisher": {
+        "name": "New York State Assembly",
+        "url": "https://nyassembly.gov/"
+      },
+      "source_url": "https://nyassembly.gov/new/",
+      "official": true,
+      "how_gathered": "Built on your own machine, not shipped in the package: scripts/fetch-state-sites.js reads the public web pages, one request at a time and at least 4 seconds apart, in one budget with BetaNYC's other reads of the Assembly's site, with an honest User-Agent, obeying robots.txt and stopping at once if the site refuses. No key is needed. The corpus build in GitHub Actions runs it. The server then reads that copy with no network call; there is no live lookup.",
+      "changes": {
+        "changed": true,
+        "steps": [
+          "reshaped",
+          "fields-removed"
+        ],
+        "detail": "Each post is read into fields, and labeled with the part of the site its address is in. The text is kept as published without its layout; runs of spaces are closed."
+      },
+      "verify_at": "https://nyassembly.gov/new/",
+      "freshness": {
+        "kind": "hook",
+        "key": "assembly_news_read"
+      },
+      "update_frequency": "daily",
+      "coverage": {
+        "start": "2026-07-14",
+        "end": null,
+        "geography": "New York State",
+        "known_gaps": [
+          "The site keeps no archive of these posts: the copy starts with the posts that were on the page on January 1, 2027 (the oldest from July 14, 2026), and keeps them after they leave it.",
+          "A post that is a PDF, such as a hearing notice, has its title and a link and no text.",
+          "The Senate's news is not included: nysenate.gov answers programs with 403, and BetaNYC does not work around that."
+        ]
+      },
+      "terms": {
+        "license_name": "None stated by the publisher (the site has no terms, disclaimer or copyright page)",
+        "credit_line": "Source: New York State Assembly, nyassembly.gov."
+      },
+      "report_errors": {
+        "upstream_url": "https://nyassembly.gov/",
+        "upstream_email": "webmaster@nyassembly.gov"
+      },
+      "tools": [
+        "search_state_news"
+      ],
+      "caveats": [
+        "These are the Assembly's own posts, most of them from the Speaker's office, not independent reporting."
       ],
       "corrections": []
     },

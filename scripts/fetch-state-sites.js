@@ -3,22 +3,26 @@
  * scripts/fetch-state-sites.js
  *
  * Read the State's holiday calendars (cs.ny.gov, #298), the executive orders (#297) and the Governor's news
- * (#300, governor.ny.gov) into the local corpus. Build time only: the server never calls these sites.
+ * (#300, governor.ny.gov), and the Assembly's news (#303, nyassembly.gov/new/) into the local corpus. Build time only: the server never calls these sites.
  *
  * Usage:
- *   node scripts/fetch-state-sites.js [--part=holidays,orders,news] [--max-pages=N]
+ *   node scripts/fetch-state-sites.js [--part=holidays,orders,news,assembly-news] [--max-pages=N]
  *
- *   --part       which to read (default: all three)
+ *   --part       which to read (default: all)
  *   --max-pages  the most order and news pages to read for their text in this run (default 300)
  *
- * The sites are read with scripts/assembly/fetch.js: one request at a time, at least 5 seconds apart, robots.txt
- * obeyed, an honest User-Agent, and a full stop on a 403, a 429 or a robot check.
+ * The sites are read with scripts/assembly/fetch.js: one request at a time, at least 5 seconds apart (4 on the
+ * Assembly's site, in one budget with its other readers), robots.txt obeyed, an honest User-Agent, and a full stop on a
+ * 403, a 429 or a robot check.
+ * The Senate's news is not read: nysenate.gov answers scripts with 403, and BetaNYC does not work around that.
  *
  *   holidays  last year's, this year's and next year's page. A year with no page is skipped.
  *   orders    every list page and the page of earlier governors' orders, then the text of each order that has none
  *             yet. The lists are saved only when as many orders were read as the site says it has.
  *   news      the first time, every list page (about 121); then the newest pages, until a page has nothing new and
  *             is a week older than the last read. Then the text of items dated 2027-01-01 or later.
+ *
+ *   assembly-news  the one page of posts, and each new post's text. Posts that leave the page stay in the copy.
  *
  * Each part is saved whole or not at all, except texts, which are saved one by one: a stopped run goes on where it
  * left off. Running it twice adds nothing twice. Exit: 0 all read; 1 a part failed (the others are saved, the
@@ -33,12 +37,12 @@ import { createAssemblyFetcher, AssemblyStopError } from "./assembly/fetch.js";
 import { nyStamp, nyWallTime } from "./lib/ny-time.js";
 import { isMain } from "./lib/is-main.js";
 import {
-  ORDERS_URL, PAST_ORDERS_URL, NEWS_URL, NEWS_TEXT_FROM, PAGE_SIZE, holidaysUrl,
-  parseHolidays, parseOrderList, parseOrderPage, parsePastOrders, parseNewsList, parseNewsPage,
+  ORDERS_URL, PAST_ORDERS_URL, NEWS_URL, ASSEMBLY_NEWS_URL, NEWS_TEXT_FROM, PAGE_SIZE, holidaysUrl,
+  parseHolidays, parseOrderList, parseOrderPage, parsePastOrders, parseNewsList, parseNewsPage, parseAssemblyNews, parseAssemblyPost,
   ensureStateSitesSchema, saveHolidays, saveOrders, saveNews, saveText, state,
 } from "./lib/state-sites.js";
 
-export const PARTS = ["holidays", "orders", "news"];
+export const PARTS = ["holidays", "orders", "news", "assembly-news"];
 const MAX_LIST_PAGES = 400;
 const OVERLAP_DAYS = 7;
 const RETRY_DAYS = 7;
@@ -74,15 +78,15 @@ async function readTexts({ db, get, now, log, maxPages }, table, where, parse) {
   const n = { read: 0, empty: 0, failed: 0 };
   for (const r of rows) {
     try {
-      const body = parse((await get(r.url)).body).text;
+      const body = parse((await get(r.url)).body);
       saveText(db, table, r.id, body, nyStamp(now()));
-      n[body ? "read" : "empty"]++;
-      if (!body) log(`no readable text on ${r.url}`);
+      n[body.text || body.pdf_url ? "read" : "empty"]++;
+      if (!body.text && !body.pdf_url) log(`no readable text on ${r.url}`);
     } catch (e) {
       if (e instanceof AssemblyStopError) throw e;
       n.failed++;
       log(`${r.url}: ${e.message}`);
-      if (e.status === 404) saveText(db, table, r.id, null, nyStamp(now()));
+      if (e.status === 404) saveText(db, table, r.id, { text: null }, nyStamp(now()));
       if (n.failed >= 5) throw new Error(`${n.failed} pages of ${table} could not be read; stopped`);
     }
   }
@@ -115,7 +119,7 @@ export async function readOrders(ctx) {
 export async function readNews(ctx) {
   const { db, get, now, log } = ctx;
   const full = state(db, "governor_news_full_at") === null;
-  const known = new Set(db.prepare("SELECT url FROM governor_news").all().map((r) => r.url));
+  const known = new Set(db.prepare("SELECT url FROM state_news WHERE source = 'governor'").all().map((r) => r.url));
   const last = state(db, "fetched_at_governor_news");
   const until = last && daysBefore(last, OVERLAP_DAYS);
   const items = new Map();
@@ -130,14 +134,23 @@ export async function readNews(ctx) {
     if (!full && p.items.every((n) => known.has(n.url) && n.date < until)) break;
   }
   if (full && items.size < total * 0.99) throw new Error(`read ${items.size} news items and the site says it has ${total}; nothing saved`);
-  const added = saveNews(db, [...items.values()], { total, full }, nyStamp(now()));
-  const stored = db.prepare("SELECT count(*) AS n FROM governor_news").get().n;
+  const added = saveNews(db, "governor", [...items.values()], { total, full }, nyStamp(now()));
+  const stored = db.prepare("SELECT count(*) AS n FROM state_news WHERE source = 'governor'").get().n;
   log(`news: ${items.size} rows read${full ? " (every page)" : ""}, ${added} new, ${stored} stored, the site says ${total}`);
-  const t = await readTexts(ctx, "governor_news", `date >= '${NEWS_TEXT_FROM}'`, parseNewsPage);
+  const t = await readTexts(ctx, "state_news", `source = 'governor' AND date >= '${NEWS_TEXT_FROM}'`, parseNewsPage);
   log(`news texts: ${t.read} read, ${t.empty} with no readable text, ${t.failed} failed`);
 }
 
-const READERS = { holidays: readHolidays, orders: readOrders, news: readNews };
+export async function readAssemblyNews(ctx) {
+  const { db, get, now, log } = ctx;
+  const posts = parseAssemblyNews((await get(ASSEMBLY_NEWS_URL)).body);
+  const added = saveNews(db, "assembly", posts, { total: posts.length, full: false }, nyStamp(now()));
+  log(`Assembly news: ${posts.length} posts on the page, ${added} new`);
+  const t = await readTexts(ctx, "state_news", "source = 'assembly' AND pdf_url IS NULL", parseAssemblyPost);
+  log(`Assembly posts: ${t.read} read, ${t.empty} with no readable text, ${t.failed} failed`);
+}
+
+const READERS = { holidays: readHolidays, orders: readOrders, news: readNews, "assembly-news": readAssemblyNews };
 
 /** Read the parts asked for, each on its own. Returns the exit code. */
 export async function run(parts, ctx) {
@@ -173,7 +186,7 @@ async function main() {
     hosts: new Set([host]), site: name, minIntervalMs: 5000,
     lockDir: join(process.env.NYS_STATE_SITES_LOCK_DIR ?? tmpdir(), `betanyc-${host}-fetch`),
   });
-  const sites = { "www.governor.ny.gov": site("governor.ny.gov", "www.governor.ny.gov"), "www.cs.ny.gov": site("cs.ny.gov", "www.cs.ny.gov") };
+  const sites = { "www.governor.ny.gov": site("governor.ny.gov", "www.governor.ny.gov"), "www.cs.ny.gov": site("cs.ny.gov", "www.cs.ny.gov"), "nyassembly.gov": createAssemblyFetcher() };
   try {
     return await run(parts, { db, maxPages, now: () => new Date(), log: (s) => console.log(s), get: (url) => sites[new URL(url).hostname].get(url) });
   } finally {

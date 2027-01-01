@@ -519,21 +519,24 @@ jobs:
           if [ "$rc" -eq 0 ]; then echo "Assembly video captions: current" >> "$GITHUB_STEP_SUMMARY"
           else echo "::warning::Assembly video captions were not refreshed (exit $rc); this build keeps the ones it already had."; fi
 
-      # The Governor's orders and news and the State's holidays (#301), one request at a time, 5 seconds apart: about
-      # 10 requests a day, and about 370 the first time. Not in the extra builds of a session day. Trouble is a warning:
+      # The Governor's orders and news, the Assembly's news and the State's holidays (#301), one request at a time, 5
+      # seconds apart (4 on the Assembly's site): about 10 requests a day, and about 420 the first time. Not in the extra builds of a session day. Trouble is a warning:
       # the corpus keeps what it had, and the freshness watcher opens its issue when that gets old.
-      - name: The Governor's orders and news, and State holidays
+      - name: The Governor's orders, State news and State holidays
         if: env.MODE != 'session' && env.MODE != 'bill-detail'
         env:
           NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
           NYS_STATE_SITES_LOCK_DIR: ${{ runner.temp }}
+          NYS_ASSEMBLY_LOCK_DIR: ${{ runner.temp }}/assembly-lock
         run: |
+          PARTS=holidays,orders,news,assembly-news
+          if [ -e "$RUNNER_TEMP/assembly-stopped" ]; then PARTS=holidays,orders,news; fi # it refused earlier in this build
           rc=0
-          timeout --signal=TERM 60m node scripts/fetch-state-sites.js || rc=$?
+          timeout --signal=TERM 60m node scripts/fetch-state-sites.js --part="$PARTS" || rc=$?
           case "$rc" in
-            0) echo "governor.ny.gov and cs.ny.gov: current" >> "$GITHUB_STEP_SUMMARY" ;;
-            3) echo "::warning::governor.ny.gov or cs.ny.gov refused a request (403, 429 or a robot check); its last good data stays." ;;
-            *) echo "::warning::A part of governor.ny.gov or cs.ny.gov was not read (exit $rc); see the log. Its last good data stays." ;;
+            0) echo "The Governor's pages, State news and State holidays: current" >> "$GITHUB_STEP_SUMMARY" ;;
+            3) echo "::warning::governor.ny.gov, nyassembly.gov or cs.ny.gov refused a request (403, 429 or a robot check); its last good data stays." ;;
+            *) echo "::warning::A part of the Governor's pages, State news or State holidays was not read (exit $rc); see the log. Its last good data stays." ;;
           esac
 
       # COELIG's lobbyist registrations that name a bill, from data.ny.gov, for get_bill_lobbying

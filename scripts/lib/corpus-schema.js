@@ -34,9 +34,10 @@
 //   6       assembly_bill_reads.tried_at (#203): when a bill's page was last asked for and gave nothing usable.
 //           Null in a copy from before; no table or row is added.
 //
-//   7       governor.ny.gov and cs.ny.gov (#301, scripts/lib/state-sites.js; made and filled only by
-//           scripts/fetch-state-sites.js): executive_orders, governor_news and their FTS5 indexes, state_holiday_years,
-//           state_holidays, and sync_state.fetched_at_executive_orders, fetched_at_governor_news, fetched_at_state_holidays.
+//   7       governor.ny.gov, cs.ny.gov and nyassembly.gov/new/ (#301, scripts/lib/state-sites.js; made and filled only by
+//           scripts/fetch-state-sites.js): executive_orders, state_news and their FTS5 indexes, state_holiday_years,
+//           state_holidays, and sync_state.fetched_at_executive_orders, fetched_at_governor_news,
+//           fetched_at_assembly_news, fetched_at_state_holidays.
 //
 // Bump it when a table or column the server or a script relies on is added, and say here what
 // the new number adds. Every change is additive: an older copy still opens.

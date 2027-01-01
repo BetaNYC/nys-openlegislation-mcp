@@ -19,7 +19,7 @@ import { syncedAtWithZone } from "./syncTime.js";
 /** The kinds of data in the local copy. */
 export type CorpusType =
   | "bills" | "agendas" | "calendars" | "laws" | "members" | "committees" | "floor_transcripts" | "hearing_transcripts"
-  | "districts" | "lobbying" | "executive_orders" | "governor_news" | "state_holidays";
+  | "districts" | "lobbying" | "executive_orders" | "governor_news" | "assembly_news" | "state_holidays";
 
 interface TypeDef {
   /** How an answer names the type. */
@@ -52,10 +52,10 @@ const TYPES: Record<CorpusType, TypeDef> = {
     label: "lobbying registrations", keys: ["fetched_at_lobbying"], fetchType: "lobbying",
     command: "npm run fetch-lobbying", ownSource: true,
   },
-  // governor.ny.gov and cs.ny.gov, through scripts/fetch-state-sites.js (#301).
-  ...Object.fromEntries(([["executive_orders", "executive orders"], ["governor_news", "the Governor's news"], ["state_holidays", "State holidays"]] as const)
+  // governor.ny.gov, nyassembly.gov/new/ and cs.ny.gov, through scripts/fetch-state-sites.js (#301).
+  ...Object.fromEntries(([["executive_orders", "executive orders"], ["governor_news", "the Governor's news"], ["assembly_news", "the Assembly's news"], ["state_holidays", "State holidays"]] as const)
     .map(([t, label]) => [t, { label, keys: [`fetched_at_${t}`], fetchType: t, command: "node scripts/fetch-state-sites.js", ownSource: true }])) as
-    Record<"executive_orders" | "governor_news" | "state_holidays", TypeDef>,
+    Record<"executive_orders" | "governor_news" | "assembly_news" | "state_holidays", TypeDef>,
 };
 
 /** Every type, in the order about_data lists them. */
@@ -238,6 +238,7 @@ const BUILT_WITH: Record<string, string> = {
   "assembly-captions": "the Assembly's video captions are loaded with scripts/import-assembly-captions.js",
   "executive-orders": "the Governor's executive orders are read into it with scripts/fetch-state-sites.js",
   "governor-news": "the Governor's news is read into it with scripts/fetch-state-sites.js",
+  "assembly-news": "the Assembly's news is read into it with scripts/fetch-state-sites.js",
   "state-holidays": "the State's holiday calendars are read into it with scripts/fetch-state-sites.js",
 };
 

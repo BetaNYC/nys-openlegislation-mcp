@@ -1,4 +1,4 @@
-// The Governor's orders and news and the State's holidays (#297, #298, #300): parsers, the reading script and the
+// The Governor's orders, State news and the State's holidays (#297, #298, #300, #303): parsers, the reading script and the
 // three tools. Offline: real pages read 2027-01-01 and trimmed (test/fixtures/state-sites), served by a stub.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,7 +17,7 @@ const { createAssemblyFetcher, AssemblyStopError, AssemblyFetchError, checkUrl }
 const { callTool } = await import("../dist/handlers.js");
 
 const page = (f) => readFileSync(new URL(`./fixtures/state-sites/${f}`, import.meta.url), "utf8");
-const P = { h26: page("holidays-2026.html"), h27: page("holidays-2027.html"), orders: page("orders-list.html"), past: page("past-orders.html"), o62: page("order-62.html"), o653: page("order-65.3.html"), news: page("news-list.html"), es: page("news-item-es.html"), en: page("news-item-en.html") };
+const P = { h26: page("holidays-2026.html"), h27: page("holidays-2027.html"), orders: page("orders-list.html"), past: page("past-orders.html"), o62: page("order-62.html"), o653: page("order-65.3.html"), news: page("news-list.html"), es: page("news-item-es.html"), en: page("news-item-en.html"), asm: page("assembly-news.html"), post: page("assembly-post.html"), pdf: page("assembly-post-pdf.html") };
 const counted = (html, n) => html.replace(/(<span class="count">)[\d,]+/g, `$1${n}`);
 const missing = (url) => { throw new AssemblyFetchError(`404 from ${url}`, { url, status: 404, kind: "status" }); };
 
@@ -34,6 +34,9 @@ function site(over = {}) {
     if (url.endsWith("/past-executive-orders")) return { body: P.past };
     if (url.includes("/executive-order/no-62-")) return { body: P.o62 };
     if (url.includes("/executive-order/")) return { body: P.o653 };
+    if (url === "https://nyassembly.gov/new/") return { body: P.asm };
+    if (url.startsWith("https://nyassembly.gov/Press/")) return { body: P.post };
+    if (url.startsWith("https://nyassembly.gov/")) return { body: P.pdf };
     if (url.includes("/news?")) return { body: counted(P.news, 10) };
     if (url.includes("/news/")) return { body: P.en };
     throw new Error(`not expected: ${url}`);
@@ -116,21 +119,41 @@ test("news: the list with its labels and languages, and two items' text without 
   assert.throws(() => S.parseNewsList(P.news.replace("Dec 31, 2026", "yesterday")), /a date in every row/);
 });
 
+test("the Assembly's page of posts, a story and a PDF post", () => {
+  const posts = S.parseAssemblyNews(P.asm);
+  assert.equal(posts.length, 53);
+  assert.deepEqual(posts[0].types, ["Speaker's Press"]);
+  assert.equal(posts[0].url, "https://nyassembly.gov/Press/?sec=story&story=120171");
+  assert.deepEqual([...new Set(posts.flatMap((p) => p.types))].sort(), ["Committee", "Grants Action News", "Public Hearing", "Speaker's Press"]);
+  assert.match(S.parseAssemblyPost(P.post).text, /^Speaker Carl Heastie announced today/);
+  assert.deepEqual([S.parseAssemblyPost(P.pdf).text, /20261208\.pdf/.test(S.parseAssemblyPost(P.pdf).pdf_url)], [null, true]);
+  assert.throws(() => S.parseAssemblyNews(P.asm.replaceAll("post-link", "card")), /at least 10 posts/);
+  assert.throws(() => S.parseAssemblyPost("<html>x</html>"), /nyassembly\.gov Assembly post page/);
+});
+
+test("an Assembly post that leaves the page stays in the copy", async () => {
+  const o = fresh("asm");
+  (await read(["assembly-news"], {}, o)).close();
+  const b = await read(["assembly-news"], { "/new/": P.asm.replace(/<a class="post-link[\s\S]*?<\/a>/, "") }, { ...o, at: "2027-01-01T02:00:00-05:00" });
+  assert.deepEqual([b.code, b.n("state_news"), b.asked.length], [0, 53, 1], b.log);
+  b.close();
+});
+
 // ── The reading script ───────────────────────────────────────────────────────
 
 test("a whole read, then the same read again: nothing is added or asked twice", async () => {
-  const a = await read(["holidays", "orders", "news"]);
+  const a = await read(["holidays", "orders", "news", "assembly-news"]);
   assert.equal(a.code, 0, a.log);
-  const sizes = ["state_holidays", "executive_orders", "governor_news", "executive_orders_fts", "governor_news_fts"].map(a.n);
-  assert.deepEqual([sizes[0], sizes[2]], [27, 10]);
+  const sizes = ["state_holidays", "executive_orders", "state_news", "executive_orders_fts", "state_news_fts"].map(a.n);
+  assert.deepEqual([sizes[0], sizes[2]], [27, 63]);
   assert.equal(sizes[1], 105 + S.parseOrderList(P.orders).orders.length);
   assert.ok(a.all("SELECT 1 FROM executive_orders WHERE text IS NOT NULL").length, "orders have their text");
-  assert.equal(a.all("SELECT 1 FROM governor_news WHERE text IS NOT NULL").length, 0, "items of 2026 keep the summary only");
+  assert.equal(a.all("SELECT 1 FROM state_news WHERE source = 'governor' AND text IS NOT NULL").length, 0, "items of 2026 keep the summary only");
   a.close();
-  const b = await read(["holidays", "orders", "news"], {}, { at: "2027-01-01T02:00:00-05:00" });
+  const b = await read(["holidays", "orders", "news", "assembly-news"], {}, { at: "2027-01-01T02:00:00-05:00" });
   assert.equal(b.code, 0, b.log);
-  assert.deepEqual(["state_holidays", "executive_orders", "governor_news", "executive_orders_fts", "governor_news_fts"].map(b.n), sizes);
-  assert.ok(!b.asked.some((u) => /\/(executive-order|news)\//.test(u)), "no order or item page is read again");
+  assert.deepEqual(["state_holidays", "executive_orders", "state_news", "executive_orders_fts", "state_news_fts"].map(b.n), sizes);
+  assert.ok(!b.asked.some((u) => /\/(executive-order|news)\/|story=/.test(u)), "no order or item page is read again");
   b.close();
 });
 
@@ -142,9 +165,9 @@ test("a new item is added with its full text, and a changed order is read again"
   const orders = counted(P.orders, S.parseOrderList(P.orders).orders.length).replace("until January 30, 2027.", "until January 31, 2027.");
   const b = await read(["orders", "news"], { "/news?": news, "/executiveorders?": orders }, { ...o, at: "2027-01-05T08:00:00-05:00" });
   assert.equal(b.code, 0, b.log);
-  assert.equal(b.n("governor_news"), 11);
+  assert.equal(b.n("state_news"), 11);
   assert.deepEqual(b.asked.filter((u) => /\/(executive-order|news)\//.test(u)).map((u) => u.split("/").pop().slice(0, 12)), ["no-653-exten", "a-new-one"]);
-  assert.match(b.all("SELECT text FROM governor_news WHERE url LIKE '%a-new-one'")[0].text, /Largest AI Developers/);
+  assert.match(b.all("SELECT text FROM state_news WHERE url LIKE '%a-new-one'")[0].text, /Largest AI Developers/);
   b.close();
 });
 
@@ -157,14 +180,14 @@ test("the daily news read goes past a page of old dates when something on it is 
   };
   const old = Array.from({ length: 350 }, (_, i) => i);
   const a = await read(["news"], { "/news?": listing(old) }, o);
-  assert.deepEqual([a.code, a.n("governor_news"), a.asked.length], [0, 350, 4], a.log);
+  assert.deepEqual([a.code, a.n("state_news"), a.asked.length], [0, 350, 4], a.log);
   a.close();
   const b = await read(["news"], { "/news?": listing(old) }, { ...o, at: "2027-01-01T02:00:00-05:00" });
   assert.equal(b.asked.length, 1, "nothing new: one page");
   b.close();
   // One new item at the top, and an old-dated one, new to us, on the second page.
   const c = await read(["news"], { "/news?": listing([400, ...old.slice(0, 120), 399, ...old.slice(120)]) }, { ...o, at: "2027-01-05T08:00:00-05:00" });
-  assert.equal(c.n("governor_news"), 352, c.log);
+  assert.equal(c.n("state_news"), 352, c.log);
   c.close();
 });
 
@@ -174,7 +197,7 @@ test("a page that changed, a count that does not match or a refusal writes nothi
   assert.equal(a.code, 1);
   assert.match(a.log, /the site says it has 243; nothing saved/);
   assert.match(a.log, /news items and the site says it has 12086; nothing saved/);
-  assert.deepEqual([a.n("executive_orders"), a.n("governor_news")], [0, 0]);
+  assert.deepEqual([a.n("executive_orders"), a.n("state_news")], [0, 0]);
   a.close();
   const stop = (url) => { throw new AssemblyStopError(`403 Forbidden from ${url}`, { url, status: 403, kind: "blocked" }); };
   (await read(["orders"], {}, o)).close();
@@ -275,18 +298,60 @@ test("find_executive_orders: a number two governors used lists both; earlier gov
   assert.match(some.text, /call again with offset 2/);
 });
 
-test("search_governor_news: newest first, Spanish labelled, filters, one item, and what it is", async () => {
-  const all = await ask("search_governor_news", { from: "2026-12-28", to: "2027-01-03" });
-  assert.equal(all.body.total, 10);
-  assert.ok(all.body.items.some((n) => n.language === "es"));
-  assert.match(all.text, /own account, not independent reporting/);
-  assert.match(all.text, /As of 2027-01-01T02/);
-  assert.match(all.text, /only their title and summary here/);
-  const en = await ask("search_governor_news", { term: "housing", language: "EN", type: "press release" });
+test("search_state_news: newest first, both sources, Spanish labelled, filters, one item, and what it is", async () => {
+  const gov = await ask("search_state_news", { source: "governor", from: "2026-12-28", to: "2027-01-03" });
+  assert.equal(gov.body.total, 10);
+  assert.ok(gov.body.items.some((n) => n.language === "es"));
+  assert.match(gov.text, /own account, not independent reporting/);
+  assert.match(gov.text, /As of 2027-01-01T02/);
+  assert.doesNotMatch(gov.text, /nyassembly\.gov|Senate news/);
+  const all = await ask("search_state_news");
+  assert.equal(all.body.total, 63);
+  assert.deepEqual([...new Set(all.body.items.map((n) => n.source))].sort(), ["assembly", "governor"]);
+  assert.deepEqual(all.body.items.map((n) => n.date), all.body.items.map((n) => n.date).sort().reverse());
+  assert.match(all.text, /Official record: Pressroom[\s\S]*Official record: What's New/);
+  assert.match(all.text, /Senate news is not included[\s\S]*nysenate\.gov\/news-and-issues/);
+  assert.match(all.text, /this copy starts with 2026-07-14/);
+  const en = await ask("search_state_news", { term: "housing", language: "EN", type: "press release" });
   assert.ok(en.body.total >= 1 && en.body.items.every((n) => n.language === "en"));
-  const one = await ask("search_governor_news", { url: all.body.items[0].url });
+  const one = await ask("search_state_news", { url: gov.body.items[0].url });
   assert.equal(one.body.text, null);
-  assert.match(one.text, /only the summary of this item/);
-  assert.match((await ask("search_governor_news", { type: "Tweet" })).text, /No items found/);
-  assert.equal((await ask("search_governor_news", { url: "https://example.com/news/x" })).r.isError, true);
+  assert.match(one.text, /only the title and summary of this item/);
+  assert.match((await ask("search_state_news", { type: "Tweet" })).text, /No items found/);
+  assert.equal((await ask("search_state_news", { url: "https://example.com/news/x" })).r.isError, true);
+});
+
+test("search_state_news: what the Assembly announced in December, a post's text, a PDF post, and its committee", async () => {
+  const db = new Database(process.env.NYS_CORPUS_DB);
+  db.exec("CREATE TABLE IF NOT EXISTS assembly_committees (key TEXT, version INTEGER, committee_id INTEGER, name TEXT)");
+  db.prepare("INSERT INTO assembly_committees (key, version, committee_id, name) VALUES ('x', 1, 22, 'Housing (test)')").run();
+  db.close();
+  const dec = await ask("search_state_news", { source: "assembly", from: "2026-12-01", to: "2026-12-31", limit: 50 });
+  assert.ok(dec.body.total >= 9 && dec.body.items.every((n) => n.source === "assembly" && n.url.startsWith("https://nyassembly.gov/")));
+  const cruz = dec.body.items.find((n) => /Catalina Cruz Majority Leader/.test(n.title));
+  const post = await ask("search_state_news", { url: cruz.url });
+  assert.match(post.body.text, /39th Assembly District/);
+  assert.doesNotMatch(post.body.text, /FOR IMMEDIATE RELEASE/);
+  const theft = dec.body.items.find((n) => /Deed Theft/.test(n.title));
+  assert.equal(theft.committee, "Housing (test)");
+  assert.match((await ask("search_state_news", { url: theft.url })).text, /This post is a PDF/);
+});
+
+test("search_state_news: Senate news gives the plain reason and the link, never an empty list alone", async () => {
+  const r = await ask("search_state_news", { source: "senate", term: "budget" });
+  assert.equal(r.body.included, false);
+  assert.match(r.text, /does not let programs read it[\s\S]*does not mean the Senate published nothing[\s\S]*https:\/\/www\.nysenate\.gov\/news-and-issues/);
+});
+
+test("a list cut to fit gives one offset for the next page, the right one", async () => {
+  const db = new Database(process.env.NYS_CORPUS_DB);
+  const add = db.prepare("INSERT INTO state_news (source, url, title, types_json, language, date, summary, first_seen_at, last_seen_at) VALUES ('governor', ?, 'Long', '[]', 'xx', '2020-01-01', ?, '', '')");
+  for (let i = 0; i < 50; i++) add.run(`https://www.governor.ny.gov/news/long-${i}`, "word ".repeat(300));
+  db.close();
+  const r = await ask("search_state_news", { language: "xx", limit: 50 });
+  const offsets = [...r.text.matchAll(/with offset (\d+)/g)].map((m) => Number(m[1]));
+  assert.deepEqual(offsets, [r.body.items.length]);
+  assert.ok(r.body.items.length < 50);
+  assert.match(r.text, /to keep the answer under/);
+  assert.equal((await ask("search_state_news", { language: "xx", limit: 50, offset: offsets[0] })).body.items[0].url === r.body.items.at(-1).url, false);
 });

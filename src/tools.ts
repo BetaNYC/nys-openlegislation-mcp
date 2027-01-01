@@ -18,7 +18,7 @@ import { machineImportedAt } from "./machineTranscripts.js";
 import { captionsImportedAt } from "./assemblyCaptions.js";
 import { syncedAtWithZone } from "./syncTime.js";
 import { lobbyingDownloadedAt } from "./lobbying.js";
-import { holidaysReadAt, newsReadAt, ordersReadAt } from "./stateSites.js";
+import { assemblyNewsReadAt, governorNewsReadAt, holidaysReadAt, ordersReadAt } from "./stateSites.js";
 import { ASSEMBLY_SITE_PARTS, fetchedAtKey as siteFetchedAtKey } from "./assemblySite.js";
 
 /** package.json's version, the one npm published (index.ts reads it the same way for serverInfo). */
@@ -130,7 +130,7 @@ export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSou
       nyassembly: ASSEMBLY_UNAVAILABLE_REASON, "assembly-transcripts": ASSEMBLY_TRANSCRIPTS_UNAVAILABLE_REASON,
       "assembly-site": ASSEMBLY_SITE_UNAVAILABLE_REASON, "machine-transcripts": MACHINE_TRANSCRIPTS_UNAVAILABLE_REASON,
       "assembly-captions": ASSEMBLY_CAPTIONS_UNAVAILABLE_REASON,
-      "executive-orders": STATE_SITES_UNAVAILABLE_REASON, "governor-news": STATE_SITES_UNAVAILABLE_REASON, "state-holidays": STATE_SITES_UNAVAILABLE_REASON,
+      "executive-orders": STATE_SITES_UNAVAILABLE_REASON, "governor-news": STATE_SITES_UNAVAILABLE_REASON, "assembly-news": STATE_SITES_UNAVAILABLE_REASON, "state-holidays": STATE_SITES_UNAVAILABLE_REASON,
     }),
   };
   return createBetanycTools({
@@ -152,7 +152,8 @@ export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSou
       assembly_captions_imported: async () => (await captionsImportedAt()) ?? FRESHNESS_NOT_FETCHED,
       // When the lobbying copy was downloaded; "not fetched" when it never was on this machine.
       executive_orders_read: async () => (await ordersReadAt()) ?? FRESHNESS_NOT_FETCHED,
-      governor_news_read: async () => (await newsReadAt()) ?? FRESHNESS_NOT_FETCHED,
+      governor_news_read: async () => (await governorNewsReadAt()) ?? FRESHNESS_NOT_FETCHED,
+      assembly_news_read: async () => (await assemblyNewsReadAt()) ?? FRESHNESS_NOT_FETCHED,
       state_holidays_read: async () => (await holidaysReadAt()) ?? FRESHNESS_NOT_FETCHED,
       lobbying_downloaded: async () => (await lobbyingDownloadedAt()) ?? FRESHNESS_NOT_FETCHED,
     },
@@ -818,18 +819,20 @@ const DOMAIN_TOOLS: Tool[] = [
     },
   },
   {
-    name: "search_governor_news",
+    name: "search_state_news",
     description:
-      "The New York Governor's press releases and statements from governor.ny.gov, newest first: search by words and dates, " +
-      "or read one by url. Full text from 2027 on; older items have the title and summary.",
+      "News from the New York Governor (governor.ny.gov: press releases, statements) and the State Assembly (nyassembly.gov: " +
+      "Speaker's press, committee posts, hearing notices), newest first: search by words and dates, or read one by url. " +
+      "Not the Senate's: its site does not let programs read it, and the answer links to it.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
       properties: {
         term: { type: "string", description: "Words that must all be there, or a phrase in double quotes" },
+        source: { type: "string", enum: ["governor", "assembly", "senate"], description: "Default: governor and assembly" },
         from: { type: "string", description: "From this date (YYYY-MM-DD)" },
         to: { type: "string", description: "To this date (YYYY-MM-DD)" },
-        type: { type: "string", description: "The site's label, e.g. 'Press Release' or 'Statement'" },
+        type: { type: "string", description: "The item's label, e.g. 'Press Release', 'Statement' or 'Committee'" },
         language: { type: "string", description: "Language code, e.g. 'en' or 'es'" },
         url: { type: "string", description: "Read this item (a url from a result)" },
         limit: { type: "number", description: "Max items (default 20, max 50)" },
@@ -991,9 +994,9 @@ const DOMAIN_TOOLS: Tool[] = [
 ];
 
 /** Tools that answer only from this machine's files, never the network: find_district (#102),
- * get_bill_lobbying (#101), and the Governor's pages and State holidays (#301). */
+ * get_bill_lobbying (#101), and the Governor's pages, State news and State holidays (#301). */
 export const LOCAL_ONLY_TOOLS: ReadonlySet<string> = new Set([
-  "find_district", "get_bill_lobbying", "find_executive_orders", "search_governor_news", "get_state_holidays",
+  "find_district", "get_bill_lobbying", "find_executive_orders", "search_state_news", "get_state_holidays",
 ]);
 
 /** Every tool, annotated (shared module 1.5.2): all only read (readOnlyHint), the Open Legislation

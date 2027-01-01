@@ -187,6 +187,39 @@
       ]
     },
     {
+      "@id": "https://nyassembly.gov/new/",
+      "@type": "Dataset",
+      "title": "What's New",
+      "description": "What's New, published by New York State Assembly.",
+      "identifier": "https://nyassembly.gov/new/",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "New York State Assembly",
+        "hasEmail": "mailto:webmaster@nyassembly.gov"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "New York State Assembly",
+        "@id": "https://nyassembly.gov/"
+      },
+      "landingPage": {
+        "@type": "Document",
+        "title": "What's New",
+        "accessURL": "https://nyassembly.gov/new/"
+      },
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://nyassembly.gov/new/"
+        }
+      ],
+      "accrualPeriodicity": "daily",
+      "rights": [
+        "License: None stated by the publisher (the site has no terms, disclaimer or copyright page)"
+      ]
+    },
+    {
       "@id": "https://www.cs.ny.gov/attendance_leave/",
       "@type": "Dataset",
       "title": "Calendar of Legal Holidays for State Employees in the Classified Service of the Executive Branch",
@@ -799,7 +832,7 @@
       "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#governor-news",
       "@type": "Dataset",
       "title": "The Governor's press releases and statements (governor.ny.gov), local copy (NYS Open Legislation MCP server)",
-      "description": "The items in the New York Governor's online pressroom: title, labels (press release, statement), language, date, time, summary and link, and the full text of items dated January 1, 2027 or later. search_governor_news answers from it.",
+      "description": "The items in the New York Governor's online pressroom: title, labels (press release, statement), language, date, time, summary and link, and the full text of items dated January 1, 2027 or later. search_state_news answers from it.",
       "identifier": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#governor-news",
       "contactPoint": {
         "@type": "Kind",
@@ -891,7 +924,103 @@
         "Credit: Source: Office of the Governor of New York State, governor.ny.gov.",
         "Terms of use: https://www.governor.ny.gov/website-disclaimer"
       ],
-      "scopeNote": "Known gap: Items dated before 2027 have only the title and summary, so a word that is only in an older item's text is not found. Known gap: Only what the pressroom lists: it starts in 2018, with few items before 2020. BetaNYC has not checked it against what earlier governors published. Caveat: This is the Governor's office's own account, not independent reporting."
+      "scopeNote": "Known gap: Items dated before 2027 have only the title and summary, so a word that is only in an older item's text is not found. Known gap: Only what the pressroom lists: one item is from 2018 and the rest from January 2020 on. BetaNYC has not checked it against what earlier governors published. Caveat: This is the Governor's office's own account, not independent reporting."
+    },
+    {
+      "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#assembly-news",
+      "@type": "Dataset",
+      "title": "The Assembly's news (nyassembly.gov/new/), local copy (NYS Open Legislation MCP server)",
+      "description": "The posts on the New York State Assembly's What's New page: title, date, excerpt, link, the part of the site each is from (Speaker's Press, a committee, a public hearing, Grants Action News), and the full text of posts that are web pages. search_state_news answers from it.",
+      "identifier": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#assembly-news",
+      "contactPoint": {
+        "@type": "Kind",
+        "fn": "BetaNYC (serves this dataset; report errors in the data to BetaNYC: https://github.com/BetaNYC/nys-openlegislation-mcp/issues; errors in the original records to New York State Assembly: https://nyassembly.gov/)",
+        "hasEmail": "mailto:lab@beta.nyc"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://www.beta.nyc/",
+        "name": "BetaNYC",
+        "subOrganizationOf": [
+          {
+            "@type": "Organization",
+            "name": "Fund for the City of New York"
+          }
+        ]
+      },
+      "source": [
+        {
+          "@id": "https://nyassembly.gov/new/",
+          "@type": "Dataset",
+          "title": "What's New",
+          "description": "What's New, published by New York State Assembly.",
+          "identifier": "https://nyassembly.gov/new/",
+          "contactPoint": {
+            "@type": "Kind",
+            "fn": "New York State Assembly",
+            "hasEmail": "mailto:webmaster@nyassembly.gov"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "New York State Assembly",
+            "@id": "https://nyassembly.gov/"
+          },
+          "landingPage": {
+            "@type": "Document",
+            "title": "What's New",
+            "accessURL": "https://nyassembly.gov/new/"
+          },
+          "page": [
+            {
+              "@type": "Document",
+              "title": "Check a figure at the source",
+              "accessURL": "https://nyassembly.gov/new/"
+            }
+          ],
+          "accrualPeriodicity": "daily",
+          "rights": [
+            "License: None stated by the publisher (the site has no terms, disclaimer or copyright page)"
+          ]
+        }
+      ],
+      "provenance": [
+        "BetaNYC modified this data: reshaped it and left some fields out. This copy should not be considered the official record. Official record: What's New (New York State Assembly), https://nyassembly.gov/new/",
+        "Built on your own machine, not shipped in the package: scripts/fetch-state-sites.js reads the public web pages, one request at a time and at least 4 seconds apart, in one budget with BetaNYC's other reads of the Assembly's site, with an honest User-Agent, obeying robots.txt and stopping at once if the site refuses. No key is needed. The corpus build in GitHub Actions runs it. The server then reads that copy with no network call; there is no live lookup.",
+        "Modified by BetaNYC: Each post is read into fields, and labeled with the part of the site its address is in. The text is kept as published without its layout; runs of spaces are closed."
+      ],
+      "page": [
+        {
+          "@type": "Document",
+          "title": "Check a figure at the source",
+          "accessURL": "https://nyassembly.gov/new/"
+        }
+      ],
+      "temporal": [
+        {
+          "@type": "PeriodOfTime",
+          "startDate": "2026-07-14"
+        }
+      ],
+      "spatial": {
+        "@type": "Location",
+        "prefLabel": "New York State"
+      },
+      "wasGeneratedBy": [
+        {
+          "@type": "Activity",
+          "label": "reshaped"
+        },
+        {
+          "@type": "Activity",
+          "label": "fields-removed"
+        }
+      ],
+      "accrualPeriodicity": "daily",
+      "rights": [
+        "License: None stated by the publisher (the site has no terms, disclaimer or copyright page)",
+        "Credit: Source: New York State Assembly, nyassembly.gov."
+      ],
+      "scopeNote": "Known gap: The site keeps no archive of these posts: the copy starts with the posts that were on the page on January 1, 2027 (the oldest from July 14, 2026), and keeps them after they leave it. Known gap: A post that is a PDF, such as a hearing notice, has its title and a link and no text. Known gap: The Senate's news is not included: nysenate.gov answers programs with 403, and BetaNYC does not work around that. Caveat: These are the Assembly's own posts, most of them from the Speaker's office, not independent reporting."
     },
     {
       "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#state-holidays",

@@ -74,7 +74,7 @@ class Folders(unittest.TestCase):
         # <HOME>/legislature-pipeline, logged "all done" and exited 0 with no folder settings at all
         cases = [("run_all.py", []), ("asr.py", ["vid", "2026"]), ("embed_sentences.py", ["vid"]),
                  ("diarize.py", ["vid"]), ("name.py", ["--", "vid"]), ("caption_offset.py", ["clip"]),
-                 ("verify_guests.py", []), ("export_dictionary.py", []), ("dictionary_candidates.py", [])]
+                 ("verify_guests.py", []), ("senators.py", []), ("export_dictionary.py", []), ("dictionary_candidates.py", [])]
         for script, args in cases:
             home = tempfile.mkdtemp()
             r = subprocess.run(sandbox([sys.executable, "-B", os.path.join(HERE, script)] + args, home), cwd=home,

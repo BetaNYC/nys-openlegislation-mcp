@@ -375,6 +375,15 @@ class Failures(Base):
             self.assertIn(words, l)
             self.good_night()
 
+    def test_an_old_list_of_senators_is_a_warning(self):
+        log = self.read_log()
+        self.nightly_log(log[:7] + [f"{NIGHT} 22:00:00 senators: 62 for session 2027"] + log[7:])
+        self.assertTrue(self.line(self.report()[1], "Senate nightly").startswith("OK"))
+        self.nightly_log(log[:7] + [f"{NIGHT} 22:00:00 senators: FAILED: download failed (curl exit 6); the list in place has 62 for session 2027"] + log[7:])
+        l = self.line(self.report()[1], "Senate nightly")
+        self.assertTrue(l.startswith("WARN"), l)
+        self.assertIn("list of senators not renewed", l)
+
     def test_bot_check_is_a_warning(self):
         log = self.read_log()
         log[6] = f"{NIGHT} 21:00:40 discovery: YouTube bot check while listing; listed 0 videos in 1 page(s); new: none; undated: 0"

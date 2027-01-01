@@ -49,6 +49,7 @@ import {
   transcriptsToRead,
 } from "./assembly/store-transcripts.js";
 import { nyStamp } from "./lib/ny-time.js";
+import { nyDate } from "./lib/session-clock.js";
 import { isMain } from "./lib/is-main.js";
 
 /** sync_state key: when this step last finished without being stopped. */
@@ -68,7 +69,7 @@ export async function fetchAssemblyTranscripts(o) {
   const { db, fetcher, keepText } = o;
   const now = o.now ?? (() => new Date());
   ensureAssemblyTranscriptTables(db);
-  const todo = transcriptsToRead(db, { revalidateDays: o.revalidateDays ?? 14, today: o.today, limit: o.limit ?? 200 });
+  const todo = transcriptsToRead(db, { revalidateDays: o.revalidateDays ?? 14, today: o.today ?? nyDate(now()), limit: o.limit ?? 200 });
   const out = { read: 0, notModified: 0, failed: 0, broken: 0, stopped: null, files: todo.length };
   for (const row of todo) {
     // A file never read is asked for whole; a file read before is asked with its validators. The

@@ -15,7 +15,7 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { provenance, toolError } from "./betanyc-tools.js";
 import { currentSessionYear } from "./api.js";
-import { FOOTER_SEP } from "./limits.js";
+import { dataAnswer } from "./limits.js";
 import { getSyncState, localDistrictCandidates, localDistrictRows, localSeatMembers, type DistrictRow } from "./db.js";
 import { syncedAtWithZone } from "./syncTime.js";
 
@@ -202,7 +202,7 @@ export async function findDistrict(lat: number, lon: number): Promise<CallToolRe
   });
   const edited = [senate, assembly].filter(Boolean).map((d) => `${d!.chamber === "SENATE" ? "Senate" : "Assembly"} layer last edited ${d!.layer_edited_at ?? "(no date given)"}`);
   const lines = [p.text, edited.length ? `${edited.join("; ")}.` : null, "Members: the Senate's Open Legislation data, local copy" + (rosterAt ? `, downloaded ${rosterAt}.` : ", download date not recorded.")].filter(Boolean);
-  return { content: [{ type: "text", text: `${JSON.stringify(payload, null, 2)}${FOOTER_SEP}${lines.join("\n")}` }] };
+  return dataAnswer(JSON.stringify(payload, null, 2), lines.join("\n"));
 }
 
 // ─── Party on member rows ─────────────────────────────────────────────────────

@@ -14,6 +14,8 @@ import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { createRequire } from "node:module";
 import { BETANYC_INSTRUCTIONS, FRESHNESS_NOT_FETCHED, annotateTools, createBetanycTools } from "./betanyc-tools.js";
 import { assemblyLastReadAt, getSyncState, hasLocalCorpus } from "./db.js";
+import { machineImportedAt } from "./machineTranscripts.js";
+import { captionsImportedAt } from "./assemblyCaptions.js";
 import { syncedAtWithZone } from "./syncTime.js";
 import { lobbyingDownloadedAt } from "./lobbying.js";
 import { ASSEMBLY_SITE_PARTS, fetchedAtKey as siteFetchedAtKey } from "./assemblySite.js";
@@ -60,8 +62,8 @@ export async function districtsFetchedAt(): Promise<string | typeof FRESHNESS_NO
 
 /** What about_data says for the nyassembly.gov source when there is no local copy to hold it. */
 export const ASSEMBLY_UNAVAILABLE_REASON =
-  "no local copy on this server; Assembly votes and memos are read into a local copy at build time " +
-  "(scripts/fetch-assembly-bills.js), never fetched when asked";
+  "no local copy on this server; the nightly build reads Assembly votes and memos into one " +
+  "(scripts/fetch-assembly-bills.js), never when asked";
 
 /**
  * When the local copy last read a bill page on nyassembly.gov, for about_data's `nyassembly`
@@ -82,9 +84,17 @@ export async function assemblyTranscriptsReadAt(): Promise<string | null> {
   return syncedAtWithZone((await getSyncState())?.fetched_at_assembly_transcripts);
 }
 
+/** What about_data says for the machine transcripts when there is no local copy (#199). */
+export const MACHINE_TRANSCRIPTS_UNAVAILABLE_REASON =
+  "no local copy on this server (machine transcripts are imported into one with scripts/import-machine-transcripts.js; see docs/machine-transcripts.md)";
+
+/** What about_data says for the Assembly's captions when there is no local copy (#183). */
+export const ASSEMBLY_CAPTIONS_UNAVAILABLE_REASON =
+  "no local copy on this server (the Assembly's video captions are loaded into one with scripts/import-assembly-captions.js; see docs/assembly-captions.md)";
+
 /** What about_data says for the copy of nyassembly.gov when there is no local copy at all. */
 export const ASSEMBLY_SITE_UNAVAILABLE_REASON =
-  "no local copy on this server (the nyassembly.gov tables are filled by scripts/fetch-assembly-site.js; see the README)";
+  "no local copy on this server (the nightly build fills the nyassembly.gov tables with scripts/fetch-assembly-site.js, never when asked; see the README)";
 
 /**
  * How current the copy of nyassembly.gov is, for about_data's `assembly-site` source (#98, #99,
@@ -113,7 +123,8 @@ export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSou
     ...(ctx.hasCorpus ? {} : {
       corpus: CORPUS_UNAVAILABLE_REASON, districts: DISTRICTS_UNAVAILABLE_REASON, lobbying: LOBBYING_UNAVAILABLE_REASON,
       nyassembly: ASSEMBLY_UNAVAILABLE_REASON, "assembly-transcripts": ASSEMBLY_TRANSCRIPTS_UNAVAILABLE_REASON,
-      "assembly-site": ASSEMBLY_SITE_UNAVAILABLE_REASON,
+      "assembly-site": ASSEMBLY_SITE_UNAVAILABLE_REASON, "machine-transcripts": MACHINE_TRANSCRIPTS_UNAVAILABLE_REASON,
+      "assembly-captions": ASSEMBLY_CAPTIONS_UNAVAILABLE_REASON,
     }),
   };
   return createBetanycTools({
@@ -129,6 +140,10 @@ export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSou
       assembly_read: assemblyReadAt,
       assembly_transcripts_read: assemblyTranscriptsReadAt,
       assembly_site_read: assemblySiteReadAt,
+      // When machine transcripts were last imported into the copy (#199); "not fetched" when never.
+      machine_transcripts_imported: async () => (await machineImportedAt()) ?? FRESHNESS_NOT_FETCHED,
+      // When the Assembly's captions were last loaded into the copy (#183); "not fetched" when never.
+      assembly_captions_imported: async () => (await captionsImportedAt()) ?? FRESHNESS_NOT_FETCHED,
       // When the lobbying copy was downloaded; "not fetched" when it never was on this machine.
       lobbying_downloaded: async () => (await lobbyingDownloadedAt()) ?? FRESHNESS_NOT_FETCHED,
     },
@@ -164,15 +179,15 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "search_bills",
     description:
-      "Search NYS bills and resolutions by keyword (ElasticSearch syntax), optionally in one session year. " +
-      "A phrase goes in double quotes; a hyphenated word such as e-commerce is one phrase; a leading - means NOT. " +
-      "A local copy, when present, answers first, searching titles, summaries and sponsor names only, and says " +
+      "Search NYS bills and resolutions by keyword (ElasticSearch syntax). " +
+      "The Senate's search matches any unquoted word, so put a phrase in double quotes; a hyphenated word such as e-commerce is one phrase; a leading - means NOT. " +
+      "A local copy, if any, answers first, searching titles, summaries and sponsor names only, and says " +
       "how it read the term; otherwise the Senate's search covers whole bills, full text included.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
       properties: {
-        term: { type: "string", description: "Search term or ElasticSearch query string" },
+        term: { type: "string", description: "Search term, phrases in double quotes: \"congestion pricing\"" },
         session_year: {
           type: "number",
           description: "Session year (odd year, e.g. 2025). Omit to search all sessions (all sessions in the local corpus, when it answers).",
@@ -187,8 +202,7 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "get_bill",
     description:
       "Get a specific NYS bill by print number and session year. " +
-      "Returns status, sponsor, summary, actions, amendments with the active version's memo, Senate vote counts. " +
-      "Text only with full_text. An Assembly bill's memo is from nyassembly.gov if the local copy has it, else betanyc.note links it.",
+      "Gives status, sponsor, summary, actions, amendments, the active version's memo, Senate vote counts; text only with full_text. An Assembly bill's memo is from nyassembly.gov if the local copy has it, else betanyc.note links it.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -209,6 +223,7 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "number",
           description: "With full_text: where the text part starts (default 0)",
         },
+        memo_offset: { type: "number", description: "Gives only the sponsor's memo, from this character" },
       },
       required: ["print_no"],
     },
@@ -217,7 +232,8 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "list_bills",
     description:
       "List the bills in a NYS legislative session year. Live, earliest published first (the API's order); " +
-      "from the local copy, newest published first. Each answer says whose order it is.",
+      "from the local copy, newest published first. Each answer says whose order it is. " +
+      "With committee and chamber: the bills now in, or held in, that committee, latest move first.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -226,6 +242,8 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "number",
           description: "Session year (odd year, e.g. 2025). Defaults to the current session.",
         },
+        committee: { type: "string", description: "Committee name, e.g. Codes; needs chamber" },
+        chamber: { type: "string", enum: ["senate", "assembly"], description: "The committee's house" },
         limit: { type: "number", description: "Max results (default 25, max 500)" },
         offset: { type: "number", description: "Results to skip (default 0)" },
       },
@@ -323,7 +341,8 @@ const DOMAIN_TOOLS: Tool[] = [
       "Get the text of a specific section within an NYS law body. " +
       "Use get_law_tree to find the location ID for the section you need. " +
       "The record's nysenate_url is a verified citation link for SECTION and ARTICLE " +
-      "documents and null for other types: cite it when present, never build one by hand.",
+      "documents and null for other types: cite it when present, never build one by hand. " +
+      "The \\n markers in the text are the Senate's own line breaks, passed on as sent.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -350,7 +369,7 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "list_members",
     description:
       "List Senate or Assembly members for a session, or who held a district, as summaries: " +
-      "ID, names, district, sessions served, incumbent (if current; false: left). Contact: get_member.",
+      "ID, names, district, sessions served, incumbent (if current; false: left; betanyc.left_out says when the record lacks it). Contact: get_member.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -403,8 +422,9 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_member_bills",
     description:
-      "Bills a member sponsored, co-sponsored or multi-sponsored (Assembly) in a session, with status and link. " +
-      "Co- and multi-sponsors need the live API.",
+      "Bills a member sponsored, co-sponsored, multi-sponsored (Assembly) or voted on in a session, with status and link. " +
+      "Role voter is the member's voting record: how they voted on each bill, in committee and on the floor. " +
+      "Co- and multi-sponsors, and senators' votes, need the live API.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -412,9 +432,10 @@ const DOMAIN_TOOLS: Tool[] = [
         member_id: { type: "number", description: "Member ID (list_members, search_members)" },
         chamber: { type: "string", enum: ["senate", "assembly"] },
         session_year: { type: "number", description: "Session year (odd year, e.g. 2025). Defaults to the current session." },
-        role: { type: "string", enum: ["sponsor", "cosponsor", "multisponsor"], description: "Default sponsor" },
+        role: { type: "string", enum: ["sponsor", "cosponsor", "multisponsor", "voter"], description: "Default sponsor" },
+        vote: { type: "string", enum: ["aye", "nay", "excused", "absent", "abstained"], description: "With role voter: only bills with this vote" },
         include_resolutions: { type: "boolean", description: "Default false" },
-        limit: { type: "number", description: "Max results (default 25, max 100)" },
+        limit: { type: "number", description: "Max results (default 25, max 100; voter: 10, max 25)" },
         offset: { type: "number", description: "Results to skip (default 0)" },
       },
       required: ["member_id", "chamber"],
@@ -566,8 +587,8 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_legislature_schedule",
     description:
-      "Days ahead or past: session days, public hearings (both chambers), Assembly agendas and " +
-      "floor calendars. From BetaNYC's copy of nyassembly.gov. One date: is the Legislature in session?",
+      "Days ahead or past: session days, public hearings (both chambers), Senate committee meetings, Assembly " +
+      "agendas and floor calendars. From BetaNYC's copy. One date: is the Legislature in session?",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -603,7 +624,7 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "get_calendar",
     description:
       "Get a specific Senate floor calendar by year and calendar number. " +
-      "Returns active lists and supplemental calendars showing bills scheduled for floor votes.",
+      "Returns active lists and supplemental calendars showing bills scheduled for floor votes. Too big: see betanyc.cut.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -616,6 +637,8 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "number",
           description: "Calendar number within the year",
         },
+        section: { type: "string", description: "One section, e.g. THIRD_READING or active_list" },
+        offset: { type: "number", description: "Entries to skip per list" },
       },
       required: ["year", "calendar_no"],
     },
@@ -643,7 +666,7 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "get_agenda",
     description:
       "Get a specific Senate committee agenda by year and agenda number. " +
-      "Returns committee meetings, bills considered, and the Senate committees' vote records.",
+      "Returns committee meetings, bills considered, and the Senate committees' vote records. Too big: see betanyc.cut.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -656,6 +679,8 @@ const DOMAIN_TOOLS: Tool[] = [
           type: "number",
           description: "Agenda number within the year",
         },
+        committee: { type: "string", description: "One committee, e.g. Judiciary" },
+        offset: { type: "number", description: "Bills and votes to skip per list" },
       },
       required: ["year", "agenda_no"],
     },
@@ -765,8 +790,8 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "find_bill_discussion",
     description:
-      "What was said about a bill: passages from Senate floor and hearing transcripts that mention it, " +
-      "and links to the Assembly floor transcripts and video where it was taken up. Passages and links only. Every event's video: find_bill_video.",
+      "What was said about a bill, by its Senate or Assembly number: passages from Senate floor and hearing " +
+      "transcripts, and links to the Assembly floor transcripts and video where it was taken up. Video links: find_bill_video.",
     inputSchema: {
       additionalProperties: false,
       type: "object",
@@ -782,14 +807,16 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "find_bill_video",
     description:
-      "Where a bill came up, with video: each committee meeting, floor session and hearing in both chambers, oldest " +
-      "first, with date, place, the record and a video link (time-stamped where known) or where the video lives.",
+      "Where a bill came up in either house, by its Senate or Assembly number, with video: each committee meeting, floor session and hearing, oldest " +
+      "first, with date, place, the record and a video link (time-stamped where known) or where the video lives. " +
+      "Senate floor sessions list moments: where the bill was read in the transcript (page:line, status, vote, speakers, video link at that second where sure).",
     inputSchema: {
       additionalProperties: false,
       type: "object",
       properties: {
         print_no: { type: "string", description: "Senate or Assembly print number, e.g. S6953 or A11560" },
         session_year: { type: "number", description: "Session year (odd year, e.g. 2025). Defaults to current session." },
+        offset: { type: "number", description: "Events to skip" },
       },
       required: ["print_no"],
     },
@@ -850,7 +877,6 @@ const DOMAIN_TOOLS: Tool[] = [
     name: "search",
     description:
       "Full-text search within one NYS Open Legislation content type. " +
-      "The API searches one type per call (default bills). " +
       "Supported types: bills, laws, agendas, calendars, transcripts, hearings. " +
       "Resolutions are under type 'bills'. " +
       "Results of type laws carry nysenate_url (SECTION and ARTICLE only, otherwise null).",
@@ -860,7 +886,7 @@ const DOMAIN_TOOLS: Tool[] = [
       properties: {
         term: {
           type: "string",
-          description: "Search query (e.g. 'minimum wage', 'climate AND emissions', 'title:\"housing\"')",
+          description: "Unquoted words match any of them; quote a phrase (e.g. '\"minimum wage\"', 'climate AND emissions', 'title:\"housing\"')",
         },
         type: {
           type: "string",
@@ -923,6 +949,17 @@ export const TOOLS: Tool[] = annotateTools(
  * guess again. (House style borrowed from nyc-checkbook-mcp's
  * `VENDOR_NAME_UNSUPPORTED_MESSAGE`: name the limitation, then the alternatives.)
  */
+/** A bad value in plain words, where the schema gives no sentence of its own (zod's own words are
+ * "Invalid input: expected string, received undefined"). */
+const plainError: z.core.$ZodErrorMap = (issue) => {
+  const got = issue.input === null ? "null" : Array.isArray(issue.input) ? "array" : typeof issue.input;
+  if (issue.code === "invalid_type") return issue.input === undefined ? "Required" : `Expected ${issue.expected}, received ${got}`;
+  if (issue.code !== "invalid_value") return undefined;
+  const options = issue.values.map((v) => `'${String(v)}'`).join(" | ");
+  if (issue.input === undefined) return "Required";
+  return got === "string" ? `Invalid enum value. Expected ${options}, received '${issue.input}'` : `Expected ${options}, received ${got}`;
+};
+
 /** An unknown parameter: the message names the tool, the parameter and what the tool accepts,
  * and handlers.ts passes it on as is. */
 export class ParseArgsError extends Error {
@@ -934,7 +971,7 @@ export function parseArgs<T extends z.ZodRawShape>(
   shape: T,
   args: unknown
 ): z.output<z.ZodObject<T>> {
-  const parsed = z.object(shape).strict().safeParse(args ?? {});
+  const parsed = z.object(shape).strict().safeParse(args ?? {}, { error: plainError });
   if (parsed.success) return parsed.data;
   const unknownKeys = parsed.error.issues.flatMap((issue) =>
     issue.code === "unrecognized_keys" ? issue.keys : []

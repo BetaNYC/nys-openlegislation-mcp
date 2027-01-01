@@ -164,7 +164,7 @@ function installFetchMock(result) {
   return calls;
 }
 
-const payload = (res) => JSON.parse(res.content[0].text.split("\n\n---\n")[0]);
+const payload = (res) => JSON.parse(res.content[0].text);
 
 beforeEach(() => mock.restoreAll());
 afterEach(() => mock.restoreAll());

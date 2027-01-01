@@ -13,7 +13,7 @@ process.env.NYS_CORPUS_DB = CORPUS;
 
 import { test, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { serveFixtures } from "./helpers/fixtures.js";
+import { fixture, serveFixtures } from "./helpers/fixtures.js";
 import { timing } from "../dist/http.js";
 
 let Database = null;
@@ -38,9 +38,9 @@ if (Database) {
 }
 
 const { callTool } = await import("../dist/handlers.js");
-const text = (r) => r.content[0].text;
-const payload = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
-const footer = (r) => text(r).split("\n\n---\n")[1];
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const payload = (r) => JSON.parse(r.content[0].text);
+const footer = (r) => r.content[1]?.text;
 const realSleep = timing.sleep;
 const realGap = timing.minGapMs;
 beforeEach(() => { mock.restoreAll(); timing.sleep = async () => {}; timing.minGapMs = 0; });
@@ -67,6 +67,34 @@ test("live: the search finds the transcripts, the newest are read whole, and onl
   assert.equal(p.total, undefined, "live: more transcripts matched than were read, so no total");
   assert.match(p.answered_from.senate_floor, /Open Legislation API/);
   assert.match(footer(r), /Fetched from the source/);
+});
+
+test("no session_year: the year hint only when the search worked and found nothing, never after a failure or past the last page", { skip }, async () => {
+  mock.timers.enable({ apis: ["Date"], now: new Date("2026-06-20T12:00:00-04:00") });
+  try {
+    const ask = async (more) => footer(await callTool("test-key", "search_remarks", { member_id: 401, chamber: "senate", kind: "floor", topic: "workers", ...more }));
+    const HINT = /Try another year/;
+    const api = (reply) => mock.method(globalThis, "fetch", async (u) => reply(String(u)));
+    const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+    let m = api(() => json({ success: false, message: "down" }, 503));
+    assert.doesNotMatch(await ask({}), HINT, "the search failed");
+    m.mock.restore();
+    const one = { success: true, total: 1, offsetStart: 1, offsetEnd: 1, limit: 25, result: { size: 1, items: [{ result: { dateTime: "2026-02-02T12:00", sessionType: "Regular Session" } }] } };
+    const none = { success: true, total: 0, offsetStart: 0, offsetEnd: 0, limit: 25, result: { size: 0, items: [] } };
+    m = api((u) => (/2026\/search/.test(u) ? json(one) : /search/.test(u) ? json(none) : json({ success: false, message: "down" }, 503)));
+    assert.doesNotMatch(await ask({}), HINT, "a matching transcript could not be read");
+    m.mock.restore();
+    const floor = fixture("transcript-2025-06-12T13:38-speakers").body;
+    const found = { ...one, result: { size: 1, items: [{ result: { dateTime: "2025-06-12T13:38", sessionType: "Regular Session" } }] } };
+    m = api((u) => (/2025\/search/.test(u) ? json(found) : /search/.test(u) ? json(none) : json(floor)));
+    assert.match(await ask({}), /all there are/);
+    assert.doesNotMatch(await ask({ offset: 50 }), HINT, "past the last page");
+    m.mock.restore();
+    api(() => json(none));
+    assert.match(await ask({}), HINT, "searched, and nothing there");
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test("no key and no transcript text: says why, with no request", { skip }, async () => {

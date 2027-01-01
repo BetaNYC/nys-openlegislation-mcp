@@ -58,9 +58,9 @@ if (Database) {
 
 const { callTool } = await import("../dist/handlers.js");
 const rm = await import("../dist/remarks.js");
-const text = (r) => r.content[0].text;
-const payload = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
-const footer = (r) => text(r).split("\n\n---\n")[1];
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const payload = (r) => JSON.parse(r.content[0].text);
+const footer = (r) => r.content[1]?.text;
 beforeEach(() => mock.restoreAll());
 afterEach(() => mock.restoreAll());
 
@@ -99,7 +99,9 @@ test("a senator's floor turns on a topic, from the copy's text: passages, newest
   assert.equal(r.isError, undefined, text(r));
   assert.equal(urls.length, 0);
   const p = payload(r);
-  assert.equal(p.answered_from.senate_floor, "local copy");
+  // The copy holds 2025 text only: 2026 is a gap, named, not hidden (#202).
+  assert.equal(p.answered_from.senate_floor, "local copy (partial)");
+  assert.match(p.betanyc.note, /2026: no floor transcript text in the local copy, so not searched/);
   assert.equal(p.items.length, 1, "only the turn that holds 'workers'");
   assert.equal(p.items[0].speaker_label, "SENATOR KRUEGER");
   assert.equal(p.items[0].kind, "senate_floor");
@@ -144,9 +146,55 @@ test("an Assembly member with an initial: only the turn with that initial; a bar
   assert.match(p.betanyc.note, /1 turns were by a speaker with this surname but no initial/);
 });
 
+test("January 2027, no session_year: an empty list says to try 2025", { skip }, async () => {
+  const db = new Database(CORPUS);
+  db.exec("INSERT INTO members SELECT member_id, 2027, chamber, short_name, district, replace(raw_json, '\"2025\"', '\"2027\"'), full_name FROM members WHERE member_id = 401");
+  db.close();
+  mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-02T12:00:00-05:00") });
+  try {
+    const ask = async (more) => text(await callTool(null, "search_remarks", { member_id: 401, chamber: "senate", ...more }));
+    assert.match(await ask({}), /No results\. No session_year was given, so this asked the current session, 2027\..*such as 2025\./);
+    assert.doesNotMatch(await ask({ session_year: 2025 }), /Try another year/);
+    assert.doesNotMatch(await ask({ session_year: 2027 }), /Try another year/);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
 test("nobody said it: an empty list; until leaves later transcripts out; bad input refused", { skip }, async () => {
   assert.deepEqual(payload(await callTool(null, "search_remarks", { member_id: 9102, chamber: "senate", session_year: 2025 })).items, []);
   assert.deepEqual(payload(await callTool(null, "search_remarks", { member_id: 401, chamber: "senate", session_year: 2025, until: "2025-06-11" })).items, []);
   assert.equal((await callTool(null, "search_remarks", { member_id: 401, chamber: "senate", until: "June" })).isError, true);
   assert.equal((await callTool(null, "search_remarks", { member_id: 401, chamber: "assembly", session_year: 2025 })).isError, true, "wrong chamber");
+});
+
+test("a presiding chair's label at a hearing is the member's own (bench loop 3)", () => {
+  // The 2025 budget hearings print Liz Krueger, who chairs Senate Finance, as CHAIRWOMAN KRUEGER.
+  const s = rm.speakerMatcher("senate", "KRUEGER");
+  for (const l of ["CHAIRWOMAN KRUEGER", "CHAIR KRUEGER", "CHAIRPERSON KRUEGER", "SENATOR KRUEGER"]) assert.equal(s.test(l, "senate_hearing"), "yes", l);
+  assert.equal(s.test("CHAIRWOMAN KRUEGER", "senate_floor"), "no", "hearings only");
+  assert.equal(s.test("CHAIRMAN PRETLOW", "senate_hearing"), "no");
+  const c = rm.speakerMatcher("senate", "RYAN C");
+  assert.equal(c.test("CHAIRMAN C. RYAN", "senate_hearing"), "yes");
+  assert.equal(c.test("CHAIRMAN S. RYAN", "senate_hearing"), "no");
+  assert.equal(c.test("CHAIRMAN RYAN", "senate_hearing"), "ambiguous", "two Ryans: counted, never guessed");
+  assert.equal(rm.speakerMatcher("assembly", "PRETLOW").test("CHAIRMAN PRETLOW", "senate_hearing"), "yes");
+  const src = { kind: "senate_hearing", date: "2025-02-27", record: {}, text: " 1        CHAIRWOMAN KRUEGER:  Good morning. This is the taxes hearing.\n 2        SENATOR LIU:  Thank you.\n" };
+  const got = rm.remarksIn([src], s, []);
+  assert.equal(got.remarks.length, 1);
+  assert.equal(got.remarks[0].speaker_label, "CHAIRWOMAN KRUEGER");
+});
+
+test("a chair who is never labeled SENATOR is found in the local copy, and the answer says what CHAIR leaves out", { skip }, async () => {
+  const db = new Database(CORPUS);
+  const h = { filename: "constructed-chair.txt", id: 9999, date: "2025-02-27", title: "CONSTRUCTED BUDGET HEARING", text: " 1        CHAIRWOMAN KRUEGER:  Good morning. This is the zoning-of-taxes hearing.\n 2        SENATOR LIU:  Thank you.\n" };
+  db.prepare("INSERT INTO hearing_transcripts VALUES (?, 2025, 1, ?)").run(h.filename, JSON.stringify(h));
+  try {
+    const p = payload(await callTool(null, "search_remarks", { member_id: 401, chamber: "senate", session_year: 2025, kind: "hearing", topic: "zoning-of-taxes" }));
+    assert.equal(p.items.length, 1);
+    assert.match(p.betanyc.note, /CHAIR.* does not say Senate or Assembly/);
+  } finally {
+    db.prepare("DELETE FROM hearing_transcripts WHERE filename = ?").run(h.filename);
+    db.close();
+  }
 });

@@ -116,7 +116,7 @@ test("over stdio, the SDK client accepts the shared answers against their output
   // The server needs a key or a corpus to start; a placeholder key and no corpus give
   // live-only mode, and these two tools never use the key.
   const env = { ...process.env, NYS_LEGISLATION_API_KEY: "placeholder-not-used", NYS_CORPUS_DB: join(tmpdir(), "no-such-corpus.db") };
-  const transport = new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"], env, stderr: "ignore" });
+  const transport = new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"], env: { ...env, BETANYC_NOTICES: "off" }, stderr: "ignore" });
   const client = new Client({ name: "betanyc-tools-test", version: "0" });
   await client.connect(transport);
   try {

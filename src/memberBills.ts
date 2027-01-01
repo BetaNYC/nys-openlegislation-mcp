@@ -20,6 +20,8 @@ import { billUrl } from "./api.js";
 import { searchBills } from "./bills.js";
 
 export type Role = "sponsor" | "cosponsor" | "multisponsor";
+/** What get_member_bills can be asked: a role on the bill, or the member's votes on it (memberVotes.ts). */
+export const ROLES = ["sponsor", "cosponsor", "multisponsor", "voter"] as const;
 
 /** The bill search term for a member and role. */
 export function memberBillsTerm(memberId: number, role: Role, resolutions: boolean): string {

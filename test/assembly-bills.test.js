@@ -122,8 +122,8 @@ const rows = (db, sql, ...p) => db.prepare(sql).all(...p);
 const { callTool } = await import("../dist/handlers.js");
 const { timing } = await import("../dist/http.js");
 const asmTs = await import("../dist/assembly.js");
-const text = (r) => r.content[0].text;
-const payload = (r) => JSON.parse(text(r).slice(0, text(r).indexOf("\n---")).trim());
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const payload = (r) => JSON.parse(r.content[0].text);
 const realSleep = timing.sleep;
 beforeEach(() => { mock.restoreAll(); timing.sleep = async () => {}; });
 afterEach(() => { mock.restoreAll(); timing.sleep = realSleep; });
@@ -144,6 +144,27 @@ test("a bill page read stores its Chamber Video/Transcript links for the transcr
   assert.ok(links.some((l) => l.file_name === "6-3-26" && l.source === "bill-page" && l.anchor === "11560"), JSON.stringify(links));
   const { transcriptsToRead } = await import("../scripts/assembly/store-transcripts.js");
   assert.ok(transcriptsToRead(db).some((f) => f.file_name === "6-3-26" || f.fileName === "6-3-26"), "the transcript step now has the file to read");
+  db.close();
+});
+
+test("a bill never on the floor has an empty video table: the page is read, and earlier links stay (#227)", { skip }, async () => {
+  const db = makeCorpus();
+  const html = page("bill_A00163_2027.html");
+  const parsed = parseBillPage(html);
+  assert.deepEqual([parsed.transcripts, parsed.floorVotes, parsed.committeeVotes], [[], [], []]);
+  assert.equal(parsed.memo, null, '"Memo not available" is not a memo');
+  const { storeAssemblyTranscriptLinks } = await import("../scripts/assembly/store-transcripts.js");
+  storeAssemblyTranscriptLinks(db, "A163", 2027, [{ htmlUrl: "https://www2.assembly.state.ny.us/write/upload/transcripts/2027/1-6-27.html#163" }], "2027-01-07T04:00:00-05:00");
+  const { fetcher } = siteFetcher({ A00163: res(200, html) });
+  const r = await readBillPages({ db, fetcher, bills: [{ printNo: "A163", session: 2027, bill: A6453, apiHash: "x" }] });
+  assert.deepEqual([r.written, r.failed, r.memos], [1, 0, 0]);
+  assert.equal(rows(db, "SELECT COUNT(*) n FROM assembly_transcript_bills WHERE print_no = 'A163' AND session = 2027")[0].n, 1);
+  // A section we cannot read is still a broken page.
+  const table = /(<h3 [^>]*id='jump_to_Chamber[^>]*>[^<]*<\/h3>)\s*<table[^>]*>\s*<\/table>/;
+  assert.match(html, table);
+  for (const other of ["", "<table><tr><td>new layout</td></tr></table>", "<div>new layout</div>"]) {
+    assert.throws(() => parseBillPage(html.replace(table, `$1${other}`)), /has no rows/);
+  }
   db.close();
 });
 
@@ -370,6 +391,15 @@ test("get_bill_votes A6453-2025: no votes in the API; the Assembly's three commi
   assert.equal(p.betanyc.note, undefined);
 });
 
+test("get_bill_votes, no votes field in the API's record: an empty list is claimed only when the answer's list is empty", { skip }, async () => {
+  const body = structuredClone(fixture("bill-A6453-2025-assembly-committees").body);
+  delete body.result.votes;
+  mock.method(globalThis, "fetch", async () => ({ ok: true, status: 200, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) }));
+  const said = async () => { const r = await callTool("test-key", "get_bill_votes", { print_no: "A6453", session_year: 2025 }); return [payload(r).items.length, /an empty vote list, as the API gave none/.test(r.content.map((c) => c.text).join("\n"))]; };
+  await corpusWithPages();
+  assert.deepEqual(await said(), [3, false], "the Assembly's votes are in it");
+});
+
 test("get_bill_votes with no API key: the Assembly's votes from the copy, the Senate's said to be missing", { skip }, async () => {
   await corpusWithPages();
   const r = await callTool(null, "get_bill_votes", { print_no: "A6453", session_year: 2025 });
@@ -377,6 +407,7 @@ test("get_bill_votes with no API key: the Assembly's votes from the copy, the Se
   const p = payload(r);
   assert.deepEqual(p.items.map((v) => v.chamber), ["ASSEMBLY", "ASSEMBLY", "ASSEMBLY"]);
   assert.match(p.betanyc.senate_votes, /needs an API key/);
+  assert.equal(p.url, "https://www.nysenate.gov/legislation/bills/2025/A6453");
   // Not read: still the usual "needs a key" error, no answer made up.
   await corpusWithPages(["S6953"]);
   assert.equal((await callTool(null, "get_bill_votes", { print_no: "A6453", session_year: 2025 })).isError, true);
@@ -403,25 +434,21 @@ test("get_bill_votes says when BetaNYC read the page and it showed no Assembly v
 });
 
 // The recorded A6453 record alone is about 33 KB (three versions' cosponsor lists), over the
-// 25,000-byte answer budget (#76): the answer is cut from its end. The memo and notes come first,
-// so they are what survives; the memo gives at least MEMO_MIN_CHARS and links the rest.
-const betanycOf = (r) => {
-  const t = text(r);
-  const m = /^\{\s*"betanyc":/.exec(t);
-  assert.ok(m, `the answer starts with betanyc: ${t.slice(0, 200)}`);
-  return JSON.parse(t.slice(m[0].length, t.indexOf('"basePrintNo"')).trim().replace(/,$/, ""));
-};
-
+// 25,000-byte answer budget (#76): the sponsor lists shrink (#152), and the memo comes whole.
 test("get_bill A6453-2025 from the copy: the sponsor's memo from nyassembly.gov, labeled, in place of the note", { skip }, async () => {
   await corpusWithPages();
   const r = await callTool("test-key", "get_bill", { print_no: "A6453", session_year: 2025 });
-  const b = betanycOf(r);
+  const bill = payload(r); // valid JSON, not cut
+  const b = bill.betanyc;
   const m = b.assembly_memo;
   assert.ok(m.headings.includes("JUSTIFICATION"));
   assert.equal(m.source, `from nyassembly.gov, read ${today()}; BetaNYC collected this`);
   assert.equal(m.characters_total, 6899);
-  assert.ok(m.text.length >= asmTs.MEMO_MIN_CHARS && m.text.length === m.characters_shown);
-  assert.match(m.note, /whole memo is on the page linked in source_url/);
+  assert.equal(m.text.length, 6899, "the whole memo");
+  assert.equal(m.note, undefined);
+  assert.equal(b.cut, undefined, "the size backstop had nothing to cut");
+  assert.equal(bill.printNo, "A6453B");
+  assert.ok(bill.status && bill.actions.items.length > 0);
   assert.match(m.source_url, /^https:\/\/nyassembly\.gov\/leg\/\?.*bn=A06453&term=2025.*Memo=Y/);
   const p = { betanyc: b };
   assert.doesNotMatch(p.betanyc.note ?? "", /sponsor memos for Senate bills only/);
@@ -434,12 +461,12 @@ test("get_bill caps a long memo and says where the rest is", { skip }, () => {
   const memo = { text: "x".repeat(20_000), headings: [], read_at: "2026-12-13T06:00:00Z", source_url: "https://nyassembly.gov/leg/?bn=A00001&term=2025&Memo=Y" };
   const out = asmTs.withAssemblyMemo({ basePrintNo: "A1", billType: { chamber: "ASSEMBLY" } }, { read: null, votes: [], memo }, "A1", 20_000);
   assert.equal(out.betanyc.assembly_memo.text.length, asmTs.MEMO_CHARS);
-  assert.match(out.betanyc.assembly_memo.note, /whole memo is on the page linked/);
+  assert.match(out.betanyc.assembly_memo.note, /call get_bill with memo_offset 8000\. The whole memo is on the page linked/);
   const mid = asmTs.withAssemblyMemo({ basePrintNo: "A1", billType: { chamber: "ASSEMBLY" } }, { read: null, votes: [], memo }, "A1", 3000);
-  assert.equal(mid.betanyc.assembly_memo.text.length, 3000, "fitText's smaller size shrinks it");
+  assert.equal(mid.betanyc.assembly_memo.text.length, 3000, "a smaller size shrinks it");
   const small = asmTs.withAssemblyMemo({ basePrintNo: "A1", billType: { chamber: "ASSEMBLY" } }, { read: null, votes: [], memo }, "A1", 100);
   assert.equal(small.betanyc.assembly_memo.text.length, asmTs.MEMO_MIN_CHARS, "never less than the minimum");
-  assert.equal(Object.keys(small)[0], "betanyc", "the memo comes before the record, which is cut from its end when too big");
+  assert.equal(Object.keys(small)[0], "betanyc", "the memo comes before the record");
   const senate = asmTs.withAssemblyMemo({ basePrintNo: "S1", billType: { chamber: "SENATE" } }, { read: null, votes: [], memo }, "S1", 20_000);
   assert.equal(senate.betanyc, undefined, "never on a Senate bill");
 });
@@ -461,7 +488,7 @@ test("about_data names nyassembly.gov for get_bill_votes and get_bill", { skip }
   assert.match(text(r), /modified/i);
   const ds = JSON.parse(readFileSync(join(ROOT, "DATA-SOURCES.json"), "utf8"));
   const src = ds.sources.find((s) => s.id === "nyassembly");
-  assert.deepEqual(src.tools.sort(), ["find_bill_video", "find_video_by_date", "get_bill", "get_bill_votes"]); // + the video finder (#123)
+  assert.deepEqual(src.tools.sort(), ["find_bill_video", "find_video_by_date", "get_bill", "get_bill_votes", "get_member_bills"]); // + the video finder (#123), voting records (#127)
   assert.equal(src.changes.changed, true);
 });
 

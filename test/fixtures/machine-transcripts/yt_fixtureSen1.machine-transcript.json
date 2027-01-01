@@ -1,0 +1,115 @@
+{
+ "format": 1,
+ "kind_of_text": "machine transcript",
+ "label": "machine",
+ "source_id": "yt:fixtureSen1",
+ "sitting_id": "senate:2027-01-06:floor:regular:1",
+ "data_key": {
+  "session_year": 2027,
+  "event_date": "2027-01-06",
+  "calendar_year": 2027,
+  "chamber": "senate",
+  "chambers": [
+   "senate"
+  ],
+  "kind": "floor",
+  "session_type": "regular",
+  "source_id": "yt:fixtureSen1",
+  "term_year": 1,
+  "fiscal_year": null
+ },
+ "media": {
+  "url": "https://www.youtube.com/watch?v=fixtureSen1",
+  "duration_s": 600,
+  "title": "Senate Session - January 6, 2027 (rehearsal fixture)",
+  "published_at": "2027-01-06T18:30:00-05:00",
+  "sha256_audio": null
+ },
+ "asr": {
+  "engine": "whisper-large-v3-turbo (mlx)",
+  "engine_version": null,
+  "pipeline_commit": "0123456789abcdef0123456789abcdef01234567",
+  "made_at": "2027-01-07T02:15:00-05:00",
+  "language": "en",
+  "chunked": false
+ },
+ "segments": [
+  {
+   "i": 0,
+   "start_s": 0,
+   "end_s": 6.5,
+   "text": "Good morning. The Senate will come to order.",
+   "speaker": {
+    "label": "SPEAKER_00",
+    "name_guess": null,
+    "name_source": null,
+    "confidence": null
+   }
+  },
+  {
+   "i": 1,
+   "start_s": 6.5,
+   "end_s": 14.25,
+   "text": "The Secretary will read.",
+   "speaker": {
+    "label": "SPEAKER_00",
+    "name_guess": null,
+    "name_source": null,
+    "confidence": null
+   }
+  },
+  {
+   "i": 2,
+   "start_s": 14.25,
+   "end_s": 30,
+   "text": "Calendar Number 5, Senate Bill 11, an act to amend the public health law, referred to the Committee on Health.",
+   "speaker": {
+    "label": "SPEAKER_01",
+    "name_guess": null,
+    "name_source": null,
+    "confidence": null
+   }
+  },
+  {
+   "i": 3,
+   "start_s": 30,
+   "end_s": 48.75,
+   "text": "Thank you, Madam President. Senate Bill 11 makes a synthetic change for this rehearsal.",
+   "speaker": {
+    "label": "SPEAKER_02",
+    "name_guess": "Sen. Example",
+    "name_source": "cue",
+    "confidence": 0.82
+   }
+  },
+  {
+   "i": 4,
+   "start_s": 48.75,
+   "end_s": 60,
+   "text": "The bill is laid aside.",
+   "speaker": {
+    "label": "SPEAKER_00",
+    "name_guess": null,
+    "name_source": null,
+    "confidence": null
+   }
+  },
+  {
+   "i": 5,
+   "start_s": 60,
+   "end_s": 75.5,
+   "text": "The Senate stands adjourned.",
+   "speaker": {
+    "label": "SPEAKER_00",
+    "name_guess": null,
+    "name_source": null,
+    "confidence": null
+   }
+  }
+ ],
+ "checks": {
+  "segments": 6,
+  "chars": 316,
+  "content_sha256": "1763f812884a43ab25616ea9e389778a05af442811c6c0d9b95d7a44463a4fd3"
+ }
+}

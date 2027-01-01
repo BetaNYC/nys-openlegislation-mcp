@@ -29,7 +29,7 @@ export function assemblySourceLines(readAt: string | null): string[] {
   const p = provenance({
     sourceName: "Assembly floor transcripts",
     publisher: "New York State Assembly",
-    sourceUrl: "https://nyassembly.gov/",
+    sourceUrl: "https://nyassembly.gov/leg/",
     kind: "snapshot",
     ...(zoned ? { asOf: zoned } : {}),
     changedByBetanyc: ASSEMBLY_TRANSCRIPT_CHANGES,

@@ -5,10 +5,13 @@
  * all functions return null — the MCP server falls back to the live API.
  */
 
-import { existsSync } from "fs";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { existsSync, realpathSync, statSync } from "fs";
 import { fileURLToPath } from "url";
-import { dirname, join } from "path";
+import { basename, dirname, join } from "path";
 import { toFts5 } from "./searchTerms.js";
+import { addendumRank } from "./committees.js";
+import { currentSessionYear, sessionYearOf } from "./sessionClock.js";
 import { forSession, memberSummary, midSessionNote, FORMER_MEMBERS_NOTE } from "./members.js";
 import {
   DETAIL,
@@ -23,28 +26,186 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // NYS_CORPUS_DB overrides the corpus location; default is data/corpus.db in the package.
 const DB_PATH = process.env.NYS_CORPUS_DB ?? join(__dirname, "..", "data", "corpus.db");
 
-// ─── DB handle (lazy singleton) ───────────────────────────────────────────────
+// ─── DB handle ────────────────────────────────────────────────────────────────
+//
+// The corpus is opened on first use and kept open. scripts/pull-corpus.sh installs a newer one by
+// pointing the corpus.db symlink at another file, so before a tool call starts we look (at most
+// every `corpusTiming.checkEveryMs`) at which file corpus.db is now, and open the new one (#231).
+//  - A tool call reads one file from start to end: `withCorpus` pins it, however many questions
+//    the call asks and however long it waits for the API in between.
+//  - A new file that will not open, or fails a small check, is logged and left alone; the server
+//    goes on with the file it has.
+//  - The old file is closed when the last call using it ends, which frees its disk space.
+// Changes made inside the same file (scripts/sync.js) show up by themselves, as SQLite does.
 
 type BetterSqlite3 = typeof import("better-sqlite3");
-let DatabaseCtor: BetterSqlite3 | null = null;
-let _db: ReturnType<BetterSqlite3> | null = null;
+type Database = ReturnType<BetterSqlite3>;
+interface Handle {
+  db: Database;
+  /** Which file this is: real path, device and inode. */
+  id: string;
+  path: string;
+  /** Tool calls reading it now. */
+  users: number;
+}
+/** One tool call. `handle` is unset until its first question; null means "no corpus". */
+interface Call {
+  handle?: Handle | null;
+  done: boolean;
+}
 
-async function getDb(): Promise<ReturnType<BetterSqlite3> | null> {
-  if (_db) return _db;
-  if (!existsSync(DB_PATH)) return null;
-  if (!DatabaseCtor) {
-    try {
-      const mod = await import("better-sqlite3");
-      DatabaseCtor = mod.default as unknown as BetterSqlite3;
-    } catch {
-      return null; // better-sqlite3 not installed — pure API mode
-    }
-  }
+/** Tunable for tests only. */
+export const corpusTiming = {
+  /** How often to look whether corpus.db is another file. */
+  checkEveryMs: 2_000,
+  /** How long to leave a file that failed its check before trying it again. */
+  retryBadMs: 60_000,
+};
+
+let DatabaseCtor: BetterSqlite3 | null = null;
+let current: Handle | null = null;
+let checkedAt = -Infinity;
+let bad: { id: string; at: number } | null = null;
+const calls = new AsyncLocalStorage<Call>();
+
+async function loadSqlite(): Promise<boolean> {
+  if (DatabaseCtor) return true;
   try {
-    _db = new (DatabaseCtor as any)(DB_PATH, { readonly: true }) as ReturnType<BetterSqlite3>;
-    return _db;
+    const mod = await import("better-sqlite3");
+    DatabaseCtor = mod.default as unknown as BetterSqlite3;
+    return true;
+  } catch {
+    return false; // better-sqlite3 not installed — pure API mode
+  }
+}
+
+/** The file corpus.db is right now, or null when there is none. */
+function fileNow(): { id: string; path: string } | null {
+  try {
+    const path = realpathSync(DB_PATH);
+    const st = statSync(path, { bigint: true });
+    return { id: `${path}:${st.dev}:${st.ino}`, path };
   } catch {
     return null;
+  }
+}
+
+function open(file: { id: string; path: string }, timeout: number): Handle {
+  const db = new (DatabaseCtor as any)(file.path, { readonly: true, fileMustExist: true, timeout }) as Database;
+  return { db, id: file.id, path: file.path, users: 0 };
+}
+
+/** What every corpus must have, with the columns the queries below read. */
+const CORE_TABLES: Record<string, string> = {
+  sync_state: "key, value",
+  bills: "session_year, print_no, raw_json",
+};
+
+/** Whether `table` has a row with the columns we read: null when it cannot be read (no such table
+ * or column, or the file is locked or damaged). */
+function hasRow(db: Database, table: string): boolean | null {
+  try {
+    return db.prepare(`SELECT ${CORE_TABLES[table]} FROM ${table} LIMIT 1`).get() !== undefined;
+  } catch {
+    return null;
+  }
+}
+
+/** How long a question waits for a file someone is writing: better-sqlite3's own default. */
+const BUSY_MS = 5_000;
+
+/** Why `next` should not replace `old`, or null when it looks like a corpus. pull-corpus.sh has
+ * already checked the whole file; this catches a file put there some other way. A table may be
+ * empty only when the old file plainly has it empty too: not being able to read the old one just
+ * now (a sync holds it) is no reason to accept less. Nothing here waits for a lock: better-sqlite3
+ * would stop the whole server while it waits, and the old file is fine to go on with. */
+function problemWith(next: Database, old: Database): string | null {
+  next.prepare("SELECT COUNT(*) FROM sqlite_master").get(); // throws when it is not a readable database
+  for (const table of Object.keys(CORE_TABLES)) {
+    const has = hasRow(next, table);
+    if (has === null) return `its ${table} table is missing, locked or in another shape`;
+    if (has) continue;
+    old.pragma("busy_timeout = 0");
+    const had = hasRow(old, table);
+    old.pragma(`busy_timeout = ${BUSY_MS}`);
+    if (had !== false) return `its ${table} table is empty`;
+  }
+  return null;
+}
+
+/** Close `h` once it is no longer the current file and no tool call is reading it. */
+function closeIfUnused(h: Handle): void {
+  if (h === current || h.users > 0 || !h.db.open) return;
+  try {
+    h.db.close();
+  } catch {
+    // Nothing to do: the process lets go of it at exit.
+  }
+}
+
+/** The handle for a question starting now, after a look at which file corpus.db is. No awaits:
+ * nothing can swap or close a file between this and the caller's use of it. */
+function latest(): Handle | null {
+  const now = performance.now();
+  if (current && now - checkedAt < corpusTiming.checkEveryMs) return current;
+  checkedAt = now;
+  const file = fileNow();
+  // Gone (someone is moving files about): the open file still reads fine.
+  if (!file || file.id === current?.id) return current;
+  if (bad?.id === file.id && now - bad.at < corpusTiming.retryBadMs) return current;
+
+  let next: Handle | null = null;
+  let problem: string | null;
+  try {
+    next = open(file, current ? 0 : BUSY_MS);
+    problem = current ? problemWith(next.db, current.db) : null;
+    next.db.pragma(`busy_timeout = ${BUSY_MS}`);
+  } catch (err) {
+    problem = err instanceof Error ? err.message : String(err);
+  }
+  if (problem !== null || !next) {
+    next?.db.close();
+    // Said once for each bad file, on stderr: stdout is the MCP channel.
+    if (current && bad?.id !== file.id) {
+      console.error(`nys-openlegislation-mcp: did not switch to the new corpus ${basename(file.path)} (${problem}); still using ${basename(current.path)}.`);
+    }
+    if (current) bad = { id: file.id, at: now };
+    return current;
+  }
+  const old = current;
+  current = next;
+  bad = null;
+  if (old) {
+    console.error(`nys-openlegislation-mcp: now using the corpus ${basename(next.path)} (was ${basename(old.path)}).`);
+    closeIfUnused(old);
+  }
+  return current;
+}
+
+/** The database for a question: the one this tool call started with, else the latest. */
+function pick(): Database | null {
+  const call = calls.getStore();
+  if (!call || call.done) return latest()?.db ?? null;
+  if (call.handle === undefined) {
+    call.handle = latest();
+    if (call.handle) call.handle.users++;
+  }
+  return call.handle?.db ?? null;
+}
+
+/** Run one tool call against one corpus file: every question `fn` asks reads the same file, even
+ * when a newer one is installed meanwhile. */
+export async function withCorpus<T>(fn: () => Promise<T>): Promise<T> {
+  if (calls.getStore()?.done === false) return fn(); // already inside a call
+  const call: Call = { done: false };
+  try {
+    return await calls.run(call, fn);
+  } finally {
+    call.done = true;
+    if (call.handle) {
+      call.handle.users--;
+      closeIfUnused(call.handle);
+    }
   }
 }
 
@@ -69,7 +230,8 @@ type Rows = { items: Record<string, unknown>[]; size: number };
 
 /** Run `fn` against the corpus; null when there is no corpus or it throws. */
 async function query<T>(fn: (db: any) => T): Promise<T | null> {
-  const db = await getDb();
+  if (!(await loadSqlite())) return null;
+  const db = pick();
   if (!db) return null;
   try {
     return fn(db);
@@ -147,7 +309,7 @@ export function getSyncState(): Promise<Record<string, string> | null> {
  * give it, so a lookup with an even year missed (#62).
  */
 export function sessionOf(year: number): number {
-  return year % 2 === 0 ? year - 1 : year;
+  return Number.isInteger(year) ? sessionYearOf(year) : year;
 }
 
 /**
@@ -231,6 +393,13 @@ export function localAssemblyBill(sessionYear: number, printNo: string): Promise
 export function assemblyLastReadAt(): Promise<string | null> {
   return query((db) => (db.prepare("SELECT MAX(read_at) AS at FROM assembly_bill_reads").get() as { at: string | null }).at ?? null)
     .then((v) => v ?? null);
+}
+
+/** How many bill pages on nyassembly.gov the corpus has read, per session, newest first (#151); empty when
+ * it has read none, or has no Assembly tables. */
+export function assemblyReadCounts(): Promise<Array<{ session: number; bills: number }>> {
+  return query((db) => db.prepare("SELECT session_year AS session, COUNT(*) AS bills FROM assembly_bill_reads GROUP BY session_year ORDER BY session_year DESC").all() as
+    Array<{ session: number; bills: number }>).then((v) => v ?? []);
 }
 
 /** Why a local search_bills answer reads a term the way it does (#77), for a term with syntax in it. */
@@ -323,38 +492,86 @@ export function localGetLawSection(lawId: string, locationId: string) {
 // (memberSummary). member_sessions (#81, written by scripts/lib/members.js) adds when BetaNYC saw a
 // member stop serving; an older corpus without it still answers.
 
-type MemberRow = { raw_json: string; session_year: number; left_observed_at?: string | null };
+type MemberRow = { raw_json: string; session_year: number; left_observed_at?: string | null; chamber?: string | null; full_name?: string | null };
+
+/** The members table's full_name column, or NULL in an older corpus without it (#17). */
+function fullNameCol(db: any, alias = ""): string {
+  const cols = (db.prepare("PRAGMA table_info(members)").all() as Array<{ name: string }>).map((c) => c.name);
+  return cols.includes("full_name") ? `${alias}full_name` : "NULL AS full_name";
+}
+
+/**
+ * A member summary with `chamber` and `fullName` filled from the row's own columns when the member
+ * record lacks them (an older summary row holds neither; bench 2026-12-23, #125 QA), naming the
+ * fields it filled in `betanyc.filled`. The Senate's own fields win.
+ */
+function filledFromRow(out: Record<string, any>, r: { chamber?: string | null; full_name?: string | null }): Record<string, any> {
+  const filled: string[] = [];
+  if (out.chamber == null && r.chamber != null) { out.chamber = r.chamber; filled.push("chamber"); }
+  if (out.fullName == null && r.full_name != null) { out.fullName = r.full_name; filled.push("fullName"); }
+  return filled.length ? { ...out, betanyc: { ...(out.betanyc ?? {}), filled } } : out;
+}
 
 function hasTable(db: any, name: string): boolean {
   return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
 }
 
-function summaryRows(rows: MemberRow[]): Rows & { betanyc?: { note: string } } {
+/** What a member list says when it filled sessions served or lacks an incumbent flag (bench loop 2). */
+const SUMMARY_SERVICE_NOTE =
+  "A row whose betanyc.filled names sessionYearsServed lists the sessions this server's local copy holds " +
+  "for the member (as get_member_profile does); the member may have served earlier ones. A row whose " +
+  "betanyc.left_out names incumbent has no such flag in the local record: whether the member still serves " +
+  "is not known from it (get_member_profile, or the member's page on nysenate.gov or nyassembly.gov).";
+
+/**
+ * A summary row with what an older summary record lacks (bench loop 2): sessionYearsServed filled
+ * from the sessions the local copy holds for the member, named in betanyc.filled; a missing
+ * incumbent flag said in betanyc.left_out, never guessed. The Senate's own fields win.
+ */
+function withService(db: any, row: Record<string, any>): Record<string, any> {
+  const b: Record<string, any> = { ...(row.betanyc ?? {}) };
+  if (!Array.isArray(row.sessionYearsServed) && row.memberId != null && row.chamber != null) {
+    const years = (db.prepare("SELECT DISTINCT session_year FROM members WHERE member_id=? AND chamber=? ORDER BY session_year")
+      .all(row.memberId, String(row.chamber).toUpperCase()) as Array<{ session_year: number }>).map((r) => r.session_year);
+    if (years.length) { row.sessionYearsServed = years; b.filled = [...(b.filled ?? []), "sessionYearsServed"]; }
+  }
+  if (typeof row.incumbent !== "boolean") b.left_out = "incumbent: this member's record in the local copy has no such flag";
+  return Object.keys(b).length ? { ...row, betanyc: b } : row;
+}
+
+/** The list note for rows withService changed, joined to `note`. */
+function serviceNote(items: Array<Record<string, any>>, note?: string): string | undefined {
+  const touched = items.some((i) => i.betanyc?.left_out || i.betanyc?.filled?.includes("sessionYearsServed"));
+  return [note, touched ? SUMMARY_SERVICE_NOTE : undefined].filter(Boolean).join(" ") || undefined;
+}
+
+function summaryRows(db: any, rows: MemberRow[]): Rows & { betanyc?: { note: string } } {
   const current = currentSession();
   const items = rows.map((r) => {
-    const row = memberSummary(JSON.parse(r.raw_json), r.session_year, current);
+    const row = withService(db, filledFromRow(memberSummary(JSON.parse(r.raw_json), r.session_year, current), r));
     if (row.incumbent === false && r.left_observed_at) row.betanyc = { ...(row.betanyc ?? {}), left_observed_at: r.left_observed_at };
     return row;
   });
   const former = items.some((i) => i.incumbent === false);
-  return former ? { items, size: items.length, betanyc: { note: FORMER_MEMBERS_NOTE } } : { items, size: items.length };
+  const note = serviceNote(items, former ? FORMER_MEMBERS_NOTE : undefined);
+  return note ? { items, size: items.length, betanyc: { note } } : { items, size: items.length };
 }
 
-/** The current session, read at call time (a test can fix the clock). */
+/** The current session, read at call time by the New York date (a test can fix the clock). */
 function currentSession(): number {
-  return sessionOf(new Date().getFullYear());
+  return currentSessionYear(new Date());
 }
 
 export function localListMembers(sessionYear: number, chamber: string, limit = 100, offset = 0) {
   return query((db) => {
     const seen = hasTable(db, "member_sessions");
     const rows = db.prepare(
-      `SELECT m.raw_json, m.session_year, ${seen ? "ms.left_observed_at" : "NULL AS left_observed_at"}
+      `SELECT m.raw_json, m.session_year, m.chamber, ${fullNameCol(db, "m.")}, ${seen ? "ms.left_observed_at" : "NULL AS left_observed_at"}
        FROM members m
        ${seen ? "LEFT JOIN member_sessions ms ON ms.member_id=m.member_id AND ms.chamber=m.chamber AND ms.session_year=m.session_year AND ms.district=m.district" : ""}
        WHERE m.session_year=? AND m.chamber=? ORDER BY m.short_name LIMIT ? OFFSET ?`
     ).all(sessionOf(sessionYear), chamber.toUpperCase(), limit, offset) as MemberRow[];
-    return summaryRows(rows);
+    return summaryRows(db, rows);
   });
 }
 
@@ -372,17 +589,17 @@ export function localDistrictMembers(sessionYear: number, chamber: string, distr
     const seen = hasTable(db, "member_sessions");
     const rows = (seen
       ? db.prepare(
-          `SELECT m.raw_json, m.session_year, ms.left_observed_at FROM member_sessions ms
+          `SELECT m.raw_json, m.session_year, m.chamber, ${fullNameCol(db, "m.")}, ms.left_observed_at FROM member_sessions ms
            JOIN members m ON m.member_id=ms.member_id AND m.chamber=ms.chamber AND m.session_year=ms.session_year
            WHERE ms.chamber=? AND ms.session_year=? AND ms.district=?
            ORDER BY ms.first_seen_at, ms.session_member_id, m.member_id`
         ).all(ch, year, district)
       : db.prepare(
-          `SELECT raw_json, session_year, NULL AS left_observed_at FROM members
+          `SELECT raw_json, session_year, chamber, ${fullNameCol(db)}, NULL AS left_observed_at FROM members
            WHERE chamber=? AND session_year=? AND district=?
            ORDER BY json_extract(raw_json, '$.sessionMemberId'), member_id`
         ).all(ch, year, district)) as MemberRow[];
-    const out: Rows & { betanyc?: Record<string, unknown> } = summaryRows(rows);
+    const out: Rows & { betanyc?: Record<string, unknown> } = summaryRows(db, rows);
     const notes: string[] = out.betanyc?.note ? [String(out.betanyc.note)] : [];
     if (rows.length > 1) notes.push(midSessionNote(rows.length, ch, district, year));
     if (year >= currentSession() && !out.items.some((i) => i.incumbent === true)) {
@@ -402,9 +619,19 @@ export function localDistrictMembers(sessionYear: number, chamber: string, distr
 export function localGetMember(sessionYear: number, chamber: string, memberId: number) {
   return query((db) => {
     const year = sessionOf(sessionYear);
-    const row = db.prepare("SELECT raw_json FROM members WHERE session_year=? AND chamber=? AND member_id=? LIMIT 1")
-      .get(year, chamber.toUpperCase(), memberId) as { raw_json: string } | undefined;
-    return row ? forSession(JSON.parse(row.raw_json), year, currentSession()) : null;
+    const row = db.prepare(`SELECT raw_json, chamber, ${fullNameCol(db)} FROM members WHERE session_year=? AND chamber=? AND member_id=? LIMIT 1`)
+      .get(year, chamber.toUpperCase(), memberId) as { raw_json: string; chamber: string; full_name: string | null } | undefined;
+    if (!row) return null;
+    const raw = JSON.parse(row.raw_json);
+    const out = filledFromRow(forSession(raw, year, currentSession()), row);
+    // A summary row has no contact details or sessions served (#125 QA): say so, never leave it to look complete.
+    if (!raw.person && !raw.service) {
+      const note = "This member's record in the local copy is a summary: it has no contact details, " +
+        "sessions served or session map. get_member_profile gives what BetaNYC has about the member; " +
+        "the member's page on nysenate.gov or nyassembly.gov has contact details.";
+      out.betanyc = { ...(out.betanyc ?? {}), left_out: note };
+    }
+    return out;
   });
 }
 
@@ -495,15 +722,10 @@ export function localSearchMembers(
     // from the member's most recent sponsored bill), and names the fields it filled in
     // `betanyc.filled`.
     const current = currentSession();
-    const items = rows.map((r) => {
-      const out = memberSummary(JSON.parse(r.raw_json), r.session_year, current);
-      const filled: string[] = [];
-      if (out.chamber == null && r.chamber != null) { out.chamber = r.chamber; filled.push("chamber"); }
-      if (out.fullName == null && r.full_name != null) { out.fullName = r.full_name; filled.push("fullName"); }
-      return filled.length ? { ...out, betanyc: { ...(out.betanyc ?? {}), filled } } : out;
-    });
+    const items = rows.map((r) => withService(db, filledFromRow(memberSummary(JSON.parse(r.raw_json), r.session_year, current), r)));
     const former = items.some((i) => i.incumbent === false);
-    return former ? { items, size: items.length, betanyc: { note: FORMER_MEMBERS_NOTE } } : { items, size: items.length };
+    const note = serviceNote(items, former ? FORMER_MEMBERS_NOTE : undefined);
+    return note ? { items, size: items.length, betanyc: { note } } : { items, size: items.length };
   });
 }
 
@@ -529,6 +751,60 @@ export function localListAgendas(year: number, limit = 50, offset = 0) {
 
 export function localGetAgenda(year: number, agendaNo: number) {
   return oneDetailed("agenda", "agendas", "year=? AND agenda_no=?", year, agendaNo);
+}
+
+/**
+ * Senate committee meetings in [from, to], from the full agendas in the copy: one per notice (the
+ * agenda, or an addendum to it), with the newer notices for that committee. `summaries`: agendas for those weeks the copy has
+ * only a summary of, so their meetings cannot be listed. Null with no copy, or none of the agendas in it.
+ */
+export function localSenateMeetings(from: string, to: string) {
+  return queryCorpus((db) => {
+    if (!db.prepare("SELECT 1 FROM agendas LIMIT 1").get()) return null;
+    // Six months back: an addendum can move a meeting weeks past its agenda's own week.
+    const rows = db.prepare(
+      "SELECT year, agenda_no, raw_json, week_of BETWEEN date(?, '-6 days') AND ? AS this_week FROM agendas WHERE week_of BETWEEN date(?, '-6 months') AND date(?, '+7 days') ORDER BY year, agenda_no"
+    ).all(from, to, from, to) as Array<{ year: number; agenda_no: number; raw_json: string; this_week: number }>;
+    const items: Array<Record<string, unknown> & { date: string; kind: string }> = [];
+    const summaries: string[] = [];
+    for (const r of rows) {
+      const committees = JSON.parse(r.raw_json).committeeAgendas?.items;
+      if (!Array.isArray(committees)) {
+        // A week's meetings are in the seven days from week_of.
+        if (r.this_week) summaries.push(`${r.year} no. ${r.agenda_no}`);
+        continue;
+      }
+      for (const c of committees) {
+        // Rules can meet every day of a week, each day its own addendum; another committee's addendum can
+        // move or postpone the meeting, which only its notes say. So each notice is listed, never merged.
+        const notices = ((c.addenda?.items ?? []) as any[])
+          .map((a) => ({ a, at: String(a.meeting?.meetingDateTime ?? ""), published: String(a.modifiedDateTime ?? ""), rank: addendumRank(a.addendumId) }))
+          // By letter, not by date: the Senate can edit the first agenda after it posts an addendum.
+          .sort((x, y) => x.rank[0] - y.rank[0] || (x.rank[1] < y.rank[1] ? -1 : 1));
+        notices.forEach(({ a, at, published }, i) => {
+          const [date, time] = at.split("T");
+          if (!date || date < from || date > to) return;
+          const notes = String(a.meeting.notes ?? "").trim();
+          const newer = notices.slice(i + 1).map((n) => ({ addendum: n.a.addendumId || null, date: n.at.slice(0, 10) || null }));
+          items.push({
+            kind: "senate_committee_meeting",
+            date,
+            time: !time || time.startsWith("00:00") ? null : time.slice(0, 5), // midnight: the agenda gives no time
+            committee: c.committeeId?.name ?? null,
+            chair: a.meeting.chair || null,
+            place: a.meeting.location || null,
+            notes: notes.length > 600 ? `${notes.slice(0, 600)}… (get_agenda has the rest)` : notes || null,
+            billCount: a.bills?.items?.length ?? 0,
+            agendaId: { year: r.year, number: r.agenda_no },
+            addendum: a.addendumId || null,
+            published: published || null,
+            ...(newer.length ? { newerNotices: newer } : {}),
+          });
+        });
+      }
+    }
+    return { items, summaries };
+  });
 }
 
 // ─── Calendars ────────────────────────────────────────────────────────────────
@@ -811,25 +1087,65 @@ export function localAssemblyBillMentions(printNo: string, session: number, pass
 
 // ─── Senate transcripts that mention a bill (#103) ────────────────────────────
 
-/** Transcripts with text in the local copy for these calendar years, and those whose text holds
- * `needle` (a plain substring, such as a print number's digits). Null when the copy cannot say. */
+/** How much of each calendar year the local copy covers for one kind of Senate transcript:
+ * `listed`, the transcripts it lists (with or without text), and `withText`, those whose text it
+ * holds. A year is covered only when every listed transcript has text (#202): a listing without
+ * text, or no listing at all, is a gap the caller fills from the API or names. */
+export type YearCoverage = { listed: number; withText: number };
+
+function yearCoverage(db: any, table: string, years: number[]): Record<number, YearCoverage> {
+  const st = db.prepare(`SELECT COUNT(*) AS listed, COALESCE(SUM(has_text = 1), 0) AS with_text FROM ${table} WHERE year = ?`);
+  const out: Record<number, YearCoverage> = {};
+  for (const y of years) {
+    const r = st.get(y) as Row;
+    out[y] = { listed: Number(r.listed), withText: Number(r.with_text) };
+  }
+  return out;
+}
+
+/** Transcripts with text in the local copy for these calendar years whose text holds `needle`
+ * (a plain substring, such as a print number's digits) and that `confirm` accepts, with the
+ * coverage of each year. Candidates are read one at a time in a stable order (date, then primary
+ * key) and confirmed as they come, until `limit` are confirmed or none are left (#202, H7): a cap
+ * on raw candidates could hide a real mention behind unrelated rows holding the same digits.
+ * `confirm` returns true (a hit: kept whole, counts toward `limit`), "unconfirmed" (kept in
+ * `unconfirmed` without its text; never counts) or false. `scanned`: candidates read;
+ * `truncated`: true when it stopped at `limit` with candidates left unread. Null when the copy
+ * cannot say. */
 export function localTranscriptsContaining(
   kind: "floor" | "hearing",
   years: number[],
   needle: string,
-  limit = 200
-): Promise<{ withText: number; rows: Record<string, unknown>[] } | null> {
+  opts: { confirm?: (rec: Record<string, any>) => boolean | "unconfirmed"; limit?: number } = {}
+): Promise<{ withText: number; perYear: Record<number, number>; coverage: Record<number, YearCoverage>; rows: Record<string, unknown>[]; unconfirmed: Record<string, unknown>[]; scanned: number; truncated: boolean } | null> {
   const table = kind === "floor" ? "floor_transcripts" : "hearing_transcripts";
-  const order = kind === "floor" ? "date_time" : "year, filename";
+  // The primary key alone (unique, indexed): no sort of whole transcripts before the first row.
+  const order = kind === "floor" ? "date_time" : "filename";
+  const limit = opts.limit ?? 200;
+  const confirm = opts.confirm ?? (() => true);
   return query((db) => {
+    const coverage = yearCoverage(db, table, years);
+    const perYear = Object.fromEntries(years.map((y) => [y, coverage[y].withText]));
+    const withText = years.reduce((n, y) => n + coverage[y].withText, 0);
+    if (!withText) return { withText: 0, perYear, coverage, rows: [], unconfirmed: [], scanned: 0, truncated: false };
     const marks = years.map(() => "?").join(", ");
-    const withText = (db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE has_text = 1 AND year IN (${marks})`).get(...years) as Row).n as number;
-    if (!withText) return { withText: 0, rows: [] };
-    const rows = (db.prepare(
-      `SELECT raw_json FROM ${table} WHERE has_text = 1 AND year IN (${marks}) AND instr(raw_json, ?) > 0
-       ORDER BY ${order} LIMIT ?`
-    ).all(...years, needle, limit) as Row[]).map((r) => JSON.parse(r.raw_json));
-    return { withText, rows };
+    // One ordered pass (an iterator), not repeated OFFSET pages that rescan the JSON.
+    const it = db.prepare(
+      `SELECT raw_json FROM ${table} WHERE has_text = 1 AND year IN (${marks}) AND instr(raw_json, ?) > 0 ORDER BY ${order}`
+    ).iterate(...years, needle) as IterableIterator<Row>;
+    const rows: Record<string, unknown>[] = [];
+    const unconfirmed: Record<string, unknown>[] = [];
+    let scanned = 0;
+    let truncated = false;
+    for (const r of it) {
+      if (rows.length >= limit) { truncated = true; break; }
+      scanned++;
+      const rec = JSON.parse(r.raw_json);
+      const v = confirm(rec);
+      if (v === true) rows.push(rec);
+      else if (v === "unconfirmed") { const { text: _t, ...rest } = rec; unconfirmed.push(rest); }
+    }
+    return { withText, perYear, coverage, rows, unconfirmed, scanned, truncated };
   });
 }
 
@@ -837,10 +1153,15 @@ export function localTranscriptsContaining(
 
 /** Senate floor transcripts the local copy lists for these days (YYYY-MM-DD), and how many it
  * lists for each of `years` (0: the copy cannot say whether a day had one). Null with no copy. */
-export function localFloorTranscriptsOn(dates: string[], years: number[]): Promise<{ rows: Array<{ dateTime: string; sessionType: string | null }>; perYear: Record<number, number> } | null> {
+export function localFloorTranscriptsOn(dates: string[], years: number[]): Promise<{ rows: Array<{ dateTime: string; sessionType: string | null }>; perYear: Record<number, number>; latest: Record<number, string | null> } | null> {
   return query((db) => {
     const perYear: Record<number, number> = {};
-    for (const y of years) perYear[y] = (db.prepare("SELECT COUNT(*) AS n FROM floor_transcripts WHERE year = ?").get(y) as Row).n as number;
+    const latest: Record<number, string | null> = {};
+    for (const y of years) {
+      const r = db.prepare("SELECT COUNT(*) AS n, MAX(date_time) AS latest FROM floor_transcripts WHERE year = ?").get(y) as Row;
+      perYear[y] = r.n as number;
+      latest[y] = (r.latest as string | null) ?? null;
+    }
     const rows: Array<{ dateTime: string; sessionType: string | null }> = [];
     const st = db.prepare("SELECT raw_json FROM floor_transcripts WHERE substr(date_time, 1, 10) = ? ORDER BY date_time");
     for (const d of [...new Set(dates)]) {
@@ -849,7 +1170,7 @@ export function localFloorTranscriptsOn(dates: string[], years: number[]): Promi
         rows.push({ dateTime: String(rec.dateTime), sessionType: rec.sessionType ?? null });
       }
     }
-    return { rows, perYear };
+    return { rows, perYear, latest };
   });
 }
 
@@ -923,17 +1244,19 @@ export function localCommitteesWithMembers(sessionYear: number, chamber: string)
 
 /** Senate transcripts with text for these calendar years whose raw record holds `needle` (a
  * speaker label in capitals, as transcripts print it), newest first, with how many have text at
- * all. Null when the copy cannot say. */
-export function localTranscriptTexts(kind: "floor" | "hearing", years: number[], needle: string): Promise<{ withText: number; rows: Record<string, unknown>[] } | null> {
+ * all and each year's coverage (#202). Null when the copy cannot say. */
+export function localTranscriptTexts(kind: "floor" | "hearing", years: number[], needle: string): Promise<{ withText: number; perYear: Record<number, number>; coverage: Record<number, YearCoverage>; rows: Record<string, unknown>[] } | null> {
   const table = kind === "floor" ? "floor_transcripts" : "hearing_transcripts";
   const order = kind === "floor" ? "date_time DESC" : "year DESC, filename DESC";
   return query((db) => {
+    const coverage = yearCoverage(db, table, years);
+    const perYear = Object.fromEntries(years.map((y) => [y, coverage[y].withText]));
+    const withText = years.reduce((n, y) => n + coverage[y].withText, 0);
+    if (!withText) return { withText: 0, perYear, coverage, rows: [] };
     const marks = years.map(() => "?").join(", ");
-    const withText = (db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE has_text = 1 AND year IN (${marks})`).get(...years) as Row).n as number;
-    if (!withText) return { withText: 0, rows: [] };
     const rows = (db.prepare(`SELECT raw_json FROM ${table} WHERE has_text = 1 AND year IN (${marks}) AND instr(raw_json, ?) > 0 ORDER BY ${order}`)
       .all(...years, needle) as Row[]).map((r) => JSON.parse(r.raw_json));
-    return { withText, rows };
+    return { withText, perYear, coverage, rows };
   });
 }
 

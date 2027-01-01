@@ -1,0 +1,204 @@
+{
+ "about": "Differences between the server's floor blocks and the prototype's, each checked against the transcript text at that page (Open Legislation API floor transcripts, read from a local copy of the corpus), with the words quoted in evidence. verdict names who is right. Checked by the AI coding assistant that built #155, 2026-12-18; not yet spot-checked by a person. compare-prototype.mjs counts these as explained.",
+ "checked": "2026-12-18",
+ "differences": [
+  {
+   "set": "dev",
+   "bill": "S1169",
+   "transcript": "2025-06-12T13:38",
+   "at": "6311:21",
+   "field": "block",
+   "verdict": "server",
+   "evidence": "6311:21-22 reads \"THE SECRETARY: Calendar Number 1169, Assembly Bill Number 4502B, by Assemblymember Cunningham\". 1169 is the calendar number; A4502B is not one of S1169's prints (A8884, A8884A, S1169, S1169A, S1169B). The prototype matched the bare number."
+  },
+  {
+   "set": "dev",
+   "bill": "S8451",
+   "transcript": "2026-06-04T13:51",
+   "at": "7644:4",
+   "field": "status",
+   "verdict": "server",
+   "evidence": "7644:4-9: \"Calendar Number 1635, Senate Print 8451B ... SENATOR LANZA: Lay it aside. ACTING PRESIDENT MAYER: The bill is laid aside.\" The block then runs on into other business (a vote explanation on calendar 854), so it is over 900 characters and the prototype called it \"read\"."
+  },
+  {
+   "set": "holdout",
+   "bill": "S114",
+   "transcript": "2025-05-12T15:14",
+   "at": "3403:11",
+   "field": "block",
+   "verdict": "server",
+   "evidence": "3403:11 reads \"Calendar Number 114, Senate Print 1811\". 114 is the calendar number; S1811 is not one of S114's prints (A4144, S114). The prototype matched the bare number."
+  },
+  {
+   "set": "holdout",
+   "bill": "S114",
+   "transcript": "2026-03-30T15:26",
+   "at": "1906:21",
+   "field": "block",
+   "verdict": "server",
+   "evidence": "1906:21 reads \"Calendar Number 114, Senate Print 1688\". 114 is the calendar number; S1688 is not one of S114's prints (A4144, S114). The prototype matched the bare number."
+  },
+  {
+   "set": "holdout",
+   "bill": "S119",
+   "transcript": "2025-02-24T16:33",
+   "at": "685:10",
+   "field": "block",
+   "verdict": "server",
+   "evidence": "685:10 reads \"Calendar Number 119, Senate Print 1610\". 119 is the calendar number; S1610 is not one of S119's prints (A1506, S119). The prototype matched the bare number."
+  },
+  {
+   "set": "holdout",
+   "bill": "S119",
+   "transcript": "2026-02-09T15:39",
+   "at": "588:19",
+   "field": "block",
+   "verdict": "server",
+   "evidence": "588:19 reads \"Calendar Number 119, Senate Print 1336\". 119 is the calendar number; S1336 is not one of S119's prints (A1506, S119). The prototype matched the bare number."
+  },
+  {
+   "set": "holdout",
+   "bill": "S405",
+   "transcript": "2025-05-14T15:41",
+   "at": "3587:7",
+   "field": "block",
+   "verdict": "server",
+   "evidence": "3587:7 reads \"Calendar Number 405, Senate Print 2253\". 405 is the calendar number; S2253 is not one of S405's prints (A5588, S405). The prototype matched the bare number."
+  },
+  {
+   "set": "holdout",
+   "bill": "S405",
+   "transcript": "2025-05-14T15:41",
+   "at": "3606:13",
+   "field": "block",
+   "verdict": "server",
+   "evidence": "3606:13 reads \"Calendar Number 405, Senate Print 2253\". 405 is the calendar number; S2253 is not one of S405's prints (A5588, S405). The prototype matched the bare number."
+  },
+  {
+   "set": "holdout",
+   "bill": "S700",
+   "transcript": "2025-05-12T15:14",
+   "at": "3416:25",
+   "field": "block",
+   "verdict": "server",
+   "evidence": "3416:25 reads \"Calendar Number 700, Senate Print 374\". 700 is the calendar number; S374 is not one of S700's prints (A4664, S700). The prototype matched the bare number."
+  },
+  {
+   "set": "holdout",
+   "bill": "S1055",
+   "transcript": "2025-02-26T14:35",
+   "at": "789:3",
+   "field": "block",
+   "verdict": "server",
+   "evidence": "789:3 reads \"Calendar Number 356, Senate Print 3393\". 356 is the calendar number, and also the number of S1055's same-as; S3393 is not one of S1055's prints (A356, S1055). The prototype matched the bare number."
+  },
+  {
+   "set": "holdout",
+   "bill": "S1463",
+   "transcript": "2026-06-01T14:02",
+   "at": "6568:2",
+   "field": "block",
+   "verdict": "server",
+   "evidence": "6568:2 reads \"Calendar Number 1463, Assembly Bill Number 98\". 1463 is the calendar number; A98 is not one of S1463's prints (A1209, A1209B, S1463, S1463A, S1463B). The prototype matched the bare number."
+  },
+  {
+   "set": "holdout",
+   "bill": "S1463",
+   "transcript": "2026-06-01T14:02",
+   "at": "6372:8",
+   "field": "block",
+   "verdict": "server",
+   "evidence": "6372:8-16: the Secretary reads two bills in one turn, \"Calendar Number 102, Senate Print 3852B ... Calendar Number 644, Senate Print 1463A, by Senator Kavanagh\", then \"I move to reconsider the votes by which these bills were passed.\" S1463A is the second bill read, past the 160 characters the prototype looked at."
+  },
+  {
+   "set": "holdout",
+   "bill": "S1463",
+   "transcript": "2026-06-03T09:09",
+   "at": "7132:2",
+   "field": "block",
+   "verdict": "server",
+   "evidence": "7132:2 reads \"Calendar Number 1209, Senate Print 7367A\". 1209 is the calendar number, and also the number of S1463's same-as; S7367A is not one of S1463's prints (A1209, A1209B, S1463, S1463A, S1463B). The prototype matched the bare number."
+  },
+  {
+   "set": "holdout",
+   "bill": "S1694",
+   "transcript": "2025-06-09T14:34",
+   "at": "4867:14",
+   "field": "block",
+   "verdict": "server",
+   "evidence": "4867:14 reads \"Calendar Number 1694, Senate Print 6166\". 1694 is the calendar number; S6166 is not one of S1694's prints (A4678, A4678A, S1694, S1694A). The prototype matched the bare number."
+  },
+  {
+   "set": "holdout",
+   "bill": "S2280",
+   "transcript": "2026-05-04T11:22",
+   "at": "3965:16",
+   "field": "calendar_no",
+   "verdict": "server",
+   "evidence": "3965:13-24: \"Senate Bill Numbers 7328A, 2280B, and 120A\" are called up; the Secretary reads \"Calendar Number 147, Senate Print 7328A ... Calendar Number 289, Senate Print 2280B ... Calendar Number 627, Senate Print 120A\" to reconsider their votes. S2280B is calendar 289; the prototype gave the first bill read."
+  },
+  {
+   "set": "holdout",
+   "bill": "S2280",
+   "transcript": "2026-05-04T11:22",
+   "at": "3965:16",
+   "field": "print_no",
+   "verdict": "server",
+   "evidence": "3965:13-24: \"Senate Bill Numbers 7328A, 2280B, and 120A\" are called up; the Secretary reads \"Calendar Number 147, Senate Print 7328A ... Calendar Number 289, Senate Print 2280B ... Calendar Number 627, Senate Print 120A\" to reconsider their votes. S2280B is calendar 289; the prototype gave the first bill read."
+  },
+  {
+   "set": "holdout",
+   "bill": "S3158",
+   "transcript": "2026-03-23T15:33",
+   "at": "1727:19",
+   "field": "block",
+   "verdict": "server",
+   "evidence": "1727:19 reads \"Calendar Number 555, Senate Print 1816\". S1816 is the other chamber's bill with the same number as S3158's same-as; S1816 is not one of S3158's prints (A1816, S3158). The prototype matched the bare number."
+  },
+  {
+   "set": "holdout",
+   "bill": "S3168",
+   "transcript": "2025-05-27T15:35",
+   "at": "4000:13",
+   "field": "block",
+   "verdict": "server",
+   "evidence": "4000:13 reads \"Calendar Number 805, Senate Print 3495\". S3495 is the other chamber's bill with the same number as S3168's same-as; S3495 is not one of S3168's prints (A3495, S3168). The prototype matched the bare number."
+  },
+  {
+   "set": "holdout",
+   "bill": "S4906",
+   "transcript": "2025-05-27T15:35",
+   "at": "4065:22",
+   "field": "calendar_no",
+   "verdict": "server",
+   "evidence": "4065:17-4066:5: \"recalled from the Assembly: Senate Print 4685A, 4906, and 550\"; the Secretary reads \"Calendar Number 457, Senate Print 4685A ... Calendar Number 645, Senate Print 4906 ... Calendar Number 1037, Senate Print 550\". S4906 is calendar 645; the prototype gave the first bill read."
+  },
+  {
+   "set": "holdout",
+   "bill": "S4906",
+   "transcript": "2025-05-27T15:35",
+   "at": "4065:22",
+   "field": "print_no",
+   "verdict": "server",
+   "evidence": "4065:17-4066:5: \"recalled from the Assembly: Senate Print 4685A, 4906, and 550\"; the Secretary reads \"Calendar Number 457, Senate Print 4685A ... Calendar Number 645, Senate Print 4906 ... Calendar Number 1037, Senate Print 550\". S4906 is calendar 645; the prototype gave the first bill read."
+  },
+  {
+   "set": "holdout",
+   "bill": "S6811",
+   "transcript": "2025-05-27T15:35",
+   "at": "4059:23",
+   "field": "block",
+   "verdict": "server",
+   "evidence": "4059:23 reads \"Calendar Number 878, Senate Print 7492\". S7492 is the other chamber's bill with the same number as S6811's same-as; S7492 is not one of S6811's prints (A7492, S6811). The prototype matched the bare number."
+  },
+  {
+   "set": "holdout",
+   "bill": "S8275",
+   "transcript": "2025-06-09T14:34",
+   "at": "4840:15",
+   "field": "block",
+   "verdict": "server",
+   "evidence": "4840:15 reads \"Calendar Number 1563, Assembly Bill Number 8275\". A8275 is the other chamber's bill with the same number as S8275's same-as; A8275 is not one of S8275's prints (A8685, S8275). The prototype matched the bare number."
+  }
+ ]
+}

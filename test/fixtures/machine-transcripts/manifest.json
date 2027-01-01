@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "kind": "machine-transcript-export",
+  "generation": "mt-2027-01-07-fixture",
+  "created_at": "2027-01-07T02:30:00-05:00",
+  "files": [
+    {
+      "name": "granicus_970001.machine-transcript.json",
+      "sha256": "05407cfaeac42e4b9bd15c9a9f8f3340d43a7912fc708d8baac78df9fec4c78a",
+      "bytes": 1757,
+      "segments": 3
+    },
+    {
+      "name": "granicus_970002.machine-transcript.json",
+      "sha256": "efc8c6327c8509d5f361893dda8ebc6c77965f9e421bfecd52bf82d1375a5c87",
+      "bytes": 1671,
+      "segments": 2
+    },
+    {
+      "name": "yt_fixtureJnt1.machine-transcript.json",
+      "sha256": "c9ff3d37e8902b8478ab1a7a9ea24bdf6ec77f80de5ca97946773d4c9da45c69",
+      "bytes": 1944,
+      "segments": 3
+    },
+    {
+      "name": "yt_fixtureSen1.machine-transcript.json",
+      "sha256": "8f1948fc566a4b8d6f8e2267e550aa4b8b6eb3da91c5f475bc34856c04682fc3",
+      "bytes": 2527,
+      "segments": 6
+    }
+  ],
+  "counts": {
+    "files": 4,
+    "segments": 14
+  }
+}

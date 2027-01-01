@@ -85,9 +85,9 @@ const { callTool } = await import("../dist/handlers.js");
 const vf = await import("../dist/videoFinder.js");
 const sv = await import("../dist/senateVideo.js");
 const KEY = "test-key";
-const text = (r) => r.content[0].text;
-const payload = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
-const footer = (r) => text(r).split("\n\n---\n")[1];
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const payload = (r) => JSON.parse(r.content[0].text);
+const footer = (r) => r.content[1]?.text;
 const realSleep = timing.sleep;
 const realGap = timing.minGapMs;
 beforeEach(() => { mock.restoreAll(); timing.sleep = async () => {}; timing.minGapMs = 0; sv.clearSenateVideoCache(); });
@@ -186,7 +186,22 @@ test("a Senate bill: Senate committee meeting with time, room and agenda; Senate
   assert.equal(urls.filter((u) => u.pathname.includes("/agendas/meetings/")).length, 1);
   assert.ok(!urls.some((u) => u.pathname === "/api/3/transcripts/2025"), "2025 floor transcripts came from the local list");
   assert.match(footer(r), /Open Legislation API/);
-  assert.match(text(r), /never fetched or downloaded/);
+  assert.match(text(r), /this server never fetches it/);
+});
+
+test("floor moments (#155) with a key and no transcript text in the copy: each floor day's transcript is read from the API, a failed read is said, the key never shows", { skip }, async () => {
+  // The recorded 2025-06-12 transcript is cut to its first 1,500 characters (no bill is read in
+  // them), so no moments; 2025-06-04 has no recording, so that read fails.
+  const urls = serveFixtures((u) => (decodeURIComponent(u.pathname) === "/api/3/transcripts/2025-06-12T13:38" ? "transcript-2025-06-12T13:38" : route(u)));
+  const r = await callTool(KEY, "find_bill_video", { print_no: "S6953", session_year: 2025 });
+  assert.equal(r.isError, undefined, text(r));
+  const p = payload(r);
+  const reads = urls.filter((u) => /^\/api\/3\/transcripts\/\d{4}-\d\d-\d\dT/.test(u.pathname)).map((u) => decodeURIComponent(u.pathname));
+  assert.deepEqual(reads.sort(), ["/api/3/transcripts/2025-06-04T15:26", "/api/3/transcripts/2025-06-12T13:38"]);
+  assert.ok(reads.length <= vf.MOMENT_LIVE_READS);
+  assert.ok(p.events.every((e) => !e.moments));
+  assert.ok(p.notes.includes("Floor moments: the Senate's API did not return 1 transcript(s) (2025-06-04T15:26)."), JSON.stringify(p.notes));
+  assert.ok(!text(r).includes(KEY));
 });
 
 test("an Assembly bill: time-stamped Granicus links for each floor day, the Assembly committee from its agenda and the actions, the Senate floor day from the Senate's list", { skip }, async () => {

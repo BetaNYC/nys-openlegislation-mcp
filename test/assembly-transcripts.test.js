@@ -83,9 +83,9 @@ test("bill-page links: each linked file is recorded once, every link row is kept
   const bill = parseBillPage(page("bill_A11560_vt.html"));
   assert.equal(bill.transcripts.length, 3);
   const r = store.storeAssemblyTranscriptLinks(d, bill.billNo, 2025, bill.transcripts, "2026-12-12T23:50:00.000Z");
-  assert.deepEqual(r, { files: 2, links: 3 });
+  assert.deepEqual(r, { files: 2, links: 3, quarantined: 0 });
   const again = store.storeAssemblyTranscriptLinks(d, "A11560", 2026, bill.transcripts, "2026-12-13T00:00:00.000Z");
-  assert.deepEqual(again, { files: 2, links: 3 }, "an even year means its session; same rows replaced");
+  assert.deepEqual(again, { files: 2, links: 3, quarantined: 0 }, "an even year means its session; same rows replaced");
   const files = d.prepare("SELECT session, file_name, date, html_url, pdf_url, fetched_at FROM assembly_transcripts ORDER BY date").all();
   assert.deepEqual(files.map((f) => [f.session, f.file_name, f.date, f.fetched_at]), [[2025, "6-3-26", "2026-06-03", null], [2025, "6-4-26", "2026-06-04", null]]);
   assert.equal(files[1].html_url, TR_0604, "https, no #anchor");
@@ -185,9 +185,9 @@ test("without transcript text the file's bills and links are kept, not its text"
 // ── The tools, from this local copy ───────────────────────────────────────────
 
 const { callTool } = await import("../dist/handlers.js");
-const text = (r) => r.content[0].text;
-const payload = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
-const footer = (r) => text(r).split("\n\n---\n")[1];
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const payload = (r) => JSON.parse(r.content[0].text);
+const footer = (r) => r.content[1]?.text;
 
 test("list_floor_transcripts chamber assembly: the copy's files for the year, labeled with where they came from", { skip }, async () => {
   const r = await callTool(null, "list_floor_transcripts", { chamber: "assembly", year: 2026 });
@@ -247,7 +247,9 @@ test("find_bill_discussion: Senate passages from the copy's text, the other cham
   const r = await callTool(null, "find_bill_discussion", { print_no: "S06953", session_year: 2025 });
   assert.equal(r.isError, undefined, text(r));
   const p = payload(r);
-  assert.deepEqual(p.senate.answered_from, { floor: "local copy", hearings: "local copy" });
+  // The copy holds 2025 text only: 2026 is a gap, named, not hidden (#202).
+  assert.deepEqual(p.senate.answered_from, { floor: "local copy (partial)", hearings: "local copy (partial)" });
+  assert.match(p.senate.notes.join(" "), /2026: no floor transcript text in the local copy, so not searched/);
   assert.equal(p.senate.floor.length, 1, "the day naming only Assembly Bill 6953A is not this bill");
   assert.equal(p.senate.floor[0].dateTime, "2025-06-04T15:26");
   assert.equal(p.senate.floor[0].passages.length, 1);
@@ -278,4 +280,48 @@ test("find_bill_discussion: an Assembly bill's floor days, with the anchor, vide
   const bad = await callTool(null, "find_bill_discussion", { print_no: "J123" });
   assert.equal(bad.isError, true);
   assert.match(text(bad), /not a Senate \(S\) or Assembly \(A\) bill print number/);
+});
+
+// ─── revalidation window reads the New York day (#177 review, round 2) ──────
+
+test("revalidation window: 10 p.m. Dec 31 in New York still counts Dec 17 inside 14 days", { skip }, async () => {
+  const { mock } = await import("node:test");
+  const db = new Database(":memory:");
+  store.ensureAssemblyTranscriptTables(db);
+  db.prepare(`INSERT INTO assembly_transcripts (session, file_name, date, html_url, fetched_at)
+              VALUES (2025, '12-17-26', '2026-12-17', 'https://example.test/12-17-26.html', '2026-12-18T00:00:00Z')`).run();
+  // 03:00 UTC on Jan 1, 2027 is 10 p.m. on Dec 31, 2026 in New York.
+  mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-01T03:00:00Z") });
+  try {
+    const todo = store.transcriptsToRead(db, { revalidateDays: 14 });
+    assert.deepEqual(todo.map((f) => f.file_name), ["12-17-26"]);
+  } finally {
+    mock.timers.reset();
+    db.close();
+  }
+});
+
+test("revalidation window: the run's own clock (now) picks the New York day, not the UTC one", { skip }, async () => {
+  const db = new Database(":memory:");
+  store.ensureAssemblyTranscriptTables(db);
+  db.prepare(`INSERT INTO assembly_transcripts (session, file_name, date, html_url, fetched_at)
+              VALUES (2025, '12-1-26', '2026-12-01', 'https://example.test/12-1-26.html', '2026-12-02T00:00:00Z')`).run();
+  const asked = [];
+  const fetcher = { async get(url) { asked.push(url); throw new AssemblyStopError("stop here in this test", { url, kind: "blocked" }); } };
+  await fetchAssemblyTranscripts({ db, fetcher, keepText: false, revalidateDays: 14, now: () => new Date("2026-12-16T03:00:00Z") }); // 10 p.m. Dec 15 in New York
+  db.close();
+  assert.deepEqual(asked, ["https://example.test/12-1-26.html"]);
+});
+
+test("a page with rows but no usable transcript link keeps the links saved before (#228 review)", { skip }, () => {
+  const db = new Database(":memory:");
+  store.ensureAssemblyTranscriptTables(db);
+  const save = (rows) => store.storeAssemblyTranscriptLinks(db, "A163", 2025, rows, "2026-12-23T22:00:00-05:00");
+  const count = () => db.prepare("SELECT COUNT(*) n FROM assembly_transcript_bills").get().n;
+  save([{ day: "6-4-26", htmlUrl: "https://www2.assembly.state.ny.us/write/upload/transcripts/2025/6-4-26.html#163", pdfUrl: null }]);
+  const before = count();
+  assert.ok(before > 0);
+  save([{ day: "6-4-26", htmlUrl: null, pdfUrl: null, videoUrl: null }]);
+  assert.equal(count(), before);
+  db.close();
 });

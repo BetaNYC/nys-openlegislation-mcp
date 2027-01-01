@@ -7,6 +7,9 @@
 # While the 2027 Legislature is seated, January 1 to February 15, a second run at 11:17 UTC each
 # day is "weekly", so members and committees are fetched daily (#93). Remove those two cron lines
 # after February 15, 2027 (README, "New session").
+# On days the Legislature sits, also at 10:10 am, 1:10, 4:10, 7:10 and 10:10 pm New York time, mode
+# "session" (#232). The plan job stops it in under a minute on any other day, and when nothing
+# changed since the newest release (scripts/extra-build.js).
 # workflow_dispatch runs any mode by hand; its `dry_run` input (default true) builds and checks
 # but publishes nothing.
 #
@@ -19,10 +22,14 @@
 #                bill pages link (scripts/fetch-assembly-transcripts.js, #97; the same), then
 #                nyassembly.gov's agendas, floor calendars, hearing calendar and session calendar
 #                (fetch-assembly-site.js --part=daily; the same)
+#   session      daily without the backfill of older Assembly bills: the extra builds of a session
+#                day (#232). The same pace on every site: one request at a time, one build at a time.
 #   weekly       daily, plus members and committees again for the current session
 #                (fetch-data.js --types=members,committees --start-year=current), the State's
 #                district shapes (fetch-districts.js, #102; no API key), and the Assembly's
-#                committees, rosters, leadership and members (--part=weekly)
+#                committees, rosters, leadership and members (--part=weekly), and a look back for floor
+#                transcripts posted late (fetch-assembly-bills.js --late-transcripts, #203: 8 to 9 pages
+#                a week over the year, 24 at the busiest, none when no day is missing one)
 #   monthly      weekly, plus every law again (fetch-data.js --types=laws), the backstop for the
 #                law changes the daily feed misses, and the Assembly's subcommittee rosters
 #   bootstrap    no release to start from (the first build, or every recent release is gone or
@@ -37,8 +44,9 @@
 # CORPUS_AUTO_PUBLISH is "true" (Settings > Secrets and variables > Actions > Variables) and the
 # run is not a dry run. Until then every run builds and checks only.
 #
-#   1. plan (no permissions): picks the mode and the build's time limit.
-#   2. build (contents: read, and the only job with the Senate API key): installs the newest
+#   1. plan (contents: read): picks the mode and the build's time limit, and for an extra session-day
+#      build decides whether it is needed (one request with the Senate API key).
+#   2. build (contents: read, and the Senate API key): installs the newest
 #      release with scripts/pull-corpus.sh (SHA-256, quick_check), syncs, refreshes what the mode
 #      asks for, loads the reviewed roster snapshots (scripts/load-snapshots.js, #91), checks
 #      freshness (scripts/check-freshness.js, #88), builds the release (scripts/build-release.js:
@@ -50,7 +58,8 @@
 #      published one, creates a draft release tagged with the build id (corpus-<date>-<sha7>, plus
 #      "-2", "-3"... when a build of the same day and commit already took it, #148), uploads, then publishes
 #      it marked not "latest" (npm releases keep that badge). A failure deletes the draft. Then
-#      prunes to the newest 14 releases plus the first of each month for a year.
+#      prunes by day: every release of the newest 8 days, the last of each of the newest 14 days,
+#      and the first of each month for a year.
 #
 # Secrets and variables (named here, created by a maintainer):
 #   NYS_LEGISLATION_API_KEY  Actions secret. Best a second key used only here, so builds do not
@@ -68,12 +77,15 @@ on:
     # Remove these two lines after February 15, 2027.
     - cron: "17 11 1-31 1 *"
     - cron: "17 11 1-15 2 *"
+    # Extra builds on session days (#232); the plan job stops them on other days.
+    - cron: "10 10,13,16,19,22 * * *"
+      timezone: "America/New_York"
   workflow_dispatch:
     inputs:
       mode:
         description: "What to build"
         type: choice
-        options: [daily, weekly, monthly, bootstrap, bill-detail]
+        options: [daily, session, weekly, monthly, bootstrap, bill-detail]
         default: daily
       session:
         description: "Session year, for bill-detail only (an odd year, e.g. 2025)"
@@ -91,6 +103,10 @@ on:
         description: "Let a table shrink, or grow more than 4 times, against the last release"
         type: boolean
         default: false
+      assembly_pages:
+        description: "Load Assembly bill pages read on another machine: a release tag, asm-pages-YYYY-MM-DD (blank: none)"
+        type: string
+        default: ""
 
 # Nothing by default; each job asks for what it needs.
 permissions: {}
@@ -104,16 +120,18 @@ jobs:
   plan:
     name: Pick the mode
     # This repository's main branch only: never a fork, never another branch. Scheduled runs
-    # (all three cron lines) also wait until CORPUS_AUTO_PUBLISH is "true" (Noel's decision, with the
+    # (every cron line) also wait until CORPUS_AUTO_PUBLISH is "true" (the maintainer's decision, with the
     # NYS_LEGISLATION_API_KEY secret in place), so the schedule does not fail every day before
     # then. A hand run (workflow_dispatch) always runs and publishes only as the publish job allows.
     if: >-
       github.repository == 'BetaNYC/nys-openlegislation-mcp' && github.ref == 'refs/heads/main' &&
       (github.event_name != 'schedule' || vars.CORPUS_AUTO_PUBLISH == 'true')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
+    timeout-minutes: 10
+    permissions:
+      contents: read # the newest release's manifest, and scripts/extra-build.js
     outputs:
+      run: ${{ steps.extra.outputs.run || 'true' }}
       mode: ${{ steps.plan.outputs.mode }}
       timeout: ${{ steps.plan.outputs.timeout }}
     steps:
@@ -126,7 +144,9 @@ jobs:
           INPUT_SESSION: ${{ inputs.session }}
         run: |
           set -euo pipefail
-          if [ "$EVENT" = "schedule" ] && [ "$SCHEDULE" != "41 8 * * *" ]; then
+          if [ "$EVENT" = "schedule" ] && [ "$SCHEDULE" = "10 10,13,16,19,22 * * *" ]; then
+            MODE=session # an extra build on a session day (#232)
+          elif [ "$EVENT" = "schedule" ] && [ "$SCHEDULE" != "41 8 * * *" ]; then
             MODE=weekly # the seating window's second daily run (#93)
           elif [ "$EVENT" = "schedule" ]; then
             if [ "$(date -u +%d)" = "01" ]; then MODE=monthly
@@ -136,7 +156,7 @@ jobs:
             MODE="$INPUT_MODE"
           fi
           case "$MODE" in
-            daily) T=120 ;; weekly) T=180 ;; monthly) T=330 ;; bootstrap|bill-detail) T=350 ;;
+            daily|session) T=120 ;; weekly) T=180 ;; monthly) T=330 ;; bootstrap|bill-detail) T=350 ;;
             *) echo "::error::unknown mode '$MODE'"; exit 1 ;;
           esac
           if [ "$MODE" = "bill-detail" ]; then
@@ -146,9 +166,40 @@ jobs:
           echo "timeout=$T" >> "$GITHUB_OUTPUT"
           echo "Mode: $MODE (time limit $T minutes)" >> "$GITHUB_STEP_SUMMARY"
 
+      # The extra builds only (#232). Most days this is where they end. Any trouble here lets the
+      # build run: it is the same build as the daily one, just not always needed.
+      - name: Checkout (extra builds)
+        if: github.event_name == 'schedule' && steps.plan.outputs.mode == 'session'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Is it a session day, and did anything change?
+        id: extra
+        if: github.event_name == 'schedule' && steps.plan.outputs.mode == 'session'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NYS_LEGISLATION_API_KEY: ${{ secrets.NYS_LEGISLATION_API_KEY }}
+        run: |
+          set -euo pipefail
+          RUN=true
+          if gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[]' | jq -s . > "$RUNNER_TEMP/releases.json" \
+            && node scripts/lib/corpus-release.js latest-release "$RUNNER_TEMP/releases.json" > "$RUNNER_TEMP/newest.json" \
+            && curl -fsSL --retry 3 --max-time 60 -o "$RUNNER_TEMP/manifest.json" "$(jq -r .manifest_url "$RUNNER_TEMP/newest.json")" \
+            && timeout 240 node scripts/extra-build.js "$RUNNER_TEMP/manifest.json" > "$RUNNER_TEMP/extra.txt"; then
+            cat "$RUNNER_TEMP/extra.txt"
+            RUN=$(sed -n 's/^run=//p' "$RUNNER_TEMP/extra.txt")
+            head -1 "$RUNNER_TEMP/extra.txt" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Could not check whether this extra build is needed; building."
+          fi
+          case "$RUN" in true|false) ;; *) RUN=true ;; esac
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build and check the corpus (${{ needs.plan.outputs.mode }})
     needs: plan
+    if: needs.plan.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: ${{ fromJSON(needs.plan.outputs.timeout) }}
     permissions:
@@ -197,7 +248,7 @@ jobs:
         run: |
           set -euo pipefail
           set +e
-          scripts/pull-corpus.sh --repo "$GITHUB_REPOSITORY" --data-dir "$RUNNER_TEMP/corpus" --allow-stale
+          scripts/pull-corpus.sh --repo "$GITHUB_REPOSITORY" --data-dir "$RUNNER_TEMP/corpus" --source github --allow-stale
           rc=$?
           set -e
           if [ "$rc" -eq 3 ]; then
@@ -225,13 +276,41 @@ jobs:
           NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
         run: node scripts/sync.js
 
+      # A big one-time backfill (#227): bill pages read on other machines, at the same pace and under
+      # the same rules, and published as an asm-pages-* release on this repository. Hand runs only.
+      # Before the Assembly step below, so that step does not read the same pages again. Any trouble
+      # fails the build: someone asked for these pages by name.
+      - name: Assembly bill pages read on another machine
+        if: github.event_name == 'workflow_dispatch' && inputs.assembly_pages != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+          PAGES_TAG: ${{ inputs.assembly_pages }}
+        run: |
+          set -euo pipefail
+          [[ "$PAGES_TAG" =~ ^asm-pages-20[0-9]{2}-[01][0-9]-[0-3][0-9](-[0-9]+)?$ ]] || { echo "::error::'$PAGES_TAG' is not an asm-pages-YYYY-MM-DD tag"; exit 1; }
+          D="$RUNNER_TEMP/asm-pages"
+          mkdir -p "$D/pages"
+          gh release download "$PAGES_TAG" --repo "$GITHUB_REPOSITORY" --pattern 'assembly-pages.tar.gz*' --dir "$D"
+          (cd "$D" && sha256sum --check --strict assembly-pages.tar.gz.sha256)
+          tar -xzf "$D/assembly-pages.tar.gz" -C "$D/pages" --no-same-owner
+          node scripts/load-assembly-pages.js "--db=$NYS_CORPUS_DB" "--dir=$D/pages"
+          echo "Loaded Assembly bill pages from $PAGES_TAG" >> "$GITHUB_STEP_SUMMARY"
+
+      # In every mode: a flag left by an earlier build, on a machine that keeps its files, stops nothing here.
+      - name: No Assembly refusal yet
+        run: |
+          rm -f "$RUNNER_TEMP/assembly-stopped"
+
       # Assembly votes and sponsor memos from nyassembly.gov (#95, #96), which the Senate's API
       # does not carry: the bill pages of bills the sync just stored with action in the Assembly,
       # then, with the time left, the next part of the current session's passed bills (resumable;
       # once every one is read it reads nothing). Every request goes through
       # scripts/assembly/fetch.js: one at a time, at least 4 s apart, robots.txt obeyed. Time-boxed
-      # to 30 + 15 minutes, so a busy session day cannot push the build past its limit.
+      # to 30 + 15 minutes (and 5 for the weekly look back for late transcripts), so a busy session day cannot push the build past its limit.
       #
+      # One refusal ends the Assembly's part of the whole build: any Assembly step that is refused leaves
+      # the file assembly-stopped, and every later one looks for it before it asks anything.
       # A stop (403, 429, CAPTCHA, robots: exit 2) or many unreadable pages (exit 3) is a warning,
       # not a failed build: trouble on the Assembly's site must not hold back the Senate data.
       # Each bill is written whole or not at all, so the corpus keeps every bill read before the
@@ -240,7 +319,7 @@ jobs:
       # bootstrap or bill-detail: a first build has no "changed" bills to speak of, and the
       # backfill runs on the nights after.
       - name: Assembly votes and memos from nyassembly.gov
-        if: env.MODE == 'daily' || env.MODE == 'weekly' || env.MODE == 'monthly'
+        if: env.MODE == 'daily' || env.MODE == 'session' || env.MODE == 'weekly' || env.MODE == 'monthly'
         env:
           NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
           NYS_ASSEMBLY_LOCK_DIR: ${{ runner.temp }}/assembly-lock
@@ -253,14 +332,17 @@ jobs:
             set -e
             case "$rc" in
               0) return 0 ;;
-              2) echo "::warning::nyassembly.gov stopped the Assembly step (block, rate limit or robot check). Bills read before the stop are kept; the rest keep their last read." ; return 2 ;;
+              2) touch "$RUNNER_TEMP/assembly-stopped"
+                 echo "::warning::nyassembly.gov stopped the Assembly step (block, rate limit or robot check). Bills read before the stop are kept; the rest keep their last read." ; return 2 ;;
               3) echo "::warning::Many nyassembly.gov pages did not parse; the site may have changed. Pages that parsed were written. See the failed pages in the log." ; return 3 ;;
               *) echo "::error::scripts/fetch-assembly-bills.js failed (exit $rc)." ; exit "$rc" ;;
             esac
           }
           Y=$(TZ=America/New_York date +%Y)
           SESSION=$(( Y % 2 == 0 ? Y - 1 : Y ))
-          if step --max-minutes=30 --page-cache="$RUNNER_TEMP/assembly-pages"; then
+          # Weekly: one page for each floor day still without a transcript link (#203). After a stop, nothing more is asked.
+          late() { case "$MODE" in weekly | monthly) step --late-transcripts --max-minutes=5 ;; esac; }
+          if step --max-minutes=30 --page-cache="$RUNNER_TEMP/assembly-pages" && late && [ "$MODE" != "session" ]; then
             step --backfill --session="$SESSION" --limit=200 --max-minutes=15 || true
           fi
           echo "Assembly step done (session $SESSION backfill part included if the first part worked)" >> "$GITHUB_STEP_SUMMARY"
@@ -273,16 +355,21 @@ jobs:
       # value, so about_data shows the Assembly data's real age. Any other
       # failure (a parser contract, a bug) fails the build.
       - name: Assembly floor transcripts
-        if: env.MODE == 'daily' || env.MODE == 'weekly' || env.MODE == 'monthly'
+        if: env.MODE == 'daily' || env.MODE == 'session' || env.MODE == 'weekly' || env.MODE == 'monthly'
         env:
           NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
           NYS_ASSEMBLY_LOCK_DIR: ${{ runner.temp }}/assembly-lock
         run: |
           set -uo pipefail
+          if [ -e "$RUNNER_TEMP/assembly-stopped" ]; then
+            echo "::warning::The Assembly's site refused a request earlier in this build, so the floor transcripts were not asked for; the last good data stays."
+            exit 0
+          fi
           # Actions runs bash with -e: catch the exit code rather than stop at it.
           rc=0
           node scripts/fetch-assembly-transcripts.js || rc=$?
           if [ "$rc" -eq 3 ]; then
+            touch "$RUNNER_TEMP/assembly-stopped"
             echo "::warning::The Assembly's site asked us to stop; Assembly floor transcripts were not refreshed this run."
             exit 0
           fi
@@ -308,8 +395,12 @@ jobs:
           NYS_ASSEMBLY_LOCK_DIR: ${{ runner.temp }}/assembly-lock
         run: |
           set -euo pipefail
+          if [ -e "$RUNNER_TEMP/assembly-stopped" ]; then
+            echo "::warning::The Assembly's site refused a request earlier in this build, so its committees, agendas, calendars and hearings were not asked for; the last good data stays."
+            exit 0
+          fi
           case "$MODE" in
-            daily) PARTS=daily ;;
+            daily|session) PARTS=daily ;;
             weekly|bootstrap) PARTS=weekly ;;
             monthly) PARTS=monthly ;;
             *) echo "::error::no nyassembly.gov parts for mode '$MODE'"; exit 1 ;;
@@ -317,6 +408,7 @@ jobs:
           rc=0
           node scripts/fetch-assembly-site.js --part="$PARTS" || rc=$?
           if [ "$rc" -eq 3 ]; then
+            touch "$RUNNER_TEMP/assembly-stopped"
             echo "::warning::nyassembly.gov refused a request (403, 429 or a robot check). The Assembly step stopped at once; its last good data stays in the corpus."
             echo "nyassembly.gov: stopped by the site (exit 3); last good Assembly data kept" >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -393,6 +485,39 @@ jobs:
         env:
           NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
         run: node scripts/load-snapshots.js --db "$NYS_CORPUS_DB"
+
+      # BetaNYC's machine transcripts of Senate and Assembly video (#192), from the newest mt-* data
+      # release on this repository. Any trouble with them is a warning, never a failed build: the
+      # corpus started from the last release, so it keeps the machine transcripts it already had,
+      # and the official records must not wait for them. A refused or damaged generation writes
+      # nothing (exit 3); a rejected file is left out and the rest go in (exit 1).
+      - name: Machine transcripts (the newest mt-* release)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+        run: |
+          set -euo pipefail
+          rc=0
+          scripts/pull-machine-transcripts.sh --db "$NYS_CORPUS_DB" --repo "$GITHUB_REPOSITORY" || rc=$?
+          case "$rc" in
+            0) echo "Machine transcripts: current" >> "$GITHUB_STEP_SUMMARY" ;;
+            1) echo "::warning::Some machine transcripts were rejected; the rest are in this build. See the log above." ;;
+            *) echo "::warning::Machine transcripts were not refreshed (exit $rc); this build keeps the ones it already had." ;;
+          esac
+
+      # The Assembly's own video captions and video index (#183), from the newest cap-* data release on
+      # this repository. As with the machine transcripts, trouble is a warning: the corpus keeps the
+      # ones it already had.
+      - name: Assembly video captions (the newest cap-* release)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
+        run: |
+          set -euo pipefail
+          rc=0
+          node scripts/import-assembly-captions.js --db="$NYS_CORPUS_DB" --latest --repo="$GITHUB_REPOSITORY" || rc=$?
+          if [ "$rc" -eq 0 ]; then echo "Assembly video captions: current" >> "$GITHUB_STEP_SUMMARY"
+          else echo "::warning::Assembly video captions were not refreshed (exit $rc); this build keeps the ones it already had."; fi
 
       # COELIG's lobbyist registrations that name a bill, from data.ny.gov, for get_bill_lobbying
       # (#101). No key. It reads the dataset's metadata (one request) and downloads only when
@@ -525,8 +650,8 @@ jobs:
           TAG: ${{ needs.build.outputs.tag }}
         run: |
           set -euo pipefail
-          NEWEST=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-            --jq '[.[] | select(.draft == false and .prerelease == false and (.tag_name | test("^corpus-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]{7}(-([2-9]|[1-9][0-9]+))?$")))] | sort_by(.published_at) | last | .tag_name // ""')
+          NEWEST=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[]' \
+            | jq -rs '[.[] | select(.draft == false and .prerelease == false and (.tag_name | test("^corpus-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]{7}(-([2-9]|[1-9][0-9]+))?$")))] | sort_by(.published_at) | last | .tag_name // ""')
           if [ -z "$NEWEST" ]; then echo "No corpus release published yet."; exit 0; fi
           # This run's own tag is the newest: a re-run after it published. The next step checks
           # that the published file is this one.
@@ -582,8 +707,8 @@ jobs:
           DONE=1
           echo "Published https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
 
-      # Keep the newest 14 and the first of each month for a year (the list was worked out in
-      # the build job). Only corpus-* tags, never this run's, at most 10 at a time.
+      # Keep every release of the newest 8 days, the last of each of the newest 14 days and the first
+      # of each month for a year (prunePlan, #232; the list was worked out in the build job). Only corpus-* tags, never this run's, at most 10 at a time.
       - name: Prune old corpus releases
         working-directory: release
         env:

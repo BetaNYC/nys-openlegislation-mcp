@@ -10,6 +10,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { nyCalendarYear } from "../scripts/lib/session-clock.js";
 
 let Database = null;
 try {
@@ -49,7 +50,7 @@ globalThis.fetch = async (url) => {
 };
 `);
 
-function fetchData(types, fail, failPath = "", { startYear = new Date().getFullYear(), status = "" } = {}) {
+function fetchData(types, fail, failPath = "", { startYear = nyCalendarYear(), status = "" } = {}) {
   const db = join(tmp, `${types}-${fail}-${Math.random().toString(36).slice(2)}.db`);
   const year = startYear;
   const run = spawnSync(process.execPath, [
@@ -99,7 +100,7 @@ for (const [type, { some }] of Object.entries(CASES)) {
 
 // #54: a year of agendas or calendars that fails to download used to be swallowed by a bare
 // catch {}, so the run exited 0 and saved a download date. Two years, so "some" fails one.
-const thisYear = new Date().getFullYear();
+const thisYear = nyCalendarYear();
 for (const type of ["agendas", "calendars"]) {
   const lastYear = `^/${type}/${thisYear - 1}$`;
 

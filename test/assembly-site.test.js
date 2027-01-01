@@ -5,7 +5,7 @@
 // kept on a change, nothing written for an unchanged record, and nothing written for a part
 // with one broken page.
 
-import { test } from "node:test";
+import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -110,7 +110,7 @@ test("every part parses, stores and dates itself; a second run with nothing chan
   assert.equal(db.prepare("SELECT MIN(date) AS d FROM legislature_session_days").get().d, "2027-01-06");
   const s = state(db);
   for (const p of site.resolveParts("weekly")) assert.equal(s[store.fetchedAtKey(p)], "2026-12-13T03:00:00-05:00", p);
-  assert.equal(s.schema_version, "3");
+  assert.equal(s.schema_version, "6");
   // No email is kept anywhere.
   for (const t of ["assembly_leadership", "assembly_members_site"]) {
     assert.doesNotMatch(JSON.stringify(db.prepare(`SELECT * FROM ${t}`).all()), /@|email/i, t);
@@ -261,8 +261,8 @@ process.env.NYS_CORPUS_DB = CORPUS;
 delete process.env.NYS_LEGISLATION_API_KEY;
 const { callTool } = await import("../dist/handlers.js");
 const { ANSWER_BUDGET } = await import("../dist/limits.js");
-const text = (r) => r.content[0].text;
-const json = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const json = (r) => JSON.parse(r.content[0].text);
 const call = async (name, args) => {
   const r = await callTool(null, name, args);
   assert.ok(Buffer.byteLength(text(r)) <= ANSWER_BUDGET, `${name} answer is under the budget`);
@@ -313,6 +313,17 @@ test("get_committee for an Assembly committee the site does not list: an error w
 test("an earlier session is not answered from today's roster: the API's note stands", { skip }, async () => {
   const r = await call("list_committees", { chamber: "assembly", session_year: 2023 });
   assert.doesNotMatch(text(r), /Current per nyassembly\.gov/);
+});
+
+test("January 2027, no session_year: an Assembly committee with no meetings yet says to try 2025", { skip }, async () => {
+  mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-02T12:00:00-05:00") });
+  try {
+    const ask = async (more) => text(await call("get_committee_meetings", { committee_name: "Judiciary", chamber: "assembly", ...more }));
+    assert.match(await ask({}), /No results\. No session_year was given, so this asked the current session, 2027\..*such as 2025\./);
+    assert.doesNotMatch(await ask({ session_year: 2027 }), /Try another year/);
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test("get_committee_meetings for the Assembly: archived agendas and hearings, earliest first", { skip }, async () => {
@@ -374,6 +385,78 @@ test("get_legislature_schedule: upcoming public hearings, Assembly agendas and f
   const ag = json(await call("get_legislature_schedule", { date: "2026-10-15", days: 1 }));
   assert.equal(ag.items[0].kind, "assembly_committee_agenda");
   assert.equal(ag.items[0].committee, "Ethics and Guidance");
+});
+
+// BetaNYC/mcp-server#185: the Senate's meetings, from the agendas in the copy.
+test("get_legislature_schedule: Senate committee meetings, and the agendas it has only a summary of", { skip }, async () => {
+  const db = new Database(CORPUS);
+  db.exec("CREATE TABLE IF NOT EXISTS agendas (year INTEGER NOT NULL, agenda_no INTEGER NOT NULL, week_of TEXT, raw_json TEXT, detail_level TEXT, PRIMARY KEY (year, agenda_no))");
+  const bill = (n) => ({ billId: { basePrintNoStr: n } });
+  const addendum = (id, modifiedDateTime, meeting, bills) => ({ addendumId: id, modifiedDateTime, meeting, bills: { items: bills.map(bill) } });
+  const add = db.prepare("INSERT INTO agendas (year, agenda_no, week_of, raw_json) VALUES (?, ?, ?, ?)");
+  add.run(2026, 90, "2026-03-02", JSON.stringify({ id: { number: 90, year: 2026 }, committeeAgendas: { items: [
+    { committeeId: { chamber: "SENATE", name: "Health" }, addenda: { items: [
+      addendum("A", "2026-03-01T10:00:00", { chair: "Chair One", location: "Room 9", meetingDateTime: "2026-03-04T10:30:00", notes: "\nmoved\n" }, ["S1-2025", "S3-2025"]), // the later one, listed first
+      addendum("", "2026-02-26T10:00:00", { chair: "Chair One", location: "Room 1", meetingDateTime: "2026-03-03T09:00:00", notes: "" }, ["S1-2025", "S2-2025"]),
+    ] } },
+    { committeeId: { chamber: "SENATE", name: "Rules" }, addenda: { items: [addendum("", "2026-03-02T10:00:00", { chair: "", location: "332 CAP", meetingDateTime: "2026-03-05T00:00:00", notes: "OFF THE FLOOR" }, [])] } },
+  ] } }));
+  add.run(2026, 91, "2026-03-09", JSON.stringify({ id: { number: 91, year: 2026 }, totalCommittees: 3 }));
+  db.close();
+  const r = await call("get_legislature_schedule", { date: "2026-03-02", days: 7 });
+  const p = json(r);
+  const base = { kind: "senate_committee_meeting", committee: "Health", chair: "Chair One", agendaId: { year: 2026, number: 90 } };
+  assert.deepEqual(p.items, [
+    { ...base, date: "2026-03-03", time: "09:00", place: "Room 1", notes: null, billCount: 2, addendum: null, published: "2026-02-26T10:00:00", newerNotices: [{ addendum: "A", date: "2026-03-04" }] },
+    { ...base, date: "2026-03-04", time: "10:30", place: "Room 9", notes: "moved", billCount: 2, addendum: "A", published: "2026-03-01T10:00:00" },
+    { ...base, date: "2026-03-05", time: null, committee: "Rules", chair: null, place: "332 CAP", notes: "OFF THE FLOOR", billCount: 0, addendum: null, published: "2026-03-02T10:00:00" },
+  ]);
+  assert.match(p.betanyc.note, /move or postpone this one/);
+  // A meeting moved out of the days asked for still says so.
+  assert.deepEqual(json(await call("get_legislature_schedule", { date: "2026-03-03", days: 1 })).items[0].newerNotices, [{ addendum: "A", date: "2026-03-04" }]);
+  assert.doesNotMatch(p.betanyc.note, /Not listed/);
+  assert.match(text(r), /Open Legislation API \(Senate committee meetings\)/);
+  const later = json(await call("get_legislature_schedule", { date: "2026-03-11", days: 1 }));
+  assert.match(later.betanyc.note, /Not listed: the meetings in Senate agendas 2026 no\. 91, of which this copy has only a summary; with an API key, get_agenda gives them/);
+
+  // Moved weeks later, and the first agenda edited after its addendum: the letter says which is newer.
+  const db2 = new Database(CORPUS);
+  db2.prepare("INSERT INTO agendas (year, agenda_no, week_of, raw_json) VALUES (?, ?, ?, ?)").run(2026, 92, "2026-04-06", JSON.stringify({ committeeAgendas: { items: [
+    { committeeId: { name: "Aging" }, addenda: { items: [
+      addendum("A", "2026-04-03T10:00:00", { meetingDateTime: "2026-05-05T09:00:00", notes: "" }, []),
+      addendum("", "2026-04-08T10:00:00", { meetingDateTime: "2026-04-07T09:00:00", notes: "" }, []),
+    ] } },
+  ] } }));
+  db2.close();
+  const day = async (date) => json(await call("get_legislature_schedule", { date, days: 1 })).items.filter((i) => i.committee === "Aging");
+  assert.deepEqual((await day("2026-04-07"))[0].newerNotices, [{ addendum: "A", date: "2026-05-05" }]);
+  const moved = await day("2026-05-05");
+  assert.equal(moved.length, 1);
+  assert.equal(moved[0].newerNotices, undefined);
+  // Half a copy answers with what it has, and says what is missing.
+  const db3 = new Database(CORPUS);
+  const keys = db3.prepare("SELECT key, value FROM sync_state").all();
+  const senateOnly = async () => json(await call("get_legislature_schedule", { date: "2026-03-02", days: 7 }));
+  db3.exec("DELETE FROM sync_state");
+  try {
+    const half = await senateOnly();
+    assert.match(text(await call("get_legislature_schedule", { date: "2026-03-02", days: 7 })), /Verify critical information at legislation\.nysenate\.gov/);
+    assert.equal(half.items.filter((i) => i.kind === "senate_committee_meeting").length, 3);
+    assert.match(half.betanyc.note, /^INCOMPLETE: this copy has no nyassembly\.gov data/);
+    // The site's rows are still in this copy, without their dates: none is shown.
+    const spring = json(await call("get_legislature_schedule", { date: "2026-12-14", days: 31 }));
+    assert.deepEqual([spring.sessionDays, spring.items.filter((i) => i.kind !== "senate_committee_meeting")], [[], []]);
+  } finally {
+    for (const k of keys) db3.prepare("INSERT INTO sync_state (key, value) VALUES (?, ?)").run(k.key, k.value);
+  }
+  const agendaRows = db3.prepare("SELECT year, agenda_no, week_of, raw_json FROM agendas").all();
+  db3.exec("DELETE FROM agendas");
+  try {
+    assert.match((await senateOnly()).betanyc.note, /^INCOMPLETE: this copy has no Senate agendas/);
+  } finally {
+    for (const g of agendaRows) db3.prepare("INSERT INTO agendas (year, agenda_no, week_of, raw_json) VALUES (?, ?, ?, ?)").run(g.year, g.agenda_no, g.week_of, g.raw_json);
+    db3.close();
+  }
 });
 
 test("get_legislature_schedule refuses a date that is not YYYY-MM-DD and more than 31 days", { skip }, async () => {

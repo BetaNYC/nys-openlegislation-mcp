@@ -1,7 +1,7 @@
 // get_bill_lobbying and scripts/fetch-lobbying.js (#101). Hermetic: the CSV fixtures in
 // test/fixtures/lobbying are rows trimmed from COELIG's se5j-cmbb answers to the script's own
 // query (downloaded 2026-12-13), and the network test answers fetch from them through a preload.
-import { test } from "node:test";
+import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
@@ -130,16 +130,18 @@ test("fetch-lobbying refuses a file with the wrong period or columns, and keeps 
 
 // The network path: data.ny.gov answered from the fixtures. Every request is logged.
 const LOG = join(tmp, "requests.log");
-const preload = (csvStatus) => {
-  const p = join(tmp, `stub-${csvStatus}.mjs`);
+// failFirst: how many downloads get csvStatus before the rest are answered.
+const preload = (csvStatus, failFirst = Infinity) => {
+  const p = join(tmp, `stub-${csvStatus}-${failFirst}.mjs`);
   writeFileSync(p, `
 import { readFileSync, appendFileSync } from "node:fs";
+let downloads = 0;
 globalThis.fetch = async (url, init) => {
   const u = new URL(String(url));
   appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ url: String(url), ua: init?.headers?.["User-Agent"] }) + "\\n");
   if (u.pathname === "/api/views/se5j-cmbb.json") return new Response(JSON.stringify({ id: "se5j-cmbb", rowsUpdatedAt: 1792524377 }), { status: 200 });
   if (u.pathname === "/resource/se5j-cmbb.csv") {
-    if (${csvStatus} !== 200) return new Response("busy", { status: ${csvStatus}, statusText: "Bad Request" });
+    if (${csvStatus} !== 200 && ++downloads <= ${failFirst}) return new Response("busy", { status: ${csvStatus}, statusText: "Bad Request" });
     const session = u.searchParams.get("$where").match(/'(\\d{4}) - /)[1];
     return new Response(readFileSync(${JSON.stringify(FIXTURES)} + "/se5j-cmbb-" + session + ".csv"), { status: 200 });
   }
@@ -175,6 +177,37 @@ test("over the network: one metadata request, one grouped query per period, hone
   writeFileSync(LOG, "");
   assert.equal(run(["--sessions=2025", "--delay-ms=0", "--force"], { NYS_CORPUS_DB: db }, preload(200)).status, 0);
   assert.equal(logged().length, 2);
+
+  // A new session starts: only its period is asked for, not the ones already here.
+  const grown = join(tmp, "grown.db");
+  assert.equal(run(["--sessions=2023", "--delay-ms=0"], { NYS_CORPUS_DB: grown }, preload(200)).status, 0);
+  writeFileSync(LOG, "");
+  const added = run(["--sessions=2023,2025", "--delay-ms=0"], { NYS_CORPUS_DB: grown }, preload(200));
+  assert.equal(added.status, 0, added.stdout + added.stderr);
+  assert.deepEqual(logged().slice(1).map((q) => new URL(q.url).searchParams.get("$where").match(/'(\d{4}) - /)[1]), ["2025"]);
+
+  // One session brought up to date while another is from an older dataset: the copy's date stays.
+  const w = new Database(grown);
+  w.exec("UPDATE lobbying_sessions SET source_updated_at = '2026-01-01T00:00:00.000Z'; UPDATE sync_state SET value = 'before' WHERE key = 'fetched_at_lobbying'");
+  w.close();
+  const date = () => rows(grown, "SELECT value FROM sync_state WHERE key = 'fetched_at_lobbying'")[0].value;
+  assert.equal(run(["--sessions=2025", "--delay-ms=0"], { NYS_CORPUS_DB: grown }, preload(200)).status, 0);
+  assert.equal(date(), "before");
+  assert.equal(run(["--sessions=2025", `--from-dir=${FIXTURES}`], { NYS_CORPUS_DB: grown }).status, 0);
+  assert.equal(date(), "before", "saved files carry no dataset version");
+  assert.equal(run(["--sessions=2023,2025", "--delay-ms=0"], { NYS_CORPUS_DB: grown }, preload(200)).status, 0);
+  assert.notEqual(date(), "before");
+});
+
+test("over the network: a 500 is asked again, and one that stays fails the run", { skip }, () => {
+  const db = join(tmp, "retry.db");
+  writeFileSync(LOG, "");
+  const r = run(["--sessions=2025", "--delay-ms=0"], { NYS_CORPUS_DB: db }, preload(500, 1));
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(logged().length, 3);
+  const stays = run(["--sessions=2025", "--delay-ms=0"], { NYS_CORPUS_DB: join(tmp, "down.db") }, preload(500));
+  assert.equal(stays.status, 1);
+  assert.match(stays.stderr, /HTTP 500/);
 });
 
 test("over the network: a failed download exits non-zero and leaves the download date alone", { skip }, () => {
@@ -192,8 +225,8 @@ test("over the network: a failed download exits non-zero and leaves the download
 
 const { callTool } = await import("../dist/handlers.js");
 const { normalizeBillNo } = await import("../dist/lobbying.js");
-const text = (r) => r.content[0].text;
-const body = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const body = (r) => JSON.parse(r.content[0].text);
 
 test("print numbers are read as COELIG filings write them", () => {
   assert.deepEqual(normalizeBillNo("S568-B"), { base: "S568", version: "B" });
@@ -224,6 +257,20 @@ test("get_bill_lobbying S4265: the lobbyist, client and people lobbied, citing C
   assert.match(t, /describe what they lobby on in words/);
   assert.match(t, /t9kf-dqbc/);
   assert.match(t, /Showing filings 1–2 of 2/);
+});
+
+test("January 2027: get_bill_lobbying with no session_year and no 2027 filings points to the 2025 bill", { skip }, async () => {
+  const db = new Database(CORPUS);
+  db.exec("CREATE TABLE IF NOT EXISTS bills (session_year INTEGER, print_no TEXT, base_print_no TEXT, title TEXT, raw_json TEXT, PRIMARY KEY (session_year, print_no)); INSERT INTO bills VALUES (2025, 'S4265', 'S4265', 'Old', '{}')");
+  db.close();
+  mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-02T12:00:00-05:00") });
+  try {
+    assert.match(text(await callTool(null, "get_bill_lobbying", { print_no: "S4265" })), /asked the current session, 2027\..*session_year 2025\./);
+    assert.doesNotMatch(text(await callTool(null, "get_bill_lobbying", { print_no: "S4265", session_year: 2025 })), /asked the current session/);
+  } finally {
+    mock.timers.reset();
+    const d = new Database(CORPUS); d.exec("DROP TABLE bills"); d.close();
+  }
 });
 
 test("get_bill_lobbying S568-B: read as S568, and the filing's version is given", { skip }, async () => {

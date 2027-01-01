@@ -124,6 +124,13 @@ test("broken bill pages fail their contract", () => {
   broken(() => parseBillPage(a.replace(/<td style="padding-left:5px;padding-right:5px;">Glick<\/td><td style="padding-left:5px;padding-right:5px;">Aye<\/td>/, "")), /caption says 25\/9|caption says 21\/8/);
   // A caption the parser does not understand.
   broken(() => parseBillPage(a.replace("AYE/NAY:", "YES/NO:")), /caption not understood/);
+  // Votes that moved out of the captions we know are not "no votes" (#228 review): all, or one of three.
+  const moved = (h) => h.replace("<caption", "<strong").replace("</caption>", "</strong>");
+  broken(() => parseBillPage(moved(a)), /votes we cannot read \(2 read\)/);
+  broken(() => parseBillPage(a.replace(/<caption/g, "<strong").replace(/<\/caption>/g, "</strong>")), /votes we cannot read \(0 read\)/);
+  // Transcript rows whose links we do not know.
+  const vt = page("bill_A11560_vt");
+  broken(() => parseBillPage(vt.replace(/\/transcripts\//g, "/new/").replace(/window\.open\(/g, "play("), { expect: ["transcripts"] }), /no video or transcript link/);
   // A floor-vote member lost.
   const s = page("bill_S06953");
   broken(() => parseBillPage(s.replace("<div class='vote-name'><div class='vote' >No      </div><div class='name'>Friend </div></div>", "")), /119\/22, members give 119\/21/);

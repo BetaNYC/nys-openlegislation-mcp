@@ -1,6 +1,6 @@
 {
   "name": "@betanyc/nys-openlegislation-mcp",
-  "version": "4.0.0",
+  "version": "4.4.1",
   "mcpName": "io.github.BetaNYC/nys-openlegislation-mcp",
   "description": "MCP server for New York State legislation via the NYS Open Legislation API",
   "keywords": [
@@ -56,11 +56,13 @@
     "test": "npm run build && node --test test/*.test.js",
     "test:live": "npm run build && node --test test/live/*.test.js",
     "eval": "npm run build && node eval/run.js",
+    "rehearse": "npm run build && node scripts/rehearse-local-mcp.js",
+    "rehearse:rollover": "npm run build && python3 pipeline/audio/rehearse_rollover.py",
     "mutate": "env -u NYS_LEGISLATION_API_KEY -u NYS_CORPUS_DB stryker run"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.0",
-    "zod": "^3.23.0"
+    "@modelcontextprotocol/sdk": "^1.23.0",
+    "zod": "^4.6.7"
   },
   "overrides": {
     "hono": ">=4.12.25 <5"

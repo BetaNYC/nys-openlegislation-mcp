@@ -17,10 +17,27 @@
 //           assembly_agendas and _items, assembly_floor_calendars and _entries, assembly_hearings,
 //           legislature_session_days) and sync_state.fetched_at_assembly_<part> (#98, #99, #100)
 //
+//   4       machine transcripts (#199, scripts/lib/machine-transcripts.js; filled only by
+//           scripts/import-machine-transcripts.js, created empty by fetch-data.js and sync.js):
+//           video_sittings, video_recordings, machine_transcripts, machine_transcript_segments and
+//           the FTS5 index machine_transcript_fts, and sync_state.machine_transcripts_imported_at,
+//           _generation and _count. Also counted in this bump: assembly_transcript_link_quarantine
+//           (#202, M5; scripts/assembly/store-transcripts.js), bill-page transcript links whose
+//           file is not in the bill's session, which shipped without one.
+//
+//   5       the Assembly's video captions and video index (#183, scripts/lib/assembly-captions.js;
+//           filled only by scripts/import-assembly-captions.js, created empty by fetch-data.js and
+//           sync.js): assembly_clips, assembly_caption_segments, assembly_index_points and the FTS5
+//           index assembly_caption_fts, and sync_state.assembly_captions_imported_at, _generation,
+//           _created_at, _sha256 and _count.
+//
+//   6       assembly_bill_reads.tried_at (#203): when a bill's page was last asked for and gave nothing usable.
+//           Null in a copy from before; no table or row is added.
+//
 // Bump it when a table or column the server or a script relies on is added, and say here what
 // the new number adds. Every change is additive: an older copy still opens.
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 6;
 
 /** Add a column to a table when an older corpus lacks it (idempotent). */
 export function ensureColumn(db, table, column, ddl) {

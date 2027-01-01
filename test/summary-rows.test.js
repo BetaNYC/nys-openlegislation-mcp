@@ -69,8 +69,8 @@ const realSleep = timing.sleep;
 beforeEach(() => { mock.restoreAll(); timing.sleep = async () => {}; });
 afterEach(() => { mock.restoreAll(); timing.sleep = realSleep; });
 
-const text = (r) => r.content[0].text;
-const payload = (r) => JSON.parse(text(r).slice(0, text(r).indexOf("\n---")).trim());
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const payload = (r) => JSON.parse(r.content[0].text);
 const noFetch = () => serveFixtures(() => null);
 
 // ── get_committee (#72) ──────────────────────────────────────────────────────

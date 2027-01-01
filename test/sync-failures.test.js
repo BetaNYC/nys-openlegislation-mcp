@@ -10,6 +10,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { nyCalendarYear } from "../scripts/lib/session-clock.js";
 
 let Database = null;
 try {
@@ -55,7 +56,7 @@ const node = (script, args, db, mode) =>
 
 function syncWith(mode) {
   const db = join(tmp, `${mode}-${Math.random().toString(36).slice(2)}.db`);
-  const built = node("fetch-data.js", ["--types=agendas", `--start-year=${new Date().getFullYear()}`, "--delay-ms=0"], db, "ok");
+  const built = node("fetch-data.js", ["--types=agendas", `--start-year=${nyCalendarYear()}`, "--delay-ms=0"], db, "ok");
   assert.equal(built.status, 0, built.stderr);
   // An old watermark, so a run that advances it visibly changes it.
   const w = new Database(db);

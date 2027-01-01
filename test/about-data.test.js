@@ -35,7 +35,7 @@ const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 const NAMES = TOOLS.map((t) => t.name);
 
 const ask = async (args, ctx = { hasKey: true, hasCorpus: true }) => {
-  const res = await betanycTools(ctx).callAsync("about_data", args);
+  const res = await betanycTools(ctx).callAsync("about_data", { topic: "all", ...args });
   return { res, body: res.structuredContent, text: res.content[0].text };
 };
 const one = (body, topic) => body.sources.find((s) => s.topic === topic);
@@ -46,9 +46,14 @@ test("every tool says where its data comes from, so a new tool cannot ship unexp
   assert.equal(NAMES.length, 36); // + get_member_bills (#124), get_member_profile (#125), search_remarks (#126); + find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103), get_legislature_schedule (#99, #100), find_bill_video and find_video_by_date (#123)
 });
 
-test("seven sources: the Senate's official records twice (shared module 1.4.0), the State's district shapes (#102), COELIG's lobbying registrations (#101), nyassembly.gov bill pages (#95, #96), the Assembly's floor transcripts (#97) and BetaNYC's copy of nyassembly.gov's committee and schedule pages (#98)", async () => {
+test("eight sources: the Senate's official records twice (shared module 1.4.0), the State's district shapes (#102), COELIG's lobbying registrations (#101), nyassembly.gov bill pages (#95, #96), the Assembly's floor transcripts (#97), BetaNYC's copy of nyassembly.gov's committee and schedule pages (#98) and BetaNYC's machine transcripts (#199)", async () => {
   const { body } = await ask({});
-  assert.deepEqual(body.topics, ["live", "corpus", "districts", "lobbying", "nyassembly", "assembly-transcripts", "assembly-site"]);
+  assert.deepEqual(body.topics, ["live", "corpus", "districts", "lobbying", "nyassembly", "assembly-transcripts", "assembly-site", "assembly-captions", "machine-transcripts"]);
+  // #199: made by BetaNYC, never official.
+  const mt = one(body, "machine-transcripts");
+  assert.equal(mt.publisher, "BetaNYC");
+  assert.equal(mt.official, false);
+  assert.deepEqual(mt.tools, ["find_video_by_date", "find_bill_video"]);
   const site = one(body, "assembly-site");
   assert.equal(site.publisher, "New York State Assembly");
   assert.equal(site.source_url, "https://nyassembly.gov/leg/"); // one upstream with nyassembly and assembly-transcripts
@@ -66,9 +71,9 @@ test("seven sources: the Senate's official records twice (shared module 1.4.0), 
   assert.equal(asm.official, true);
   assert.equal(asm.figures_official, false);
   assert.deepEqual(asm.changed_by_betanyc.steps, ["reshaped", "fields-removed"]);
-  for (const s of body.sources.filter((x) => !["districts", "lobbying", "nyassembly", "assembly-transcripts", "assembly-site"].includes(x.topic))) {
+  for (const s of body.sources.filter((x) => !["districts", "lobbying", "nyassembly", "assembly-transcripts", "assembly-site", "assembly-captions", "machine-transcripts"].includes(x.topic))) {
     assert.equal(s.publisher, "New York State Senate", s.topic);
-    assert.equal(s.source_url, "https://legislation.nysenate.gov/static/docs/html/index.html", s.topic);
+    assert.equal(s.source_url, "https://legislation.nysenate.gov/", s.topic);
     assert.equal(s.official, true, s.topic);
     assert.equal(s.figures_official, false, `${s.topic}: from 1.4.0 any step, reshaping too, means BetaNYC modified the data`);
     // #76: answers leave some fields out to stay small.
@@ -133,7 +138,7 @@ test("a tool name works as a topic: each source a tool answers from is listed", 
   assert.deepEqual((await ask({ topic: "list_bills" })).body.sources.map((s) => s.topic), ["live", "corpus"]);
   // #98 #99 #100: the Assembly committee tools also answer from the copy of nyassembly.gov.
   assert.deepEqual((await ask({ topic: "get_committee" })).body.sources.map((s) => s.topic), ["live", "corpus", "assembly-site"]);
-  assert.deepEqual((await ask({ topic: "get_legislature_schedule" })).body.sources.map((s) => s.topic), ["assembly-site"]);
+  assert.deepEqual((await ask({ topic: "get_legislature_schedule" })).body.sources.map((s) => s.topic), ["corpus", "assembly-site"]);
 });
 
 test("an unknown topic is an error that lists the topics", async () => {
@@ -171,7 +176,7 @@ test("about_data over stdio, with no key: live is not available, the copy gives 
   const env = { ...process.env, NYS_CORPUS_DB: CORPUS };
   delete env.NYS_LEGISLATION_API_KEY;
   const client = new Client({ name: "about-data-test", version: "0" });
-  await client.connect(new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"], env, stderr: "ignore" }));
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"], env: { ...env, BETANYC_NOTICES: "off" }, stderr: "ignore" }));
   try {
     const { tools } = await client.listTools();
     assert.equal(tools.length, 36); // + get_member_bills (#124), get_member_profile (#125), search_remarks (#126); with find_district (#102), get_bill_lobbying (#101), find_bill_discussion (#103), get_legislature_schedule (#99, #100), find_bill_video and find_video_by_date (#123)
@@ -179,7 +184,7 @@ test("about_data over stdio, with no key: live is not available, the copy gives 
     assert.match(listed.description, /Topics on this server: live, corpus, districts, lobbying, nyassembly, assembly-transcripts, assembly-site/);
     assert.match(client.getInstructions() ?? "", /call about_data/);
 
-    const r = await client.callTool({ name: "about_data", arguments: {} });
+    const r = await client.callTool({ name: "about_data", arguments: { topic: "all" } });
     const live = r.structuredContent.sources.find((s) => s.topic === "live");
     const corpus = r.structuredContent.sources.find((s) => s.topic === "corpus");
     assert.equal(live.as_of_status, "unavailable");
@@ -192,7 +197,7 @@ test("about_data over stdio, with no key: live is not available, the copy gives 
       `laws: ${NR}; floor transcripts: ${NR}; hearing transcripts: ${NR}; members: ${NR}; committees: ${NR}`);
     assert.ok(r.content[0].text.includes(`How current on this server: ${corpus.as_of}`), "the text says the same");
     assert.equal(r.structuredContent.contact_email, "lab@beta.nyc");
-    assert.match(r.content[0].text, /^BetaNYC modified this data: reshaped it and left some fields out\. This copy should not be considered the official record\. Official record: Open Legislation API \(New York State Senate\), https:\/\/legislation\.nysenate\.gov\/static\/docs\/html\/index\.html$/m);
+    assert.match(r.content[0].text, /^BetaNYC modified this data: reshaped it and left some fields out\. This copy should not be considered the official record\. Official record: Open Legislation API \(New York State Senate\), https:\/\/legislation\.nysenate\.gov\/$/m);
   } finally {
     await client.close();
   }

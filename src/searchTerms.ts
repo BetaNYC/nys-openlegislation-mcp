@@ -124,6 +124,20 @@ export function toFts5(term: string): Fts5Query | null {
 }
 
 /**
+ * One line suggesting the quoted form of a term, or null (#50). The Senate's search matches any of
+ * several unquoted words, so `congestion pricing` finds every bill with either. Only for a term of
+ * two or more plain words: one with a quote, AND/OR/NOT, a parenthesis, a field (`title:`), a
+ * wildcard or a leading + or - was written in the search's syntax on purpose.
+ */
+export function quoteHint(term: string): string | null {
+  const tokens = tokenize(term);
+  if (tokens.length < 2 || !tokens.every((t) => t.kind === "word" && /[\p{L}\p{N}]/u.test(t.text) && !/^[+-]|[:*?~^]/.test(t.text))) return null;
+  const phrase = tokens.map((t) => t.text).join(" ");
+  return "Words without quotes match any of them. For the exact phrase, search again with it in double quotes" +
+    (phrase.length <= 80 ? `: "${phrase}"` : ".");
+}
+
+/**
  * The term as sent to the Senate's search: each word with a hyphen inside (`e-commerce`,
  * `3-d`, `title:e-commerce`), outside quotes, goes in double quotes, so the Senate's search reads it as one phrase,
  * not as two words with a NOT. A leading `-` (`-tax`) keeps its meaning, NOT. Returns the term

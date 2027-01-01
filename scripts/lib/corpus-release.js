@@ -18,6 +18,7 @@
  *     "schema_version": "<sync_state.schema_version>" | null,
  *     "sync_state": { "<key>": "<value>", ... },    // every row, after build_id is written
  *     "row_counts": { "<table>": n, ... },          // ordinary tables (no FTS internals)
+ *     "session_days": { "<year>": ["YYYY-MM-DD", ...] }, // since #232; may be missing or {}
  *     "files": {
  *       "compressed": { "name": "corpus-<id>.db.zst", "sha256": "...", "bytes": n },
  *       "raw":        { "name": "corpus-<id>.db",     "sha256": "...", "bytes": n }
@@ -28,18 +29,20 @@
  * pull-corpus.sh and .github/workflows/corpus-build.yml:
  *
  *   node scripts/lib/corpus-release.js latest-release <releases.json>
+ *   node scripts/lib/corpus-release.js site-latest <latest.json>
  *   node scripts/lib/corpus-release.js manifest-get <manifest.json> <key>
  *   node scripts/lib/corpus-release.js current-build <db>
  *   node scripts/lib/corpus-release.js check-newer <manifest.json> <db>
  *   node scripts/lib/corpus-release.js quick-check <db>
- *   node scripts/lib/corpus-release.js swap <link> <target>
+ *   node scripts/lib/corpus-release.js serves <db>   (the columns the server reads; run quick-check first)
+ *   node scripts/lib/corpus-release.js swap <link> <target> [--checked]   (--checked: quick_check just passed on it)
  *   node scripts/lib/corpus-release.js prune-plan <releases.json> <new-tag> [--now=ISO]
  *   node scripts/lib/corpus-release.js text-flags <db>
  */
 
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, lstatSync, readFileSync, renameSync, symlinkSync, unlinkSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { isMain } from "./is-main.js";
 
 export const MANIFEST_FORMAT = 1;
@@ -168,7 +171,27 @@ export function validateManifest(m) {
 export const GROWS_BY_DESIGN = new Set([
   "assembly_bill_reads", "assembly_votes", "assembly_vote_members", "assembly_memos",
   "assembly_transcripts", "assembly_transcript_bills", // #97: filled as the bill pages link them
+  // #199: machine transcripts arrive in batches as the backlog is transcribed.
+  "video_sittings", "video_recordings", "machine_transcripts", "machine_transcript_segments",
+  // #183: the Assembly's older years come after 2025 and 2026.
+  "assembly_clips", "assembly_caption_segments", "assembly_index_points",
 ]);
+
+/**
+ * Tables whose count follows another table's rows and may drop for a good reason, so a smaller
+ * count is noted, not failed: a re-transcribed recording can have fewer segments (#199). The table
+ * they follow (machine_transcripts) is still judged.
+ */
+export const MAY_SHRINK = new Set(["machine_transcript_segments", "assembly_caption_segments", "assembly_index_points"]);
+
+/**
+ * Recordings can be retracted, and the import has already refused a mass drop, so a small drop is
+ * noted, not failed (#192): one recording, or up to 5 and no more than 20% of them. This is
+ * isMassRetract in machine-transcripts.js (a test keeps the two in step). A bigger drop still fails;
+ * after an approved mass retraction, run the build by hand with allow_size_change.
+ */
+export const RETRACTABLE = new Set(["machine_transcripts", "video_recordings", "video_sittings", "assembly_clips"]);
+const smallDrop = (before, after) => after > 0 && (before - after < 2 || (before - after <= 5 && (before - after) * 100 <= before * 20));
 
 /**
  * Row-count floors against the previous release (the charter repo's rule): no table may shrink
@@ -183,7 +206,9 @@ export function compareRowCounts(previous, next, { allowSizeChange = false, maxG
   for (const [table, before] of Object.entries(previous ?? {})) {
     if (!(table in (next ?? {}))) { findings.push(`table ${table} is gone (had ${before} rows)`); continue; }
     const after = next[table];
-    if (after < before) findings.push(`table ${table} shrank from ${before} to ${after} rows`);
+    if (after < before && MAY_SHRINK.has(table)) notes.push(`table ${table} has fewer rows, ${before} to ${after} (allowed: re-transcribed recordings)`);
+    else if (after < before && RETRACTABLE.has(table) && smallDrop(before, after)) notes.push(`table ${table} has fewer rows, ${before} to ${after} (allowed: retracted recordings)`);
+    else if (after < before) findings.push(`table ${table} shrank from ${before} to ${after} rows`);
     else if (before >= minRowsForGrowth && !GROWS_BY_DESIGN.has(table) && after > before * maxGrowth) findings.push(`table ${table} grew from ${before} to ${after} rows, more than ${maxGrowth} times`);
   }
   for (const table of Object.keys(next ?? {})) if (!(table in (previous ?? {}))) notes.push(`table ${table} is new (${next[table]} rows)`);
@@ -207,6 +232,8 @@ export function compareBuilds(manifest, current) {
   const a = instant(manifest.created_at);
   const b = instant(cur.build_created_at);
   if (!Number.isNaN(a) && !Number.isNaN(b)) return a > b ? "newer" : "older";
+  // The one in place has a time and this one has none we can read: never take that for newer (#232).
+  if (Number.isNaN(a) && !Number.isNaN(b)) return "older";
   // No time recorded in place: fall back to the dates in the build ids.
   const da = BUILD_ID.exec(manifest.build_id)?.[1];
   const db = BUILD_ID.exec(cur.build_id)?.[1];
@@ -240,17 +267,34 @@ export function pickLatestRelease(releases) {
   };
 }
 
+/** The most releases one run deletes; the rest wait for the next. The publish job refuses a longer list. */
+export const PRUNE_AT_ONCE = 10;
+
 /**
- * Which corpus releases to delete so that what remains is the newest `keepDaily` and the first
- * release of each month for the last `monthsBack` months (#89). `newTag` is the release this run
- * publishes; it counts as the newest and is never deleted. Only corpus-* tags are considered.
- * Returns the tags to delete, oldest first.
+ * Which corpus releases to delete (#89, by day since #232, when session days got several builds).
+ * What remains: every release of the newest `keepAllDays` days that have one, the last release of
+ * each of the newest `keepDaily` days, and the first release of each month for the last
+ * `monthsBack` months. `newTag` is the release this run publishes; it counts as the newest and is
+ * never deleted. Only corpus-* tags are considered. Returns the tags to delete, oldest first, at
+ * most PRUNE_AT_ONCE of them.
  */
-export function prunePlan(releases, newTag, { keepDaily = 14, monthsBack = 12, now = new Date() } = {}) {
-  const tags = new Set((Array.isArray(releases) ? releases : []).filter((r) => r && r.draft === false && isCorpusTag(r.tag_name)).map((r) => r.tag_name));
-  if (isCorpusTag(newTag)) tags.add(newTag);
-  const dated = [...tags].map((tag) => ({ tag, date: BUILD_ID.exec(tag)[1] })).sort((a, b) => compareTags(a.tag, b.tag));
-  const keep = new Set(dated.slice(-keepDaily).map((d) => d.tag));
+export function prunePlan(releases, newTag, { keepAllDays = 8, keepDaily = 14, monthsBack = 12, now = new Date() } = {}) {
+  // When each was published: two builds of one day can come from different commits, whose order
+  // the tag does not show. A tag with no time (this run's) is the newest of its day.
+  const at = new Map();
+  for (const r of Array.isArray(releases) ? releases : []) {
+    // A prerelease is never downloaded, so it never stands in for a day; a person made it, and removes it.
+    if (r && r.draft === false && r.prerelease !== true && isCorpusTag(r.tag_name)) at.set(r.tag_name, instant(r.published_at));
+  }
+  if (isCorpusTag(newTag)) at.set(newTag, Infinity);
+  const dated = [...at.keys()]
+    .map((tag) => ({ tag, date: BUILD_ID.exec(tag)[1] }))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : at.get(a.tag) - at.get(b.tag) || compareTags(a.tag, b.tag)));
+  const days = [...new Set(dated.map((d) => d.date))];
+  const recent = new Set(days.slice(-keepAllDays));
+  const lastOfDay = new Map(dated.map((d) => [d.date, d.tag]));
+  const keep = new Set(dated.filter((d) => recent.has(d.date)).map((d) => d.tag));
+  for (const day of days.slice(-keepDaily)) keep.add(lastOfDay.get(day));
   if (isCorpusTag(newTag)) keep.add(newTag);
   const cutoff = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsBack + 1, 1)).toISOString().slice(0, 7);
   const firstOfMonth = new Map();
@@ -259,7 +303,28 @@ export function prunePlan(releases, newTag, { keepDaily = 14, monthsBack = 12, n
     if (month >= cutoff && !firstOfMonth.has(month)) firstOfMonth.set(month, d.tag);
   }
   for (const tag of firstOfMonth.values()) keep.add(tag);
-  return dated.filter((d) => !keep.has(d.tag)).map((d) => d.tag);
+  return dated.filter((d) => !keep.has(d.tag)).map((d) => d.tag).slice(0, PRUNE_AT_ONCE);
+}
+
+/**
+ * The Legislature's scheduled session days in a corpus, as { "<year>": ["YYYY-MM-DD", ...] }, the
+ * latest version of each year's list. In the manifest, so the extra builds (scripts/extra-build.js,
+ * #232) know what day it is without the corpus. {} when the table is missing.
+ */
+export function sessionDaysOf(db) {
+  const has = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'legislature_session_days'").get();
+  const out = {};
+  if (!has) return out;
+  const rows = db.prepare(`SELECT year, date FROM legislature_session_days t
+    WHERE version = (SELECT MAX(version) FROM legislature_session_days u WHERE u.year = t.year) ORDER BY date`).all();
+  for (const r of rows) (out[r.year] ??= []).push(r.date);
+  return out;
+}
+
+/** latest.json on data.beta.nyc (BetaNYC/mcp-server#100): { build_id, manifest } or null. */
+export function siteLatest(latest) {
+  const id = latest?.build_id;
+  return isCorpusTag(id) && latest.manifest === `${id}.manifest.json` ? { tag: id, manifest: latest.manifest } : null;
 }
 
 async function openDb(path, { readonly = true } = {}) {
@@ -305,6 +370,25 @@ export async function sqliteCheck(path, pragma = "quick_check") {
   }
 }
 
+/** Why a file cannot be served as the corpus, or null: a whole SQLite database (quick_check, unless
+ * `checked`: the caller just ran it on these bytes) with rows in the columns the server reads first
+ * (src/db.ts, CORE_TABLES). Opened read-only. */
+export async function notACorpus(path, { checked = false } = {}) {
+  try {
+    if (!lstatSync(path).isFile()) return "not a file";
+    const problems = checked ? [] : await sqliteCheck(path);
+    if (problems.length) return `quick_check: ${problems[0]}`;
+    const db = await openDb(path);
+    try {
+      return db.prepare("SELECT session_year, print_no, raw_json FROM bills LIMIT 1").get() && db.prepare("SELECT key, value FROM sync_state LIMIT 1").get() ? null : "no bills or no sync_state";
+    } finally {
+      db.close();
+    }
+  } catch (err) {
+    return err.message;
+  }
+}
+
 /**
  * Point `link` at `target` atomically: make the symlink under a temporary name in the same
  * folder, then rename(2) it over `link`. Readers see the old file or the new one, never neither.
@@ -335,6 +419,12 @@ async function main(argv) {
   switch (cmd) {
     case "latest-release": {
       const pick = pickLatestRelease(readJson(pos[0]));
+      if (!pick) return 3;
+      console.log(JSON.stringify(pick));
+      return 0;
+    }
+    case "site-latest": {
+      const pick = siteLatest(readJson(pos[0]));
       if (!pick) return 3;
       console.log(JSON.stringify(pick));
       return 0;
@@ -370,8 +460,23 @@ async function main(argv) {
       for (const p of problems) console.error(p);
       return problems.length ? 1 : 0;
     }
+    case "serves": {
+      const why = await notACorpus(pos[0], { checked: true });
+      if (why) console.error(why);
+      return why ? 1 : 0;
+    }
     case "swap": {
-      swapSymlink(pos[0], pos[1]);
+      // The target must be the plain file name of a corpus beside the link, not the link itself
+      // (in any case: Corpus.db is corpus.db on some disks), another link, a folder or a manifest:
+      // anything else leaves corpus.db with no copy to serve. The name checked is the name installed.
+      const [link, name] = pos;
+      const plain = link && /^[A-Za-z0-9._-]+\.db$/.test(name ?? "") && name.toLowerCase() !== basename(link).toLowerCase();
+      const why = plain ? await notACorpus(join(dirname(link), name), { checked: flags.checked !== undefined }) : "not the plain name of another .db file";
+      if (why) {
+        console.error(`corpus-release: swap: ${name} is not a corpus database beside ${link} (${why}); nothing changed`);
+        return 1;
+      }
+      swapSymlink(link, name);
       return 0;
     }
     case "prune-plan": {

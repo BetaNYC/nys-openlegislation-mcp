@@ -1,6 +1,7 @@
 // Base API client for the NYS Open Legislation API v2.0
 // https://legislation.nysenate.gov/static/docs/html/index.html
 
+import { currentSessionYear as sessionClockYear } from "./sessionClock.js";
 import { getJson } from "./http.js";
 
 const BASE_URL = "https://legislation.nysenate.gov/api/3";
@@ -150,10 +151,12 @@ export async function apiFetch<T>(url: string): Promise<T> {
 
 // ─── Shared helpers ───────────────────────────────────────────────────────────
 
-/** Current NYS legislative session year (odd-numbered year that started the 2-year session). */
+/**
+ * Current NYS legislative session year (odd-numbered year that started the 2-year session), by
+ * the New York date, never the host's zone (#197): src/sessionClock.ts.
+ */
 export function currentSessionYear(): number {
-  const year = new Date().getFullYear();
-  return year % 2 === 0 ? year - 1 : year;
+  return sessionClockYear(new Date());
 }
 
 /** URL to a bill on the NYS Senate public website. */

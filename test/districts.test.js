@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { currentSessionYear } from "../scripts/lib/session-clock.js";
 
 let Database = null;
 try {
@@ -23,9 +24,9 @@ const ASSEMBLY = fx("assembly.geojson");
 const SENATE_LAYER = fx("senate-layer.json");
 const ASSEMBLY_LAYER = fx("assembly-layer.json");
 
-// The session the server treats as current (src/api.ts currentSessionYear), so the test holds in any year.
-const Y = new Date().getFullYear();
-const SESSION = Y % 2 === 0 ? Y - 1 : Y;
+// The session the server treats as current (src/api.ts currentSessionYear, New York date), so the
+// test holds in any year and on a host in any zone.
+const SESSION = currentSessionYear();
 const FETCHED = "2026-12-13T01:01:52-05:00";
 const ROSTER_AT = "2026-12-01T03:00:00-05:00"; // newer than both layers' edit dates
 
@@ -68,8 +69,8 @@ if (Database) {
 process.env.NYS_CORPUS_DB = CORPUS;
 const { inRing, inGeometry, nameMatches, nameWords, olderSource, memberWithParty } = await import("../dist/districts.js");
 const { callTool } = await import("../dist/handlers.js");
-const text = (r) => r.content[0].text;
-const body = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const body = (r) => JSON.parse(r.content[0].text);
 
 // ─── Geometry ─────────────────────────────────────────────────────────────────
 
@@ -207,7 +208,7 @@ test("find_district: a seat whose layer name matches gets the layer's party; one
   assert.equal(b.assembly.layer.name, "Nader J. Sayegh");
   assert.match(b.assembly.note, /does not match this copy's member .*Frank Jereis.*The layer is older: last edited 2026-08-07/);
   assert.match(b.betanyc.note, /current district plan only/);
-  const footer = text(r).split("\n\n---\n")[1];
+  const footer = r.content[1].text;
   assert.match(footer, /BetaNYC modified this data/);
   assert.match(footer, /Official record: NYS Senate Districts and NYS Assembly Districts \(New York State Office of Information Technology Services\), https:\/\/data\.gis\.ny\.gov\//);
   assert.match(footer, /Senate layer last edited 2026-08-28T10:06:19\.434Z; Assembly layer last edited/);

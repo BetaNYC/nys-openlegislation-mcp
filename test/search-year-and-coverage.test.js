@@ -13,8 +13,8 @@ const { callTool, ASSEMBLY_COMMITTEES_NOTE } = await import("../dist/handlers.js
 const { TOOLS } = await import("../dist/tools.js");
 const { searchPath, YEAR_SCOPED_TYPES } = await import("../dist/search.js");
 const KEY = "test-key";
-const text = (r) => r.content[0].text;
-const payload = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const payload = (r) => JSON.parse(r.content[0].text);
 const realSleep = timing.sleep;
 const realGap = timing.minGapMs;
 beforeEach(() => { mock.restoreAll(); timing.sleep = async () => {}; timing.minGapMs = 0; });

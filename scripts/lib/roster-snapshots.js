@@ -29,6 +29,8 @@
  * header's build_id and fetched_at change every week; a change to them alone is not a change.
  */
 
+import { currentSessionYear } from "./session-clock.js";
+
 export const SNAPSHOT_FORMAT = 1;
 export const MEMBER_FILE = "member-terms.json";
 export const COMMITTEE_FILE = "senate-committees.json";
@@ -49,8 +51,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The legislative session at a date: two years, named by the odd year (New York date). */
 export function sessionAt(now = new Date()) {
-  const y = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric" }).format(now));
-  return y % 2 === 0 ? y - 1 : y;
+  return currentSessionYear(now);
 }
 
 const hasTable = (db, name) => !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(name);

@@ -16,8 +16,689 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to Markdown for comparison with the 2027-28 rules. Not used by any tool, and not in the npm
   package.
 
+## [4.4.1] - 2027-01-01
+
 ### Fixed
 
+- **A bill of the last session asked for without a year is pointed to.** From January 1, 2027 a bill number alone asks
+  the 2027 session, so S6995 of 2025 was "not found" and had no video. When the local copy has the number in the
+  session before and not in the current one, the answer's last block says so and to ask again with `session_year` 2025.
+  The older bill is never given in its place.
+- **Three more empty answers in a new session name the last one to try.** With no `session_year`, `get_committee` for a
+  Senate committee not yet named, `get_committee_meetings` for an Assembly committee with no meetings yet, and
+  `search_remarks` with nothing said yet now say they asked the current session, and to try 2025.
+- **The first corpus build of a new session downloads only that session's lobbying registrations.** On January 1, 2027
+  the new period was missing from the copy, so every period since 2019 was downloaded again, and one server error from
+  data.ny.gov stopped the build. Periods that have not changed are now left alone, and an HTTP 500 is asked again like
+  the other server errors. In the repository's scripts only, not the package.
+
+### Changed
+
+- **A second look for new videos, late the same evening.** `second_look.sh` waits until the evening's run is over, then
+  starts the nightly job again. The morning status counts what both runs found and downloaded, and tells what went
+  wrong in either. In the repository's scripts only, not the package.
+- **The transcriber clears each converted sound file when its video is finished.** They were kept for no use, about
+  100 GB. The original stays, and a step that needs the converted one makes it again. One whose original is missing or
+  is another recording is kept, and voiceprints are only made from a converted file that is proven to be the one the
+  words came from. In the repository's scripts only.
+
+## [4.4.0] - 2026-12-31
+
+### Changed in the answers
+
+- **Every bill answer links the bill itself.** The last lines of an answer named the source with the link of the
+  Open Legislation home page, and an assistant gave that link as the bill's (reported for S7694). Answers about one
+  bill, law section or Assembly committee now say `Link to this record:` with that record's own page, above the
+  source line, and a list says to use each result's own `url`. `get_bill_votes` gains `url`. Bills answered from
+  the local copy had no `url` at all in `get_bill`, `search_bills` and `list_bills`; they have it now.
+- **The JSON of a data answer is now alone in its first text block** (#140), so a program can parse it as it is. The
+  source lines, which followed it after a `---` line, are the second block, also when the answer is cut to fit the
+  size limit. The three shared tools (`whats_changed`, `about_betanyc`, `about_data`) keep their own format. An
+  error is plain sentences marked `isError`, not JSON. A notice from BetaNYC, when there is one, is a last block on
+  any of them. **If you built on this server: read every text block, not only the first.** The source, the date
+  and the paging line are no longer in the first one.
+- **Each answer names only what BetaNYC did to that answer** (#52). The source line listed every change BetaNYC may
+  make to any answer, so a law section spoke of vote lists. It now says only what applies, such as "links to
+  nysenate.gov". `about_data` keeps the full list, and an answer cut to fit says so in its last lines too.
+- **The `\n` markers in law text are said to be the Senate's own** (#51): in `get_law_section`'s description, and in
+  `betanyc.note` when the text shown has any. The text itself is unchanged.
+
+### Added
+
+- **Assembly floor transcripts that post late are found (#203).** The Assembly posts them a median 15 days after the
+  day, and up to 173, often after BetaNYC read the bill's page. The weekly corpus build now looks again, one page for
+  each floor day still without a link. `scripts/audit-late-transcripts.js` lists the days with a recording and no
+  official transcript, by session year. In the repository's scripts only, not the package.
+- **`list_bills` lists the bills now in, or held in, a committee** (#131): give `committee` and `chamber`. It covers both
+  houses and every session in the local copy, latest move first, and says as of when. Each bill has its last action,
+  and says when this committee held or defeated it.
+- **`get_member_bills` gives a member's voting record** (#127): `role: "voter"`, or a `vote` (aye, nay, excused,
+  absent, or for senators abstained). Each bill lists every vote the member cast on it, in committee and on the floor. A senator's record is
+  complete as far as the Senate's API goes, and needs an API key. An Assemblymember's comes from BetaNYC's copy of
+  nyassembly.gov, and the answer says how many roll calls that copy has and which names could not be matched.
+  `get_member_profile` links it.
+- **`find_bill_video` opens Senate video at the second a bill comes up** (#181, #182, #184), even where the machine
+  transcript misheard the bill's number: S8646A's debate of January 12, 2026 now has a link. Each floor moment has its own
+  `video`, found by lining up the official transcript with BetaNYC's machine transcript of the same video. A
+  committee meeting's link opens where the chair takes up the bill. `sure` says how good the match is, and an unsure time is not
+  given. Seven moments checked by a person are now a test, each within 30 seconds (#160). See
+  [docs/moment-times.md](docs/moment-times.md).
+- `get_legislature_schedule` lists Senate committee meetings, from the Senate's agendas in the local copy, next to
+  the session days, hearings and Assembly agendas (BetaNYC/mcp-server#185). Each notice
+  has its time, place, chair, notes, bill count and agenda number for `get_agenda`, and names any newer notice, which
+  can move or postpone the meeting. When the copy has only a summary of an agenda, the answer names it.
+
+### Documentation
+
+- **The docs match what runs (#204)**: which tools need an API key, that corpus publishing is on, how the machine transcripts and
+  captions reach the corpus, the January 2027 steps, and the pipelines' exit codes. `about_data` now says which text is made by a
+  machine and not official, that a corpus can be installed from a data release, and how late the Assembly posts its transcripts.
+
+### Security
+
+- **zod 4.6.7** (was 3.25), for a high-severity advisory: a very long list in a tool's input could use up the server's
+  memory (GHSA-mrhx-c7xc-m3w5). The tools' inputs and the wording of their errors are the same, but a year
+  such as 1.5 now gets its sentence once, not twice. Needs
+  `@modelcontextprotocol/sdk` 1.23.0 or newer, the first that works with zod 4.
+
+### Fixed
+
+- **A refusal by the Assembly's site ends its part of the whole corpus build.** After a 403, a 429 or a robot check in
+  one step, the later Assembly steps still asked. Now they do not. It stays a warning, and the Senate's data is
+  published. In the repository's workflow only, not the package.
+- **`get_law_tree` with an enormous `depth` no longer freezes the server.** A depth of 10^16 or more started a count that
+  never ended. The depth is now capped at the law's own, and the usual
+  size limit applies.
+- **The list of misheard words for a person to check holds less noise (#250, #166, #167).** One number written two
+  ways ("7158 A" and "Print 7158A"), grammar pairs and phrases cut in the middle are left out. Legislators' names keep
+  the hyphens and apostrophes of `terms.csv`. A row a person respelled is not added again, and nothing is added while
+  the record of past rows is missing. In the repository's scripts only, not the package.
+- **A rollback can no longer point the live copy at the wrong file.** `corpus-release.js swap` took any file beside
+  `corpus.db`, such as the manifest, and then no question could be answered. It now opens the
+  file first, and takes only a whole corpus. The README gives the right file name, `<build_id>.db`.
+- **The January rollover rehearsal fails when a night job fails.** It passed as long as the downloader and the batch
+  ended, whatever their result. Each night must now say "finished", the morning export must be clean, and the
+  rehearsal asks the server itself for the first session day's machine transcript (#209). In the
+  repository's scripts only, not the package.
+- **A published recording with a plain title stays public (#209).** A title such as "New York State Senate Public
+  Hearing" was taken back when a second hearing, with a subject in its title, was added for the same day.
+- **A joint meeting of two or more Senate committees is a Senate meeting (#241).** Its machine transcript was filed
+  under both the Senate and the Assembly. Now it is the Senate's, apart from a meeting one of those committees held
+  alone that day, and every committee its title names points to the video, not only the first. A joint legislative
+  hearing stays under both houses. The 11 recordings already published change with the next export.
+- **The count on a Senate floor moment is the one read aloud for that bill** (`result` in `moments`, `find_bill_video`).
+  A bill could get the count of the next bill, when the chair read that one or the clerk corrected a reading, or a
+  nomination's later that day: S8272 was read out as 60 to 0 on May 13, 2026, and was given as 54 to 6. The clerk's
+  corrections now count too: when "Ayes, 61" is followed by "Excuse me. Ayes, 60. Nays, 1", the last count is
+  given. In 134 floor transcripts from 2025 and 2026, 43 of 3,853 readings had another bill's count or one the clerk
+  corrected, and 13 readings were missing. **The official roll call can still differ** from what was read aloud, and
+  the answer now says so: `get_bill_votes` has the official one.
+- **Finder fixes from the last review round that never reached this version.**
+  - `find_bill_video`: when the Senate's list of a year's transcripts is asked (the local copy lacks one of the bill's
+    days), a second sitting on a day the copy has is now added too. When the copy has every day, the list is not asked,
+    as before. A sitting whose transcript reads the bill no longer says it is "not known to name the bill".
+  - Floor moments: "Senate Print 1-A of 2025" and "Senate Print 1, which we passed in June 2025" are the 2025 bill, not
+    this session's; a number read with no house named never takes the house of the next bill's sponsor.
+  - `search_remarks`: with `until`, a page of later matches no longer hides an earlier one; a transcript that comes back
+    with no text is named as not read; matches left unread after three pages are said.
+  - A search that answers one page and then fails names both of its sources, marked partial.
+  - A transcript link of an unknown kind on an Assembly bill page is set aside for a person to see, not dropped.
+- **Long videos cut into 30-minute pieces join up correctly.** Where two pieces heard the same words
+  differently, the join could mix the two ("I cannot vote" could lose its "cannot"), swap words, or keep
+  made-up text over clear speech. It now keeps one piece's reading whole, the clearer one, in spoken order. A
+  repeated-phrase error counts as fixed only when real words replace it, and what is still missing is marked
+  `[unclear]`. A piece with sound but no words is tried again, then marked, never skipped silently. In the
+  repository's scripts only, not the package.
+- **The morning check no longer calls a night failed when an earlier transcription batch did the work.** A batch
+  still running at the nightly's start takes the new videos too. The check now looks at how that batch ended: OK if
+  it finished, still running if it holds its lock, a failure if it failed or ended with no end line. A batch
+  ended early by a STOP file is now a warning, not OK. In the
+  repository's scripts only, not the package.
+- **The nightly download no longer loses videos or calls an unfinished night finished.** Discovery saves its new
+  videos before listing them, so a crash cannot hide older ones, and it closes a gap of more than 600 videos the same
+  night. The downloader reports a list that went missing, a video added while it ran, a saved video without its
+  details file, and every video that ran out of tries, whatever stopped it. Stopping it also stops the download it
+  started. In the repository's scripts only, not the package.
+- **The transcription batch checks that a video is really finished, and says when a night is not.** One good file no
+  longer hides missing ones, a saved video without its details file is reported, and a half-finished video marked
+  done is repaired. Failed videos and failed name checks are listed the same night, and the batch then ends with its
+  own exit code (7) instead of "all done". Two machines can no longer both take over one video, and a helper leaves finished videos alone. The pipeline's
+  tests now run in CI. In the repository's scripts only, not the package.
+- **A replaced recording is noticed.** The batch used the old sound, words and voices when a video's sound file was
+  replaced under the same id. Each step now records what it was made from. An unfinished video is transcribed anew;
+  a finished one is reported and not published with the new sound's details, and a person starts it with
+  `run_all.py --redo <id>`. Finished videos from before are left as they are. `[unclear]` markers no longer get a voice of their own, and voiceprints of two different voice
+  models are never compared. In the repository's scripts only, not the package.
+- **The morning check reads the right night.** The end of last night's download no longer hides that tonight's died.
+  Each nightly run now marks its log lines with its own id, so an end line is matched to its run. A download hung since
+  an earlier night is a failure every morning.
+  One long video is a warning while the batch holds its lock, and a failure once the batch wrote nothing for a day. A
+  night on which no download worked is a warning. A second start that stopped at
+  once no longer leaves a warning, and one bad Assembly clip file no longer stops the day check or the batch. In
+  the repository's scripts only, not the package.
+
+## [4.3.0] - 2026-12-29
+
+Moves to BetaNYC's shared module 1.8.0.
+
+### Changed in the answers
+
+- `about_data` with no topic is a short list when the full answer is large, because one AI app showed nothing at all for a large answer. `topic` gives one source in full; `topic: "all"` gives every source in full.
+- `whats_changed` with no filter and no limit gives the newest entries that fit in 8 KB. It says how many older ones there are, how many of them are corrections, and how to get them.
+- News and new-version notes are shown again on the next answer when the one that had them was over 40,000 bytes. The new-version note says how to update.
+
+### Added
+
+- **Short notes from BetaNYC in copies run on a person's own computer** (BetaNYC/mcp-server#158), from the
+  public list [mcp-notices](https://github.com/BetaNYC/mcp-notices). Urgent notes go on every answer, errors
+  included, as a last text block. News and new-version notes show once per connection, on the first answer after
+  the list has been read, and in `about_betanyc`. `BETANYC_NOTICES` is `all` (the default), `urgent` or `off`;
+  `off` makes no request. The list is read in the background, at most once an hour. The data in an answer is
+  unchanged.
+- **New Assembly videos with no usable captions are transcribed without help** (#242). The nightly job copies
+  their sound from the archive on another machine over ssh first (`pipeline/audio/assembly_fetch.py`), so a
+  scheduled job needs no access to a network drive. In the repository's scripts only, not the package.
+- **The nightly publisher can read an archive on another machine** (#192): `--archive=HOST:/folder` copies the
+  captions and index over ssh first, so a scheduled job needs no access to a network drive. In the repository's
+  scripts only, not the package.
+
+### Fixed
+
+- **A bill read with only its chamber and number is found in the machine transcripts** (#248). "Assembly 9361,
+  calendar number 716" (the Assembly floor, 2011 to 2016) and "Senate 4867A by Senator Fahey" (many Senate
+  committees, 2025 and 2026) have no "Bill" or "Number", so `find_bill_video` and `find_bill_discussion` missed
+  them. They count now when a calendar number, a Rules Report, a sponsor or "an act" comes right after. "Assembly
+  94-51, calendar number 735" is read as A9451.
+- **The morning status no longer calls a long Assembly archive run dead** (#178). A backlog run takes days and writes
+  its record only at the end, so the 5 am check reported "did not run" while it was saving videos. With `run_log`, a
+  run still saving clips is OK; one that is stuck, or restarts without saving, still fails. In the repository's
+  scripts only, not the package.
+- **Assembly archive: a blocked network drive sends it to the holding folder** (#178). The scheduler
+  tested the drive from its shell, but macOS allows network drives per program, so the test passed while the
+  archive program hung and every run stopped with exit 7. The program now does the test (`--probe`). In the
+  repository's scripts only, not the package.
+- **A network drive that drops out can no longer make a video disappear from a captions release** (#192).
+  `scripts/export-assembly-captions.js` read "cannot be reached" as "not there" and left the video out; now the
+  export stops and nothing is written. A video with no usable audio file gets its length from the video file, and
+  one still being saved is judged by the length the Assembly lists. In the repository's scripts only, not the package.
+
+## [4.2.0] - 2026-12-25
+
+### Added
+
+- **Search a bill by its Senate or its Assembly number** (#180). `find_bill_video` and `find_bill_discussion`
+  search every number a bill goes by, in both houses, whichever one is given: its "same as" bills and the bill
+  substituted for it, followed both ways (`src/billFamily.ts`). A10221 found nothing before; it now finds the
+  Senate's votes on S8646A. New `same_bill` field; what comes from another number is marked. Asking by any of a bill's
+  numbers gives the same events.
+- **The Assembly's own video captions and video index, from 2025 on** (#183). `find_bill_video` gives
+  an Assembly floor session a link that opens where the bill is taken up, from the Assembly's index of
+  its video, and lists passages of the Assembly's captions that name the bill, hearings included, in a
+  new `assembly_captions` field. `find_video_by_date` lists the day's Assembly videos with the bills
+  taken up and their times. `scripts/export-assembly-captions.js` and `scripts/import-assembly-captions.js`
+  move them from the video archive to the corpus; `corpus-build.yml` loads the newest `cap-*` release.
+  New `about_data` topic `assembly-captions`; corpus schema version 5. See `docs/assembly-captions.md`.
+- **New machine transcripts and Assembly captions can publish themselves** (#192). `scripts/publish-media-data.js` exports,
+  compares with the newest release, packs, tries the import on a scratch database, uploads a draft, checks it, and only
+  then makes it public. A dry run is the default, and nothing is scheduled until a person sets it up
+  (`docs/runbooks/publish-media-data.md`). The pipeline's morning status has a line for it.
+- **More corpus builds on session days** (#232). On days the Legislature sits, `corpus-build.yml` also
+  starts every 3 hours from 10:10 am to 10:10 pm New York time. A first step (`scripts/extra-build.js`)
+  stops it on other days and when nothing changed. Old releases are now pruned by day (every build of
+  the newest 8 days, the last of each of 14 days, the first of each month), as 14 releases can now be
+  three days. `manifest.json` has a new key, `session_days`.
+- **`scripts/pull-corpus.sh` can take the file from data.beta.nyc** (#232), and falls back to GitHub when
+  that site is down, behind or sends a file that fails its checksum. `--source site|github` picks one.
+- **A new local corpus is used without a restart** (#231). When `scripts/pull-corpus.sh` swaps in a
+  newer file, the server opens it at the next tool call (it looks at most every 2 seconds). A call
+  already running finishes on the file it started with, and the old file is closed after its last
+  call, so its disk space can be freed. A file that will not open, or has lost its bills or sync
+  dates, is refused with one line on stderr, and the server goes on with the file it has.
+
+### Changed
+
+- **`find_bill_video` gathers days the bill was only on a Senate floor calendar** in a new `calendar_only` list
+  when there are three or more. They hid the days it came up: S6995 had 23 events, 20 of them such days.
+- **`get_bill` says when another print took a bill's place** (#180). A6453B's status is "Assembly Floor Calendar" for good;
+  S6953B, the same bill, was signed. The answer now names the bill that went on, and its status when the copy has it.
+  1,612 bills of 2025-2026 read as waiting on a calendar or in committee that were signed or vetoed under the other number.
+- **`get_bill` points to `find_bill_discussion` and `find_bill_video`** for what was said about a bill. In a test, a
+  small assistant read transcripts one by one instead and missed the day S450 was read for A659.
+- **`search_bills` and `search` say to put a phrase in double quotes** (#50). A search of the Senate's service with
+  two or more plain words now adds a line with the quoted form: `congestion pricing` matches every bill with either word.
+
+### Fixed
+
+- **`get_bill`: a bill too big for one answer keeps its status, notes and memo** (#152). A6453B's answer was cut in the
+  middle of a sponsor list. Long sponsor lists and history are now shortened instead, only as far as needed, and
+  `betanyc.left_out` names each one (`src/billFit.ts`). New `memo_offset` reads a long sponsor's memo in parts.
+- **`about_data` says how far the copy of nyassembly.gov's bill pages has got** (#151): filled by the nightly build,
+  never when asked, with the bills read per session. A bill not read yet says so, with its link.
+- **One "Official record" link** (#49): `about_data` and the answers from the same source now give the same one.
+- **A year near a bill's number blocks the match only when it dates the bill** (#208). "Senate Print 1234, which amends
+  the credit enacted in 2019" is a mention again; "Back in 2023, Senator Smith's S1234 passed" is no longer this
+  session's S1234. In 287,641 stored passages 38 more mentions are confirmed and none is lost; 37 of the 38 are right.
+- **Bill numbers in lists** (#208): "1,234,5,678" is read as 1234 and 5678, and "in 2,027 homes" is not a year.
+- **Machine transcripts: a copy that missed a generation is no longer stuck** (#209). The manifest lists what was
+  retracted and when, so importer and exporter count a big drop the same way. The exporter checks its work folder's
+  marker, and a date set by a person against the title and the upload date.
+- **Release lookups read every page**, not only the first 100 (`corpus-build.yml`, `pull-corpus.sh`,
+  `pull-machine-transcripts.sh`).
+- **A resolution read on the Assembly floor is no longer taken for a bill** (#183). The clerk reads
+  resolution K541 as "Assembly number 541"; machine transcripts of Assembly video listed it under A541.
+
+## [4.1.0] - 2026-12-23
+
+### Fixed
+
+- **about_data: machine transcripts start in 2025, not 2027** (#192). `about_data` and `data.json`
+  said they start 2027-01-01. The first recording is from January 8, 2025.
+- **Nightly build: Assembly bills never on the floor are read again** (#227). Their page has an
+  empty Chamber Video/Transcript table, which the parser took for a changed site, so the whole page
+  (committee votes, memo) was dropped and the nightly backfill of passed bills was skipped from
+  December 15. An empty table now means no links, and earlier links are kept; rows we cannot read
+  still fail. "Memo not available" is no longer a memo. A page whose committee votes or transcript
+  links we can no longer read now fails, so it never erases the votes and links saved before.
+- **Machine transcripts, from the test of 4.1.0 before release** (#192). (1) A speaker's turn of up
+  to 22 minutes was one segment, so its link could open minutes before the words (S10642: almost 6).
+  The export now cuts turns longer than 30 seconds at the speech engine's own word times, at a
+  sentence end or a pause, never inside a bill number (`cut_turn` in
+  `pipeline/audio/export_transcripts.py`). (2) `find_bill_video` took vote counts as bill numbers
+  ("ayes 59, nays 1", heard as "59, a .s. 1", was S1) and the start of a broken number as the whole
+  ("s 46 49" was S46). Counts are no longer matches; broken numbers are possible matches only.
+  (3) A Senate event no longer says its video is not linked when `machine_transcripts` in the same
+  answer links that day's recording.
+
+### Added
+
+- **Corpus build: load Assembly bill pages read on another machine** (#227).
+  `scripts/load-assembly-pages.js` puts saved nyassembly.gov bill pages into the corpus through the
+  same parser and writer the nightly build uses, and `corpus-build.yml` takes them from an
+  `asm-pages-*` release when run by hand with `assembly_pages`.
+- **Assembly archive: hearings and events by default, loud failures, disk headroom, data key**
+  (#196, archive half of #191). Views 6, 8 and 7 each run on their own (`VIEWS=8`) and all three
+  are the default. An empty listing for a view known to have clips (or one under half as long as
+  the last good listing) is exit 5 and is not saved as the listing snapshot; a run where any clip
+  fails is exit 6. Each run logs and writes `last-run.json` with found / saved / skipped / failed
+  per view. `run_archive.sh` bounds every retry (`MAX_TRIES`, `MAX_BLOCKS`) and still runs the video
+  pass when a few clips keep failing. Before each write the archive and the local staging folder
+  must keep their floor (`MIN_FREE_GB`, `STAGE_MIN_FREE_GB`) after the next file, sized from the
+  clip's listed length. New `media.json` files carry `session_year` (the odd start year of the
+  two-year term), `event_date`, `calendar_year`, `chamber` (`joint` for joint legislative
+  hearings), `record_kind` and `source_id` (`granicus:<clip>`); old files are not rewritten, and
+  `build_index.py` computes the same fields for every folder into one index. A clip whose title
+  changes keeps its folder (matched by clip id), in the archive and in `merge_holding.py`. The
+  ledger reader only trusts lines for the main archive (`LEDGER_ROOT`), and `seed_ledger.py`
+  checks clip ids, files and captions before it seeds any line. `preflight.py` checks a machine's
+  own job settings (views, the helper's mirror year, free space) by hand, never in CI. Offline
+  Python tests: `python3 -m unittest discover -s pipeline/archive`. Exit 7 when the archive folder
+  does not answer; files and `media.json` are written to a temporary name and renamed into place.
+- **`pipeline/archive/`: Assembly video library archive** (#178). `granicus_archive.py` saves each
+  Assembly clip on Granicus (floor sessions, public hearings, events) to one folder: MP3, MP4,
+  captions, timed index points with speaker names, agenda and the player page, with sizes, hashes
+  and durations in `media.json`. It fetches through a real Chrome window, one file at a time,
+  re-checks captions that are not posted yet, and stops on a 429, a 403 on a page or three
+  media 403s in a row (a single media 403 is a file missing from the store, noted and skipped).
+  `run_archive.sh` runs the audio pass, then the video pass.
+  `start_archive.sh` is the scheduler entry point: one run at a time, and when it cannot write to
+  the main archive (a macOS launchd job refused a network share hangs instead of failing) it saves
+  to a local holding folder, fetching only what a ledger of saved clips lacks. `merge_holding.py`
+  moves held clips into the main archive later. Runs stop below `MIN_FREE_GB` free space.
+  Free space comes from `df`: Python's `statvfs` on macOS wraps on a share over 4 TB (8.6 TB
+  free read as 60 GB), which stopped a run with a false low-disk exit.
+- **The rollover rehearsal and runbook** (#198, WS6). `npm run rehearse:rollover`
+  (`pipeline/audio/rehearse_rollover.py`) runs, offline and under `TZ=UTC` and
+  `TZ=America/New_York`, the night job on frozen clocks half an hour either side of New York
+  midnight on Dec 31 / Jan 1 of 2027, 2028 and 2029 and on Jan 6, 2027 21:00 and Jan 7, 2027
+  05:00, then each term's first session day (Jan 6, 2027; Jan 5, 2028; Jan 3, 2029) end to end:
+  captured, transcribed (stubbed), exported, imported and answered by the MCP as "machine
+  transcript" items of the right session year, and a second night and morning with nothing new
+  that exit 0 and change nothing. It then runs `rehearse.py` under each zone and the full MCP
+  rehearsal, whose clocks now include the same rollover times.
+  `docs/runbooks/legislature-rollover.md`: the Jan 1 check (our resolved default session year,
+  kept apart from what upstream has published), two scheduled runs before relying on capture, the
+  first-session-day morning check, the preflights, the revision check, and what to do on failure,
+  for 2027, 2028 and 2029.
+- **`pipeline/common/revision_check.py`: installed night-job files against a reviewed revision**
+  (#193). `check` compares the SHA-256 of each installed copy with that revision's blob (never the
+  working tree), prints the full revision and PASS or FAIL per file, and with `--record` writes
+  `REVISION.json` when all pass. `stamp` gives a job's first log lines: the recorded revision (or
+  `UNCHECKED`) and each file's hash, flagged when changed since the check; it never fails the job.
+  `nightly.sh` logs it at start. `pipeline/audio/installed-files.txt` lists the audio jobs' files.
+- **`pipeline/audio/export_transcripts.py`: the machine-transcript exporter** (#199). Each
+  finished, delivered video (done marker, a manifest whose files are all there, whole outputs)
+  becomes one export-format-1 file, checked the way the Node importer checks it; finished videos
+  that cannot be exported (no event date, an id that is not a YouTube id or a clip, a private
+  string) are listed with the reason, never guessed. Each run with something new writes a whole,
+  cumulative generation folder (`mt-<date>-<sha7>`) with its `manifest.json`, built in a staging
+  folder and renamed into place; unchanged files are linked, not written again. Senate name
+  guesses only for set, non-role names and verified guests; Assembly never. The recordings of one
+  joint hearing share a `sitting_id`. A cross-language test imports the Python export with
+  `scripts/import-machine-transcripts.js` (no rejects, the same hashes). The scheduler rehearsal
+  adds an export step: batch, export, import into a scratch database, and the built MCP's
+  machine-transcript query for `find_video_by_date` answering for the day.
+  `launchd/machine-transcript-export.plist.example` runs it at 3:45 am New York time (example
+  only). Only a known event date (title or official) is exported; an upload-date guess, or a date
+  after today in New York, waits as pending with its reason; so does a YouTube video dated by a
+  source that cannot date it, or a title date more than 30 days before the upload (needs review).
+  The newest manifest is the full published set (the importer deletes what is not in it): a
+  recording drops out only for a definite reason (metadata gone, date held, now unexportable) and
+  is listed as retracted; a transient state (still growing, not re-marked done) keeps the last
+  published file. An empty or unreadable `out/`, or a missing folder, is exit 2 with nothing
+  written; a mass drop (at least 2 and more than 5 or 20%, or every record) is refused (exit 4)
+  unless `--allow-mass-retract`, which the manifest then records. Retractions and an all-pending
+  run exit 3 with a `WARN` line. Sittings join across "- Continued" / "Pt. 2" and a joint
+  hearing's topic list; ordinals are kept once given (`sittings.json`). One bad turn end no longer
+  stretches the duration (unexportable past 60 s or 2%); one ASR piece is not `chunked`. The
+  transport (#192) is not built. `datakey.py` stays, pinned to the session clock. Since round 3:
+  a lost `LATEST` falls back to the newest readable generation and an unknown published set is
+  refused (exit 4); a person's date decision lives in `out/<id>.date-review.json`, which
+  `run_all.py` never writes; no upload time, or a title date after the upload, holds a video; the
+  audio folder and Assembly roots need their `.pipeline-folder` marker; a missing `info.json` or
+  `media.json` never nulls a published field; a bad `sittings.json` is exit 2
+  (`--rebuild-sittings`); numbers and "and" keep sittings apart and published ordinals never move;
+  unexportable plus retracted is exit 5.
+- **Machine transcripts in the local copy, the public corpus and the video tools** (#199). Export
+  format 1 (`schema/machine-transcript-export.v1.schema.json`, rules in
+  `docs/machine-transcripts.md`): one file per recording with the shared session clock's data key,
+  a sitting id separate from the source id (a joint hearing filmed by both chambers is one sitting,
+  two recordings), timed segments, the label "machine", and checks with a canonical hash the
+  pipeline can reproduce in Python. `scripts/import-machine-transcripts.js` imports a generation
+  folder into an explicit `--db` only: a manifest that does not verify refuses the whole
+  generation (nothing written); a bad file is rejected whole and reported while the others go on;
+  upsert by source id; an unchanged file is a no-op; official transcript tables are never touched.
+  Corpus schema 4: `video_sittings`, `video_recordings`, `machine_transcripts`,
+  `machine_transcript_segments` and the FTS5 index `machine_transcript_fts`, created empty by
+  `fetch-data.js` and `sync.js` so every release ships them (the same bump counts the Assembly
+  transcript link quarantine table, #202). `find_video_by_date` and `find_bill_video` list
+  matching machine transcripts in their own `machine_transcripts` field, labeled
+  "machine transcript", with links that open YouTube at the second and give the Granicus clip with
+  its offset; speaker names only as labeled machine guesses, none for the Assembly. `about_data`
+  has a new source, `machine-transcripts` (BetaNYC, not official). `npm run rehearse` imports,
+  asks, refuses a corrupt export generation and rolls back. How generations reach a host:
+  `docs/machine-transcripts-transport.md` (#192). A recording
+  must carry its own date's session year (never a prefile's next session or a previous one).
+  `find_bill_video` finds a bill number written "S6953", "6953A" or "10,571", lists the newest
+  ten recordings first and says how many more name the bill.
+- **Machine transcripts reach the hosted corpus** (#192, option A). A generation is published as an
+  `mt-YYYY-MM-DD-<sha7>` data release on this repository (`machine-transcripts.tar.gz` and its
+  `.sha256`); `corpus-build.yml` runs the new `scripts/pull-machine-transcripts.sh` before it builds
+  each `corpus-*` release. Trouble there is a warning, never a failed build: the corpus keeps the
+  machine transcripts it had. `find_bill_video` also reads the bill's twin in the other house (its
+  same-as bill or substitute), marking such a passage `named_as`: the Senate debated S10642 as
+  A11560. When a recording names the bill more than three times, `named_at` gives the times (40 at most).
+- **`find_bill_video`: floor moments for Senate floor sessions** (#155, step 1; epic #153). Each
+  Senate floor event now carries `moments`: every block of that day's floor transcript where the
+  bill, an amendment, its same-as bill or its substitute is read, from "THE SECRETARY: Calendar
+  Number N" to the line where its vote is announced (debated and voted blocks: "The bill is
+  passed", or the tally line when no outcome follows) or to the next bill read (laid-aside and
+  read blocks), with `status` (laid aside, debated, voted, read, substituted), `calendar_no`,
+  `print_no`, `substitutes_for` (from the day's substitution), `pages` (`page:line-page:line`),
+  `result` ("passed, Ayes 44, Nays 16") and `speakers` (senators with a turn within `pages`). New
+  module `src/floorBlocks.ts` (pure functions `blocksFor`, `printsToFind`, `allBlocks`), a port of
+  the 2026-12-16 prototype `bill_video_finder.py`, with changes found by comparing their output on
+  133 bills: a calendar number or the other chamber's bill with the same digits no longer matches
+  (S1169 matched "Calendar Number 1169, Assembly Bill Number 4502B"); every bill the Secretary
+  reads in one turn is matched, not only the first; "Lay it aside" in a block that runs on is
+  still laid aside; a roll call with no Nays gives its tally when the bill's outcome follows it;
+  and a debated or voted block ends at its vote rather than the next bill read. Transcript text
+  comes from the local copy, else from `GET /transcripts/{dateTime}` with a key, at most four a
+  call. No video time yet; `video_status` is unchanged. Cross-check against the prototype:
+  `eval/moments/compare-prototype.mjs`.
+- **`pipeline/status/`: the 05:00 morning status line** (#201, first part). `morning.py` reads the
+  run records the night jobs already write (`nightly.log`, the batch's `out/unresolved.json` and
+  `runs.jsonl`, the Assembly archive's `last-run.json`, or a small generic record) and prints one
+  line per job: found / downloaded / transcribed / imported / failed / capped / still waiting /
+  unsent. A job that did not run in its window is a failure (the missing-run alarm), a running job
+  that has gone quiet or whose lock is free is a failure, each destination disk is checked against
+  its floor (and its mount point), and a session day from each chamber's own list stays a failure
+  until its floor transcript (Assembly: or usable Granicus captions) exists or a person
+  acknowledges it; an upload-date guess never clears a day. Missing, empty, unreadable or
+  future-dated records and hung shares give a failure line, never OK or a traceback. Exits 1 on
+  any failure. It prints and appends to a local log only; it never posts. Offline tests on a
+  frozen clock; launchd file as an example only. The weekly count and the searchable column wait
+  for #199. Every check goes through one evidence gate: a record counts only if it parses fully,
+  its time is valid, inside the window and not after now, and its result is a known value; step
+  lines cut short, unknown results, future files, file names with no real content and records
+  that are not regular files are failure lines. Tonight's start is required whatever is still
+  running. A malformed config exits 2 with a config error.
+- **One session clock and one data key** (#197). `src/sessionClock.ts`, its plain-JavaScript
+  copy for the corpus scripts (`scripts/lib/session-clock.js`) and a standard-library Python
+  helper for the video pipeline (`pipeline/common/session_clock.py`) give the session year (the
+  odd year a two-year Legislature starts), the New York date and calendar year, `term_year`
+  (1 or 2, and null outside the term, so a December 2028 prefile for 2029 is never "year 0"),
+  and one checked data key per video record (`session_year`, `event_date`, `calendar_year`,
+  `chamber`, `kind`, `session_type`, `source_id`, `term_year`, `fiscal_year`). All three read
+  one shared fixture, `test/fixtures/session-clock.json`, under UTC and New York hosts. The
+  JavaScript copy is generated from the TypeScript (`scripts/gen-session-clock-js.mjs`; a test
+  fails when it is stale). The clock also knows the Legislature's first meeting each year, the
+  first Wednesday after the first Monday in January (NY Constitution, article XIII, section 4;
+  2027: January 6), so an empty answer for the default year before that day says the session
+  has not started yet. It claims no "off-season": the regular session's end is the
+  Legislature's own calendar. A data key's `session_year` must be the date's own session, the
+  next one only for a bill action from Nov 1 to Dec 31 of an even year (a prefile), or the one
+  before only for a bill action in January of the next term (a late action; the governor has 30
+  days after final adjournment, NY Constitution, article IV, section 7).
+- **Local release rehearsal, `npm run rehearse`** (#191, Tier 0). One offline command that
+  imports generated data into an explicit scratch database (a repeat import must change no
+  row), packages and installs it with `build-release.js` and `pull-corpus.sh --from-dir`, asks
+  the built server over stdio on frozen clocks (Dec 31 and Jan 1 of 2027, 2028 and 2029, under
+  UTC and New York) with all five tools and the server version, refuses a corrupt generation while the previous one keeps answering, and
+  reads back and rolls back by `build_id`. `npm test` runs a quick form. A frozen-clock preload
+  for child processes, `scripts/lib/frozen-clock.js`, replaces the clock from outside, so no
+  script gained a `--now` flag.
+- **Read-back and rollback runbook** for after an approved deploy:
+  `docs/runbooks/corpus-read-back-and-rollback.md`.
+- **`pipeline/audio/`: Senate video audio scripts** (#172). The batch scripts that download
+  Senate YouTube audio, transcribe it locally (mlx-whisper), group voices (TitaNet via
+  sherpa-onnx) and name speakers from cues, the official floor transcript and a voiceprint
+  library. Runs outside the server; not in the npm package. Saved as they ran on 2026-12-18;
+  machine names, the two folders (`SENATE_AUDIO_ROOT`, `SENATE_DIARIZE_HOME`, read through
+  `folders.py` / `folders.sh`) and the cookie file (`COOKIES`, no default) come from environment
+  settings. `run_all.py` can split
+  the work by year with a second machine (`YEARS`, `years.txt`, `SEND_TO`), lets a smaller machine
+  skip very long hearings (`MAX_HOURS`), caps the memory each step may use (`MAX_RSS_GB`, which
+  stops the step and leaves the video for a bigger machine), logs each failed step's exit code, and stops cleanly on a
+  `STOP` file. `helper_loop.sh` keeps a helper pulling new audio while the main machine is still
+  downloading.
+- **`pipeline/audio/`: Assembly clips** (#189). `run_all.py` takes Assembly clips from the
+  Granicus archive (`ASSEMBLY`, `ASSEMBLY_CAPTIONS`), ids `asm-<clip_id>`; `asr.py` reads any audio
+  file (`--src`) with a prompt per chamber (`--chamber`). Clips whose captions are missing, pending
+  or thin are queued. `caption_offset.py` measures how far captions sit behind the audio and
+  whether the gap drifts. Every video adds a line to `out/runs.jsonl` (result, time, failure step
+  and reason).
+- **`pipeline/audio/`: nightly capture for the 2027-2028 Legislature** (#176, #194, #191).
+  `discover.py` replaces the shell discovery in `nightly.sh`: it lists the Senate channel back
+  past the last known video (bounded overlap), files each new video under its title's calendar
+  year with one shared date parser (`titles.py`; 4- and 2-digit years, "hearing" wins over
+  "session"), keeps undated videos and exits non-zero on a failed listing or a missing folder.
+  `download.py` (old name `download_retry_v2.sh`) drains every year with pending videos, retries
+  transient errors a bounded number of times instead of skipping them for good, and shares one
+  lock and cooldown with any other YouTube job on the same login (`youtube_lock.py`).
+  `run_all.py` now marks a video done only after its metadata, an atomic manifest and, on a
+  helper, a successful copy; retries failed videos a bounded number of times; ends every run with
+  an `unresolved:` line and `out/unresolved.json`; takes every year folder on the main machine;
+  lists videos over `MAX_HOURS` in `LONG_BACKLOG`; and writes the data key (`session_year`,
+  `event_date`, `calendar_year`, `chamber`, `kind`, `source_id`) into each new metadata file
+  (`datakey.py`). `asr.py` no longer assumes a year. Offline test kit (`testkit.py`), scheduler
+  rehearsal (`rehearse.py`) and a local preflight of a machine's job settings (`preflight.py`). Each
+  step output is checked whole before it is certified; a failed discovery page is listed again;
+  old done marks and old skip lines are reconciled; the real wrappers run sandboxed in tests.
+- **`pipeline/audio/shared_state.py`: one finished list for every machine** (#189). With
+  `SHARED` set, `run_all.py` skips videos finished on any machine and never starts one another
+  machine is working on (atomic `mkdir` claims; a claim older than 24 hours can be taken over).
+  Works over `ssh` or a local path, and falls back to the machine's own list when unreachable.
+- **`pipeline/audio/verify_guests.py`: guest names checked against official lists** (#172).
+  Nominee and witness names heard in committee video are matched to the floor transcript's
+  nomination list and to public hearing speaker labels, by spelling and sound. A match keeps
+  the official spelling with its page and line; anything else stays unverified. Each named
+  turn now also says where its name came from (`name_source`). Tests in
+  `test_verify_guests.py`.
+- **`pipeline/audio/nightly.sh`: nightly job** (#172). Adds this year's new Senate channel
+  videos to the download list, then starts the paced downloader and the batch if they are
+  not running. A launchd example runs it at 9:30 pm. The downloader and batch now handle any
+  year, not only 2025 and 2026.
+- **`pipeline/audio/dictionary_candidates.py`: civic dictionary candidates** (#172;
+  BetaNYC/hearings-transcripts#84). For floor sessions, lists where Whisper's words differ from
+  the official transcript, after dropping formatting and wording noise. Each night
+  `dictionary_pr.sh` adds new pairs heard at least 3 times (names: State legislators only) to
+  hearings-transcripts' `misheard-unchecked.csv` in one pull request for a person to review.
+  Tests in `test_dictionary_candidates.py`.
+- **`pipeline/audio/pieces.py`: long videos in pieces** (#195). With `LONG_AUDIO=pieces`,
+  `asr.py` cuts audio longer than `PIECE_MINUTES` (default 30) into overlapping pieces
+  (`OVERLAP_SECONDS`, default 30), transcribes them one at a time and joins the machine transcript
+  with absolute times, each word once. A failed run resumes at the first unsaved piece. `MAX_HOURS`
+  then skips nothing. Off by default until a real long video passes end to end. On generated
+  audio, Whisper's audio loading peaked at about 2.4 GB per hour of audio before; in 30-minute
+  pieces, the whole step with the real model peaked at 5.5 GB. `embed_sentences.py` reads one
+  sentence's audio at a time instead of the whole file (2.4 GB for 10 hours before). `asr.py` and
+  `embed_sentences.py` write their outputs under a temp name first, and read the working folder from `SENATE_DIARIZE_HOME` (`folders.py`). Tests
+  in `test_long_audio.py`.
+
+### Fixed
+
+- **Bill numbers as speech recognition writes them** (#192). The exporter puts word pieces back
+  together ("11 ,560", "long -term", "S -1242A"). The index and the search join a number broken in
+  two after its bill words ("Senate Print 10,000 167", "Assembly number 10 325", "Bill S-91-10"); a short number
+  with loose digits behind it is only a possible match. A small retraction of machine transcripts no
+  longer fails the release check (`verify-release.js`). "Assembly number 11560" names
+  the Assembly's bill, and ayes heard as "I-S-57" are never bill S57.
+- **`find_bill_video` left out a bill's last events with no way to ask for them** (#223). S6995 of
+  2025 has 23 events and the answer held 22. A bill with more events than one answer holds now says
+  which it shows ("Showing events 1–19 of 23") and the new `offset` argument gives the rest.
+- **`search_remarks` missed a senator who presides at a hearing** (#223). The 2025 budget hearings
+  print Senator Krueger as `CHAIRWOMAN KRUEGER`, and only `SENATOR KRUEGER` was read, so the answer
+  was empty. A hearing's `CHAIR`, `CHAIRWOMAN`, `CHAIRMAN` or `CHAIRPERSON` label now counts, matched
+  by surname, and a note says the label does not name the house. A label with no initial for a
+  surname two members share is counted as unclear, never guessed. With older matching transcripts
+  unread, a short list no longer says "all there are".
+- **Bench loop 1: agendas and calendars cut into broken JSON, missing member names, meetings
+  counted twice, unclear missing-data wording** (#223, bench 2026-12-23). `get_agenda` and
+  `get_calendar` were cut at 25,000 bytes into incomplete JSON with no way to get the rest
+  (agenda 3 of 2025 was 624,850 bytes, calendar 10 of 2025 854,533). A record that does not fit
+  is now given slim (bill summaries, members by who they are, `betanyc.slim`), then with each list
+  of bills or votes cut to fit and `betanyc.cut.lists` naming the `committee` or `section` and
+  `offset` for the rest; the new `committee`, `section` and `offset` arguments give them, and a
+  name the record does not have is refused with the ones it has. The size backstop for every
+  other tool keeps the JSON whole: lists keep their first items, then long texts are shortened,
+  and `betanyc.cut` names what was left out. `list_members` (with or without `district`) and
+  `get_member` filled `fullName` and `chamber` with null for an older summary row in the local
+  copy; they now come from the row's own columns, as `search_members` already did, named in
+  `betanyc.filled`, and `get_member` says a summary has no contact details. `get_committee_meetings`
+  listed each addendum as its own meeting (a rescheduled meeting twice); it now lists one row per
+  meeting with the latest addendum's details and the rows it replaced under `earlierAddenda`, and
+  `total` counts meetings. `find_video_by_date` says which Assembly sources this server has no copy
+  of, and `about_data` no longer says a part of the local copy this server lacks "downloads this
+  data when first asked": none does, so it says how one is built. A hearing's page number matching
+  S161A was already fixed by #216; a test with the Senate's real highlight keeps it fixed.
+
+- **Bench loop 2: continuations that could not be followed, an agenda cut twice, member rows
+  silent about service** (#223, bench 2026-12-23). Each `rest` in `betanyc.cut.lists` of
+  `get_calendar` and `get_agenda` left out the record's own arguments (`year` with `calendar_no` or
+  `agenda_no`), so a client following it as printed was refused; every `rest` now has them. An
+  agenda too big even with one bill per list (agenda 3 of 2025: 12 committees with votes and roll
+  calls) went to the size backstop, which replaced `betanyc.cut` with a note giving the wrong count
+  kept, cut `betanyc.cut.lists` itself and hid half the committees. Such an agenda now shows every
+  committee with its bills, votes and roll calls left out, each named with the call that gives it,
+  and `betanyc.cut.committees` names every committee; the backstop keeps a cut a tool already made
+  whole, under `betanyc.cut.earlier`. `list_members` (with or without `district`) and
+  `search_members` left `sessionYearsServed` and `incumbent` out of an older summary row without a
+  word: `sessionYearsServed` now lists the sessions the local copy holds for the member (as
+  `get_member_profile` does), named in `betanyc.filled`, and a row with no `incumbent` flag says so
+  in `betanyc.left_out`; it is never guessed.
+
+- **The batch rewrote every finished video's manifest on the next night** (#198). The guest-name
+  check (and dictionary candidates) run after a video is finished, so the first night's manifest
+  left their files out and the next run's reconcile rewrote it. The manifest is now refreshed when
+  those steps add a file, so a second run with nothing new changes nothing. Found by the rollover
+  rehearsal.
+- **Finder coverage per kind, calendar year and day** (#202, H9). `find_bill_discussion`,
+  `find_bill_video` and `search_remarks` used the local copy for both calendar years of a
+  Legislature as soon as it held any transcript text for either, so one 2027 transcript stopped
+  the live search for 2028. Coverage is now judged per kind and per calendar year (a year is
+  covered when every transcript the copy lists for it has text; a listing without text is not
+  coverage), the live search fills each uncovered year with a key, and the answer names what is
+  still missing even when some results exist. `answered_from` gains `local copy and Open
+  Legislation API search` and a ` (partial)` suffix; a failed live search is named and the rest of
+  the answer kept. `find_video_by_date` and `find_bill_video` ask the Senate's transcript list for
+  a floor day the copy does not list, even when it lists other days of that year (one Jan 5 row no
+  longer hides Jan 6); without a key the answer says the copy may be behind.
+- **Local transcript candidates are paged through confirmation** (#202, H7). The local search read
+  at most 200 raw rows holding a print number's digits, so unrelated rows could hide a real mention
+  in row 201. It now reads candidates a page at a time in a stable order, confirms each, stops at
+  200 confirmed and says when it stopped early.
+- **Bill mentions stay in their Legislature and their chamber** (#200, H6). A mention giving
+  another Legislature's year ("S1-2025" in a 2027 transcript, "Senate Bill 1 of 2025") and a
+  number with no chamber ("Bill Number 1", which could be S1 or A1) are no longer confirmed hits:
+  `find_bill_discussion` lists such transcripts under `not_confirmed`, and `find_bill_video` makes
+  no event from them. A chamberless mention is still shown as a passage beside a confirmed one.
+  Floor moments follow the same rule: a Secretary's reading with no chamber word counts only
+  with a sponsor ("by Senator", "by Assemblymember", "by the Committee"), and a print number
+  with a year counts only when the year is in the bill's session.
+- **Bill mentions: everyday English and years said apart from the number** (#177 review). "it's 5
+  o'clock", "there's 10 percent" and "the Senator's 1 amendment" no longer read as S5, S10, S1. A
+  year after a comma or "from"/"in" ("Senate Print 1, 2025 version", "Senate Bill 1 from 2025") or
+  right before the mention ("the 2025 Senate Bill 1") counts as the mention's year, so it is not
+  confirmed for the 2027 bill; a calendar number before the mention is not a year.
+- **Joint hearing titles worded differently by each chamber** (#177 review). The Senate's
+  transcript of a joint hearing joins the joint record by date and the word "joint" (of several
+  joint hearings that day, the one sharing the most subject words), not only on an identical
+  title; a same-day title that may be the hearing is shown as a possible transcript, so the answer
+  never says "No transcript found" while one may exist.
+- **A year the local copy covers carries the copy's date** (#177 review). `answered_from` and each
+  year's coverage say `local copy (as of <date>)` (or `(date unknown)`) for a year not over when
+  the copy was made, never plain `local copy`.
+- **Joint hearings are one record for either chamber** (#200, H8). A hearing that lists both
+  chambers was filed under the Assembly, so `find_video_by_date` with `chamber: "senate"` lost its
+  notice and video. It is now one event with `chamber: "joint"` and `chambers: ["senate",
+  "assembly"]`, found from either side; the Senate's transcript of the same hearing (same title)
+  joins it.
+- **Two Senate floor sittings on one day stay two** (#202, M4). `find_video_by_date` merged a
+  regular and an extraordinary session on the same day into one event. Each sitting is now its own
+  event with `sitting` (`date_time`, `session_type`; a missing session type stays null and reads
+  "session type not given"). A floor calendar, dated by day, joins the day's one sitting and stays
+  apart when there are two. `find_bill_video` does the same for a day with two sittings that
+  name the bill; its votes and actions, dated by day, stay on the day's event.
+- **A failed live lookup no longer loses the whole answer** (#202, H9). A Senate meeting list,
+  hearing search or transcript read that fails is named in the notes; local events stay.
+- **Assembly transcript links are checked against the bill's session** (#202, M5).
+  `storeAssemblyTranscriptLinks` filed a link under the bill's session even when the file sat in
+  another session's folder, so the join lost it. A link whose folder is not the bill's session, or
+  whose date falls outside that Legislature's two years, is now kept out and written to the new
+  `assembly_transcript_link_quarantine` table with the reason; a page whose links all mismatch
+  keeps the bill's earlier links. HTML and PDF links naming different files, a link naming no
+  file, and a date that does not exist (February 30) are quarantined too. The return value gains
+  `quarantined`.
+- **Senate video candidates on the days the clocks change** (#202, M3). The YouTube search window
+  took the day's offset at noon and added 24 hours, so on 2027-03-14 and 2027-11-07 it started an
+  hour off. Both midnights are now computed on their own (`nyMidnight`).
+- **A full bill fetch in an even year also fetches the next session's prefiled bills**, as the
+  member fetch already did (#177 review). In Nov-Dec 2026 bills prefiled for 2027 are filed
+  under session 2027; the default session stays 2025.
+- **`fetch-data.js --start-year` with an even year no longer skips the 2027 session** (#197,
+  M1). `--start-year=2026` stepped through 2026, 2028... and never fetched session 2027. The
+  session loop now starts at the year's session (2025); agendas, calendars and transcripts,
+  which are numbered by calendar year, still start at 2026.
+- **The default session and the corpus build's year cutoffs use New York time, not the host's**
+  (#197, M2). On a UTC host (such as the GitHub build), 10 p.m. on Dec 31, 2026 in New York
+  already counted as 2027, so tools asked with no year, `fetch-data.js --start-year=current`,
+  the members download and the lobbying sessions moved to the next Legislature five hours
+  early. `currentSessionYear` (`src/api.ts`), the local copy's current session (`src/db.ts`),
+  `sessionAt` (`scripts/lib/members.js`), the default calendar year of the calendar, agenda and
+  transcript lists, and `fetch-data.js`'s session and calendar-year loops now read the New York
+  date.
+- **`fetch-data.js` with `NYS_CORPUS_DB` no longer creates the checkout's `data/` folder**; it
+  creates the database's own folder.
+- **`corpus-release.js swap` refuses a target that is not a corpus file beside the link** (a
+  missing file, the link itself, another link or a folder) instead of leaving `corpus.db`
+  dangling or looping. The README's rollback command named the file
+  `corpus-<build_id>.db`, but the build id already starts with `corpus-`; it is `<build_id>.db`.
+- **Tests no longer take their fixture year from the host's clock**, so they pass on a UTC host
+  on the evening of Dec 31 in New York.
+- **Audio batch: video ids that start with "-" no longer loop forever** (#172). The id was
+  read as an option (`-h`), so the naming step printed its help, exited without output, and
+  the batch retried the same video. The id now comes after `--`, and a step that writes no
+  output counts as failed.
 - **Corpus build: the Assembly resolutions calendar no longer fails the nyassembly.gov step**
   (#145). `fetch-assembly-site` rejected floor calendar 903 ("ASSEMBLY RESOLUTIONS Wednesday
   June 3 , 2026") because its cover has no calendar number, and one rejected page fails the

@@ -13,6 +13,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { nyCalendarYear } from "../scripts/lib/session-clock.js";
 
 let Database = null;
 try {
@@ -82,10 +83,10 @@ beforeEach(() => {
 });
 afterEach(() => mock.restoreAll());
 
-const text = (r) => r.content[0].text;
-const payloadOf = (r) => JSON.parse(text(r).split("\n\n---\n")[0]);
+const text = (r) => r.content.map((c) => c.text).join("\n\n---\n");
+const payloadOf = (r) => JSON.parse(r.content[0].text);
 // Shared module 1.5.2: what BetaNYC did to the local copy, its date, and the official record.
-const LOCAL_HEAD = String.raw`^BetaNYC modified this data: a copy of the Senate's Open Legislation data that BetaNYC saved and indexed on this machine; searching it and the order of its lists are BetaNYC's own, not the Senate's; to keep answers small, some fields are left out and long text is given in parts, as each answer's betanyc notes say\. This copy should not be considered the official record\. `;
+const LOCAL_HEAD = String.raw`^BetaNYC modified this data: a copy of the Senate's Open Legislation data that BetaNYC saved and indexed on this machine(?:; [^\n]+)?\. This copy should not be considered the official record\. `;
 const TAIL = String.raw` Official record: Open Legislation API \(New York State Senate\), https:\/\/legislation\.nysenate\.gov\/$`;
 const asOfLine = (d) => new RegExp(`${LOCAL_HEAD}As of ${d.replace(/[+.]/g, "\\$&")} \\(the date of the copy this server answers from\\)\\.${TAIL}`, "m");
 const UNKNOWN = new RegExp(`${LOCAL_HEAD}As of: unknown \\(this server has no usable date for it\\)\\.${TAIL}`, "m");
@@ -188,7 +189,7 @@ test("fetch-data.js records when it downloaded each type it fetched, and only th
       return { ok: true, status: 200, statusText: "OK", json: async () => ({ success: true, message: "", total: 0, result: { items: [] } }) };
     };
   `);
-  const year = new Date().getFullYear();
+  const year = nyCalendarYear();
   const before = Date.now();
   const run = spawnSync(process.execPath, [
     "--import", pathToFileURL(preload).href, join(ROOT, "scripts", "fetch-data.js"),
@@ -221,9 +222,11 @@ test("local search_members keeps the Senate's fullName and fills only a missing 
   const alpha = items.find((m) => m.memberId === 1);
   const bravo = items.find((m) => m.memberId === 2);
   assert.equal(alpha.fullName, "Senate's Name", "never overwrite the publisher's field");
-  assert.equal(alpha.betanyc, undefined, "nothing filled, nothing to say");
+  assert.ok(!alpha.betanyc?.filled?.includes("fullName"), "fullName not filled, so not named");
   assert.equal(bravo.fullName, "Filled Name");
-  assert.deepEqual(bravo.betanyc.filled, ["fullName"]);
+  assert.ok(bravo.betanyc.filled.includes("fullName"));
+  // Bench loop 2: sessions from the local copy, and a missing incumbent flag said.
+  assert.match(bravo.betanyc.left_out, /incumbent/);
 });
 
 test("a local list says its order is the local copy's own; a single item does not", { skip }, async () => {

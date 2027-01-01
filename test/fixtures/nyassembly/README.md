@@ -22,6 +22,7 @@ already scrubbed.
 | `bill_S06953.html` | S06953-2025: the Assembly floor vote on a Senate bill |
 | `bill_A03006_2023.html` | A03006-2023: actions and floor vote, an older session |
 | `bill_A11560_vt.html` | A11560-2025: Chamber Video/Transcript links |
+| `bill_A00163_2027.html` | A00163-2027: never on the floor, so an empty Chamber Video/Transcript table (read 2026-12-23 through the fetcher; #227) |
 | `agen.html`, `agen2.html` | `/leg/?sh=agen` and one agenda |
 | `sked.html`, `sked2.html` | `/leg/?sh=sked` and floor calendar No. 63 C |
 | `sked2_903.html` | floor calendar 903, the resolutions calendar for June 3, 2026 (read 2026-12-13 through the fetcher; #145) |

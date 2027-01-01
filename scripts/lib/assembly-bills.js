@@ -21,7 +21,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AssemblyStopError, AssemblyFetchError } from "../assembly/fetch.js";
 import { ContractError, billPageUrl, parseBillPage } from "../assembly/parse/index.js";
-import { isAssemblyBill, sitePrint, writeBillPage } from "./assembly-store.js";
+import { isAssemblyBill, markPageTried, sitePrint, writeBillPage } from "./assembly-store.js";
 import { storeAssemblyTranscriptLinks } from "../assembly/store-transcripts.js";
 
 /** The sections read for a bill: the memo only for an Assembly bill. */
@@ -76,6 +76,7 @@ export async function readBillPages(o) {
       }
       if (e instanceof AssemblyFetchError) {
         out.failed++;
+        markPageTried(o.db, session, printNo, new Date(now()).toISOString());
         log("fetch-failed", { bill: `${printNo}-${session}`, url, status: e.status, kind: e.kind });
         continue;
       }
@@ -89,6 +90,7 @@ export async function readBillPages(o) {
     } catch (e) {
       if (!(e instanceof ContractError)) throw e;
       out.failed++;
+      markPageTried(o.db, session, printNo, res.fetchedAt); // a page from disk: when it was read, not now
       let saved = null;
       if (o.failedDir && res.body) {
         mkdirSync(o.failedDir, { recursive: true });
@@ -105,10 +107,15 @@ export async function readBillPages(o) {
     out.members += s.members;
     out.matched += s.matched;
     if (s.memo) out.memos++;
-    // The page's Chamber Video/Transcript links (#97). Absent section (null): keep earlier links.
-    if (page.transcripts) {
+    // The page's Chamber Video/Transcript links (#97). Absent section (null) or an empty one (a bill
+    // never on the floor, #227): keep earlier links, as a day on the floor is never taken back.
+    if (page.transcripts?.length) {
       const t = storeAssemblyTranscriptLinks(o.db, printNo, session, page.transcripts, res.fetchedAt);
       out.transcriptLinks += t.links;
+      if (t.quarantined) {
+        out.transcriptLinksQuarantined = (out.transcriptLinksQuarantined ?? 0) + t.quarantined;
+        log("transcript_links_quarantined", { bill: `${printNo}-${session}`, quarantined: t.quarantined });
+      }
     }
     log("bill", { bill: `${printNo}-${session}`, votes: s.votes, members: s.members, matched: s.matched, memo: s.memo });
   }

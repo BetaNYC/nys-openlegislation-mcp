@@ -19,7 +19,7 @@ import type { ChangedByBetanyc } from "./betanyc-tools.js";
 export const ASSEMBLY_SITE_SOURCE = {
   sourceName: "nyassembly.gov",
   publisher: "New York State Assembly",
-  sourceUrl: "https://nyassembly.gov/",
+  sourceUrl: "https://nyassembly.gov/leg/",
 } as const;
 
 /** What BetaNYC did to it (about_data's "assembly-site" source says the same). */
@@ -50,13 +50,15 @@ export async function partDate(part: string): Promise<string | null> {
   return (await getSyncState())?.[fetchedAtKey(part)] ?? null;
 }
 
+/** A committee's name without "Committee on" before it or "Committee" after it. */
+export const bareCommittee = (s: string): string => s
+  .replace(/^\s*(?:joint\s*--\s*)?(?:new york state\s+)?(?:assembly\s+)?(?:standing\s+)?(?:committee|subcommittee)\s+on\s+/i, "")
+  .replace(/\s+committee\s*$/i, "");
+
 /** "Science & Technology", "Committee on Codes", "codes" -> one comparable form. */
 export function normCommittee(s: string): string {
-  return String(s)
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/^\s*(?:joint\s*--\s*)?(?:new york state\s+)?(?:assembly\s+)?(?:standing\s+)?(?:committee|subcommittee)\s+on\s+/, "")
-    .replace(/\s+committee\s*$/, "")
+  return bareCommittee(String(s).toLowerCase().replace(/&/g, " and "))
+    .replace(/['’]/g, "")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
@@ -73,6 +75,17 @@ type Row = Record<string, any>;
 /** The latest version of every key of a versioned table, not removed. */
 const CURRENT = (table: string, where = "") =>
   `SELECT t.* FROM ${table} t WHERE t.version = (SELECT MAX(version) FROM ${table} u WHERE u.key = t.key) AND t.removed = 0 ${where}`;
+
+/** Whether a part of the site was read during a session: what it says is not evidence about any other. */
+export function siteReadIn(db: any, part: string, year: number): boolean {
+  const last = (db.prepare("SELECT value FROM sync_state WHERE key = ?").get(`fetched_at_assembly_${part}`) as { value: string } | undefined)?.value;
+  const versions = db.prepare(`SELECT DISTINCT observed_at AS at FROM assembly_${part}`).all() as { at: string | null }[];
+  return [last, ...versions.map((r) => r.at)].some((at) => at && sessionOf(Number(at.slice(0, 4))) === year);
+}
+/** The latest version of every key as of a session's end, not removed. The parameter is asOfEnd(year). */
+export const AS_OF = (table: string, where = "") =>
+  `SELECT t.* FROM ${table} t WHERE t.version = (SELECT MAX(version) FROM ${table} u WHERE u.key = t.key AND u.observed_at < ?) AND t.removed = 0 ${where}`;
+export const asOfEnd = (year: number): string => `${year + 2}-01-01`;
 
 const tableExists = (db: any, name: string) =>
   Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name));

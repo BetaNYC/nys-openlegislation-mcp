@@ -14,7 +14,13 @@
  *                        that session's bills that passed the Assembly, in print-number order.
  *                        Resumable: a bill already read is skipped, so nightly runs with --limit
  *                        work through the session (about 1,850 bills in 2025-26) a part at a time.
- * Either way a bill read within --skip-days whose API record has not changed since is skipped.
+ *   --late-transcripts   one bill for each floor vote day of the last 194 days with no floor transcript
+ *                        link yet (#203): the Assembly posts a transcript a median 15 days late, and up to
+ *                        173, after the bill's page was read. The page's links are stored as always, and
+ *                        scripts/fetch-assembly-transcripts.js then reads the file (it also tries every
+ *                        linked file it could not read again, each run). A day is picked once a week,
+ *                        with another of its bills after a page that failed.
+ * In the first two a bill read within --skip-days whose API record has not changed since is skipped.
  *
  * Usage:
  *   NYS_CORPUS_DB=data/corpus.db node scripts/fetch-assembly-bills.js [options]
@@ -23,6 +29,8 @@
  *   --since=<ISO 8601>     Start of the window (default: sync_state.fetched_at_assembly_bills, the
  *                          start of the last complete run; else 2 days ago). Needs a zone.
  *   --backfill             Read passed bills of --session instead of the window.
+ *   --late-transcripts     Read the pages that can show a late transcript instead of the window.
+ *   --look-back-days=N     How far back --late-transcripts looks (default 194).
  *   --session=YYYY         The session for --backfill (an even year means the session it is in).
  *   --limit=N              Read at most N bills this run.
  *   --max-minutes=N        Start no new bill after N minutes (time box); the rest wait for the
@@ -54,7 +62,8 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAssemblyFetcher, USER_AGENT } from "./assembly/fetch.js";
-import { ensureAssemblyTables, selectBills, sessionOf } from "./lib/assembly-store.js";
+import { ensureAssemblyTables, selectBills, selectLateTranscriptBills, sessionOf, LATE_TRANSCRIPT_DAYS } from "./lib/assembly-store.js";
+import { ensureAssemblyTranscriptTables } from "./assembly/store-transcripts.js";
 import { readBillPages, tooManyFailures } from "./lib/assembly-bills.js";
 import { nyStamp, parseStoredSyncTime } from "./lib/ny-time.js";
 
@@ -68,8 +77,8 @@ const fail = (message) => {
 const argv = process.argv.slice(2);
 const opts = {};
 for (const a of argv) {
-  if (a === "--backfill" || a === "--dry-run") { opts[a.slice(2)] = true; continue; }
-  const m = /^--(since|session|limit|max-minutes|skip-days|page-cache|failed-dir)=(.+)$/.exec(a);
+  if (a === "--backfill" || a === "--late-transcripts" || a === "--dry-run") { opts[a.slice(2)] = true; continue; }
+  const m = /^--(since|session|limit|max-minutes|skip-days|look-back-days|page-cache|failed-dir)=(.+)$/.exec(a);
   if (!m) fail(`unknown argument ${JSON.stringify(a)}`);
   opts[m[1]] = m[2];
 }
@@ -83,6 +92,10 @@ const LIMIT = int("limit");
 const MAX_MINUTES = int("max-minutes");
 const SKIP_DAYS = int("skip-days") ?? (opts.backfill ? 180 : 7);
 const SESSION = int("session");
+const LOOK_BACK = int("look-back-days");
+if (opts.backfill && opts["late-transcripts"]) fail("--backfill and --late-transcripts are two different runs");
+for (const o of ["since", "session", "skip-days"]) if (opts["late-transcripts"] && opts[o] !== undefined) fail(`--${o} does not go with --late-transcripts`);
+if (LOOK_BACK !== null && !opts["late-transcripts"]) fail("--look-back-days goes with --late-transcripts");
 if (opts.backfill && !SESSION) fail("--backfill needs --session=YYYY");
 if (opts.since && (!/(?:Z|[+-]\d{2}:\d{2})$/.test(opts.since) || Number.isNaN(Date.parse(opts.since)))) {
   fail(`--since must be ISO 8601 with a zone, such as 2026-06-01T00:00:00-04:00 (got ${JSON.stringify(opts.since)})`);
@@ -101,6 +114,7 @@ const db = new Database(DB_PATH);
 db.pragma("journal_mode = WAL");
 db.pragma("synchronous = NORMAL");
 ensureAssemblyTables(db);
+ensureAssemblyTranscriptTables(db);
 
 const runStart = new Date();
 const state = Object.fromEntries(db.prepare("SELECT key, value FROM sync_state").all().map((r) => [r.key, r.value]));
@@ -108,13 +122,16 @@ const since = opts.since
   ? new Date(opts.since)
   : parseStoredSyncTime(state.fetched_at_assembly_bills) ?? new Date(runStart.getTime() - 2 * 86_400_000);
 
-const mode = opts.backfill ? "backfill" : "changed";
+const mode = opts.backfill ? "backfill" : opts["late-transcripts"] ? "late-transcripts" : "changed";
 // bills.last_updated is written by sync.js as UTC ISO (new Date().toISOString()), so the window
 // start is compared in the same form.
-const bills = selectBills(db, { mode, since: since.toISOString(), session: SESSION, now: runStart, skipDays: SKIP_DAYS });
+const lookBackDays = LOOK_BACK ?? LATE_TRANSCRIPT_DAYS;
+const bills = mode === "late-transcripts"
+  ? selectLateTranscriptBills(db, { now: runStart, lookBackDays })
+  : selectBills(db, { mode, since: since.toISOString(), session: SESSION, now: runStart, skipDays: SKIP_DAYS });
 log("start", {
-  mode, db: DB_PATH, ...(mode === "changed" ? { since: since.toISOString() } : { session: sessionOf(SESSION) }),
-  bills: bills.length, limit: LIMIT, max_minutes: MAX_MINUTES, skip_days: SKIP_DAYS, user_agent: USER_AGENT,
+  mode, db: DB_PATH, ...(mode === "changed" ? { since: since.toISOString() } : mode === "backfill" ? { session: sessionOf(SESSION) } : { look_back_days: lookBackDays }),
+  bills: bills.length, limit: LIMIT, max_minutes: MAX_MINUTES, ...(mode === "late-transcripts" ? {} : { skip_days: SKIP_DAYS }), user_agent: USER_AGENT,
 });
 
 if (opts["dry-run"]) {

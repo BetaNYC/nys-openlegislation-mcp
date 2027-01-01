@@ -1,0 +1,95 @@
+{
+  "chamber": "senate",
+  "session": "2009-2010",
+  "adopted_by": [
+    {
+      "printNo": "R9",
+      "session": 2009,
+      "title": "Providing for adoption of Rules of the Senate for 2009",
+      "status": "Adopted",
+      "action_date": "2009-01-12",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2009/R9?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2009/R9"
+    }
+  ],
+  "amended_by": [
+    {
+      "printNo": "R2790",
+      "session": 2009,
+      "title": "Relates to the Senate rules and appointment of certain positions",
+      "status": "Adopted",
+      "action_date": "2009-07-09",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2009/R2790?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2009/R2790"
+    },
+    {
+      "printNo": "R2844",
+      "session": 2009,
+      "title": "Provides for numerous changes to the rules of the Senate",
+      "status": "Adopted",
+      "action_date": "2009-07-15",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2009/R2844?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2009/R2844"
+    }
+  ],
+  "files": [
+    {
+      "file": "resolutions/2009-R2790.json",
+      "description": "Open Legislation API record for resolution R2790 of 2009 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2009/R2790?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "8d45044255874839a23a4b1e6a41e2801f86a730a42a422b653028c5d1583317",
+      "bytes": 17900,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2009/R2790"
+    },
+    {
+      "file": "resolutions/2009-R2844.json",
+      "description": "Open Legislation API record for resolution R2844 of 2009 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2009/R2844?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "636aa6abed140af0ad76360554ea0322b5eab6e95379742b8df3682170563720",
+      "bytes": 109890,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2009/R2844"
+    },
+    {
+      "file": "resolutions/2009-R2844.pdf",
+      "description": "Official PDF of resolution R2844 of 2009, from the Open Legislation PDF endpoint",
+      "original_url": "https://legislation.nysenate.gov/pdf/bills/2009/R2844",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "22ebebe147dde7c29d4c506ffb8aeb267590107f3e6a5ae368af50433b26f9b4",
+      "bytes": 51780,
+      "how_found": "Open Legislation PDF endpoint (no key needed)",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2009/R2844"
+    },
+    {
+      "file": "resolutions/2009-R9.json",
+      "description": "Open Legislation API record for resolution R9 of 2009 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2009/R9?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "cc89aec4655384fd313b3af2571a0c330b269be9afe4b27da8dcb2a5ee69634a",
+      "bytes": 137898,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2009/R9"
+    },
+    {
+      "file": "resolutions/2009-R9.pdf",
+      "description": "Official PDF of resolution R9 of 2009, from the Open Legislation PDF endpoint",
+      "original_url": "https://legislation.nysenate.gov/pdf/bills/2009/R9",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "26fa2280b0563a36e7fa1e95941c6cc3af6d8c1b5cac4c7dbd82aed818635ecc",
+      "bytes": 69234,
+      "how_found": "Open Legislation PDF endpoint (no key needed)",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2009/R9"
+    }
+  ],
+  "notes": [
+    "No PDF or HTML capture found. R9 (adopted 2009-01-12) and R2844 (adopted 2009-07-15, after the 2009 leadership fight) carry the text. R67/R68 failed."
+  ]
+}

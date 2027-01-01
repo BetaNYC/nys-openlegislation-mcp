@@ -1,0 +1,107 @@
+{
+  "chamber": "senate",
+  "session": "2023-2024",
+  "adopted_by": [
+    {
+      "printNo": "R2",
+      "session": 2023,
+      "title": "Enacts the Rules of the Senate for the 2023-2024 legislative session",
+      "status": "Adopted",
+      "action_date": "2023-01-04",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2023/R2?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2023/R2"
+    }
+  ],
+  "amended_by": [
+    {
+      "printNo": "J444",
+      "session": 2023,
+      "title": "Amends Rule VII of the Senate Rules, in relation to the name of the standing committee on alcoholism and substance abuse",
+      "status": "Adopted",
+      "action_date": "2023-02-14",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2023/J444?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2023/J444"
+    }
+  ],
+  "files": [
+    {
+      "file": "2023-24_rules_of_the_senate_-_march_2023_update.pdf",
+      "description": "Rules of the Senate 2023-24, \"March 2023 update\" (PDF as published; all captures share one digest)",
+      "original_url": "https://www.nysenate.gov/sites/default/files/admin/structure/media/manage/filefile/a/2024-02/2023-24_rules_of_the_senate_-_march_2023_update.pdf",
+      "archive_url": "https://web.archive.org/web/20240314215544id_/https://www.nysenate.gov/sites/default/files/admin/structure/media/manage/filefile/a/2024-02/2023-24_rules_of_the_senate_-_march_2023_update.pdf",
+      "archive_capture": "20240314215544",
+      "retrieved": "2026-12-18",
+      "sha256": "e5a0334115807a4bb3fd63bf24b3ba743ca9df710f270f124097604a299ff635",
+      "bytes": 254651,
+      "how_found": "Internet Archive CDX API search (prefix nysenate.gov/sites/default/files/admin/structure/media/manage/filefile/, filter rules)"
+    },
+    {
+      "file": "openleg-law/CMS-2023-01-13.json",
+      "description": "Open Legislation law tree CMS (Senate Rules) as published 2023-01-13, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMS?full=true&date=2023-01-13",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "56514ade40584b0f91de122a4b420a162f8a3aed9839d9f9c65eed32fb993c87",
+      "bytes": 318033,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMS"
+    },
+    {
+      "file": "openleg-law/CMS-2023-02-17.json",
+      "description": "Open Legislation law tree CMS (Senate Rules) as published 2023-02-17, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMS?full=true&date=2023-02-17",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "7467f4dc27ed5b2119c60cab2bc81cde8d9c0e9c926bfee295ad092cd30b27cf",
+      "bytes": 318100,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMS"
+    },
+    {
+      "file": "resolutions/2023-J444.json",
+      "description": "Open Legislation API record for resolution J444 of 2023 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2023/J444?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "51cf0bfbf70b7ac435f6187d47a810e4c8e21dfdad6b8d1f9fc6736163d62586",
+      "bytes": 16589,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2023/J444"
+    },
+    {
+      "file": "resolutions/2023-J444.pdf",
+      "description": "Official PDF of resolution J444 of 2023, from the Open Legislation PDF endpoint",
+      "original_url": "https://legislation.nysenate.gov/pdf/bills/2023/J444",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "030fcd88879a6874c26e53cfd62201ecfba9becee99f5c5accf11eaf2750b0bf",
+      "bytes": 3027,
+      "how_found": "Open Legislation PDF endpoint (no key needed)",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2023/J444"
+    },
+    {
+      "file": "resolutions/2023-R2.json",
+      "description": "Open Legislation API record for resolution R2 of 2023 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2023/R2?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "08696a8e16a8caf308319b4660e2a4ae489d2ce34499dfd0e5cab32e75210547",
+      "bytes": 96179,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2023/R2"
+    },
+    {
+      "file": "resolutions/2023-R2.pdf",
+      "description": "Official PDF of resolution R2 of 2023, from the Open Legislation PDF endpoint",
+      "original_url": "https://legislation.nysenate.gov/pdf/bills/2023/R2",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "6965f38987da871e8dadec623c253cf6fccf41669776aed978bdd3b9cbd6811b",
+      "bytes": 60759,
+      "how_found": "Open Legislation PDF endpoint (no key needed)",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2023/R2"
+    }
+  ],
+  "notes": [],
+  "resolutions_named_in_document": "Senate Resolution 2 of 2023 (the PDF is the \"March 2023 update\", after J444 of 2023)"
+}

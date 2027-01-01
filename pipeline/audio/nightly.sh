@@ -6,7 +6,8 @@
 #   2. download.py: download what is waiting in every year folder, paced, one YouTube job at a time
 #      (shared lock and cooldown, youtube_lock.py). Skipped after a bot check while listing.
 #      Then assembly_fetch.py, when ASSEMBLY_ARCHIVE is set: copy the Assembly clips the batch needs
-#      from the archive on another machine to this one, over ssh.
+#      from the archive on another machine to this one, over ssh. And senators.py: the list of
+#      senators the names come from; when it cannot be renewed, the one in place is used.
 #   3. run_all.py: the batch (words, voices, names, guest-name check, dictionary candidates).
 #   4. dictionary_pr.sh: new civic dictionary candidates to a pull request on hearings-transcripts.
 # Steps 2 and 3 run in the background and can outlast this script; each logs its own exit code to
@@ -99,6 +100,11 @@ if [[ -n ${ASSEMBLY_ARCHIVE:-} ]]; then
     *) log "assembly copy: FAILED: exit $c"; fail 6 ;;
   esac
 fi
+
+# 2c. this session's senators, for the names (the last line is the result)
+line=$("$PY" "$DIAR/senators.py" 2>&1 | tail -1)
+[[ $line == "senators: "* ]] || line="senators: FAILED: $line"
+log "$line"
 
 # 3. batch
 ( cd $DIAR && "$PY" run_all.py >> $DIAR/run_all.log 2>&1; c=$?

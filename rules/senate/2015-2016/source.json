@@ -1,0 +1,54 @@
+{
+  "chamber": "senate",
+  "session": "2015-2016",
+  "adopted_by": [
+    {
+      "printNo": "R5",
+      "session": 2015,
+      "title": "Adopts the Rules of the Senate for the 2015 - 2016 Session",
+      "status": "Adopted",
+      "action_date": "2015-01-07",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2015/R5?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2015/R5"
+    }
+  ],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "openleg-law/CMS-2015-01-09.json",
+      "description": "Open Legislation law tree CMS (Senate Rules) as published 2015-01-09, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMS?full=true&date=2015-01-09",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "4fc63b8720de8b15b9caed817a28f21d563a669e3824a1b1ab155dbf0328c321",
+      "bytes": 383307,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMS"
+    },
+    {
+      "file": "resolutions/2015-R5.json",
+      "description": "Open Legislation API record for resolution R5 of 2015 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2015/R5?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "661121ba16323dc60b0146d7e73e8322f5b9f9f7186c95f8485fe2946db8af1f",
+      "bytes": 93937,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2015/R5"
+    },
+    {
+      "file": "resolutions/2015-R5.pdf",
+      "description": "Official PDF of resolution R5 of 2015, from the Open Legislation PDF endpoint",
+      "original_url": "https://legislation.nysenate.gov/pdf/bills/2015/R5",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "ca745828dce32ea0c1e6717153c5035f04d81233347abd59b40480c36ddb1704",
+      "bytes": 50642,
+      "how_found": "Open Legislation PDF endpoint (no key needed)",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2015/R5"
+    }
+  ],
+  "notes": [
+    "No published PDF capture found."
+  ]
+}

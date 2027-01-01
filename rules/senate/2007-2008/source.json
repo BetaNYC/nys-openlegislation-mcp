@@ -1,0 +1,21 @@
+{
+  "chamber": "senate",
+  "session": "2007-2008",
+  "adopted_by": [],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "rules.html",
+      "description": "Rules of the Senate as posted on the old Senate site (raw HTML capture, Wayback id_ URL)",
+      "original_url": "http://www.senate.state.ny.us:80/lbdcinfo/senrules.html",
+      "archive_url": "https://web.archive.org/web/20080319102841id_/http://www.senate.state.ny.us:80/lbdcinfo/senrules.html",
+      "archive_capture": "20080319102841",
+      "retrieved": "2026-12-18",
+      "sha256": "2ebf77770d36d17407a9e282ef42260bd816fcba4a58da86ca94c4a845f5f440",
+      "bytes": 111641,
+      "how_found": "Internet Archive CDX API search (url senate.state.ny.us, matchType=domain, filter rules)"
+    }
+  ],
+  "notes": [],
+  "resolutions_named_in_document": "Senate Resolution 9 of 2007, amended by Senate Resolution 139 of 2007"
+}

@@ -28,6 +28,7 @@ while true; do
   done
   rsync -a --include="*.named.thr0.6.json" --include="*.failed" --exclude="*" \
     "${MAIN}:${MAIN_DIARIZE_HOME}/out/" out/
+  rsync -a "${MAIN}:${MAIN_DIARIZE_HOME}/work/senators.json" work/      # the main machine renews it every night
   .venv/bin/python run_all.py
   # run_all.py ends with its "unresolved:" line, after "all done" (or, with failed videos to try again,
   # "queue empty; ...": then this loop goes round once more)

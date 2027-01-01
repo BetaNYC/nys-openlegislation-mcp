@@ -576,6 +576,8 @@ def nightly_run(r, rows, i, job, now, zone, over=()) -> tuple[int | None, dict]:
             if "bot check" in m:
                 dl_expected = False
             r.flag(status, note)
+        elif m.startswith("senators: FAILED"):
+            r.flag("WARN", f"list of senators not renewed, new names may be missing: {scrub(m[17:].strip())}")
         elif m.startswith("dictionary: FAILED"):
             r.flag("FAIL", "dictionary step failed")
         elif m == STEPS and line_run == run:

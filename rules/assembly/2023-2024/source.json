@@ -1,0 +1,98 @@
+{
+  "chamber": "assembly",
+  "session": "2023-2024",
+  "adopted_by": [
+    {
+      "printNo": "E6",
+      "session": 2023,
+      "title": "Provides for the adoption of the Rules of the Assembly for 2023-2024",
+      "status": "Adopted",
+      "action_date": "2023-01-04",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2023/E6?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2023/E6"
+    }
+  ],
+  "amended_by": [
+    {
+      "printNo": "E87",
+      "session": 2023,
+      "title": "Amends Rules III, IV and V of the Assembly Rules, in relation to amending bills, certain voting and extending the bar of the house",
+      "status": "Adopted",
+      "action_date": "2023-02-06",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2023/E87?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2023/E87"
+    }
+  ],
+  "files": [
+    {
+      "file": "openleg-law/CMA-2023-01-13.json",
+      "description": "Open Legislation law tree CMA (Assembly Rules) as published 2023-01-13, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMA?full=true&date=2023-01-13",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "81253ef0fa4347b5f9b44384b37998fbfc5e6541653c258b4316c27c1fc441bf",
+      "bytes": 349251,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMA"
+    },
+    {
+      "file": "openleg-law/CMA-2023-02-10.json",
+      "description": "Open Legislation law tree CMA (Assembly Rules) as published 2023-02-10, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMA?full=true&date=2023-02-10",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "461621724303f256ec7cdfd1391b546efed8453188cfec021d06cf8b7d31c394",
+      "bytes": 348500,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMA"
+    },
+    {
+      "file": "resolutions/2023-E6.json",
+      "description": "Open Legislation API record for resolution E6 of 2023 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2023/E6?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "48c7532d476eb4e63479743971dcdb01c1d7a74525c87a4519ebd5057d76e4bb",
+      "bytes": 4486,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2023/E6"
+    },
+    {
+      "file": "resolutions/2023-E87.json",
+      "description": "Open Legislation API record for resolution E87 of 2023 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2023/E87?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "794d3403141f7f8b97c46fd758a1c9e2d4bfe48b4f507a47018e07b952311486",
+      "bytes": 10871,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2023/E87"
+    },
+    {
+      "file": "resolutions/2023-E87.pdf",
+      "description": "Official PDF of resolution E87 of 2023, from the Open Legislation PDF endpoint",
+      "original_url": "https://legislation.nysenate.gov/pdf/bills/2023/E87",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "ebbbd29e89269ec6a5d6ce31c5519db02f4a8f8e0575a50aadb2e86bbfd3f6e7",
+      "bytes": 5544,
+      "how_found": "Open Legislation PDF endpoint (no key needed)",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2023/E87"
+    },
+    {
+      "file": "rules_2023.pdf",
+      "description": "2023-2024, as adopted by E6 of 2023. The version amended by E87 of 2023 was not found.",
+      "original_url": "https://nyassembly.gov/Rules/rules_2023.pdf",
+      "archive_url": "https://web.archive.org/web/20230127121148id_/https://nyassembly.gov/Rules/rules_2023.pdf",
+      "archive_capture": "20230127121148",
+      "retrieved": "2026-12-18",
+      "sha256": "4e0349ea8627a14da1669fd07de854c0783278f99ff881649e52e8d6c6311292",
+      "bytes": 326585,
+      "how_found": "Internet Archive CDX API search (prefix nyassembly.gov/Rules/ and assembly.state.ny.us/Rules/)"
+    }
+  ],
+  "notes": [
+    "Gap: the version amended by E87 of 2023 (and any 2024 reprint) was not found. The CMA 2023-02-10 law snapshot has the amended text."
+  ],
+  "resolutions_named_in_document": "Assembly Resolution 6 of 2023 (E87 of 2023 amended it; no PDF of the amended text found)"
+}

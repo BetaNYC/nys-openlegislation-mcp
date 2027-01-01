@@ -1,0 +1,21 @@
+{
+  "chamber": "senate",
+  "session": "2005-2006",
+  "adopted_by": [],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "rules.html",
+      "description": "Rules of the Senate as posted on the old Senate site (raw HTML capture, Wayback id_ URL)",
+      "original_url": "http://senate.state.ny.us:80/lbdcinfo/senrules.html",
+      "archive_url": "https://web.archive.org/web/20050923154728id_/http://senate.state.ny.us:80/lbdcinfo/senrules.html",
+      "archive_capture": "20050923154728",
+      "retrieved": "2026-12-18",
+      "sha256": "fc55ffdb9057106bacde84d3c5a7dee024449335831b963a668c213a23195e99",
+      "bytes": 132313,
+      "how_found": "Internet Archive CDX API search (url senate.state.ny.us, matchType=domain, filter rules)"
+    }
+  ],
+  "notes": [],
+  "resolutions_named_in_document": "Senate Resolution 10 of 2005, amended by Senate Resolution 195 of 2005"
+}

@@ -33,8 +33,12 @@ export function tokenize(term: string): Token[] {
     if (/\s/.test(c)) { i++; continue; }
     if (c === "(" || c === ")") { out.push({ kind: "paren", text: c }); i++; continue; }
     if (c === '"') { out.push({ kind: "phrase", text: readPhrase() }); continue; }
+    // The signs for the same: && and ||, and - or ! before a phrase or a parenthesis (or ! before a word).
+    const two = term.slice(i, i + 2);
+    if (two === "&&" || two === "||") { out.push({ kind: "op", text: two === "&&" ? "AND" : "OR" }); i += 2; continue; }
+    if (c === "!" || (c === "-" && /["(]/.test(two[1] ?? ""))) { out.push({ kind: "op", text: "NOT" }); i++; continue; }
     let j = i;
-    while (j < term.length && !/[\s()"]/.test(term[j])) j++;
+    while (j < term.length && !/[\s()"]/.test(term[j]) && !/^(&&|\|\|)/.test(term.slice(j, j + 2))) j++;
     const word = term.slice(i, j);
     i = j;
     if (word.endsWith(":") && term[i] === '"') {
@@ -67,24 +71,30 @@ export type Fts5Query = { query: string; fallback: string | null };
  *   part of the text, not syntax (`e-commerce` is the phrase "e commerce").
  * - `word*` is a prefix search (`"word"*`), as in the Senate's syntax.
  * - AND, OR, NOT (capitals) and parentheses are kept: FTS5 reads them as the Senate's syntax does.
- * - `-word` is NOT word, as in the Senate's syntax; `+word` is word.
+ * - `-word`, `-"a phrase"` and `-( … )` are NOT, as in the Senate's syntax, and so is `!`; `&&` is AND,
+ *   `||` is OR, and `+word` is word.
  * - `title:`, `summary:` and `sponsor:` search that column; any other field returns null.
  *
  * `fallback` is for a query FTS5 cannot parse (an operator with nothing beside it, an unbalanced
  * parenthesis): every positive word and phrase, all required, then NOT each `-word` and each word after NOT.
+ * It is null when that list would mean something else.
  */
 export function toFts5(term: string): Fts5Query | null {
   const parts: string[] = [];
+  // AND is written out between two operands: FTS5 reads "a NOT b c" as "a NOT (b AND c)", and cannot parse "a (b OR c)".
+  const operand = (q: string) => {
+    if (parts.length && !/^(AND|OR|NOT|[(])$/.test(parts[parts.length - 1])) parts.push("AND");
+    parts.push(q);
+  };
   const positives: string[] = [];
   const negatives: string[] = [];
   let not = false; // the word or phrase after NOT
-  let notGroup = false; // NOT ( … ): a list of words cannot say that, so there is no fallback
   for (const t of tokenize(term)) {
     if (t.kind === "op" || t.kind === "paren") {
       // "a AND NOT b" is FTS5's "a NOT b"; written with AND it cannot be parsed.
       if (t.text === "NOT" && parts[parts.length - 1] === "AND") parts.pop();
-      parts.push(t.text);
-      if (t.text === "(" && not) notGroup = true;
+      if (t.text === "(") operand(t.text);
+      else parts.push(t.text);
       not = t.text === "NOT";
       continue;
     }
@@ -93,10 +103,10 @@ export function toFts5(term: string): Fts5Query | null {
         const col = LOCAL_FIELDS[t.field.toLowerCase()];
         if (!col) return null;
         if (!t.text.trim()) continue;
-        parts.push(`${col}:${str(t.text)}`);
+        operand(`${col}:${str(t.text)}`);
         (not ? negatives : positives).push(`${col}:${str(t.text)}`);
       } else if (t.text.trim()) {
-        parts.push(str(t.text));
+        operand(str(t.text));
         (not ? negatives : positives).push(str(t.text));
       }
       not = false;
@@ -119,10 +129,11 @@ export function toFts5(term: string): Fts5Query | null {
     if (!/[A-Za-z0-9]/.test(stem)) continue; // "-", "*" or other punctuation alone: nothing to match
     const q = `${col ? `${col}:` : ""}${str(stem)}${prefix ? "*" : ""}`;
     if (negate) {
+      if (parts[parts.length - 1] === "AND") parts.pop();
       parts.push("NOT", q);
       negatives.push(q);
     } else {
-      parts.push(q);
+      operand(q);
       (not ? negatives : positives).push(q);
     }
     not = false;
@@ -130,7 +141,9 @@ export function toFts5(term: string): Fts5Query | null {
   if (positives.length === 0) return null;
   // FTS5's NOT joins two operands, so a query that starts with one (`-e commerce`) moves it after.
   const query = parts[0] === "NOT" ? null : parts.join(" ");
-  const fallback = notGroup ? null : [...positives, ...negatives.map((n) => `NOT ${n}`)].join(" ");
+  // A list of words cannot say "a OR NOT b", nor NOT before anything but a word or phrase ("NOT ( … )").
+  const noFallback = parts.includes("NOT") && (parts.includes("OR") || parts.some((p, i) => p === "NOT" && /^(AND|OR|NOT|[()])$/.test(parts[i + 1] ?? "")));
+  const fallback = noFallback ? null : [positives.join(" AND "), ...negatives.map((n) => `NOT ${n}`)].join(" ");
   if (query === null) return fallback === null ? null : { query: fallback, fallback: null };
   return { query, fallback: fallback === query ? null : fallback };
 }

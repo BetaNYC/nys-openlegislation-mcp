@@ -104,7 +104,7 @@ test("#77 the Senate's syntax keeps its meaning locally: phrases, AND/OR/NOT, -w
 
 test("#77 toFts5 writes FTS5 strings", () => {
   assert.deepEqual(toFts5("e-commerce"), { query: '"e-commerce"', fallback: null });
-  assert.equal(toFts5('say "hi there" now*').query, '"say" "hi there" "now"*');
+  assert.equal(toFts5('say "hi there" now*').query, '"say" AND "hi there" AND "now"*');
   assert.equal(toFts5("a -b").query, '"a" NOT "b"');
   assert.equal(toFts5("-b a").query, '"a" NOT "b"');
   assert.equal(toFts5("NOT AND ("), null, "nothing to search for");
@@ -210,11 +210,64 @@ test("#299 a long phrase leaves room for a short one, and the limit holds", () =
   for (const n of [4970, 4976, 4980]) assert.ok(sent(acrossLines(`${"a".repeat(n)} "x y"`).term) <= 5010, String(n));
 });
 
+test("toFts5: every short search finds what its words say", { skip: !Database && "better-sqlite3 not installed" }, () => {
+  const db = new Database(":memory:");
+  db.exec("CREATE VIRTUAL TABLE f USING fts5(t)");
+  const words = ["a", "b", "c"];
+  for (let m = 0; m < 8; m++) db.prepare("INSERT INTO f (rowid, t) VALUES (?, ?)").run(m + 1, ["x", ...words.filter((_, i) => (m >> i) & 1)].join(" x "));
+  const find = db.prepare("SELECT rowid FROM f WHERE f MATCH ? ORDER BY rowid");
+  // A reader of its own: NOT first, then AND (written or not), then OR. Throws when it is not a whole search.
+  const read = (tokens) => {
+    let i = 0;
+    const or = () => { let v = and(); while (tokens[i] === "OR") { i++; const l = v, r = and(); v = (m) => l(m) || r(m); } return v; };
+    const and = () => { let v = one(); while (i < tokens.length && !["OR", ")"].includes(tokens[i])) { if (tokens[i] === "AND") i++; const l = v, r = one(); v = (m) => l(m) && r(m); } return v; };
+    const one = () => {
+      const t = tokens[i++];
+      if (t === "NOT" || t === "-") { const r = one(); return (m) => !r(m); }
+      if (t === "(") { const v = or(); if (tokens[i++] !== ")") throw new Error(); return v; }
+      const k = words.indexOf(t);
+      if (k < 0) throw new Error();
+      return (m) => Boolean((m >> k) & 1);
+    };
+    const v = or();
+    if (i !== tokens.length) throw new Error();
+    return v;
+  };
+  const all = [...words, "AND", "OR", "NOT", "-", "(", ")"];
+  let checked = 0;
+  for (let c = 0; c < all.length ** 4; c++) {
+    const tokens = [0, 1, 2, 3].map((k) => all[Math.floor(c / all.length ** k) % all.length]);
+    if (tokens.some((t, i) => t === "-" && !/^[abc(]$/.test(tokens[i + 1] ?? ""))) continue;
+    let want;
+    try { want = read(tokens); } catch { continue; }
+    const term = tokens.join(" ").replaceAll("- ", "-");
+    const made = toFts5(term);
+    let got = null;
+    for (const q of made ? [made.query, made.fallback] : []) {
+      if (q === null || got) continue;
+      try { got = find.all(q).map((r) => r.rowid - 1); } catch { /* FTS5 cannot parse it: the plainer one is next */ }
+    }
+    if (!got) continue; // not answered here, which is not a wrong answer
+    assert.deepEqual(got, [0, 1, 2, 3, 4, 5, 6, 7].filter(want), term);
+    checked++;
+  }
+  assert.ok(checked > 100, String(checked));
+  db.close();
+});
+
 test("toFts5: what stands after NOT is never looked for, in any form", () => {
   assert.equal(toFts5("tax AND NOT income").query, '"tax" NOT "income"');
   assert.equal(toFts5("NOT income tax").query, '"tax" NOT "income"');
   assert.equal(toFts5('(tax AND NOT "income tax"').fallback, '"tax" NOT "income tax"');
-  assert.equal(toFts5("tax OR NOT income").fallback, '"tax" NOT "income"');
+  // A plainer search would mean something else: never one that turns "not" into "with".
+  for (const t of ["tax OR NOT income", "tax OR -income", "tax OR (NOT income)", "tax OR (income NOT sales", "tax NOT NOT income", "tax NOT AND income", "tax -(income OR sales)"]) assert.equal(toFts5(t).fallback, null, t);
+  for (const t of ["-tax OR income", "NOT tax OR income"]) assert.equal(toFts5(t), null, t);
+  assert.equal(toFts5('tax -"income tax"').query, '"tax" NOT "income tax"');
+  assert.equal(toFts5("tax -(income OR sales)").query, '"tax" NOT ( "income" OR "sales" )');
+  assert.equal(toFts5("(tax NOT income").fallback, '"tax" NOT "income"');
+  assert.equal(toFts5("tax AND (NOT income)").fallback, '"tax" NOT "income"');
+  assert.equal(toFts5("(tax OR sales) AND -income").query, '( "tax" OR "sales" ) NOT "income"');
+  assert.equal(toFts5("tax !income && sales||fee").query, '"tax" NOT "income" AND "sales" OR "fee"');
   assert.equal(toFts5("tax NOT (income OR sales)").fallback, null);
   assert.equal(toFts5("NOT income"), null);
   assert.equal(toFts5("NOT (income) tax"), null);

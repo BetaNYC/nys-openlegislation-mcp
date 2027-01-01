@@ -49,6 +49,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import datakey
 import folders
 import pieces
+import senators
 
 
 def job_env(path):
@@ -224,6 +225,12 @@ def run(a, now=datakey.now_ny) -> int:
                 elif folders.marker_problem(v, p):   # the same rule as nightly.sh and the batch
                     problems.append(f"{n}: {folders.marker_problem(v, p)}")
         c.add("folders", not problems, "; ".join(problems) or "both folders set, present and marked in every job")
+
+    # senators: the names (senators.py fetches the list; nightly.sh runs it)
+    now_s = datakey.session_clock.current_session_year(now())
+    for h in sorted({e["SENATE_DIARIZE_HOME"] for _, e in envs if e.get("SENATE_DIARIZE_HOME")}):
+        n = sum(r["session"] == now_s for r in senators.load(h))
+        c.add("senators", n > 0, f"{n} for session {now_s}" + ("" if n else f" in {h}/work/senators.json; run senators.py"))
 
     # fake_clock
     bad = [n for n, e in envs + [("archive job", aenv)] if e.get("PIPELINE_FAKE_NOW")]

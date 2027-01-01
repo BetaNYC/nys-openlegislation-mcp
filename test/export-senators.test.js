@@ -16,6 +16,7 @@ function run(t, seats) {
   db.exec("CREATE TABLE member_sessions (member_id INTEGER, chamber TEXT, session_year INTEGER, district INTEGER, short_name TEXT, full_name TEXT)");
   const add = db.prepare("INSERT INTO member_sessions VALUES (?, ?, ?, ?, ?, ?)");
   for (const [session, n] of Object.entries(seats)) for (let i = 1; i <= n; i++) add.run(i, "SENATE", Number(session), i, `NAME${i}`, `First Name${i}`);
+  if (seats[2027]) add.run(1, "SENATE", 2027, 40, "NAME1", "First Name1"); // moved district: still one person
   add.run(999, "ASSEMBLY", 2027, 1, "ASM", "An Assemblymember");
   db.close();
   const out = join(dir, "senators.json");
@@ -32,7 +33,7 @@ test("the senators of every session, and no one from the Assembly", (t) => {
 });
 
 test("no file when a session is not a whole chamber", (t) => {
-  for (const seats of [{}, { 2025: 63, 2027: 12 }]) {
+  for (const seats of [{}, { 2025: 63, 2027: 57 }]) {
     const { code, err, rows } = run(t, seats);
     assert.equal(code, 1);
     assert.equal(rows, null);
@@ -43,5 +44,5 @@ test("no file when a session is not a whole chamber", (t) => {
 test("the corpus build publishes the file next to the manifest, and can do without it", () => {
   const wf = readFileSync(join(ROOT, ".github/workflows/corpus-build.yml"), "utf8");
   assert.match(wf, /export-senators\.js .*"\$OUT\/senators\.json" \|\| echo "::warning::/);
-  assert.match(wf, /"\$ZST" manifest\.json \$\(\[ -f senators\.json \] && echo senators\.json\)/);
+  assert.match(wf, /if \[ -f senators\.json \]; then FILES\+=\(senators\.json\); fi[\s\S]*gh release create [\s\S]*"\$\{FILES\[@\]\}"/);
 });

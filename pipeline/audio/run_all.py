@@ -954,8 +954,8 @@ def process(pick):
     else:
         hours, src = video_meta(year, vid)[3], audio_file(year, vid) or ""
         steno = f"work/steno/steno_{date}.txt"
-        session = datakey.session_clock.session_year_of(int(str(year if date == UNDATED else date)[:4]))
-        args = ["name.py", "--session", str(session), "--emb", "titanetsent", "--thr", "0.6", "--use-lib", "out/lib_floor.npz", "--quiet"]
+        session = datakey.session_clock.session_year_for_date(date) if date != UNDATED else None    # the year folder is a guess
+        args = ["name.py", *(["--session", str(session)] if session else []), "--emb", "titanetsent", "--thr", "0.6", "--use-lib", "out/lib_floor.npz", "--quiet"]
         used_steno = kind == 0 and date != UNDATED and os.path.exists(f"{H}/{steno}")   # a stated date only
         if used_steno:
             args += ["--steno", steno]
@@ -971,7 +971,7 @@ def process(pick):
         note = " (steno)" if used_steno else ""
         made = (read_json(out(vid, NAMED)).get("result") or {}) if ok else {}
         if made.get("senators") == 0:
-            note += f" (WARN no senator named: work/senators.json has none for session {session})"
+            note += f" (WARN no senator named: {f'work/senators.json has none for session {session}' if session else 'no stated date'})"
         if "voice_library" in made:
             note += " (WARN voice library not used: it was made with another voice model; build a new one)"
     toobig = os.path.exists(out(vid, ".toobig"))   # memory cap: not a failure, not sent

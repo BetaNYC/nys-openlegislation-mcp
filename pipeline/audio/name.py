@@ -12,22 +12,24 @@ Naming methods:
      voiceprints of one voice model can be compared: a library made with another model than this video's
      is not used (result "voice_library" says so), and --save-lib will not add to it. Files from before
      the model was recorded (2026) were all made with the TitaNet model in OLD_MODEL and count as that.
-Who is a senator is read from work/senators.json (senators.py), for the video's own session (--session).
+Who is a senator is read from work/senators.json (senators.py), for the video's own session (--session). No
+session (a video with no stated date) or no usable list: no senator is named, and the result says "senators": 0.
 Two senators with one last name ("Senator Murray" in 2027) get a name only when the first name is said too,
-or the voice is in the library; otherwise it stays empty. A voiceprint of someone who is not a senator of that session names nobody.
+or the voice is in the library as one of the two; otherwise it stays empty. A voiceprint of someone who is not a senator of that session names nobody.
 An "[unclear]" marker is nobody's speech. Between two words of one voice, and close to one of them, a short
 one stays in the text there; any other is a turn of its own with no voice and no name.
 """
-import argparse, collections, difflib, hashlib, json, os, re, sys
+import argparse, collections, difflib, hashlib, json, os, re, sys, unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import folders
+import senators
 folders.require()
 import numpy as np
 from scipy.cluster.hierarchy import linkage, fcluster
 H = folders.diarize_home()
 ap = argparse.ArgumentParser()
 ap.add_argument("id"); ap.add_argument("--thr", type=float, default=0.6); ap.add_argument("--emb", default="titanet")
-ap.add_argument("--session", type=int, required=True)
+ap.add_argument("--session", type=int)
 ap.add_argument("--steno"); ap.add_argument("--save-lib"); ap.add_argument("--use-lib"); ap.add_argument("--deepgram", action="store_true")
 ap.add_argument("--lib-thr", type=float, default=0.55); ap.add_argument("--quiet", action="store_true")
 A = ap.parse_args()
@@ -44,8 +46,8 @@ wins = seg["windows"]
 if seg.get("npy_sha256") not in (None, hashlib.sha256(open(f"{H}/out/{A.id}.{A.emb}.emb.npy", "rb").read()).hexdigest()):
     sys.exit(f"{A.id}: the voiceprint file is not the one its .seg.json was written with; make both again")
 MODEL = seg.get("model_sha256") or (OLD_MODEL if A.emb.startswith("titanet") else f"not recorded ({A.emb})")
-everyone = json.load(open(f"{H}/work/senators.json"))
-members = [m for m in everyone if m["session"] == A.session]
+everyone = senators.load()
+members = list({m["id"]: m for m in everyone if m["session"] == A.session}.values())
 
 # ---------- 1. cluster the voice windows ----------
 # linkage needs two; a file of nothing but markers has none
@@ -93,7 +95,7 @@ for w in W:
 for t in turns: t["text"] = " ".join(x["w"] for x in t["w"])
 
 # ---------- name matching ----------
-def norm(s): return re.sub(r"[^a-z0-9']", "", s.lower().replace("’", "'")).replace("'", "")
+def norm(s): return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", s).lower())      # Sepúlveda -> sepulveda
 def surname(m): return re.sub(r" [A-Z]$", "", m["short"])       # "RYAN C" -> "RYAN"
 def first(m): return norm(m["full"].split()[0])
 LAST = collections.defaultdict(list)                            # last name -> everyone who has it
@@ -103,28 +105,30 @@ for m in members:
     for p in re.split(r"[- ]", surname(m)):
         if len(p) >= 5 and norm(p) not in LAST: PART[norm(p)].add(m["short"])
 def have_name(tok):
-    """Everyone this can be the last name of. Two letters ("He") are too short to guess at: only as they are."""
+    """Everyone this can be the last name of. Under four letters nothing is guessed: "and" is not Rand, "many" not May."""
     t = norm(tok)
-    if t in LAST or len(t) < 3: return LAST.get(t, [])
-    m = difflib.get_close_matches(t, LAST.keys(), n=1, cutoff=0.82)
+    if t in LAST or len(t) < 4: return LAST.get(t, [])
+    m = difflib.get_close_matches(t, [k for k in LAST if len(k) >= 4], n=1, cutoff=0.82)
     return LAST[m[0]] if m else []
 def one(ms):
     """The short name; "?MURRAY" for two senators of one last name (decide() may find out which)."""
     return ms[0]["short"] if len(ms) == 1 else "?" + surname(ms[0]) if ms else None
 def match_name(tok): return one(have_name(tok)) if len(norm(tok)) >= 3 else None
 def match_full(given, tok):
-    """The one senator with this first name (or its short form: Chris) and last name."""
+    """The one senator with this first name (or its short form: Chris, never a longer one: Deandre is not Dean) and last name."""
     g = norm(given)
-    return one([m for m in have_name(tok) if len(g) >= 3 and (first(m).startswith(g) or g.startswith(first(m)))])
+    return one([m for m in have_name(tok) if len(g) >= 3 and first(m).startswith(g)])
 def names_after_senator(ws):
     out = []
     for i, w in enumerate(ws[:-1]):
-        if norm(w["w"]) in ("senator", "senators", "sen"):
+        # a name comes right after: not "Senator. And", "Senator, may I", "the senator may proceed"
+        if norm(w["w"]) in ("senator", "senators", "sen") and not (w["w"].strip()[-1] in ",.?!;:" and norm(w["w"]) != "sen") \
+                and not (len(ws[i+1]["w"]) < 5 and ws[i+1]["w"].strip().islower()):
             # hyphenated names come out as one or two tokens
             nxt = ws[i+2]["w"] if i + 2 < len(ws) else ""
-            n = (match_name(ws[i+1]["w"] + nxt) if nxt else None) or match_name(ws[i+1]["w"])
-            if not n and nxt: n = match_full(ws[i+1]["w"], nxt)          # "Senator Chris Ryan"
-            if not n and ws[i+1]["w"].strip(".,?!") == "He" and w["w"].isalpha(): n = one(LAST.get("he", []))    # not "Senator. He said"
+            # the full name before the next word alone: "Senator Zellnor Myrie" is not Senator Zellner
+            n = (match_name(ws[i+1]["w"] + nxt) or match_full(ws[i+1]["w"], nxt) if nxt else None) or match_name(ws[i+1]["w"])
+            if not n and ws[i+1]["w"].strip(".,?! ") == "He": n = one(LAST.get("he", []))
             if not n:   # garbled first half of a hyphenated name: "Kenton Harry Fitzpatrick"
                 for x in ws[i+2:i+4]:
                     if len(PART.get(norm(x["w"]), ())) == 1: n = next(iter(PART[norm(x["w"])])); break
@@ -182,9 +186,10 @@ def grab_name(text_after):
 def guest_key(name):
     """A senator's short name ("?MURRAY": one of two), "GUEST ..." for anyone else."""
     p = name.split()
-    if len(p) == 1: m = match_name(p[0])
+    if len(p) == 1: m = one(LAST.get(norm(p[0]), []))         # "I'm Randy" is not Rand
     else:
-        like = [x for x in have_name(p[-1]) if difflib.SequenceMatcher(None, p[0].lower(), first(x)).ratio() > 0.7]
+        g = norm(p[0])                        # misheard, "Kristi" for Kristen, "Leah" for Lea; but Deandre is not Dean
+        like = [x for x in have_name(p[-1]) if difflib.SequenceMatcher(None, g, first(x)).ratio() > 0.7 and not (g.startswith(first(x)) and len(g) - len(first(x)) > 2)]
         m = match_full(p[0], p[-1]) or match_full(p[0], "".join(p[1:])) or one(like)
     return m or "GUEST " + " ".join(p[:2])    # "Danielle Eady Alin" and "Danielle Eady" vote together
 for k, t in enumerate(turns):
@@ -210,18 +215,22 @@ def decide(vc, min_votes=int(os.environ.get("MINV", 1)), share=0.6):
         return max(roles.items(), key=lambda x: x[1])[0][1:]
     if people:
         top, tv = max(people.items(), key=lambda x: x[1])
-        if tv >= min_votes and tv / sum(people.values()) >= share: return None if top.startswith("?") else top
+        if tv >= min_votes and tv / sum(people.values()) >= share: return top
     if roles:
         top, tv = max(roles.items(), key=lambda x: x[1])
         if tv >= 2: return top[1:]
     return None
 cue_name = {c: decide(votes[c]) for c in dur}
 # tie-break: for undecided voices, drop names that a decided voice already holds
-taken = {n for n in cue_name.values() if n}
+taken = {n for n in cue_name.values() if n and not n.startswith("?")}
 for c in dur:
     if cue_name.get(c) is None and votes[c]:
         vc = collections.Counter({n: v for n, v in votes[c].items() if n not in taken})
         cue_name[c] = decide(vc)
+
+# "?MURRAY" is a clue, never a name: only a voice in the library can still settle it, and only for one of the two
+unclear = {c: {m["short"] for m in LAST[norm(n)]} for c, n in cue_name.items() if n and n.startswith("?")}
+for c in unclear: cue_name[c] = None
 
 # ---------- 3b. steno alignment (truth for floor sessions) ----------
 def parse_steno(path):
@@ -354,14 +363,16 @@ if A.use_lib:
         or a last name two senators had. Those stay in the comparison: a voice most like theirs is nobody's."""
         if key in ROLE: return key
         then = [m for m in everyone if m["session"] == lib_session and key in (m["short"], surname(m))]
-        return one([m for m in members if m["id"] == then[0]["id"]]) if len(then) == 1 else None
+        return next((m["short"] for m in members if m["id"] == then[0]["id"]), None) if len({m["id"] for m in then}) == 1 else None
     lib_name = {}
     if lib_model != MODEL: res["voice_library"] = "not used: made with another voice model"
     elif keys:
         M = np.stack([L[k][0] / np.linalg.norm(L[k][0]) for k in keys]).astype(np.float32)
         for c, v in cent.items():
             sims = M @ v; o = np.argsort(-sims); second = sims[o[1]] if len(o) > 1 else -1.0
-            if sims[o[0]] >= A.lib_thr and sims[o[0]] - second >= 0.05 and who(keys[o[0]]): lib_name[c] = who(keys[o[0]])
+            if sims[o[0]] >= A.lib_thr and sims[o[0]] - second >= 0.05:
+                n = who(keys[o[0]])
+                if n and n in unclear.get(c, {n}): lib_name[c] = n
     if truth: res["voiceprint_naming"] = score_names(lib_name)
     # combined: cue name if any, else voiceprint
     comb = {c: cue_name.get(c) or lib_name.get(c) for c in dur}

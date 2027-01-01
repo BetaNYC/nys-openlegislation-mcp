@@ -700,11 +700,12 @@ jobs:
             fi
           }
           trap cleanup EXIT
-          ZST=$(jq -r .files.compressed.name manifest.json)
+          FILES=("$(jq -r .files.compressed.name manifest.json)" manifest.json)
+          if [ -f senators.json ]; then FILES+=(senators.json); fi
           OURS=1
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
             --title "Corpus $(echo "$TAG" | cut -d- -f2-4) ($(echo "$TAG" | cut -d- -f5-))" \
-            --notes-file release-notes.md "$ZST" manifest.json $([ -f senators.json ] && echo senators.json)
+            --notes-file release-notes.md "${FILES[@]}"
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
           DONE=1
           echo "Published https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"

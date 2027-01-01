@@ -12,14 +12,17 @@ def row(session, id, short, full):
 
 
 def chamber(session, extra=()):
-    return [row(session, k, f"SENATOR{chr(65 + k // 26)}{chr(65 + k % 26)}", f"Some Person{k}") for k in range(55)] + list(extra)
+    return [row(session, k, f"SENATOR{chr(65 + k // 26)}{chr(65 + k % 26)}", f"Some Person{k}") for k in range(60)] + list(extra)
 
 
 WAS = [row(2025, 101, "MURRAY", "Dean Murray"), row(2025, 102, "RYAN C", "Christopher Ryan"), row(2025, 103, "RYAN S", "Sean Ryan"),
-       row(2025, 104, "GONZALEZ", "Kristen Gonzalez"), row(2025, 105, "PALUMBO", "Anthony H. Palumbo")]
+       row(2025, 104, "GONZALEZ", "Kristen Gonzalez"), row(2025, 105, "PALUMBO", "Anthony H. Palumbo"),
+       row(2025, 108, "MAY", "Rachel May"), row(2025, 106, "MYRIE", "Zellnor Myrie"), row(2025, 107, "ZELLNER", "Jeremy Zellner")]
 IS = [row(2027, 101, "MURRAY D", "Dean Murray"), row(2027, 102, "RYAN", "Christopher Ryan"), row(2027, 104, "GONZALEZ", "Kristen Gonzalez"),
       row(2027, 201, "MURRAY C", "Christopher Murray"), row(2027, 202, "GONZALEZ-ROJAS", "Jessica Gonzalez-Rojas"),
-      row(2027, 203, "HE", "Larry He"), row(2027, 204, "LEE", "Grace Lee"), row(2027, 205, "KAUL", "Lisa Kaul")]
+      row(2027, 203, "HE", "Larry He"), row(2027, 204, "LEE", "Grace Lee"), row(2027, 205, "KAUL", "Lisa Kaul"),
+      row(2027, 206, "RAND", "Joe Rand"), row(2027, 207, "LANDER", "Devin Lander"), row(2027, 108, "MAY", "Rachel May"),
+      row(2027, 208, "SEPULVEDA", "Luis R. Sepúlveda"), row(2027, 209, "BORRELLO", "George Borrello")]
 
 
 class Home(unittest.TestCase):
@@ -62,26 +65,37 @@ class TheList(Home):
                                      self.release(old, "corpus-2027-01-05-abcdef2", "2027-01-05T09:00:00Z"), self.release(new),
                                      self.release(old, "corpus-2027-01-08-abcdef3", "2027-01-08T09:00:00Z", draft=True),
                                      self.release(old, "v9.9.9", "2027-01-09T09:00:00Z"))
-        self.assertEqual((code, line, got), (0, f"senators: 55 for session {self.now}", new))
+        self.assertEqual((code, line, got), (0, f"senators: 60 for session {self.now}", new))
 
     def test_a_bad_list_never_replaces_the_one_in_place(self):
         good = chamber(self.now)
         self.assertEqual(self.fetch(self.release(good))[0], 0)
         bad = {"half a chamber": chamber(self.now)[:20], "empty": [], "cut off": "[{", "another shape": {"a": 1},
-               "no name": chamber(self.now, [{"session": self.now, "id": 1, "short": "", "full": "x"}]), "a row that is not one": chamber(self.now, [7])}
+               "one twice": chamber(self.now) + chamber(self.now)[:1], "only last session": chamber(self.now - 2),
+               "one lost": [row(self.now, 900, "NEW", "New One")] + chamber(self.now)[1:], "no name": chamber(self.now, [{"session": self.now, "id": 1, "short": "", "full": "x"}]), "a row that is not one": chamber(self.now, [7])}
         for what, rows in bad.items():
             with self.subTest(what):
                 code, line, got = self.fetch(self.release(rows))
                 self.assertEqual((code, got), (1, good))
-                self.assertRegex(line, rf"^senators: FAILED: .*has 55 for session {self.now}$")
+                self.assertRegex(line, rf"^senators: FAILED: .*has 60 for session {self.now}$")
         for what, releases in (("no release", []), ("not a list of releases", [None])):
             with self.subTest(what):
                 code, line, got = self.fetch(*releases)
                 self.assertEqual((code, got), (1, good))
 
+    def test_a_damaged_list_in_place_is_replaced(self):
+        self.put("work/senators.json", "[{")
+        self.assertEqual(self.fetch(self.release(chamber(self.now)))[0], 0)
+
+    def test_a_failed_download_says_why(self):
+        p = subprocess.run([sys.executable, "-B", os.path.join(HERE, "senators.py")], capture_output=True, text=True, timeout=60,
+                           env=self.env(SENATORS_RELEASES="http://127.0.0.1:1/releases"))
+        self.assertEqual(p.returncode, 1)
+        self.assertRegex(p.stdout, r"^senators: FAILED: download failed: curl: \(7\)")
+
     def test_a_list_from_before_this_session_says_so(self):
         code, line, got = self.fetch(self.release(chamber(self.now - 2)))
-        self.assertEqual((code, len(got)), (1, 55))
+        self.assertEqual((code, len(got)), (1, 60))
         self.assertIn(f"has 0 for session {self.now}", line)
 
 
@@ -92,7 +106,8 @@ class Names(Home):
         self.put("work/senators.json", json.dumps(WAS + IS))
 
     def name(self, turns, session=2027, lib=None, lib_session=None):
-        """turns: (voice, text); a voice is its own direction in space. Returns voice -> name, and the result."""
+        """turns: (voice, text); a voice is its own direction in space. Returns voice -> name, and the result.
+        Whatever the case, a last name two senators have is never written as a name."""
         import numpy as np
         eye = np.eye(8, dtype=np.float32)
         words, wins, V, t = [], [], [], 0.0
@@ -110,10 +125,11 @@ class Names(Home):
             np.savez(os.path.join(self.dd, "out", "lib.npz"), **{k: np.array([eye[v], 9], dtype=object) for k, v in lib.items()},
                      **({"_session": np.array(lib_session)} if lib_session else {}))
             args = ["--use-lib", "out/lib.npz"]
-        p = subprocess.run([sys.executable, "-B", os.path.join(HERE, "name.py"), "--session", str(session), "--emb", "titanetsent", "--quiet", *args, "--", "v"],
+        p = subprocess.run([sys.executable, "-B", os.path.join(HERE, "name.py"), *(["--session", str(session)] if session else []), "--emb", "titanetsent", "--quiet", *args, "--", "v"],
                            cwd=self.dd, capture_output=True, text=True, env=dict(self.env(), ABSORB="0"), timeout=120)
         self.assertEqual(p.returncode, 0, p.stderr)
         d = json.loads(Path(self.dd, "out", "v.named.thr0.6.json").read_text())
+        self.assertNotIn('"?', json.dumps(d["turns"]))
         by = {}
         for turn in d["turns"]:
             voice = int(np.argmax(V[next(i for i, w in enumerate(wins) if w[0] <= turn["s"] <= w[1])]))
@@ -134,7 +150,13 @@ class Names(Home):
                 ("Senator Gonzalez.", 2027, "GONZALEZ"), ("Senator Kristen Gonzalez.", 2027, "GONZALEZ"),
                 ("Senator Gonzalez-Rojas.", 2027, "GONZALEZ-ROJAS"), ("Senator Gonzalez Rojas.", 2027, "GONZALEZ-ROJAS"),
                 ("Senator Jessica Gonzalez Rojas.", 2027, "GONZALEZ-ROJAS"), ("Senator Jessica Gonzalez-Rojas.", 2027, "GONZALEZ-ROJAS"),
+                ("Senator Zellnor Myrie.", 2025, "MYRIE"), ("Senator Zellner.", 2025, "ZELLNER"), ("Senator Jessica Gonzalez.", 2027, None),
                 ("Senator Lee.", 2027, "LEE"), ("Senator He.", 2027, "HE"), ("Senator Larry He.", 2027, "HE"),
+                ("Senator Rand.", 2027, "RAND"), ("Senator Lander.", 2027, "LANDER"), ("Senator May.", 2027, "MAY"), ("Sen. May.", 2027, "MAY"),
+                ("Senator Sepúlveda.", 2027, "SEPULVEDA"), ("Senator Luis Sepulveda.", 2027, "SEPULVEDA"), ("Senator Borello.", 2027, "BORRELLO"),
+                ("the Senator. And", 2027, None), ("the senator and", 2027, None), ("the senators and", 2027, None), ("the Senator, and", 2027, None),
+                ("the Senator. Leader", 2027, None), ("the Senator, may", 2027, None), ("the senator may", 2027, None), ("the Senator. May", 2027, None),
+                ("the senator, many", 2027, None), ("the Senator many", 2027, None),
                 ("the Senator. He knows.", 2027, None), ("the Senator, he knows.", 2027, None)):
             with self.subTest(words, session=session):
                 self.assertEqual(self.called(words, session), who)
@@ -148,10 +170,12 @@ class Names(Home):
             with self.subTest(what):
                 self.assertEqual(self.name(turns)[0][1], who)
         self.assertEqual(self.name([(0, f"{it} Murray."), (1, say)], lib={"MURRAY": 1})[0][1], "MURRAY D")     # by voice
+        self.assertEqual(self.name([(0, f"{it} Murray."), (1, say)], lib={"GONZALEZ": 1})[0][1], None)          # a voice like someone else's
 
     def test_says_who_they_are(self):
         for words, who in (("My name is Christopher Murray and I rise today.", "MURRAY C"), ("My name is Murray and I rise today.", None),
-                           ("My name is Jessica Gonzalez Rojas and I rise.", "GONZALEZ-ROJAS"), ("My name is Kaul and I rise today.", "KAUL"),
+                           ("My name is Jessica Gonzalez Rojas and I rise.", "GONZALEZ-ROJAS"), ("My name is Kaul and I rise today.", "KAUL"), ("My name is Kristi Gonzalez and I rise.", "GONZALEZ"),
+                           ("I'm Randy and I rise today.", "GUEST Randy"), ("My name is Deandre Murray and I rise today.", "GUEST Deandre Murray"),
                            ("My name is Gabriel Murray and I rise today.", "GUEST Gabriel Murray")):
             with self.subTest(words):
                 self.assertEqual(self.name([(0, words)])[0][0], who)
@@ -167,6 +191,20 @@ class Names(Home):
     def test_no_list_for_the_session_names_no_senator_and_says_so(self):
         by, res = self.name([(0, "The chair now recognizes Senator Kaul."), (1, "I rise today to speak on this bill")], 2029)
         self.assertEqual((by[1], res["senators"]), (None, 0))
+
+    def test_no_date_or_no_usable_list_still_finishes(self):
+        say = [(0, "The chair now recognizes Senator Kaul."), (1, "I rise today to speak on this bill")]
+        self.assertEqual(self.name(say, None)[1]["senators"], 0)
+        for what in ("[{", "{}", "[7]", '[{"session": 2027}]', None):
+            with self.subTest(what):
+                f = Path(self.dd, "work", "senators.json")
+                f.write_text(what) if what else f.unlink()
+                by, res = self.name(say)
+                self.assertEqual((by[1], res["senators"]), (None, 0))
+
+    def test_someone_twice_on_the_list_is_one_person(self):
+        self.put("work/senators.json", json.dumps(WAS + IS + [IS[0]]))
+        self.assertEqual(self.name([(1, "plain words from this voice here")], lib={"MURRAY": 1})[0][1], "MURRAY D")
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@
 import { writeFileSync } from "node:fs";
 import Database from "better-sqlite3";
 
-const MIN_SENATORS = 50; // of 63: a few seats can be vacant, half a chamber cannot
+const MIN_SENATORS = 58; // of 63: a few seats can be vacant; every session since 2009 has 62 or more
 const [dbPath, outPath] = process.argv.slice(2);
 if (!dbPath || !outPath) {
   console.error("Usage: node scripts/export-senators.js <corpus.db> <senators.json>");
@@ -22,8 +22,9 @@ if (!dbPath || !outPath) {
 const db = new Database(dbPath, { readonly: true, fileMustExist: true });
 const rows = db
   .prepare(
-    `SELECT session_year AS session, member_id AS id, district, short_name AS short, full_name AS "full"
-       FROM member_sessions WHERE chamber = 'SENATE' AND short_name <> '' AND full_name <> ''
+    `SELECT session_year AS session, member_id AS id, min(district) AS district, short_name AS short, full_name AS "full"
+       FROM member_sessions WHERE chamber = 'SENATE' AND trim(short_name) <> '' AND trim(full_name) <> ''
+      GROUP BY session_year, member_id
       ORDER BY session_year, short_name, district`,
   )
   .all();

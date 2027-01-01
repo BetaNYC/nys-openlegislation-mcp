@@ -48,7 +48,7 @@ if (Database) {
 process.env.NYS_CORPUS_DB = CORPUS;
 const { callTool } = await import("../dist/handlers.js");
 const { localSearchBills } = await import("../dist/db.js");
-const { toFts5, quoteHyphenated } = await import("../dist/searchTerms.js");
+const { acrossLines, toFts5, quoteHyphenated } = await import("../dist/searchTerms.js");
 const { timing } = await import("../dist/http.js");
 
 const realSleep = timing.sleep;
@@ -136,4 +136,25 @@ test("#77 the search_bills description says what each search covers and how phra
   assert.match(d, /double quotes/);
   assert.match(d, /titles, summaries and sponsor\s+names/);
   assert.doesNotMatch(d, /Searches bill titles, summaries, and full text/);
+});
+
+test("#299 a law phrase is also looked for across a line break, and nothing else changes", () => {
+  assert.equal(acrossLines('"clean air and water"').term,
+    '("clean air and water" OR "clean nair and water" OR "clean air nand water" OR "clean air and nwater")');
+  for (const t of ["clean air", "water", '"water"', 'title:"housing plan"', '"clean air"~3', '"clean air"^2', "climate AND emissions", '""']) {
+    assert.deepEqual(acrossLines(t), { term: t, tried: false, cut: false }, t);
+  }
+  assert.equal(acrossLines('"clean air" AND NOT ("bank holiday" OR title:"a b")').term,
+    '("clean air" OR "clean nair") AND NOT (("bank holiday" OR "bank nholiday") OR title:"a b")');
+  assert.equal(acrossLines('-"clean air"').term, '-("clean air" OR "clean nair")');
+});
+
+test("#299 a phrase longer than a line is tried with two breaks, and a very long one says it was cut", () => {
+  const two = acrossLines('"known as Washington\'s birthday; the last Monday in May, known as Memorial day; the second"');
+  assert.match(two.term, /"known as nWashington's birthday; the last Monday in May, known as Memorial nday; the second"/);
+  assert.equal(two.cut, false);
+  const long = acrossLines(`"${"the people of the state ".repeat(20).trim()}"`);
+  assert.equal(long.cut, true);
+  assert.ok(long.term.length < 4200, String(long.term.length));
+  assert.ok(long.term.startsWith('("the people of the state'), "the phrase as written is always sent");
 });

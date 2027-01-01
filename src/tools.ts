@@ -311,7 +311,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_law_tree",
     description:
-      "Get the hierarchical table of contents for a specific NYS law body. " +
+      "Get the hierarchical table of contents for a specific NYS law body, such as the State Constitution (law_id CNS). " +
       "Law IDs come from list_laws. " +
       "Returns the document tree with titles and location IDs for each section. " +
       "Big laws show top levels; open a node with betanyc.documents_not_shown by its location_id.",
@@ -338,7 +338,7 @@ const DOMAIN_TOOLS: Tool[] = [
   {
     name: "get_law_section",
     description:
-      "Get the text of a specific section within an NYS law body. " +
+      "Get the text of a specific section within an NYS law body, such as the State Constitution (law_id CNS; Article I, section 19 is A1S19). " +
       "Use get_law_tree to find the location ID for the section you need. " +
       "The record's nysenate_url is a verified citation link for SECTION and ARTICLE " +
       "documents and null for other types: cite it when present, never build one by hand. " +
@@ -878,7 +878,7 @@ const DOMAIN_TOOLS: Tool[] = [
     description:
       "Full-text search within one NYS Open Legislation content type. " +
       "Supported types: bills, laws, agendas, calendars, transcripts, hearings. " +
-      "Resolutions are under type 'bills'. " +
+      "Resolutions are under type 'bills'; the State Constitution (law_id CNS) is under type 'laws'. " +
       "Results of type laws carry nysenate_url (SECTION and ARTICLE only, otherwise null).",
     inputSchema: {
       additionalProperties: false,

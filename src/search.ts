@@ -1,6 +1,7 @@
 import { apiFetch, buildUrl, type ApiKey, type PaginatedResult } from "./api.js";
 import { billSearchPath } from "./bills.js";
 import { withNysenateUrl } from "./laws.js";
+import { acrossLines } from "./searchTerms.js";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -110,7 +111,7 @@ export async function search(
 
   const path = searchPath(contentType, sessionYear);
 
-  const url = buildUrl(path, apiKey, { term, limit, offset });
+  const url = buildUrl(path, apiKey, { term: contentType === "laws" ? acrossLines(term).term : term, limit, offset });
   const results = await apiFetch<PaginatedResult<SearchResult>>(url);
   if (contentType !== "laws") return results;
   // Law hits get the same verified-or-null citation link as get_law_section (issue #18).

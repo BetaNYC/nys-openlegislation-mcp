@@ -152,3 +152,34 @@ export function quoteHyphenated(term: string): string {
     )
     .join('"');
 }
+
+/** The most characters a law phrase may grow to: the term goes in the address of a GET request. */
+const PHRASE_ROOM = 4000;
+
+/**
+ * A law search term as sent to the Senate's search (#299). Its index keeps each line break of a law's text as
+ * the letter n stuck to the next word ("clean air\nand water" is indexed as clean, air, nand, water), so a
+ * quoted phrase that runs over a line's end was never found. Each such phrase becomes the phrase as
+ * written OR the phrase with the break before each of its words; one long enough to run over two
+ * breaks (law lines are about 70 characters) also with both. A phrase in a field (`title:"..."`), with a
+ * `~` or `^` after it, or of one word goes as written. `cut`: a phrase too long to try every break.
+ */
+export function acrossLines(term: string): { term: string; tried: boolean; cut: boolean } {
+  let tried = false;
+  let cut = false;
+  const out = term.replace(/(^|[\s(+-])"([^"]*)"(?![~^])/g, (whole, before: string, phrase: string) => {
+    const words = phrase.trim().split(/\s+/);
+    if (words.length < 2) return whole;
+    const broken = (at: number[]) => `"${words.map((w, i) => (at.includes(i) ? `n${w}` : w)).join(" ")}"`;
+    const one = words.slice(1).map((_, i) => [i + 1]);
+    const two = one.flatMap(([i]) =>
+      one.filter(([j]) => j > i && Math.abs(words.slice(i, j).join(" ").length - 65) <= 20).map(([j]) => [i, j]));
+    const all = [[], ...one, ...two].map(broken);
+    let room = PHRASE_ROOM;
+    const fit = all.filter((v) => (room -= v.length + 4) >= 0);
+    tried = true;
+    if (fit.length < all.length || words.join(" ").length > 130) cut = true;
+    return `${before}(${fit.join(" OR ")})`;
+  });
+  return { term: out, tried, cut };
+}

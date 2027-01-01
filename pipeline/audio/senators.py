@@ -39,13 +39,14 @@ def is_row(r):
 
 
 def load(home=None):
-    """The rows in place; none when the file is missing or damaged. Names are never worth a failed video."""
+    """The rows in place; none when the file is missing, damaged or not whole (with one Murray gone, the other
+    gets every "Senator Murray"). Names are never worth a failed video."""
     try:
         with open(path(home)) as f:
             rows = json.load(f)
     except (OSError, ValueError):
         return []
-    return rows if isinstance(rows, list) and all(map(is_row, rows)) else []
+    return [] if problem(rows) else rows
 
 
 def problem(rows):

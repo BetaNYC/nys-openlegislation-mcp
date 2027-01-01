@@ -1381,7 +1381,8 @@ class Voices(unittest.TestCase):
         self.put("audio.txt", "")
         os.makedirs(os.path.join(self.dd, "audio"))
         self.put("audio/.pipeline-folder", "audio\n")
-        self.put("work/senators.json", json.dumps([{"session": 2025, "id": 401, "short": "KRUEGER", "full": "Liz Krueger"}]))
+        self.put("work/senators.json", json.dumps([{"session": 2025, "id": 401, "short": "KRUEGER", "full": "Liz Krueger"}]
+                 + [{"session": 2025, "id": k, "short": f"SENATOR{chr(65 + k // 26)}{chr(65 + k % 26)}", "full": "Some Person"} for k in range(60)]))
 
     def put(self, name, text):
         with open(os.path.join(self.dd, name), "w") as f:

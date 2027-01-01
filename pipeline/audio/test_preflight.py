@@ -4,6 +4,7 @@ Ported setting checks from the 2026-12-22 review: batch_years, long_session (set
 nightly_installed, mirror_year, hearing_view."""
 import contextlib
 import io
+import json
 import os
 import plistlib
 import sys
@@ -22,7 +23,7 @@ class Preflight(unittest.TestCase):
         self.mirror = os.path.join(self.s.root, "mirror")
         self.senators = os.path.join(self.s.diar, "work", "senators.json")
         with open(self.senators, "w") as f:
-            f.write('[{"session": 2027, "id": 1, "short": "KAUL", "full": "Lisa Kaul"}]')
+            json.dump([{"session": 2027, "id": k, "short": f"NAME{k}", "full": f"First Name{k}"} for k in range(60)], f)
         os.makedirs(os.path.join(self.mirror, "sessions", "2027"))
         self.s.year_dir(2026)
         self.s.year_dir(2027)
@@ -188,7 +189,9 @@ class Preflight(unittest.TestCase):
         self.assertEqual(self.go()[1]["fake_clock"], "FAIL")
 
     def test_senators_of_this_session(self):
-        for text in ('[{"session": 2025, "id": 1, "short": "KAUL", "full": "Lisa Kaul"}]', "[{"):
+        with open(self.senators) as f:
+            whole = f.read()
+        for text in (whole.replace("2027", "2025"), json.dumps(json.loads(whole)[:1]), "[{"):
             with open(self.senators, "w") as f:
                 f.write(text)
             self.assertEqual(self.go()[1]["senators"], "FAIL")

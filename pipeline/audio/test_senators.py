@@ -21,8 +21,11 @@ WAS = [row(2025, 101, "MURRAY", "Dean Murray"), row(2025, 102, "RYAN C", "Christ
 IS = [row(2027, 101, "MURRAY D", "Dean Murray"), row(2027, 102, "RYAN", "Christopher Ryan"), row(2027, 104, "GONZALEZ", "Kristen Gonzalez"),
       row(2027, 201, "MURRAY C", "Christopher Murray"), row(2027, 202, "GONZALEZ-ROJAS", "Jessica Gonzalez-Rojas"),
       row(2027, 203, "HE", "Larry He"), row(2027, 204, "LEE", "Grace Lee"), row(2027, 205, "KAUL", "Lisa Kaul"),
-      row(2027, 206, "RAND", "Joe Rand"), row(2027, 207, "LANDER", "Devin Lander"), row(2027, 108, "MAY", "Rachel May"),
+      row(2027, 210, "RIVERA G", "Gustavo Rivera"), row(2027, 211, "RIVERA J", "Jonathan Rivera"), row(2027, 206, "RAND", "Joe Rand"), row(2027, 207, "LANDER", "Devin Lander"), row(2027, 108, "MAY", "Rachel May"),
       row(2027, 208, "SEPULVEDA", "Luis R. Sepúlveda"), row(2027, 209, "BORRELLO", "George Borrello")]
+
+
+ALL = chamber(2025, WAS) + chamber(2027, IS)
 
 
 class Home(unittest.TestCase):
@@ -103,7 +106,7 @@ class TheList(Home):
 class Names(Home):
     def setUp(self):
         super().setUp()
-        self.put("work/senators.json", json.dumps(WAS + IS))
+        self.put("work/senators.json", json.dumps(ALL))
 
     def name(self, turns, session=2027, lib=None, lib_session=None):
         """turns: (voice, text); a voice is its own direction in space. Returns voice -> name, and the result.
@@ -171,11 +174,15 @@ class Names(Home):
                 self.assertEqual(self.name(turns)[0][1], who)
         self.assertEqual(self.name([(0, f"{it} Murray."), (1, say)], lib={"MURRAY": 1})[0][1], "MURRAY D")     # by voice
         self.assertEqual(self.name([(0, f"{it} Murray."), (1, say)], lib={"GONZALEZ": 1})[0][1], None)          # a voice like someone else's
+        two = [(0, f"{it} Murray."), (1, say), (0, f"{it} Rivera."), (1, say)]
+        self.assertEqual(self.name(two, lib={"GONZALEZ": 1})[0][1], None)
+        self.assertEqual(self.name(two, lib={"MURRAY": 1})[0][1], "MURRAY D")
 
     def test_says_who_they_are(self):
         for words, who in (("My name is Christopher Murray and I rise today.", "MURRAY C"), ("My name is Murray and I rise today.", None),
                            ("My name is Jessica Gonzalez Rojas and I rise.", "GONZALEZ-ROJAS"), ("My name is Kaul and I rise today.", "KAUL"), ("My name is Kristi Gonzalez and I rise.", "GONZALEZ"),
                            ("I'm Randy and I rise today.", "GUEST Randy"), ("My name is Deandre Murray and I rise today.", "GUEST Deandre Murray"),
+                           ("My name is Deanna Murray and I rise today.", "GUEST Deanna Murray"), ("My name is Deana Murray and I rise today.", "GUEST Deana Murray"),
                            ("My name is Gabriel Murray and I rise today.", "GUEST Gabriel Murray")):
             with self.subTest(words):
                 self.assertEqual(self.name([(0, words)])[0][0], who)
@@ -195,16 +202,19 @@ class Names(Home):
     def test_no_date_or_no_usable_list_still_finishes(self):
         say = [(0, "The chair now recognizes Senator Kaul."), (1, "I rise today to speak on this bill")]
         self.assertEqual(self.name(say, None)[1]["senators"], 0)
-        for what in ("[{", "{}", "[7]", '[{"session": 2027}]', None):
+        for what in ("[{", "{}", "[7]", '[{"session": 2027}]', json.dumps(IS), json.dumps(ALL + ALL[-1:]), None):
             with self.subTest(what):
                 f = Path(self.dd, "work", "senators.json")
                 f.write_text(what) if what else f.unlink()
                 by, res = self.name(say)
                 self.assertEqual((by[1], res["senators"]), (None, 0))
 
-    def test_someone_twice_on_the_list_is_one_person(self):
-        self.put("work/senators.json", json.dumps(WAS + IS + [IS[0]]))
-        self.assertEqual(self.name([(1, "plain words from this voice here")], lib={"MURRAY": 1})[0][1], "MURRAY D")
+    def test_a_library_is_of_one_session(self):
+        self.name([(0, "plain words from this voice here")])
+        p = subprocess.run([sys.executable, "-B", os.path.join(HERE, "name.py"), "--emb", "titanetsent", "--save-lib", "out/new.npz", "--", "v"],
+                           cwd=self.dd, capture_output=True, text=True, env=self.env(), timeout=120)
+        self.assertIn("--save-lib needs --session", p.stderr)
+        self.assertFalse(Path(self.dd, "out", "new.npz").exists())
 
 
 if __name__ == "__main__":

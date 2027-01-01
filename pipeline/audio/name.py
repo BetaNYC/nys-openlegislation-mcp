@@ -33,6 +33,7 @@ ap.add_argument("--session", type=int)
 ap.add_argument("--steno"); ap.add_argument("--save-lib"); ap.add_argument("--use-lib"); ap.add_argument("--deepgram", action="store_true")
 ap.add_argument("--lib-thr", type=float, default=0.55); ap.add_argument("--quiet", action="store_true")
 A = ap.parse_args()
+if A.save_lib and not A.session: sys.exit("--save-lib needs --session: the names in a library are of one session")
 
 OLD_MODEL = "d51abcf31717ef28162f26acb9d44dd4127c3d44c9b8624f699f3425daca8e77"     # nemo_en_titanet_large.onnx
 def load_lib(path):
@@ -47,7 +48,7 @@ if seg.get("npy_sha256") not in (None, hashlib.sha256(open(f"{H}/out/{A.id}.{A.e
     sys.exit(f"{A.id}: the voiceprint file is not the one its .seg.json was written with; make both again")
 MODEL = seg.get("model_sha256") or (OLD_MODEL if A.emb.startswith("titanet") else f"not recorded ({A.emb})")
 everyone = senators.load()
-members = list({m["id"]: m for m in everyone if m["session"] == A.session}.values())
+members = [m for m in everyone if m["session"] == A.session]
 
 # ---------- 1. cluster the voice windows ----------
 # linkage needs two; a file of nothing but markers has none
@@ -188,8 +189,9 @@ def guest_key(name):
     p = name.split()
     if len(p) == 1: m = one(LAST.get(norm(p[0]), []))         # "I'm Randy" is not Rand
     else:
-        g = norm(p[0])                        # misheard, "Kristi" for Kristen, "Leah" for Lea; but Deandre is not Dean
-        like = [x for x in have_name(p[-1]) if difflib.SequenceMatcher(None, g, first(x)).ratio() > 0.7 and not (g.startswith(first(x)) and len(g) - len(first(x)) > 2)]
+        g, like = norm(p[0]), have_name(p[-1])      # misheard, "Kristi" for Kristen, "Leah" for Lea; but Deanna is not Dean,
+        like = [x for x in like if len(like) == 1 and difflib.SequenceMatcher(None, g, first(x)).ratio() > 0.7      # nor guessed between two
+                and not (g.startswith(first(x)) and len(g) - len(first(x)) > 1)]
         m = match_full(p[0], p[-1]) or match_full(p[0], "".join(p[1:])) or one(like)
     return m or "GUEST " + " ".join(p[:2])    # "Danielle Eady Alin" and "Danielle Eady" vote together
 for k, t in enumerate(turns):
@@ -228,9 +230,9 @@ for c in dur:
         vc = collections.Counter({n: v for n, v in votes[c].items() if n not in taken})
         cue_name[c] = decide(vc)
 
-# "?MURRAY" is a clue, never a name: only a voice in the library can still settle it, and only for one of the two
-unclear = {c: {m["short"] for m in LAST[norm(n)]} for c, n in cue_name.items() if n and n.startswith("?")}
-for c in unclear: cue_name[c] = None
+# "?MURRAY" is a clue, never a name: only a voice in the library can still settle it, and only for someone this voice was called
+cue_name = {c: None if n and n.startswith("?") else n for c, n in cue_name.items()}
+unclear = {c: {m["short"] for n in votes[c] if n[0] == "?" for m in LAST[norm(n)]} | set(votes[c]) for c in dur if any(n[0] == "?" for n in votes[c])}
 
 # ---------- 3b. steno alignment (truth for floor sessions) ----------
 def parse_steno(path):

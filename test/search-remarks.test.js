@@ -146,6 +146,21 @@ test("an Assembly member with an initial: only the turn with that initial; a bar
   assert.match(p.betanyc.note, /1 turns were by a speaker with this surname but no initial/);
 });
 
+test("January 2027, no session_year: an empty list says to try 2025", { skip }, async () => {
+  const db = new Database(CORPUS);
+  db.exec("INSERT INTO members SELECT member_id, 2027, chamber, short_name, district, replace(raw_json, '\"2025\"', '\"2027\"'), full_name FROM members WHERE member_id = 401");
+  db.close();
+  mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-02T12:00:00-05:00") });
+  try {
+    const ask = async (more) => text(await callTool(null, "search_remarks", { member_id: 401, chamber: "senate", ...more }));
+    assert.match(await ask({}), /No results\. No session_year was given, so this asked the current session, 2027\..*such as 2025\./);
+    assert.doesNotMatch(await ask({ session_year: 2025 }), /Try another year/);
+    assert.doesNotMatch(await ask({ session_year: 2027 }), /Try another year/);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
 test("nobody said it: an empty list; until leaves later transcripts out; bad input refused", { skip }, async () => {
   assert.deepEqual(payload(await callTool(null, "search_remarks", { member_id: 9102, chamber: "senate", session_year: 2025 })).items, []);
   assert.deepEqual(payload(await callTool(null, "search_remarks", { member_id: 401, chamber: "senate", session_year: 2025, until: "2025-06-11" })).items, []);

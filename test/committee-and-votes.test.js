@@ -13,6 +13,9 @@ let Database = null;
 try { ({ default: Database } = await import("better-sqlite3")); } catch { Database = null; }
 const skip = Database ? false : "better-sqlite3 unavailable";
 
+// These tests are about session 2025 while it was the current one: the clock is fixed there.
+mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-30T12:00:00-05:00") });
+
 const act = (date, chamber, text) => ({ date, chamber, text });
 const bill = (print, status, committee, actions, more = {}) => ({
   basePrintNo: print, printNo: print, session: 2025, title: `Title of ${print}`, sponsor: { member: { shortName: "LIU" } }, billType: { chamber: print[0] === "A" ? "ASSEMBLY" : "SENATE" },

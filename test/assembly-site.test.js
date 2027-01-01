@@ -5,7 +5,7 @@
 // kept on a change, nothing written for an unchanged record, and nothing written for a part
 // with one broken page.
 
-import { test } from "node:test";
+import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -313,6 +313,17 @@ test("get_committee for an Assembly committee the site does not list: an error w
 test("an earlier session is not answered from today's roster: the API's note stands", { skip }, async () => {
   const r = await call("list_committees", { chamber: "assembly", session_year: 2023 });
   assert.doesNotMatch(text(r), /Current per nyassembly\.gov/);
+});
+
+test("January 2027, no session_year: an Assembly committee with no meetings yet says to try 2025", { skip }, async () => {
+  mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-02T12:00:00-05:00") });
+  try {
+    const ask = async (more) => text(await call("get_committee_meetings", { committee_name: "Judiciary", chamber: "assembly", ...more }));
+    assert.match(await ask({}), /No results\. No session_year was given, so this asked the current session, 2027\..*such as 2025\./);
+    assert.doesNotMatch(await ask({ session_year: 2027 }), /Try another year/);
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test("get_committee_meetings for the Assembly: archived agendas and hearings, earliest first", { skip }, async () => {

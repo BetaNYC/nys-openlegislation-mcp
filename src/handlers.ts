@@ -278,7 +278,7 @@ async function siteCommittee(name: string, sessionYear: number | undefined): Pro
 
 /** get_committee_meetings for the Assembly from BetaNYC's archive of nyassembly.gov (#99), or null
  * when the copy has none of it. */
-async function siteCommitteeMeetings(name: string, sessionYear: number, page: Page): Promise<CallToolResult | null> {
+async function siteCommitteeMeetings(name: string, sessionYear: number, page: Page, emptyHint: string | null): Promise<CallToolResult | null> {
   if (!(await hasScheduleData())) return null;
   const list = await siteCommittees();
   const c = list ? findCommittee(list, name) : null;
@@ -295,7 +295,7 @@ async function siteCommitteeMeetings(name: string, sessionYear: number, page: Pa
     "hearings from the Legislature's joint hearing calendar and the committee's hearings page. The Senate's " +
     "Open Legislation API has no Assembly committee meetings.";
   if (list && !c) note += ` nyassembly.gov lists no committee named "${name}", so only agendas and hearings under that exact name are here.`;
-  return siteAnswer({ items, size: items.length, total: all.length, betanyc: { note } }, asOf, page);
+  return siteAnswer({ items, size: items.length, total: all.length, betanyc: { note } }, asOf, page, undefined, emptyHint);
 }
 
 /** Today in New York, YYYY-MM-DD. */
@@ -616,8 +616,47 @@ function fitList(
 /** Every tool call. All its questions to the local corpus read one file (withCorpus, #231). A data answer over ANSWER_BUDGET is cut by capAnswer, the backstop (#76);
  * BetaNYC's shared tools (whats_changed, about_betanyc, about_data) page their own answers. */
 export async function callTool(apiKey: ApiKey, name: string, args: unknown): Promise<CallToolResult> {
-  const r = await withCorpus(() => callToolUncapped(apiKey, name, args));
+  // The note and the answer read one copy, and the note counts toward the answer's size limit.
+  const r = await withCorpus(async () => {
+    const out = await callToolUncapped(apiKey, name, args);
+    const note = await earlierBillNote(name, args, out).catch(() => null); // never at the cost of the answer
+    return note ? { ...out, content: [...out.content, { type: "text" as const, text: note }] } : out;
+  });
   return betanyc.handles(name) ? r : capAnswer(name, r);
+}
+
+const ONE_BILL_TOOLS = new Set(["get_bill", "get_bill_votes", "get_bill_lobbying", "find_bill_discussion", "find_bill_video"]);
+
+/**
+ * Bill numbers start over with each Legislature. From January 1, 2027 a bill asked for with no
+ * session_year is looked for in 2027, so S6995 of 2025 came back "not found", or with no video.
+ * When the answer found nothing for the current session and the local copy has the number in the
+ * session before, this says so and how to ask for it. The older bill is never answered with.
+ * A possible match (machine_transcripts_possible) is not a find: it may be the older bill.
+ */
+async function earlierBillNote(name: string, args: unknown, out: CallToolResult): Promise<string | null> {
+  if (!ONE_BILL_TOOLS.has(name)) return null;
+  const { print_no, session_year, offset } = (args ?? {}) as { print_no?: unknown; session_year?: unknown; offset?: unknown };
+  const printNo = PRINT_NO.safeParse(print_no);
+  if (session_year !== undefined || offset || !printNo.success) return null;
+  const text = out.content[0]?.type === "text" ? out.content[0].text : "";
+  if (out.isError) {
+    if (!text.startsWith(`Error: ${API} has nothing at that address (HTTP 404)`)) return null; // a refused request or a failed one: nothing was looked up
+  } else {
+    const b = JSON.parse(text) as { result?: string; url?: string; filings_total?: number } & Record<"events" | "machine_transcripts" | "assembly_captions" | "same_bill" | "calendar_only", unknown[] | undefined> &
+      { senate?: { floor?: unknown[]; hearings?: unknown[] }; assembly?: { floor?: unknown[] } };
+    const found = name === "get_bill" ? b.result !== "not_found_in_local_corpus"
+      : name === "get_bill_votes" || b.url || b.filings_total ||
+        [b.events, b.machine_transcripts, b.assembly_captions, b.same_bill, b.calendar_only, b.senate?.floor, b.senate?.hearings, b.assembly?.floor].some((l) => l?.length);
+    if (found || /did not (?:answer|return)|stopped answering/.test(text)) return null; // or a search failed, and the answer says which
+  }
+  const now = currentSessionYear();
+  if (await localGetBill(now, printNo.data)) return null;
+  const before = (await localGetBill(now - 2, printNo.data)) as { title?: string } | null;
+  if (!before) return null;
+  return `No session_year was given, so this asked the current session, ${now}. Bill numbers start over every two years, and ` +
+    `the ${now - 2}-${now - 1} session has a bill with this number${before.title ? ` ("${before.title}")` : ""}. ` +
+    `If that is the one meant, call this tool again with session_year ${now - 2}.`;
 }
 
 async function callToolUncapped(
@@ -1060,7 +1099,8 @@ async function callToolUncapped(
         }
         const year = session_year ?? currentSessionYear();
         const local = unlessSummary(await localGetCommittee(year, chamber, committee_name), "committee", sessionOf(year));
-        const localResp = await localResponse(local, "committees");
+        const hint = chamber === "senate" && session_year === undefined ? tryAnotherYear(year, false, "session") : null;
+        const localResp = await localResponse(local, "committees", undefined, undefined, hint);
         if (localResp) return localResp;
         try {
           return answer(await getCommittee(apiKey, year, chamber, committee_name), "live");
@@ -1068,6 +1108,10 @@ async function callToolUncapped(
           // Not found in the Assembly says nothing about the Assembly: the API has none (#60).
           if (chamber === "assembly" && err instanceof UpstreamError && err.status === 404) {
             return toolError(`The Open Legislation API has no Assembly committee named '${committee_name}'. ${ASSEMBLY_COMMITTEES_NOTE}`, { secrets: [apiKey] });
+          }
+          // The Senate names its committees weeks into a new session.
+          if (hint && err instanceof UpstreamError && err.status === 404) {
+            return toolError(`The Open Legislation API has no Senate committee named '${committee_name}' in this session. ${hint}`, { secrets: [apiKey] });
           }
           throw err;
         }
@@ -1085,7 +1129,7 @@ async function callToolUncapped(
         const year = session_year ?? currentSessionYear();
         // The Assembly from BetaNYC's archive of nyassembly.gov (#99): the API has no Assembly meetings.
         if (chamber === "assembly") {
-          const site = await siteCommitteeMeetings(committee_name, year, page);
+          const site = await siteCommitteeMeetings(committee_name, year, page, session_year === undefined ? tryAnotherYear(year, false, "session") : null);
           if (site) return site;
         }
         // Senate meeting history is always fetched live — schedule changes frequently
@@ -1697,7 +1741,8 @@ async function searchRemarks(apiKey: ApiKey, memberId: number, chamber: "senate"
   lines.push("Transcripts can be corrected later; check a passage against the whole transcript before quoting it.");
   lines.push(CAVEAT);
   // Matching transcripts left unread: a short list is all in the ones read, never all there are (bench loop 3).
-  const paging = pagingLine(payload, page, !found.live)?.replace(/: all (there are|the local copy has)\.$/, found.more ? ": all in the transcripts read; other matching transcripts were not read (see the note)." : "$&");
+  const hint = sessionYear === undefined && !found.remarks.length && !found.more && !found.failed ? tryAnotherYear(year, false, "session") : null;
+  const paging = pagingLine(payload, page, !found.live, hint)?.replace(/: all (there are|the local copy has)\.$/, found.more ? ": all in the transcripts read; other matching transcripts were not read (see the note)." : "$&");
   return dataAnswer(JSON.stringify(payload, null, 2), [paging, ...lines].filter(Boolean).join("\n"));
 }
 

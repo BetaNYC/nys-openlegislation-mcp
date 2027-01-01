@@ -29,6 +29,9 @@ try {
 }
 const skip = Database ? false : "better-sqlite3 unavailable: cannot build a fixture corpus";
 
+// These tests are about session 2025 while it was the current one: the clock is fixed there.
+mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-30T12:00:00-05:00") });
+
 const tmp = mkdtempSync(join(tmpdir(), "nys-bench-loop2-"));
 process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
 const CORPUS = join(tmp, "corpus.db");

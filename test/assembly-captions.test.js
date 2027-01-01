@@ -299,6 +299,21 @@ test("find_bill_video: caption passages, apart from the events and never called 
   assert.match(footer(r), /^Assembly captions: 2 videos name this bill/m);
 });
 
+test("find_bill_video: a bill only the Assembly's video names was found: no word of an older bill with its number", { skip }, async () => {
+  const sql = (q) => { const db = new Database(CORPUS); db.exec(q); db.close(); };
+  mock.timers.enable({ apis: ["Date"], now: new Date("2027-04-01T12:00:00-05:00") });
+  sql("INSERT INTO bills (session_year, print_no, base_print_no, title, raw_json) VALUES (2025, 'S9999', 'S9999', 'Old', '{}'); INSERT INTO assembly_index_points (source_id, time_s, point_id, title, bill) VALUES ('granicus:9003', 280, '99', 'S9999', 'S9999')");
+  try {
+    const r = await callTool(null, "find_bill_video", { print_no: "S9999" });
+    assert.equal(payload(r).assembly_captions?.length, 1, text(r));
+    assert.equal(payload(r).events.length, 0);
+    assert.doesNotMatch(text(r), /asked the current session/);
+  } finally {
+    sql("DELETE FROM bills WHERE print_no = 'S9999'; DELETE FROM assembly_index_points WHERE bill = 'S9999'");
+    mock.timers.reset();
+  }
+});
+
 test("find_bill_video: a Senate print said on the Assembly floor is found, its comma joined", { skip }, async () => {
   const p = payload(await ask("S10571"));
   assert.match(p.assembly_captions[0].passages[0].text, /SENATE BILL 10571 & I SUPPORT IT/);

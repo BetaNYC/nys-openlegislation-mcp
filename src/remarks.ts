@@ -170,6 +170,8 @@ export type RemarksFound = {
   /** The remarks read from the live API; the others come from the local copy. */
   fromLive: Set<Remark>;
   more: boolean;
+  /** A search or a matching transcript did not come back, so an empty list proves nothing. */
+  failed: boolean;
 };
 
 const NO_TEXT = new Error("no text in the answer");
@@ -186,7 +188,7 @@ export async function findRemarks(apiKey: ApiKey, o: {
   const years = [session, session + 1];
   const matcher = speakerMatcher(o.chamber, o.shortName);
   const terms = topicTerms(o.topic);
-  const out: RemarksFound = { remarks: [], ambiguous: 0, answered_from: {}, notes: [], live: false, local: false, assemblyCopy: false, fromLive: new Set(), more: false };
+  const out: RemarksFound = { remarks: [], ambiguous: 0, answered_from: {}, notes: [], live: false, local: false, assemblyCopy: false, fromLive: new Set(), more: false, failed: false };
   const keep = (r: { remarks: Remark[]; ambiguous: number }) => { out.remarks.push(...r.remarks); out.ambiguous += r.ambiguous; };
   const before = (d: string | null) => !o.until || (d !== null && d.slice(0, 10) <= o.until);
   const senateLabelNeedle = o.chamber === "senate" ? matcher.needle : `ASSEMBLYMEMBER`;
@@ -290,6 +292,7 @@ export async function findRemarks(apiKey: ApiKey, o: {
       }
     }
 
+    if (failed.size || readFailed.size) out.failed = true;
     const sources = plan.map((p) => {
       const src = failed.has(p.year) && answered.has(p.year) ? partlyAnswered(p) : yearSource(p, failed.has(p.year));
       // A matching transcript that could not be read leaves its year partial.

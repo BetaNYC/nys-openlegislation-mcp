@@ -124,3 +124,19 @@ test("tool descriptions match what the API returns for each chamber", () => {
   assert.match(d("list_members"), /summaries/);
   assert.doesNotMatch(d("list_members"), /contact information/);
 });
+
+// ── #299 ──────────────────────────────────────────────────────────────────────
+
+test("#299 a law phrase goes out with its line breaks, and finding nothing is not said to prove anything", async () => {
+  const urls = [];
+  mock.method(globalThis, "fetch", async (url) => {
+    urls.push(new URL(url));
+    return new Response(JSON.stringify({ success: true, total: 0, offsetStart: 1, offsetEnd: 0, limit: 25, result: { items: [], size: 0 } }), { status: 200 });
+  });
+  const law = await callTool(KEY, "search", { term: '"clean air"', type: "laws" });
+  assert.equal(urls[0].searchParams.get("term"), '("clean air" OR "clean nair")');
+  assert.match(payload(law).betanyc.note, /Where it could be done, a quoted phrase was also looked for with a line break between its words.*Finding nothing does not show that the law does not say this/);
+  const bill = await callTool(KEY, "search", { term: '"clean air"', type: "bills" });
+  assert.equal(urls[1].searchParams.get("term"), '"clean air"');
+  assert.equal(payload(bill).betanyc, undefined);
+});

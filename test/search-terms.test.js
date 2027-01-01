@@ -48,7 +48,7 @@ if (Database) {
 process.env.NYS_CORPUS_DB = CORPUS;
 const { callTool } = await import("../dist/handlers.js");
 const { localSearchBills } = await import("../dist/db.js");
-const { toFts5, quoteHyphenated } = await import("../dist/searchTerms.js");
+const { acrossLines, toFts5, quoteHyphenated } = await import("../dist/searchTerms.js");
 const { timing } = await import("../dist/http.js");
 
 const realSleep = timing.sleep;
@@ -136,4 +136,76 @@ test("#77 the search_bills description says what each search covers and how phra
   assert.match(d, /double quotes/);
   assert.match(d, /titles, summaries and sponsor\s+names/);
   assert.doesNotMatch(d, /Searches bill titles, summaries, and full text/);
+});
+
+/** A term's length in the address, as buildUrl writes it. */
+const sent = (term) => new URLSearchParams({ t: term }).toString().length;
+
+test("#299 a law phrase is also looked for across a line break, and nothing else changes", () => {
+  assert.equal(acrossLines('"clean air and water"').term,
+    '("clean air and water" OR "clean nair and water" OR "clean air nand water" OR "clean air and nwater")');
+  for (const t of ["clean air", "water", '"water"', 'title:"housing plan"', '"clean air"~3', '"clean air"^2', "climate AND emissions", '""']) {
+    assert.deepEqual(acrossLines(t), { term: t, tried: false, cut: false, skipped: [] }, t);
+  }
+  assert.equal(acrossLines('"clean air" AND NOT ("bank holiday" OR title:"a b")').term,
+    '("clean air" OR "clean nair") AND NOT (("bank holiday" OR "bank nholiday") OR title:"a b")');
+  assert.equal(acrossLines('-"clean air"').term, '-("clean air" OR "clean nair")');
+});
+
+test("#299 a phrase longer than a line is tried with two breaks, and a very long one says it was cut", () => {
+  const two = acrossLines('"known as Washington\'s birthday; the last Monday in May, known as Memorial day; the second"');
+  assert.match(two.term, /"known as nWashington's birthday; the last Monday in May, known as Memorial nday; the second"/);
+  assert.equal(two.cut, false);
+  const long = acrossLines(`"${"the people of the state ".repeat(20).trim()}"`);
+  assert.equal(long.cut, true);
+  assert.ok(sent(long.term) < 5100, String(long.term.length));
+  assert.ok(long.term.startsWith('("the people of the state'), "the phrase as written is always sent");
+});
+
+test("#299 a break never turns a word into another, breaks the syntax, drops the phrase or makes the address too long", () => {
+  const either = acrossLines('"by either party"');
+  assert.equal(either.term, '("by either party" OR "by either nparty")');
+  assert.deepEqual(either.skipped, ["either"]);
+  assert.deepEqual(acrossLines('"buy or"'), { term: '"buy or"', tried: false, cut: false, skipped: ["or"] });
+  const escaped = '"known as \\"clean air\\" act"';
+  assert.equal(acrossLines(escaped).term, escaped);
+  for (const [t, w] of [['"is ever-present"', "ever"], ['"in either’s absence"', "either"], ["\"in either's absence\"", "either"]]) {
+    const r = acrossLines(t);
+    assert.doesNotMatch(r.term, /never|neither/, t);
+    assert.deepEqual(r.skipped, [w], t);
+  }
+  for (const t of ['"under subdivision (o) of"', '"under paragraph (one) of"', '"a 1-on-1 meeting"', '"within 2-or-3 days"']) assert.deepEqual(acrossLines(t).skipped, [], t);
+  const range = 'title:["clean air" TO "safe water"]';
+  assert.equal(acrossLines(range).term, range);
+  const many = acrossLines(Array(35).fill('"under subdivision (a)(1)(ii)"').join(" OR "));
+  assert.ok(sent(many.term) <= 5100, String(sent(many.term)));
+  assert.equal(many.cut, true);
+  const wide = `"${"x".repeat(6000)} b"`;
+  assert.deepEqual(acrossLines(wide), { term: wide, tried: false, cut: true, skipped: [] });
+  const s19 = '"Each person shall have a right to clean air and water, and a healthful environment"';
+  const four = acrossLines([s19, s19, s19, s19].join(" OR "));
+  assert.ok(sent(four.term) <= 5100, String(sent(four.term)));
+  assert.equal(four.cut, true);
+  assert.equal(four.term.split(s19).length - 1, 4, "each phrase as written is still there");
+  const began = performance.now();
+  acrossLines(`"${"water ".repeat(5000).trim()}"`);
+  assert.ok(performance.now() - began < 200, "a very long phrase is quick");
+});
+
+test("#299 quotes are read in pairs: what stands between two phrases is never touched", () => {
+  const open = '("clean air" OR "clean nair")';
+  for (const [t, want] of [
+    ['title:"housing plan " AND NOT "clean air"', `title:"housing plan " AND NOT ${open}`],
+    ['"pure water "~3 AND NOT "clean air"', `"pure water "~3 AND NOT ${open}`],
+    ['"grade A+"^2 AND NOT "clean air"', `"grade A+"^2 AND NOT ${open}`],
+    ['title:"section 1-" AND "clean air"', `title:"section 1-" AND ${open}`],
+    ['!"clean air"', `!${open}`], ['"clean air"&&"clean air"', `${open}&&${open}`], ['("clean air"||"x")', `(${open}||"x")`],
+    ['"clean air AND "pure water"', '"clean air AND "pure water"'], ['"clean air', '"clean air'],
+  ]) assert.equal(acrossLines(t).term, want, t);
+});
+
+test("#299 a long phrase leaves room for a short one, and the limit holds", () => {
+  const long = `"${"word1 word2 word3 word4 word5 ".repeat(8).trim()}"`;
+  assert.match(acrossLines(`${long} AND "x y"`).term, /AND \("x y" OR "x ny"\)$/);
+  for (const n of [4970, 4976, 4980]) assert.ok(sent(acrossLines(`${"a".repeat(n)} "x y"`).term) <= 5010, String(n));
 });

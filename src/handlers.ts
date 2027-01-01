@@ -50,7 +50,7 @@ import {
   siteRoster,
   type ScheduleItem,
 } from "./assemblySite.js";
-import { quoteHint, quoteHyphenated } from "./searchTerms.js";
+import { acrossLines, quoteHint, quoteHyphenated } from "./searchTerms.js";
 import { nyCalendarYear, sessionPhase, nyDate } from "./sessionClock.js";
 import { findDistrict, withLayerParty } from "./districts.js";
 import { listLaws, getLawTree, getLawSection, withLawTextNote, withNysenateUrl } from "./laws.js";
@@ -384,6 +384,18 @@ export function liveSearchNote(sent: string): string {
 function withSearchNotes<T extends object>(results: T, ...notes: (string | null)[]): T {
   const said = notes.filter(Boolean);
   return said.length ? { ...results, betanyc: { note: said.join(" ") } } : results;
+}
+
+/** What a law search did with the phrases in the term, and what an empty one does not prove (#299). */
+function lawSearchNote(term: string, total: number): string | null {
+  const { tried, cut, skipped } = acrossLines(term);
+  const said = [
+    tried && "Where it could be done, a quoted phrase was also looked for with a line break between its words.",
+    cut && "Not every line break could be tried, for length: search for less at once, such as one phrase of up to about 10 words.",
+    skipped.length > 0 && `No break was tried before ${skipped.map((w) => `"${w}"`).join(", ")}, as it would find another word (such as "neither" for "either"): try the phrase without that word.`,
+    total === 0 && "Finding nothing does not show that the law does not say this: try fewer or other words, or open the law with get_law_tree and get_law_section.",
+  ].filter(Boolean);
+  return said.length ? said.join(" ") : null;
 }
 
 /** The Official record link of every Open Legislation answer: DATA-SOURCES.json's source_url and
@@ -1388,7 +1400,7 @@ async function callToolUncapped(
           page.limit,
           page.offset
         );
-        return answer(withSearchNotes(results, quoteHint(term)), "live", page);
+        return answer(withSearchNotes(results, quoteHint(term), type === "laws" ? lawSearchNote(term, results.total ?? results.items.length) : null), "live", page);
       }
 
       // ── Districts (#102) ────────────────────────────────────────────────────

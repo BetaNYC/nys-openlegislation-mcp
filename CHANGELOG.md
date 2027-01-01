@@ -16,6 +16,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to Markdown for comparison with the 2027-28 rules. Not used by any tool, and not in the npm
   package.
 
+### Fixed
+
+- **A phrase in a law is found when it runs over a line's end** (#299). `search` with type `laws` and `"clean air and water"`
+  found nothing, though Article I, section 19 of the State Constitution says it: the Senate's index sticks each line
+  break to the next word. Each quoted phrase is now also looked for with a break between its words. A search that
+  finds nothing says that this does not show the law does not say it.
+
+### Changed
+
+- `get_law_tree`, `get_law_section` and `search` say that the State Constitution is law_id `CNS` (#299).
+
 ## [4.4.1] - 2027-01-01
 
 ### Fixed

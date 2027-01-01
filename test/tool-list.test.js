@@ -55,7 +55,9 @@ test("every tool is annotated: read-only, with openWorldHint and a title", () =>
 // Shared module 1.7.0 says how to get the short and the full answers (about 250 characters).
 // 2026-12-31: +600 for list_bills' committee and chamber and get_member_bills' voter role and vote (#131, #127):
 // 539 characters over, rounded up to the next 100. Two new tools would have cost about 1,500.
-const BUDGET_CHARS = 38_300;
+// 2027-01-01: +200 for the State Constitution's law_id on get_law_tree, get_law_section and search (#299):
+// 134 characters over, rounded up to the next 100.
+const BUDGET_CHARS = 38_500;
 
 test("tool definitions plus server instructions stay within the size budget", () => {
   const size = toolListSize(TOOLS, SERVER_INSTRUCTIONS);

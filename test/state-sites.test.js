@@ -212,7 +212,7 @@ test("the daily news read: one page when nothing is new, and every page when the
 
 test("news that does not add up is not saved, and its date does not move", async () => {
   const o = fresh("short");
-  for (const [what, site, why] of [["one item short", newsSite(OLD.slice(0, 99), 100), /news page|read 99 news items/], ["a page with no rows", newsSite([], 352), /rows \(it says it has 352\)/]]) {
+  for (const [what, site, why] of [["one item short", newsSite(OLD.slice(0, 99), 100), /news page|read 99 news items/], ["a page with no rows", newsSite([], 352), /rows \(it says it has 352, and shows 0\)/], ["an empty list", newsSite([]), /rows \(it says it has 0/]]) {
     const r = await read(["news"], { "/news?": site }, o);
     assert.deepEqual([r.code, r.n("state_news"), r.all("SELECT 1 FROM sync_state WHERE key LIKE '%governor_news%'").length], [1, 0, 0], what);
     assert.match(r.log, why, what);
@@ -347,6 +347,8 @@ test("find_executive_orders: a number two governors used lists both; earlier gov
   assert.equal(late.body.outside_the_dates[0].number, "65.3");
   assert.match(late.text, /lists an order with the number 65\.3, but not in the dates asked for/);
   assert.doesNotMatch(late.text, /lists no order/);
+  assert.match((await ask("find_executive_orders", { number: "211.1", from: "2022-01-01" })).text, /no entry of its own for 211\.1\. No\. 211 names it in its title, and No\. 211 is not in the dates/);
+  assert.match((await ask("find_executive_orders", { number: "198.19", from: "2022-01-01" })).text, /198\.19 and gives it no date, so whether it is in the dates asked for is not known/);
   const none = await ask("find_executive_orders", { number: "147.99" });
   assert.deepEqual(Object.keys(none.body.same_whole_number).sort(), ["Andrew M Cuomo", "Mario M Cuomo"]);
   assert.match((await ask("find_executive_orders", { term: "zebra" })).text, /No orders found/);

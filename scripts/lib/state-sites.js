@@ -101,7 +101,7 @@ function listPage(html, page, what) {
   need(count, page, "the number of results");
   const total = Number(count.replace(/,/g, ""));
   const rows = elements(html, "div", "views-row").map((r) => r.inner);
-  need(rows.length || !total, page, `rows (it says it has ${total})`);
+  need(rows.length && total, page, `rows (it says it has ${total}, and shows ${rows.length})`);
   return { total, rows };
 }
 

@@ -183,7 +183,9 @@ export async function executiveOrders(q: OrderQuery, page: Page): Promise<CallTo
     const exact = numbered.filter((o) => (!q.from || (o.date ?? "") >= q.from) && (!q.to || (o.date && o.date <= q.to)));
     if (numbered.length && !exact.length) {
       return answerOf("orders", at, { number, items: [], outside_the_dates: numbered.map(orderRow) }, [
-        `The Governor's site lists an order with the number ${number}, but not in the dates asked for: see outside_the_dates.`, ORDER_CAUTION]);
+        !own.length ? `The Governor's site has no entry of its own for ${number}. No. ${numbered[0].number} names it in its title, and No. ${numbered[0].number} is not in the dates asked for: see outside_the_dates.`
+          : own.every((o) => !o.date) ? `The Governor's site lists an order with the number ${number} and gives it no date, so whether it is in the dates asked for is not known: see outside_the_dates.`
+          : `The Governor's site lists an order with the number ${number}, but not in the dates asked for: see outside_the_dates.`, ORDER_CAUTION]);
     }
     const governors = [...new Set((exact.length ? exact : rows).map((o) => o.governor as string))];
     const family = (g: string) => rows.filter((o) => o.governor === g).sort(byNumber).map((o) => ({ number: o.number, title: o.title, date: o.date, url: o.url }));

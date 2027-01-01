@@ -7,6 +7,13 @@ This page lists the changes to nys-openlegislation-mcp that a reader would notic
 
 To report a bug in this server or ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/nys-openlegislation-mcp/issues).
 
+## 2027-01-01: Bills from 2025 and 2026 are easier to find in the new session
+
+- **Tags:** MCP
+- **What changed:** A new two-year session of the New York State Legislature began on January 1, 2027, and bill numbers started over. If you asked for a bill by its number and gave no year, the server looked only in the new session and could say the bill was not found. Now, when that number is a bill from 2025 or 2026 and no new bill has it yet, the answer says so and tells your AI assistant to ask again for 2025. Some questions about committees, and searches of what was said, give the same kind of hint when the new session has nothing yet.
+- **Who it affects:** Anyone who asks about a 2025 or 2026 bill without giving the year. If you run the server on your own computer, the hint for a bill number needs the local copy of the data.
+- **MCP version:** [nys-openlegislation-mcp 4.4.1](CHANGELOG.md#441---2027-01-01)
+
 ## 2026-12-31: Senate video links open where a bill comes up; some vote counts corrected
 
 - **Tags:** MCP, Data, Correction

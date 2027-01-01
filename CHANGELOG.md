@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.5.0] - 2027-01-01
+
 ### Added
 
 - **`find_executive_orders`** (#297): governors' executive orders from governor.ny.gov. Search them by words, or read one

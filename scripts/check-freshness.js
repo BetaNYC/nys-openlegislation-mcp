@@ -110,7 +110,9 @@ if (opts.json) {
   const widths = table[0].map((_, i) => Math.max(...table.map((row) => row[i].length)));
   console.log(`Corpus freshness: ${source}${state.build_id ? ` (${state.build_id})` : ""}, judged at ${now.toISOString()}`);
   for (const row of table) console.log(row.map((c, i) => c.padEnd(widths[i])).join("  ").trimEnd());
-  const stale = rows.filter((r) => !r.ok).map((r) => r.label);
-  console.log(ok ? "\nEvery type is fresh." : `\nStale or undated: ${stale.join(", ")}.`);
+  const stale = (watched) => rows.filter((r) => !r.ok && Boolean(r.watched) === watched).map((r) => r.label).join(", ");
+  if (!ok) console.log(`\nStale or undated: ${stale(false)}.`);
+  if (stale(true)) console.log(`\nStale or undated, and not a reason to stop: ${stale(true)}.`);
+  if (rows.every((r) => r.ok)) console.log("\nEvery type is fresh.");
 }
 process.exitCode = ok ? 0 : 1;

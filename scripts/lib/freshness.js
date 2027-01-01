@@ -41,6 +41,12 @@ export const FRESHNESS_TYPES = [
   // scripts/fetch-lobbying.js (#101), every corpus build: it writes the date when it downloads or
   // finds COELIG's dataset unchanged, so the date moves daily even though COELIG posts rarely.
   { type: "lobbying", label: "lobbying registrations", keys: ["fetched_at_lobbying"], limit: "weekly-fetch" },
+  // scripts/fetch-state-sites.js (#301), daily. `watched`: the freshness watcher reports one that is stale, but it
+  // does not stop a build: bills and votes must not wait for the Governor's website.
+  { type: "executive_orders", label: "executive orders", keys: ["fetched_at_executive_orders"], limit: "weekly-fetch", watched: true },
+  { type: "governor_news", label: "the Governor's news", keys: ["fetched_at_governor_news"], limit: "weekly-fetch", watched: true },
+  { type: "assembly_news", label: "the Assembly's news", keys: ["fetched_at_assembly_news"], limit: "weekly-fetch", watched: true },
+  { type: "state_holidays", label: "State holidays", keys: ["fetched_at_state_holidays"], limit: "weekly-fetch", watched: true },
 ];
 
 /** The types sync.js refreshes from an update feed, and so writes fresh_at_<type> for. */
@@ -80,13 +86,13 @@ export function limitDays(type, now) {
   return inSeatingWindow(now) ? 2 : 9; // members, committees: weekly re-fetch, daily while seating
 }
 
-/** One row per type: { type, label, date, key, ageDays, limitDays, ok }, and whether all are ok. */
+/** One row per type: { type, label, date, key, ageDays, limitDays, ok }, and whether all but the `watched` ones are ok. */
 export function checkFreshness(state, now = new Date()) {
-  const rows = FRESHNESS_TYPES.map(({ type, label }) => {
+  const rows = FRESHNESS_TYPES.map(({ type, label, watched }) => {
     const { at, key, value } = typeDate(type, state);
     const limit = limitDays(type, now);
     const ageDays = at ? (now.getTime() - at.getTime()) / DAY_MS : null;
-    return { type, label, date: value, key, ageDays, limitDays: limit, ok: ageDays !== null && ageDays <= limit };
+    return { type, label, date: value, key, ageDays, limitDays: limit, ok: ageDays !== null && ageDays <= limit, ...(watched ? { watched } : {}) };
   });
-  return { ok: rows.every((r) => r.ok), rows };
+  return { ok: rows.every((r) => r.ok || r.watched), rows };
 }

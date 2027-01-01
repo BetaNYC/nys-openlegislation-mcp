@@ -70,6 +70,7 @@ import {
 } from "./transcripts.js";
 import { getUpdates } from "./updates.js";
 import { billLobbying } from "./lobbying.js";
+import { executiveOrders, stateNews, holidaysBetween, stateHolidays } from "./stateSites.js";
 import {
   isEmptyLocalResult,
   annotateLocalResult,
@@ -196,6 +197,8 @@ const PRINT_NO = ID("a bill print number, such as S1234").transform((v) => {
 /** Where a page of long text starts (#76): characters from the start, 0 for the first page. */
 const TEXT_OFFSET_RULE = "must be a whole number, 0 or more (0 starts at the beginning of the text)";
 const TEXT_OFFSET = whole(TEXT_OFFSET_RULE).min(0, TEXT_OFFSET_RULE).optional();
+const DAY = z.string().trim().refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) &&
+  new Date(`${v}T00:00:00Z`).toISOString().startsWith(v), "must be a date written YYYY-MM-DD, such as 2027-01-06");
 const DEPTH_RULE = "must be a whole number, 1 or more (1 shows one level)";
 const DEPTH = whole(DEPTH_RULE).min(1, DEPTH_RULE).optional();
 const DAYS_RULE = "must be a whole number from 1 to 31";
@@ -342,6 +345,9 @@ async function legislatureSchedule(date: string | undefined, days: number | unde
     const y = Number(from.slice(0, 4));
     payload.inSession = years.has(y) ? years.get(y)!.includes(from) : null;
   }
+  // #298: named beside the session days, never mixed with them.
+  const holidays = await holidaysBetween(from, to);
+  if (holidays?.length) payload.stateHolidays = holidays;
   Object.assign(payload, {
     items,
     size: items.length,
@@ -358,6 +364,7 @@ async function legislatureSchedule(date: string | undefined, days: number | unde
         "Senate committee meetings come from the Senate's agendas, one entry per notice; get_agenda has their bills. A newer " +
         "notice (newerNotices) can add a meeting, or move or postpone this one: its notes say which. Times are New York time; time is null when " +
         "the agenda gives none (often \"off the floor\"). " +
+        (holidays?.length ? "stateHolidays are from the Department of Civil Service's calendar for State employees (get_state_holidays has its source and date); one does not by itself mean the Legislature is out. " : "") +
         (senate?.summaries.length ? `Not listed: the meetings in Senate agendas ${senate.summaries.join(", ")}, of which this copy has only a summary; with an API key, get_agenda gives them. ` : "") +
         "A committee or hearing not here may not be posted yet. " +
         "Assembly committee agendas and floor calendars are the ones BetaNYC read while the site posted them; for the " +
@@ -889,6 +896,26 @@ async function callToolUncapped(
         return await billLobbying(print_no, sessionOf(session_year ?? currentSessionYear()), page.limit, page.offset, page.lowered === true);
       }
 
+      // ── The Governor and State holidays (local copy only; #301) ─────────────
+      case "find_executive_orders": {
+        const { limit, offset, ...q } = parseArgs(name, {
+          term: z.string().optional(), number: ID("an order's number, such as 62 or 65.3").optional(), governor: ID("a governor's name").optional(),
+          from: DAY.optional(), to: DAY.optional(), limit: LIMIT, offset: OFFSET, text_offset: TEXT_OFFSET,
+        }, args);
+        return await executiveOrders(q, pageOf(limit, offset, 20, 50));
+      }
+      case "search_state_news": {
+        const { limit, offset, ...q } = parseArgs(name, {
+          term: z.string().optional(), source: z.enum(["governor", "assembly", "senate"]).optional(), from: DAY.optional(), to: DAY.optional(), type: ID("a type, such as Press Release").optional(),
+          language: ID("a language code, such as en").optional(), url: ID("a url from a result").optional(), limit: LIMIT, offset: OFFSET, text_offset: TEXT_OFFSET,
+        }, args);
+        return await stateNews(q, pageOf(limit, offset, 20, 50));
+      }
+      case "get_state_holidays": {
+        const { year, date } = parseArgs(name, { year: YEAR.optional(), date: DAY.optional() }, args);
+        return await stateHolidays(year, date, nyCalendarYear());
+      }
+
       // ── Laws ────────────────────────────────────────────────────────────────
       case "list_laws": {
         // Takes no parameters, but still parsed: an unknown key must be
@@ -1162,8 +1189,7 @@ async function callToolUncapped(
       // ── Schedule (nyassembly.gov copy, #99 #100) ────────────────────────────
       case "get_legislature_schedule": {
         const { date, days, limit, offset } = parseArgs(name, {
-          date: z.string().trim().refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) &&
-            new Date(`${v}T00:00:00Z`).toISOString().startsWith(v), "must be a date written YYYY-MM-DD, such as 2027-01-06").optional(),
+          date: DAY.optional(),
           days: whole(DAYS_RULE).min(1, DAYS_RULE).max(31, DAYS_RULE).optional(),
           limit: LIMIT,
           offset: OFFSET,

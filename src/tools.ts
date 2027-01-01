@@ -18,6 +18,7 @@ import { machineImportedAt } from "./machineTranscripts.js";
 import { captionsImportedAt } from "./assemblyCaptions.js";
 import { syncedAtWithZone } from "./syncTime.js";
 import { lobbyingDownloadedAt } from "./lobbying.js";
+import { assemblyNewsReadAt, governorNewsReadAt, holidaysReadAt, ordersReadAt } from "./stateSites.js";
 import { ASSEMBLY_SITE_PARTS, fetchedAtKey as siteFetchedAtKey } from "./assemblySite.js";
 
 /** package.json's version, the one npm published (index.ts reads it the same way for serverInfo). */
@@ -33,6 +34,10 @@ export const PACKAGE_VERSION: string = (createRequire(import.meta.url)("../packa
 /** What about_data says for the live source when the server has no API key. */
 export const LIVE_UNAVAILABLE_REASON =
   "the live NYS Open Legislation API is not set up (no NYS_LEGISLATION_API_KEY)";
+/** What about_data says for the pages of #301 when there is no local copy at all. */
+export const STATE_SITES_UNAVAILABLE_REASON =
+  "no local copy on this server (scripts/fetch-state-sites.js reads these pages into one, never when asked; see the README)";
+
 /** What about_data says for the lobbying copy when there is no local copy at all. */
 export const LOBBYING_UNAVAILABLE_REASON =
   "no local copy of COELIG's lobbyist registrations on this server (scripts/fetch-lobbying.js downloads one; see the README)";
@@ -125,6 +130,7 @@ export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSou
       nyassembly: ASSEMBLY_UNAVAILABLE_REASON, "assembly-transcripts": ASSEMBLY_TRANSCRIPTS_UNAVAILABLE_REASON,
       "assembly-site": ASSEMBLY_SITE_UNAVAILABLE_REASON, "machine-transcripts": MACHINE_TRANSCRIPTS_UNAVAILABLE_REASON,
       "assembly-captions": ASSEMBLY_CAPTIONS_UNAVAILABLE_REASON,
+      "executive-orders": STATE_SITES_UNAVAILABLE_REASON, "governor-news": STATE_SITES_UNAVAILABLE_REASON, "assembly-news": STATE_SITES_UNAVAILABLE_REASON, "state-holidays": STATE_SITES_UNAVAILABLE_REASON,
     }),
   };
   return createBetanycTools({
@@ -145,6 +151,10 @@ export function betanycTools(ctx: { hasKey: boolean; hasCorpus: boolean; dataSou
       // When the Assembly's captions were last loaded into the copy (#183); "not fetched" when never.
       assembly_captions_imported: async () => (await captionsImportedAt()) ?? FRESHNESS_NOT_FETCHED,
       // When the lobbying copy was downloaded; "not fetched" when it never was on this machine.
+      executive_orders_read: async () => (await ordersReadAt()) ?? FRESHNESS_NOT_FETCHED,
+      governor_news_read: async () => (await governorNewsReadAt()) ?? FRESHNESS_NOT_FETCHED,
+      assembly_news_read: async () => (await assemblyNewsReadAt()) ?? FRESHNESS_NOT_FETCHED,
+      state_holidays_read: async () => (await holidaysReadAt()) ?? FRESHNESS_NOT_FETCHED,
       lobbying_downloaded: async () => (await lobbyingDownloadedAt()) ?? FRESHNESS_NOT_FETCHED,
     },
     ...(Object.keys(unavailable).length ? { unavailableSources: unavailable } : {}),
@@ -787,6 +797,65 @@ const DOMAIN_TOOLS: Tool[] = [
     },
   },
 
+  // ── The Governor and State holidays (local copy only; #297, #298, #300) ─────
+  {
+    name: "find_executive_orders",
+    description:
+      "New York governors' executive orders from governor.ny.gov: search by words, or read one by number with its full text " +
+      "and the orders that extend it. Every order of Governor Hochul; of earlier governors, only those her site lists (title and PDF link).",
+    inputSchema: {
+      additionalProperties: false,
+      type: "object",
+      properties: {
+        term: { type: "string", description: "Words that must all be there, or a phrase in double quotes" },
+        number: { type: "string", description: "An order's number, e.g. '62' or '65.3'" },
+        governor: { type: "string", description: "Governor's name; numbers start over with each" },
+        from: { type: "string", description: "From this date (YYYY-MM-DD)" },
+        to: { type: "string", description: "To this date (YYYY-MM-DD)" },
+        limit: { type: "number", description: "Max orders (default 20, max 50)" },
+        offset: { type: "number", description: "Orders to skip (default 0)" },
+        text_offset: { type: "number", description: "With number: where the text part starts (default 0)" },
+      },
+    },
+  },
+  {
+    name: "search_state_news",
+    description:
+      "News from the New York Governor (governor.ny.gov: press releases, statements) and the State Assembly (nyassembly.gov: " +
+      "Speaker's press, committee posts, hearing notices), newest first: search by words and dates, or read one by url. " +
+      "Not the Senate's: its site does not let programs read it, and the answer links to it.",
+    inputSchema: {
+      additionalProperties: false,
+      type: "object",
+      properties: {
+        term: { type: "string", description: "Words that must all be there, or a phrase in double quotes" },
+        source: { type: "string", enum: ["governor", "assembly", "senate"], description: "Default: governor and assembly" },
+        from: { type: "string", description: "From this date (YYYY-MM-DD)" },
+        to: { type: "string", description: "To this date (YYYY-MM-DD)" },
+        type: { type: "string", description: "The item's label, e.g. 'Press Release', 'Statement' or 'Committee'" },
+        language: { type: "string", description: "Language code, e.g. 'en' or 'es'" },
+        url: { type: "string", description: "Read this item (a url from a result)" },
+        limit: { type: "number", description: "Max items (default 20, max 50)" },
+        offset: { type: "number", description: "Items to skip (default 0)" },
+        text_offset: { type: "number", description: "With url: where the text part starts (default 0)" },
+      },
+    },
+  },
+  {
+    name: "get_state_holidays",
+    description:
+      "New York State holidays by year, or whether a date is one, from the Department of Civil Service's calendar for " +
+      "State employees (Executive Branch), with its footnotes. Not the Legislature's, the City's or schools' calendar.",
+    inputSchema: {
+      additionalProperties: false,
+      type: "object",
+      properties: {
+        year: { type: "number", description: "Calendar year (default this year)" },
+        date: { type: "string", description: "One day (YYYY-MM-DD)" },
+      },
+    },
+  },
+
   {
     name: "find_bill_discussion",
     description:
@@ -924,9 +993,11 @@ const DOMAIN_TOOLS: Tool[] = [
   },
 ];
 
-/** Tools that answer only from this machine's files, never the network: find_district (#102)
- * and get_bill_lobbying (#101). */
-export const LOCAL_ONLY_TOOLS: ReadonlySet<string> = new Set(["find_district", "get_bill_lobbying"]);
+/** Tools that answer only from this machine's files, never the network: find_district (#102),
+ * get_bill_lobbying (#101), and the Governor's pages, State news and State holidays (#301). */
+export const LOCAL_ONLY_TOOLS: ReadonlySet<string> = new Set([
+  "find_district", "get_bill_lobbying", "find_executive_orders", "search_state_news", "get_state_holidays",
+]);
 
 /** Every tool, annotated (shared module 1.5.2): all only read (readOnlyHint), the Open Legislation
  * tools may call the live API (openWorldHint true; find_district and get_bill_lobbying read the local copy only, false), and the three shared tools, which answer from

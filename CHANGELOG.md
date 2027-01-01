@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`find_executive_orders`** (#297): governors' executive orders from governor.ny.gov. Search them by words, or read one
+  by number with its full text and the orders that extend it. Every order of Governor Hochul; of earlier governors, the
+  105 PDFs her site links.
+- **`search_state_news`** (#300, #303): the Governor's press releases and statements, and the Assembly's posts, by words,
+  source, dates, type and language. The Governor's items have their full text from 2027 on, older ones the title and
+  summary; the Assembly's start in July 2026. The Senate's website does not let programs read it: the answer says so
+  and links to its news page.
+- **`get_state_holidays`** (#298): the Department of Civil Service's holiday calendar for State employees, by year or date,
+  with its footnotes. `get_legislature_schedule` names a State holiday in its range as `stateHolidays`.
+- `scripts/fetch-state-sites.js` reads those pages into the local copy, gently, and the corpus build runs it every day.
+  The freshness watcher reports one that is more than 9 days old; a build does not wait for it. Corpus schema 7.
 - **`rules/`: an archive of the Senate and Assembly rules.** Current and past rules of both
   houses as published (Internet Archive captures back to 1995-96 for the Senate and 2001-02 for
   the Assembly), the adopting resolutions and the `CMS`/`CMA` law snapshots from Open Legislation,
@@ -22,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   found nothing, though Article I, section 19 of the State Constitution says it: the Senate's index sticks each line
   break to the next word. Each quoted phrase is now also looked for with a break between its words. A search that
   finds nothing says that this does not show the law does not say it.
+- **`AND NOT` leaves out what it should in the local copy.** `search_bills` with a local copy took `tax AND NOT income` as
+  both words: it gave the bills the search was to leave out. So did `-"income tax"` and `-(income OR sales)`, and
+  `tax OR NOT income` was read as `tax NOT income`, and `tax -income credit` as "tax, but not income with credit".
+  `!`, `&&` and `||` are now read as NOT, AND and OR.
 
 ### Changed
 

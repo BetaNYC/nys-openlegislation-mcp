@@ -146,14 +146,22 @@ test("January 2027: a 2025 bill asked for with no session_year is pointed to, ne
   const { callTool } = await import("../dist/handlers.js");
   const last = async (args, tool = "get_bill") => (await callTool(null, tool, args)).content.at(-1).text;
   const NOTE = /asked the current session, 2027\..*the 2025-2026 session has a bill with this number \(".+"\)\..*again with session_year 2025\./;
+  const { timing } = await import("../dist/http.js");
+  const { sleep, minGapMs } = timing;
+  Object.assign(timing, { sleep: async () => {}, minGapMs: 0 });
+  // A resolution and S12 of 2025, and a 2027 bill that names S12 as its other number, though S12 itself is not in yet.
+  const w = new Database(CORPUS);
+  const put = (no, session, more = {}) => w.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, raw_json) VALUES (?, ?, ?, 'a title', ?)")
+    .run(session, no, no, JSON.stringify({ basePrintNo: no, printNo: no, session, title: "a title", ...more }));
+  put("J50", 2025);
+  put("S12", 2025);
+  put("A1", 2027, { substitutedBy: { basePrintNo: "S12", session: 2027 } });
+  w.close();
   mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-01T12:00:00-05:00") });
   try {
     assert.match(await last({ print_no: "S11" }), NOTE);
     for (const print_no of ["S11-A", "S.11", "S0011", "s 11"]) assert.match(await last({ print_no }), NOTE, print_no);
     for (const tool of ["find_bill_video", "find_bill_discussion"]) assert.match(await last({ print_no: "S11" }, tool), NOTE, tool);
-    const w = new Database(CORPUS);
-    w.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, raw_json) VALUES (2025, ?, ?, ?, ?)").run("J50", "J50", "A resolution", JSON.stringify({ basePrintNo: "J50", session: 2025, title: "A resolution" }));
-    w.close();
     assert.match(await last({ print_no: "J50" }), NOTE, "a resolution");
     assert.doesNotMatch(await last({ print_no: "S11", text_offset: 4 }), NOTE, "a refused request asked nothing");
     assert.doesNotMatch(await last({ print_no: "S11", "(HTTP 404)": 1 }), NOTE, "a refused request that says 404");
@@ -171,6 +179,20 @@ test("January 2027: a 2025 bill asked for with no session_year is pointed to, ne
       assert.match((await callTool("key", tool, { print_no: "J50" })).content.at(-1).text, NOTE, `${tool}: a resolution`);
     }
     m.mock.restore();
+    const VIDEO = ["find_bill_video", "find_bill_discussion"];
+    const nothing = { success: true, total: 0, offsetStart: 0, offsetEnd: 0, limit: 25, result: { items: [], size: 0 } };
+    const search = (bill, status) => mock.method(globalThis, "fetch", async (u) => (/search/.test(String(u)) ? new Response(JSON.stringify(nothing)) : new Response(JSON.stringify(bill), { status })));
+    m = search({ success: false, message: "The requested bill was not found" }, 404);
+    for (const tool of VIDEO) assert.match(await live(tool), NOTE, `${tool}: asked, and nothing there`);
+    m.mock.restore();
+    m = api(503, { success: false, message: "down" });
+    for (const tool of VIDEO) assert.doesNotMatch(await live(tool), NOTE, `${tool}: the searches failed`);
+    m.mock.restore();
+    for (const tool of VIDEO) {
+      const r = await callTool(null, tool, { print_no: "S12" });
+      assert.deepEqual(JSON.parse(r.content[0].text).same_bill, ["A1"], tool);
+      assert.doesNotMatch(r.content.at(-1).text, NOTE, `${tool}: this session has the bill`);
+    }
     assert.doesNotMatch(await last({ print_no: "S11", session_year: 2027 }), NOTE, "the year was given");
     assert.doesNotMatch(await last({ print_no: "S99999" }), NOTE, "no such bill before either");
     const db = new Database(CORPUS);
@@ -178,6 +200,7 @@ test("January 2027: a 2025 bill asked for with no session_year is pointed to, ne
     db.close();
     assert.doesNotMatch(await last({ print_no: "S11" }), NOTE, "2027 has its own S11");
   } finally {
+    Object.assign(timing, { sleep, minGapMs });
     mock.timers.reset();
   }
 });

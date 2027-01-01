@@ -643,12 +643,12 @@ async function earlierBillNote(name: string, args: unknown, out: CallToolResult)
   if (out.isError) {
     if (!text.startsWith(`Error: ${API} has nothing at that address (HTTP 404)`)) return null; // a refused request or a failed one: nothing was looked up
   } else {
-    const b = JSON.parse(text) as { result?: string; url?: string; filings_total?: number } & Record<"events" | "machine_transcripts" | "assembly_captions", unknown[] | undefined> &
+    const b = JSON.parse(text) as { result?: string; url?: string; filings_total?: number } & Record<"events" | "machine_transcripts" | "assembly_captions" | "same_bill" | "calendar_only", unknown[] | undefined> &
       { senate?: { floor?: unknown[]; hearings?: unknown[] }; assembly?: { floor?: unknown[] } };
     const found = name === "get_bill" ? b.result !== "not_found_in_local_corpus"
       : name === "get_bill_votes" || b.url || b.filings_total ||
-        [b.events, b.machine_transcripts, b.assembly_captions, b.senate?.floor, b.senate?.hearings, b.assembly?.floor].some((l) => l?.length);
-    if (found) return null;
+        [b.events, b.machine_transcripts, b.assembly_captions, b.same_bill, b.calendar_only, b.senate?.floor, b.senate?.hearings, b.assembly?.floor].some((l) => l?.length);
+    if (found || /did not (?:answer|return)|stopped answering/.test(text)) return null; // or a search failed, and the answer says which
   }
   const now = currentSessionYear();
   if (await localGetBill(now, printNo.data)) return null;

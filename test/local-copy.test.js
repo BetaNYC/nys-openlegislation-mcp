@@ -151,6 +151,10 @@ test("January 2027: a 2025 bill asked for with no session_year is pointed to, ne
     assert.match(await last({ print_no: "S11" }), NOTE);
     for (const print_no of ["S11-A", "S.11", "S0011", "s 11"]) assert.match(await last({ print_no }), NOTE, print_no);
     for (const tool of ["find_bill_video", "find_bill_discussion"]) assert.match(await last({ print_no: "S11" }, tool), NOTE, tool);
+    const w = new Database(CORPUS);
+    w.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, raw_json) VALUES (2025, ?, ?, ?, ?)").run("J50", "J50", "A resolution", JSON.stringify({ basePrintNo: "J50", session: 2025, title: "A resolution" }));
+    w.close();
+    assert.match(await last({ print_no: "J50" }), NOTE, "a resolution");
     assert.doesNotMatch(await last({ print_no: "S11", text_offset: 4 }), NOTE, "a refused request asked nothing");
     assert.doesNotMatch(await last({ print_no: "S11", "(HTTP 404)": 1 }), NOTE, "a refused request that says 404");
     assert.doesNotMatch(await last({ print_no: "S11", offset: 1 }, "find_bill_video"), NOTE, "a later page");
@@ -162,7 +166,10 @@ test("January 2027: a 2025 bill asked for with no session_year is pointed to, ne
     assert.doesNotMatch(await live("get_bill"), NOTE, "the live answer is the 2027 bill");
     m.mock.restore();
     m = api(404, { success: false, message: "The requested bill was not found" });
-    for (const tool of ["get_bill", "get_bill_votes"]) assert.match(await live(tool), NOTE, tool);
+    for (const tool of ["get_bill", "get_bill_votes"]) {
+      assert.match(await live(tool), NOTE, tool);
+      assert.match((await callTool("key", tool, { print_no: "J50" })).content.at(-1).text, NOTE, `${tool}: a resolution`);
+    }
     m.mock.restore();
     assert.doesNotMatch(await last({ print_no: "S11", session_year: 2027 }), NOTE, "the year was given");
     assert.doesNotMatch(await last({ print_no: "S99999" }), NOTE, "no such bill before either");

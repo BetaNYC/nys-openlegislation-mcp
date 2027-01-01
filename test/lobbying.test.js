@@ -1,7 +1,7 @@
 // get_bill_lobbying and scripts/fetch-lobbying.js (#101). Hermetic: the CSV fixtures in
 // test/fixtures/lobbying are rows trimmed from COELIG's se5j-cmbb answers to the script's own
 // query (downloaded 2026-12-13), and the network test answers fetch from them through a preload.
-import { test } from "node:test";
+import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
@@ -257,6 +257,20 @@ test("get_bill_lobbying S4265: the lobbyist, client and people lobbied, citing C
   assert.match(t, /describe what they lobby on in words/);
   assert.match(t, /t9kf-dqbc/);
   assert.match(t, /Showing filings 1–2 of 2/);
+});
+
+test("January 2027: get_bill_lobbying with no session_year and no 2027 filings points to the 2025 bill", { skip }, async () => {
+  const db = new Database(CORPUS);
+  db.exec("CREATE TABLE IF NOT EXISTS bills (session_year INTEGER, print_no TEXT, base_print_no TEXT, title TEXT, raw_json TEXT, PRIMARY KEY (session_year, print_no)); INSERT INTO bills VALUES (2025, 'S4265', 'S4265', 'Old', '{}')");
+  db.close();
+  mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-02T12:00:00-05:00") });
+  try {
+    assert.match(text(await callTool(null, "get_bill_lobbying", { print_no: "S4265" })), /asked the current session, 2027\..*session_year 2025\./);
+    assert.doesNotMatch(text(await callTool(null, "get_bill_lobbying", { print_no: "S4265", session_year: 2025 })), /asked the current session/);
+  } finally {
+    mock.timers.reset();
+    const d = new Database(CORPUS); d.exec("DROP TABLE bills"); d.close();
+  }
 });
 
 test("get_bill_lobbying S568-B: read as S568, and the filing's version is given", { skip }, async () => {

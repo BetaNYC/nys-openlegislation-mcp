@@ -102,6 +102,16 @@ test("without a key, a default year not in the local copy says to try another ye
   assert.match(t, /Try another year, such as 2025\./);
 });
 
+test("January 2027: a Senate committee not yet named in the new session says to try 2025, with a key or without", async () => {
+  mock.timers.enable({ apis: ["Date"], now: JAN_2027 });
+  const ask = { committee_name: "Finance", chamber: "senate" };
+  assert.match(text(await callTool(undefined, "get_committee", ask)), /not_found_in_local_corpus[^]*current session, 2027\.[^]*such as 2025\./);
+  const api = mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ success: false, message: "The requested committee version was not found" }), { status: 404 }));
+  assert.match(text(await callTool(KEY, "get_committee", ask)), /no Senate committee named 'Finance' in this session\. .*such as 2025\./);
+  assert.doesNotMatch(text(await callTool(KEY, "get_committee", { ...ask, session_year: 2027 })), /Try another year/);
+  assert.ok(api.mock.callCount() >= 2);
+});
+
 // Review finding C (#177 review): Jan 1-5, 2027 is session year 2027, but the Legislature first
 // meets on Jan 6 (the first Wednesday after the first Monday in January). The hint says so, so an
 // empty answer is not read as "the session has no bills".

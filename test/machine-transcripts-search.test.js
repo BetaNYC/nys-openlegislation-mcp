@@ -13,7 +13,7 @@ process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
 const CORPUS = join(tmp, "corpus.db");
 process.env.NYS_CORPUS_DB = CORPUS;
 
-import { test } from "node:test";
+import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 
 let Database = null;
@@ -217,6 +217,20 @@ test("machine path: an unconfirmed hit is a possible match, and the answer never
   assert.doesNotMatch(out, /was found in any source this server has/);
   assert.match(body.notes.join(" "), /possible/i);
   assert.match(out, /Possible machine-transcript matches/);
+  // A possible match is not a find: with no year given, the 2025 bill of that number is still pointed to.
+  const db = new Database(CORPUS);
+  db.exec("CREATE TABLE IF NOT EXISTS bills (session_year INTEGER, print_no TEXT, base_print_no TEXT, title TEXT, raw_json TEXT, PRIMARY KEY (session_year, print_no))");
+  db.prepare("INSERT INTO bills (session_year, print_no, base_print_no, title, raw_json) VALUES (2025, 'S4321', 'S4321', 'Old', '{}')").run();
+  db.close();
+  mock.timers.enable({ apis: ["Date"], now: new Date("2027-04-01T12:00:00-05:00") });
+  try {
+    const r = await callTool(null, "find_bill_video", { print_no: "S4321" });
+    assert.equal(JSON.parse(r.content[0].text).machine_transcripts_possible.length, 1);
+    assert.match(r.content.at(-1).text, /asked the current session, 2027\..*session_year 2025\./);
+  } finally {
+    mock.timers.reset();
+    const d = new Database(CORPUS); d.exec("DELETE FROM bills WHERE print_no = 'S4321'"); d.close();
+  }
 });
 
 // #177 review round 3 (G, LOW): a by-date answer says "this day", never "name this bill"; the

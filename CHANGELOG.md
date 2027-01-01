@@ -82,6 +82,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the 2027 session, so S6995 of 2025 was "not found" and had no video. When the local copy has the number in the
   session before and not in the current one, the answer's last block says so and to ask again with `session_year` 2025.
   The older bill is never given in its place.
+- **Three more empty answers in a new session name the last one to try.** With no `session_year`, `get_committee` for a
+  Senate committee not yet named, `get_committee_meetings` for an Assembly committee with no meetings yet, and
+  `search_remarks` with nothing said yet now say they asked the current session, and to try 2025.
 - **The first corpus build of a new session downloads only that session's lobbying registrations.** On January 1, 2027
   the new period was missing from the copy, so every period since 2019 was downloaded again, and one server error from
   data.ny.gov stopped the build. Periods that have not changed are now left alone, and an HTTP 500 is asked again like

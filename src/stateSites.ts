@@ -180,11 +180,17 @@ export async function executiveOrders(q: OrderQuery, page: Page): Promise<CallTo
   const args: unknown[] = [];
   if (q.governor !== undefined) {
     // "Governor Andrew M. Cuomo", "A. Cuomo" and "cuomo" find Andrew M Cuomo: each word starts one of the name's.
+    // The first initial is the first name's ("M. Cuomo" is Mario), unless that name is given: a middle
+    // initial the site leaves out ("Kathy C. Hochul") does not hide the governor.
     const asked = q.governor.toLowerCase().split(/[^\p{L}]+/u).filter((w) => w && !/^gov(ernor)?$/.test(w));
     const all = ((await queryCorpus((db) => db.prepare("SELECT DISTINCT governor AS g FROM executive_orders ORDER BY g").all() as Row[])) ?? []).map((r) => r.g as string);
-    const having = (words: string[]) => all.filter((g) => words.length && words.every((w) => g.toLowerCase().split(/[^\p{L}]+/u).some((n) => n.startsWith(w))));
-    // A middle initial the site leaves out ("Kathy C. Hochul") does not hide the governor; a first one still counts.
-    const named = having(asked).length ? having(asked) : having(asked.filter((w, i) => i === 0 || w.length > 1));
+    const words = asked.filter((w) => w.length > 1);
+    const initial = asked.find((w) => w.length === 1);
+    const named = !asked.length ? [] : all.filter((g) => {
+      const name = g.toLowerCase().split(/[^\p{L}]+/u);
+      return words.every((w) => name.some((n) => n.startsWith(w))) &&
+        (initial === undefined || name[0].startsWith(initial) || words.some((w) => name[0].startsWith(w)));
+    });
     if (!named.length) return toolError(`find_executive_orders: no governor by that name in this copy. It has ${all.join(", ")}.`);
     where.push(`t.governor IN (${named.map(() => "?").join(", ")})`);
     args.push(...named);

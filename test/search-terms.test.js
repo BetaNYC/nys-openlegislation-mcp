@@ -214,7 +214,13 @@ test("toFts5: what stands after NOT is never looked for, in any form", () => {
   assert.equal(toFts5("tax AND NOT income").query, '"tax" NOT "income"');
   assert.equal(toFts5("NOT income tax").query, '"tax" NOT "income"');
   assert.equal(toFts5('(tax AND NOT "income tax"').fallback, '"tax" NOT "income tax"');
-  assert.equal(toFts5("tax OR NOT income").fallback, null, "either, which is not the same as tax without income");
+  // A plainer search would mean something else: never one that turns "not" into "with".
+  for (const t of ["tax OR NOT income", "tax OR -income", "tax OR (NOT income)", "tax OR (income NOT sales", "tax NOT NOT income", "tax NOT AND income", "tax -(income OR sales)"]) assert.equal(toFts5(t).fallback, null, t);
+  for (const t of ["-tax OR income", "NOT tax OR income"]) assert.equal(toFts5(t), null, t);
+  assert.equal(toFts5('tax -"income tax"').query, '"tax" NOT "income tax"');
+  assert.equal(toFts5("tax -(income OR sales)").query, '"tax" NOT ( "income" OR "sales" )');
+  assert.equal(toFts5("(tax NOT income").fallback, '"tax" NOT "income"');
+  assert.equal(toFts5("tax AND (NOT income)").fallback, '"tax" NOT "income"');
   assert.equal(toFts5("tax NOT (income OR sales)").fallback, null);
   assert.equal(toFts5("NOT income"), null);
   assert.equal(toFts5("NOT (income) tax"), null);

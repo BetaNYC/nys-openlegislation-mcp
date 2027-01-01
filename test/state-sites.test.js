@@ -498,16 +498,17 @@ test("pages that fail do not hold up the older ones", async () => {
 });
 
 test("the tools say no to what they cannot do, in place of a wrong answer", async () => {
-  const names = async (governor) => [...new Set((await ask("find_executive_orders", { governor, limit: 50, from: "2011-01-01", to: "2021-08-23" })).body.items.map((o) => o.governor))];
+  const names = async (governor, from = "2011-01-01", to = "2021-08-23") => [...new Set((await ask("find_executive_orders", { governor, limit: 50, from, to })).body.items.map((o) => o.governor))];
   for (const g of ["A. Cuomo", "Governor, Andrew Cuomo", "andrew m. cuomo"]) assert.deepEqual(await names(g), ["Andrew M Cuomo"], g);
   assert.equal((await ask("find_executive_orders", { number: "65", governor: "Kathy C. Hochul" })).body.governor, "Kathy Hochul");
-  for (const governor of ["___", "Governor", "Lincoln", "J. Cuomo"]) assert.match((await ask("find_executive_orders", { governor })).text, /no governor by that name[\s\S]*Andrew M Cuomo/, governor);
+  for (const g of ["M. Cuomo", "Cuomo, M.", "Mario Cuomo"]) assert.deepEqual(await names(g, "1983-01-01"), ["Mario M Cuomo"], g);
+  for (const governor of ["___", "Governor", "Lincoln", "J. Cuomo", "C. Cuomo", "C. Hochul"]) assert.match((await ask("find_executive_orders", { governor })).text, /no governor by that name[\s\S]*Andrew M Cuomo/, governor);
   for (const number of ["65.3.1", "2026-65.3", "x62"]) assert.equal((await ask("find_executive_orders", { number })).r.isError, true, number);
   for (const number of ["065", "EO 65", "Executive Order No. 65", "#65"]) assert.equal((await ask("find_executive_orders", { number })).body.number, "65", number);
   assert.match((await ask("find_executive_orders", { number: "65", term: "measles" })).text, /not both/);
   for (const tool of ["find_executive_orders", "search_state_news"]) {
     assert.match((await ask(tool, { from: "2027-01-02", to: "2027-01-01" })).text, /from is after to/);
-    for (const term of ["NOT measles", "NOT (measles)", "text:measles", "sponsor:x", "disaster OR NOT measles"]) assert.match((await ask(tool, { term })).text, /needs a word or a phrase/, term);
+    for (const term of ["NOT measles", "NOT (measles)", "text:measles", "sponsor:x", "disaster OR NOT measles", "disaster OR -measles", "disaster OR (NOT measles)"]) assert.match((await ask(tool, { term })).text, /needs a word or a phrase/, term);
   }
   const total = async (term) => (await ask("find_executive_orders", { term })).body.total;
   assert.equal(await total("(measles"), await total("measles"));

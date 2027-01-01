@@ -191,7 +191,7 @@ def guest_key(name):
     else:
         g, like = norm(p[0]), have_name(p[-1])      # misheard, "Kristi" for Kristen, "Leah" for Lea; but Deanna is not Dean,
         like = [x for x in like if len(like) == 1 and difflib.SequenceMatcher(None, g, first(x)).ratio() > 0.7      # nor guessed between two
-                and not (g.startswith(first(x)) and len(g) - len(first(x)) > 1)]
+                and abs(len(g) - len(first(x))) < 2]
         m = match_full(p[0], p[-1]) or match_full(p[0], "".join(p[1:])) or one(like)
     return m or "GUEST " + " ".join(p[:2])    # "Danielle Eady Alin" and "Danielle Eady" vote together
 for k, t in enumerate(turns):

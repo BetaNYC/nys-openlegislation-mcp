@@ -180,7 +180,7 @@ class Names(Home):
 
     def test_says_who_they_are(self):
         for words, who in (("My name is Christopher Murray and I rise today.", "MURRAY C"), ("My name is Murray and I rise today.", None),
-                           ("My name is Jessica Gonzalez Rojas and I rise.", "GONZALEZ-ROJAS"), ("My name is Kaul and I rise today.", "KAUL"), ("My name is Kristi Gonzalez and I rise.", "GONZALEZ"),
+                           ("My name is Jessica Gonzalez Rojas and I rise.", "GONZALEZ-ROJAS"), ("My name is Kaul and I rise today.", "KAUL"), ("My name is Kristi Gonzalez and I rise.", "GONZALEZ"), ("My name is Josie Rand and I rise.", "GUEST Josie Rand"),
                            ("I'm Randy and I rise today.", "GUEST Randy"), ("My name is Deandre Murray and I rise today.", "GUEST Deandre Murray"),
                            ("My name is Deanna Murray and I rise today.", "GUEST Deanna Murray"), ("My name is Deana Murray and I rise today.", "GUEST Deana Murray"),
                            ("My name is Gabriel Murray and I rise today.", "GUEST Gabriel Murray")):

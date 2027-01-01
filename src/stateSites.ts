@@ -183,8 +183,8 @@ export async function executiveOrders(q: OrderQuery, page: Page): Promise<CallTo
     const asked = q.governor.toLowerCase().split(/[^\p{L}]+/u).filter((w) => w && !/^gov(ernor)?$/.test(w));
     const all = ((await queryCorpus((db) => db.prepare("SELECT DISTINCT governor AS g FROM executive_orders ORDER BY g").all() as Row[])) ?? []).map((r) => r.g as string);
     const having = (words: string[]) => all.filter((g) => words.length && words.every((w) => g.toLowerCase().split(/[^\p{L}]+/u).some((n) => n.startsWith(w))));
-    // An initial the site leaves out ("Kathy C. Hochul") does not hide the governor.
-    const named = having(asked).length ? having(asked) : having(asked.filter((w) => w.length > 1));
+    // A middle initial the site leaves out ("Kathy C. Hochul") does not hide the governor; a first one still counts.
+    const named = having(asked).length ? having(asked) : having(asked.filter((w, i) => i === 0 || w.length > 1));
     if (!named.length) return toolError(`find_executive_orders: no governor by that name in this copy. It has ${all.join(", ")}.`);
     where.push(`t.governor IN (${named.map(() => "?").join(", ")})`);
     args.push(...named);

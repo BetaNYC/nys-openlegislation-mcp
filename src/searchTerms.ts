@@ -78,13 +78,13 @@ export function toFts5(term: string): Fts5Query | null {
   const positives: string[] = [];
   const negatives: string[] = [];
   let not = false; // the word or phrase after NOT
-  let notGroup = false; // NOT ( … ): a list of words cannot say that, so there is no fallback
+  let noFallback = false; // "NOT ( … )" and "a OR NOT b": a list of words cannot say that
   for (const t of tokenize(term)) {
     if (t.kind === "op" || t.kind === "paren") {
       // "a AND NOT b" is FTS5's "a NOT b"; written with AND it cannot be parsed.
       if (t.text === "NOT" && parts[parts.length - 1] === "AND") parts.pop();
       parts.push(t.text);
-      if (t.text === "(" && not) notGroup = true;
+      if ((t.text === "(" && not) || (t.text === "NOT" && parts[parts.length - 2] === "OR")) noFallback = true;
       not = t.text === "NOT";
       continue;
     }
@@ -130,7 +130,7 @@ export function toFts5(term: string): Fts5Query | null {
   if (positives.length === 0) return null;
   // FTS5's NOT joins two operands, so a query that starts with one (`-e commerce`) moves it after.
   const query = parts[0] === "NOT" ? null : parts.join(" ");
-  const fallback = notGroup ? null : [...positives, ...negatives.map((n) => `NOT ${n}`)].join(" ");
+  const fallback = noFallback ? null : [...positives, ...negatives.map((n) => `NOT ${n}`)].join(" ");
   if (query === null) return fallback === null ? null : { query: fallback, fallback: null };
   return { query, fallback: fallback === query ? null : fallback };
 }

@@ -1,0 +1,171 @@
+{
+  "success" : true,
+  "message" : "Data for bill E87-2023",
+  "responseType" : "bill",
+  "result" : {
+    "basePrintNo" : "E87",
+    "session" : 2023,
+    "basePrintNoStr" : "E87-2023",
+    "printNo" : "E87",
+    "billType" : {
+      "chamber" : "ASSEMBLY",
+      "desc" : "Rules and Extraordinary Session",
+      "resolution" : true
+    },
+    "title" : "Amends Rules III, IV and V of the Assembly Rules, in relation to amending bills, certain voting and extending the bar of the house",
+    "activeVersion" : "",
+    "year" : 2023,
+    "publishedDateTime" : "2023-02-03T20:00:37.844185",
+    "substitutedBy" : null,
+    "sponsor" : {
+      "member" : {
+        "memberId" : 591,
+        "chamber" : "ASSEMBLY",
+        "incumbent" : false,
+        "fullName" : "Crystal Peoples-Stokes",
+        "shortName" : "PEOPLES-STOKES",
+        "imgName" : "591_crystal_peoples-stokes.jpg",
+        "sessionMemberId" : 2161,
+        "sessionYear" : 2023,
+        "districtCode" : 141,
+        "alternate" : false
+      },
+      "budget" : false,
+      "rules" : false,
+      "redistricting" : false
+    },
+    "reprintOf" : null,
+    "summary" : "",
+    "signed" : false,
+    "adopted" : true,
+    "vetoed" : false,
+    "status" : {
+      "statusType" : "ADOPTED",
+      "statusDesc" : "Adopted",
+      "actionDate" : "2023-02-06",
+      "committeeName" : null,
+      "billCalNo" : null
+    },
+    "milestones" : {
+      "items" : [ {
+        "statusType" : "ADOPTED",
+        "statusDesc" : "Adopted",
+        "actionDate" : "2023-02-06",
+        "committeeName" : null,
+        "billCalNo" : null
+      } ],
+      "size" : 1
+    },
+    "actions" : {
+      "items" : [ {
+        "billId" : {
+          "basePrintNo" : "E87",
+          "session" : 2023,
+          "basePrintNoStr" : "E87-2023",
+          "printNo" : "E87",
+          "version" : ""
+        },
+        "date" : "2023-02-03",
+        "chamber" : "ASSEMBLY",
+        "sequenceNo" : 1,
+        "text" : "INTRODUCED"
+      }, {
+        "billId" : {
+          "basePrintNo" : "E87",
+          "session" : 2023,
+          "basePrintNoStr" : "E87-2023",
+          "printNo" : "E87",
+          "version" : ""
+        },
+        "date" : "2023-02-06",
+        "chamber" : "ASSEMBLY",
+        "sequenceNo" : 2,
+        "text" : "ADOPTED"
+      } ],
+      "size" : 2
+    },
+    "publishStatusMap" : {
+      "items" : {
+        "" : {
+          "version" : "",
+          "published" : true,
+          "effectDateTime" : "2023-02-03T20:00:37.844185"
+        }
+      },
+      "size" : 1
+    },
+    "programInfo" : null,
+    "amendmentVersions" : {
+      "items" : [ "" ],
+      "size" : 1
+    },
+    "amendments" : {
+      "items" : {
+        "" : {
+          "basePrintNo" : "E87",
+          "session" : 2023,
+          "basePrintNoStr" : "E87-2023",
+          "printNo" : "E87",
+          "version" : "",
+          "publishDate" : "2023-02-03",
+          "sameAs" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "memo" : "",
+          "lawSection" : "Resolutions, Assembly",
+          "lawCode" : "",
+          "actClause" : "",
+          "fullTextFormats" : [ "PLAIN" ],
+          "fullText" : " \nAssembly Resolution No. 87\n \nBY: M. of A. Peoples-Stokes\n \n        AMENDING subdivision a of section 6 of Rule III of\n        the  Assembly rules, in relation to the amendment of\n        bills; amending subdivision b of section 5  of  Rule\n        IV of the Assembly rules, in relation to requests of\n        a  standing  committee to formally vote upon a bill;\n        amending subdivision b of section 1 of Rule V of the\n        Assembly rules, in relation to extending the bar  of\n        the  house  during  a  state  of emergency; amending\n        subdivision c of section 2 of Rule V of the Assembly\n        rules, in relation to voting on the final passage of\n        a bill or any other question before the house\n \n  RESOLVED, That subdivision a  of  Section  6  of  Rule  III  of  the\nAssembly Rules is amended to read as follows:\n \n  a. [No amendment] Amendments to a bill [may] shall be [offered unless]\nmade by the member proposing the amendment [delivers three copies of the\nbill with the proposed amendment correctly marked thereon and six copies\nof the detailed description of such amendment to] in the form prescribed\nby the Clerk of the Assembly and delivered to the Index Clerk.\n \n  RESOLVED, That subdivision b of Section 5 of Rule IV of the Assembly\nRules is amended to read as follows:\n \n  b.  The sponsor of a bill referred to a standing committee may require\nthe committee to formally vote  upon  such  bill  by  filing  a  request\ntherefor on an appropriate written or electronic form to be furnished by\nthe  Office  of  Journal  Operations.  With  respect to such request for\nconsideration:\n \n  (1) The clerk of  each  standing  committee,  upon  receiving  such  a\nrequest must immediately issue a receipt therefor acknowledging the date\nand time of filing;\n \n  (2)  Requests  for  consideration  may  be submitted on bills that are\nprinted, as follows:\n \n  (a) no later than the [last] second Tuesday in [March] April  of  [the\nsecond]  each  session  year  [of  the term of the Assembly, except that\nafter the last Tuesday in March of such second year  through  the  third\nTuesday  in  April  each  member  may  submit a total of five additional\nrequests for consideration with a committee  of  original  jurisdiction,\nand  a  copy  of such additional request shall be filed by the Committee\nClerk with the Committee on Standing Committees] each member may file up\nto four requests. Committees having  original  jurisdiction  over  bills\nupon which a request for consideration has been filed shall schedule all\nsuch  bills  for  committee consideration by the first Tuesday in May of\n[the second] each session year [of the term of the Assembly]; and\n \n  (b) in the case of a bill that is referred to a [subsequent]  standing\ncommittee  having secondary reference, such request shall be [submitted]\nconsidered within thirty days after such referral;\n \n  (3) Except with respect to bills  referred  to  a  standing  committee\npursuant  to  the  provisions  of  item  (iii)  of  subparagraph  two of\nparagraph f of section two of Rule III, requests  for  consideration  of\nany  bill  introduced  by or at the request of a member may be made only\nonce in any two-year term of the Assembly;\n \n  (4)  Once  a  committee  has  acted  pursuant  to  such  request, such\ncommittee shall not be required, during such  two-year  term,  to  again\nconsider  such  bill  or  to consider any substantially duplicative bill\nintroduced by, or at the  request  of  such  member  subsequent  to  the\nconsideration of such bill by the committee; and\n \n  (5)  With respect to a bill sponsored by the Committee on Rules at the\nrequest of a member, either the Committee or the member at whose request\nthe bill has been introduced may file a request for consideration.\n \n  [(6) In addition to the foregoing provisions of this section, sponsors\nmay file requests for committee consideration for up to five  individual\nbills in the first year of the two year term as follows:\n  (a) no later than the second Tuesday in April of the first year of the\nterm  of  the  Assembly,  each  member  may  submit a total of five bill\nrequests for consideration with a committee  of  original  jurisdiction,\nprovided,  however,  that  no member shall submit more than one of these\nfive bill requests with the same standing committee, and a copy of  such\nrequest  shall  be  filed  by  the Committee Clerk with the Committee on\nStanding Committees. Committees having original jurisdiction over  bills\nupon which a request for consideration has been filed shall schedule all\nsuch  bills  for  committee consideration by the first Tuesday in May of\nthe first year of the term of the Assembly; and\n  (b) in the case of a bill that is referred to  a  subsequent  standing\ncommittee, such request shall be submitted within thirty days after such\nreferral.]\n \n  RESOLVED,  That subdivision b of Section 1 of Rule V of the Assembly\nRules is amended to read as follows:\n \n  b. The bar of the House shall be deemed to include the entire Assembly\nChamber and lobbies contiguous thereto as  designated  by  the  Speaker.\nDuring  a state of emergency, if authorized by law, the bar of the House\nmay be extended, at the discretion of the Speaker, to allow for  members\nto  be  in  attendance  in  any  proceeding of the House by remote means\nincluding teleconference and videoconference and such members  shall  be\ncontinuously  recorded  in  attendance by the Clerk of the Assembly. Any\nmember deemed to be present remotely during a  state  of  emergency,  if\nauthorized  by law, may submit requests for recognition to the presiding\nofficer by electronic means for  participation  in  proceedings  and  no\ntechnical  failure  on  the  part  of an individual member or a group of\nmembers that breaks their remote connection  to  the  proceedings  shall\ninvalidate any action taken by the majority of the Assembly.\n \n  RESOLVED,  That subdivision c of Section 2 of Rule V of the Assembly\nRules is amended to read as follows:\n \n  c. In the event a slow roll call is not [required] requested  pursuant\nto  subdivision  b,  the yeas and nays on the final passage of a bill or\nany other question before the House shall be taken by a fast  roll  call\nand  a member desiring to vote in the negative on such a roll call shall\n \ndo so by entering a negative vote through the electronic  voting  system\nor  in such other manner as may be prescribed by the Speaker.  All other\nmembers shall be recorded in the affirmative. [On such a roll  call  the\nClerk  of  the  Assembly  shall  call  the  names of the members who are\nrecorded in the negative.]\n\n",
+          "fullTextHtml" : "",
+          "fullTextTemplate" : "",
+          "coSponsors" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "multiSponsors" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "uniBill" : false,
+          "relatedLaws" : {
+            "items" : { },
+            "size" : 0
+          },
+          "stricken" : false
+        }
+      },
+      "size" : 1
+    },
+    "votes" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "vetoMessages" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "approvalMessage" : null,
+    "additionalSponsors" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "pastCommittees" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "previousVersions" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "committeeAgendas" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "calendars" : {
+      "items" : [ ],
+      "size" : 0
+    }
+  }
+}

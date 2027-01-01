@@ -1,0 +1,42 @@
+{
+  "chamber": "assembly",
+  "session": "2011-2012",
+  "adopted_by": [
+    {
+      "printNo": "E6",
+      "session": 2011,
+      "title": "Providing for the adoption of the Rules of the Assembly for 2011-2012",
+      "status": "Adopted",
+      "action_date": "2011-01-05",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2011/E6?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2011/E6"
+    }
+  ],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "2011Rules.pdf",
+      "description": "2011-2012, adopted by E6 of 2011, amended by E9 of 2011 (image-only scan, no text layer)",
+      "original_url": "http://assembly.state.ny.us/Rules/2011Rules.pdf",
+      "archive_url": "https://web.archive.org/web/20110611111144id_/http://assembly.state.ny.us/Rules/2011Rules.pdf",
+      "archive_capture": "20110611111144",
+      "retrieved": "2026-12-18",
+      "sha256": "de8ab739956c13a703c8808e88abeba2e36065da8231f9e67c197a34deebc904",
+      "bytes": 3749567,
+      "how_found": "Internet Archive CDX API search (prefix nyassembly.gov/Rules/ and assembly.state.ny.us/Rules/)"
+    },
+    {
+      "file": "resolutions/2011-E6.json",
+      "description": "Open Legislation API record for resolution E6 of 2011 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2011/E6?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "708f9fa9698cd2d378d11cbfa3e01c4050330a6cc5cfb2452db4c9676667f45b",
+      "bytes": 3944,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2011/E6"
+    }
+  ],
+  "notes": [],
+  "resolutions_named_in_document": "Assembly Resolution 6 of 2011, amended by Assembly Resolution 9 of 2011"
+}

@@ -1,0 +1,75 @@
+{
+  "chamber": "assembly",
+  "session": "2021-2022",
+  "adopted_by": [
+    {
+      "printNo": "E6",
+      "session": 2021,
+      "title": "Providing for the adoption of the Rules of the Assembly for 2021-2022",
+      "status": "Adopted",
+      "action_date": "2021-01-06",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2021/E6?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2021/E6"
+    }
+  ],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "openleg-law/CMA-2021-02-12.json",
+      "description": "Open Legislation law tree CMA (Assembly Rules) as published 2021-02-12, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMA?full=true&date=2021-02-12",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "02bf814bbae104a159c65c68efedcc55c9a8ccaac3966dd609e2ebc6404dfd2c",
+      "bytes": 348608,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMA"
+    },
+    {
+      "file": "openleg-law/CMA-2022-01-28.json",
+      "description": "Open Legislation law tree CMA (Assembly Rules) as published 2022-01-28, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMA?full=true&date=2022-01-28",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "e78d7b1669aa9a3cc3143244352051fdf9a3169aa579cef2b3b7028eb7aa7600",
+      "bytes": 349234,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMA"
+    },
+    {
+      "file": "resolutions/2021-E6.json",
+      "description": "Open Legislation API record for resolution E6 of 2021 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2021/E6?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "991acb617a245dbfe6467a58b24e4cfee138de444dcedec01868698cffa2f886",
+      "bytes": 4489,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2021/E6"
+    },
+    {
+      "file": "rules_2021.pdf",
+      "description": "2021-2022, adopted by E6 of 2021, amended by E9 of 2021",
+      "original_url": "https://nyassembly.gov/Rules/rules_2021.pdf",
+      "archive_url": "https://web.archive.org/web/20210123143444id_/https://nyassembly.gov/Rules/rules_2021.pdf",
+      "archive_capture": "20210123143444",
+      "retrieved": "2026-12-18",
+      "sha256": "170b8d37738200e3f40da437cdbeb3fb6fd5a3b4689d9f4656fad5f03c7e215a",
+      "bytes": 363157,
+      "how_found": "Internet Archive CDX API search (prefix nyassembly.gov/Rules/ and assembly.state.ny.us/Rules/)"
+    },
+    {
+      "file": "rules_2022.pdf",
+      "description": "2021-2022, adopted by E6 and E9 of 2021, amended by E493 of 2022 (final). Its cover says \"2022-2023\", a typo in the original.",
+      "original_url": "https://www.nyassembly.gov/Rules/rules_2022.pdf",
+      "archive_url": "https://web.archive.org/web/20220130184659id_/https://www.nyassembly.gov/Rules/rules_2022.pdf",
+      "archive_capture": "20220130184659",
+      "retrieved": "2026-12-18",
+      "sha256": "14eb698755a77b94355551e455e2a4fc76eaa05b7731f84ca407dd6ec46a0458",
+      "bytes": 402724,
+      "how_found": "Internet Archive CDX API search (prefix nyassembly.gov/Rules/ and assembly.state.ny.us/Rules/)"
+    }
+  ],
+  "notes": [],
+  "resolutions_named_in_document": "Assembly Resolution 6 of 2021, amended by Assembly Resolutions 9 of 2021 and 493 of 2022 (E9 and E493 were not returned by the API title search and are not stored here)"
+}

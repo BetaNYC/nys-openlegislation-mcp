@@ -1,0 +1,66 @@
+{
+  "chamber": "senate",
+  "session": "2025-2026",
+  "adopted_by": [
+    {
+      "printNo": "R2",
+      "session": 2025,
+      "title": "Enacts the Rules of the Senate for the 2025-2026 legislative session",
+      "status": "Adopted",
+      "action_date": "2025-01-08",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2025/R2?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2025/R2"
+    }
+  ],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "openleg-law/CMS-2025-01-17.json",
+      "description": "Open Legislation law tree CMS (Senate Rules) as published 2025-01-17, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMS?full=true&date=2025-01-17",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "0a4f6b3dc1c6fcce604a880652b39244cd57f560235ec11adf806560746ad37b",
+      "bytes": 321760,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMS"
+    },
+    {
+      "file": "resolutions/2025-R2.json",
+      "description": "Open Legislation API record for resolution R2 of 2025 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2025/R2?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "3231ae5042d3eabea92781fd3435161928a365d6c0547ca7dacdfe5431186229",
+      "bytes": 99882,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2025/R2"
+    },
+    {
+      "file": "resolutions/2025-R2.pdf",
+      "description": "Official PDF of resolution R2 of 2025, from the Open Legislation PDF endpoint",
+      "original_url": "https://legislation.nysenate.gov/pdf/bills/2025/R2",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "ee53b284bf66134fc22f13c9d95dfadf85f43b1ec327339468c75425bcf00da6",
+      "bytes": 63154,
+      "how_found": "Open Legislation PDF endpoint (no key needed)",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2025/R2"
+    },
+    {
+      "file": "rules-of-the-senate-2025-26.pdf",
+      "description": "Rules of the Senate 2025-26 (PDF as published). Current rules.",
+      "original_url": "https://www.nysenate.gov/sites/default/files/admin/structure/media/manage/filefile/a/2025-02/rules-of-the-senate-2025-26.pdf",
+      "archive_url": "https://web.archive.org/web/20250307152905id_/https://www.nysenate.gov/sites/default/files/admin/structure/media/manage/filefile/a/2025-02/rules-of-the-senate-2025-26.pdf",
+      "archive_capture": "20250307152905",
+      "retrieved": "2026-12-18",
+      "sha256": "82f8720e9710a05228e86915e31d4fcb52699acf4bc49f6949fb44a5833e47db",
+      "bytes": 4410408,
+      "how_found": "Internet Archive CDX API search (exact URL; 8 captures 2025-03-07 to 2026-05-28 share one digest, J6NYGIRNAGWVI4W67R47XKFTMS5ORUZH)"
+    }
+  ],
+  "notes": [
+    "Current. rules.md is a text conversion of rules-of-the-senate-2025-26.pdf."
+  ],
+  "resolutions_named_in_document": "Senate Resolution 2 of 2025"
+}

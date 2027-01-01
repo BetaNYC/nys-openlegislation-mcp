@@ -152,6 +152,8 @@ test("January 2027: a 2025 bill asked for with no session_year is pointed to, ne
     for (const print_no of ["S11-A", "S.11", "S0011", "s 11"]) assert.match(await last({ print_no }), NOTE, print_no);
     for (const tool of ["find_bill_video", "find_bill_discussion"]) assert.match(await last({ print_no: "S11" }, tool), NOTE, tool);
     assert.doesNotMatch(await last({ print_no: "S11", text_offset: 4 }), NOTE, "a refused request asked nothing");
+    assert.doesNotMatch(await last({ print_no: "S11", "(HTTP 404)": 1 }), NOTE, "a refused request that says 404");
+    assert.doesNotMatch(await last({ print_no: "S11", offset: 1 }, "find_bill_video"), NOTE, "a later page");
     assert.doesNotMatch(await last({ print_no: "S11" }, "list_members"), NOTE, "not a tool about one bill");
     // Live: the Senate's API knows the 2027 bill, or has none.
     const api = (status, body) => mock.method(globalThis, "fetch", async () => new Response(JSON.stringify(body), { status }));

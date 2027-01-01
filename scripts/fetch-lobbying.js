@@ -283,11 +283,12 @@ let sourceUpdatedAt = null;
 let failed = 0;
 let todo = SESSIONS;
 /** The copy's one date covers every session in it, so a run of some sessions (--sessions) leaves it
- * alone while another is still from an older version of the dataset. */
+ * alone unless every other one is known to be from the same version of the dataset. */
 function recordDate() {
-  const older = sourceUpdatedAt === null ? [] : db.prepare("SELECT session_year FROM lobbying_sessions WHERE source_updated_at IS NOT ?").pluck().all(sourceUpdatedAt);
+  const older = db.prepare("SELECT session_year, source_updated_at AS v FROM lobbying_sessions").all()
+    .filter((r) => !SESSIONS.includes(r.session_year) && (sourceUpdatedAt === null || r.v !== sourceUpdatedAt)).map((r) => r.session_year);
   if (older.length) {
-    console.log(`  fetched_at_lobbying was not changed: ${older.join(", ")} in the copy is from an older version of the dataset. Run again without --sessions.`);
+    console.log(`  fetched_at_lobbying was not changed: ${older.join(", ")} in the copy may be from an older version of the dataset. Run again without --sessions.`);
     return;
   }
   setSyncState.run("fetched_at_lobbying", started);

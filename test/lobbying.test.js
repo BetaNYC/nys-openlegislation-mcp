@@ -193,6 +193,8 @@ test("over the network: one metadata request, one grouped query per period, hone
   const date = () => rows(grown, "SELECT value FROM sync_state WHERE key = 'fetched_at_lobbying'")[0].value;
   assert.equal(run(["--sessions=2025", "--delay-ms=0"], { NYS_CORPUS_DB: grown }, preload(200)).status, 0);
   assert.equal(date(), "before");
+  assert.equal(run(["--sessions=2025", `--from-dir=${FIXTURES}`], { NYS_CORPUS_DB: grown }).status, 0);
+  assert.equal(date(), "before", "saved files carry no dataset version");
   assert.equal(run(["--sessions=2023,2025", "--delay-ms=0"], { NYS_CORPUS_DB: grown }, preload(200)).status, 0);
   assert.notEqual(date(), "before");
 });

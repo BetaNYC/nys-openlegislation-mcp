@@ -635,15 +635,19 @@ const ONE_BILL_TOOLS = new Set(["get_bill", "get_bill_votes", "get_bill_lobbying
  */
 async function earlierBillNote(name: string, args: unknown, out: CallToolResult): Promise<string | null> {
   if (!ONE_BILL_TOOLS.has(name)) return null;
-  const { print_no, session_year } = (args ?? {}) as { print_no?: unknown; session_year?: unknown };
+  const { print_no, session_year, offset } = (args ?? {}) as { print_no?: unknown; session_year?: unknown; offset?: unknown };
   const printNo = PRINT_NO.safeParse(print_no);
-  if (session_year !== undefined || !printNo.success || !billNumber(printNo.data)) return null;
+  if (session_year !== undefined || offset || !printNo.success || !billNumber(printNo.data)) return null;
   const text = out.content[0]?.type === "text" ? out.content[0].text : "";
   if (out.isError) {
-    if (!text.includes("(HTTP 404)")) return null; // a refused request or a failed one: nothing was looked up
+    if (!text.startsWith(`Error: ${API} has nothing at that address (HTTP 404)`)) return null; // a refused request or a failed one: nothing was looked up
   } else {
-    const body = JSON.parse(text) as { result?: string; url?: string; items?: unknown[]; events?: unknown[] };
-    if (name === "get_bill" ? body.result !== "not_found_in_local_corpus" : name === "get_bill_votes" || body.url || body.items?.length || body.events?.length) return null;
+    const b = JSON.parse(text) as { result?: string; url?: string; filings_total?: number } & Record<"events" | "machine_transcripts", unknown[] | undefined> &
+      { senate?: { floor?: unknown[]; hearings?: unknown[] }; assembly?: { floor?: unknown[] } };
+    const found = name === "get_bill" ? b.result !== "not_found_in_local_corpus"
+      : name === "get_bill_votes" || b.url || b.filings_total ||
+        [b.events, b.machine_transcripts, b.senate?.floor, b.senate?.hearings, b.assembly?.floor].some((l) => l?.length);
+    if (found) return null;
   }
   const now = currentSessionYear();
   if (await localGetBill(now, printNo.data)) return null;

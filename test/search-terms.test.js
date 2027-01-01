@@ -138,6 +138,9 @@ test("#77 the search_bills description says what each search covers and how phra
   assert.doesNotMatch(d, /Searches bill titles, summaries, and full text/);
 });
 
+/** A term's length in the address, as buildUrl writes it. */
+const sent = (term) => new URLSearchParams({ t: term }).toString().length;
+
 test("#299 a law phrase is also looked for across a line break, and nothing else changes", () => {
   assert.equal(acrossLines('"clean air and water"').term,
     '("clean air and water" OR "clean nair and water" OR "clean air nand water" OR "clean air and nwater")');
@@ -155,7 +158,7 @@ test("#299 a phrase longer than a line is tried with two breaks, and a very long
   assert.equal(two.cut, false);
   const long = acrossLines(`"${"the people of the state ".repeat(20).trim()}"`);
   assert.equal(long.cut, true);
-  assert.ok(encodeURIComponent(long.term).length < 5100, String(long.term.length));
+  assert.ok(sent(long.term) < 5100, String(long.term.length));
   assert.ok(long.term.startsWith('("the people of the state'), "the phrase as written is always sent");
 });
 
@@ -166,11 +169,21 @@ test("#299 a break never turns a word into another, breaks the syntax, drops the
   assert.deepEqual(acrossLines('"buy or"'), { term: '"buy or"', tried: false, cut: false, skipped: ["or"] });
   const escaped = '"known as \\"clean air\\" act"';
   assert.equal(acrossLines(escaped).term, escaped);
+  for (const [t, w] of [['"is ever-present"', "ever"], ['"in either’s absence"', "either"], ["\"in either's absence\"", "either"]]) {
+    const r = acrossLines(t);
+    assert.doesNotMatch(r.term, /never|neither/, t);
+    assert.deepEqual(r.skipped, [w], t);
+  }
+  const range = 'title:["clean air" TO "safe water"]';
+  assert.equal(acrossLines(range).term, range);
+  const many = acrossLines(Array(35).fill('"under subdivision (a)(1)(ii)"').join(" OR "));
+  assert.ok(sent(many.term) <= 5100, String(sent(many.term)));
+  assert.equal(many.cut, true);
   const wide = `"${"x".repeat(6000)} b"`;
   assert.deepEqual(acrossLines(wide), { term: wide, tried: false, cut: true, skipped: [] });
   const s19 = '"Each person shall have a right to clean air and water, and a healthful environment"';
   const four = acrossLines([s19, s19, s19, s19].join(" OR "));
-  assert.ok(encodeURIComponent(four.term).length <= 5100, String(encodeURIComponent(four.term).length));
+  assert.ok(sent(four.term) <= 5100, String(sent(four.term)));
   assert.equal(four.cut, true);
   assert.equal(four.term.split(s19).length - 1, 4, "each phrase as written is still there");
   const began = performance.now();

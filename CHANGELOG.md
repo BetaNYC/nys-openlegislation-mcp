@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with its footnotes. `get_legislature_schedule` names a State holiday in its range as `stateHolidays`.
 - `scripts/fetch-state-sites.js` reads those pages into the local copy, gently, and the corpus build runs it every day.
   The freshness watcher reports one that is more than 9 days old; a build does not wait for it. Corpus schema 7.
+- **`rules/`: an archive of the Senate and Assembly rules.** Current and past rules of both
+  houses as published (Internet Archive captures back to 1995-96 for the Senate and 2001-02 for
+  the Assembly), the adopting resolutions and the `CMS`/`CMA` law snapshots from Open Legislation,
+  each with a `source.json` giving its provenance. The 2025-26 rules of both houses are converted
+  to Markdown for comparison with the 2027-28 rules. Not used by any tool, and not in the npm
+  package.
 
 ### Fixed
 
@@ -29,13 +35,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `get_law_tree`, `get_law_section` and `search` say that the State Constitution is law_id `CNS` (#299).
-
-- **`rules/`: an archive of the Senate and Assembly rules.** Current and past rules of both
-  houses as published (Internet Archive captures back to 1995-96 for the Senate and 2001-02 for
-  the Assembly), the adopting resolutions and the `CMS`/`CMA` law snapshots from Open Legislation,
-  each with a `source.json` giving its provenance. The 2025-26 rules of both houses are converted
-  to Markdown for comparison with the 2027-28 rules. Not used by any tool, and not in the npm
-  package.
 
 ## [4.4.1] - 2027-01-01
 

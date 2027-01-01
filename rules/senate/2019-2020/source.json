@@ -1,0 +1,54 @@
+{
+  "chamber": "senate",
+  "session": "2019-2020",
+  "adopted_by": [
+    {
+      "printNo": "R3",
+      "session": 2019,
+      "title": "Enacts the Rules of the Senate for the 2019 - 2020 legislative session",
+      "status": "Adopted",
+      "action_date": "2019-01-09",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2019/R3?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2019/R3"
+    }
+  ],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "openleg-law/CMS-2019-01-11.json",
+      "description": "Open Legislation law tree CMS (Senate Rules) as published 2019-01-11, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMS?full=true&date=2019-01-11",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "108672c9b5a2bb795fe3f41737dc6bfc6ad100447bd7797280e6a8ea8ea54420",
+      "bytes": 384853,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMS"
+    },
+    {
+      "file": "resolutions/2019-R3.json",
+      "description": "Open Legislation API record for resolution R3 of 2019 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2019/R3?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "da583358da3a3640670824b04a8ff6dce4ea26d3eaf32fcb3ce8d36ea967af97",
+      "bytes": 93828,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2019/R3"
+    },
+    {
+      "file": "resolutions/2019-R3.pdf",
+      "description": "Official PDF of resolution R3 of 2019, from the Open Legislation PDF endpoint",
+      "original_url": "https://legislation.nysenate.gov/pdf/bills/2019/R3",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "6b9761b117e980654dffaad7dee0450dc68bd31d3a5051955f79cb1b6c53465a",
+      "bytes": 59080,
+      "how_found": "Open Legislation PDF endpoint (no key needed)",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2019/R3"
+    }
+  ],
+  "notes": [
+    "No published PDF capture found."
+  ]
+}

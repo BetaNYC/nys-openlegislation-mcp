@@ -1,0 +1,32 @@
+{
+  "chamber": "assembly",
+  "session": "2001-2002",
+  "adopted_by": [],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "rule-01.html",
+      "description": "Rule I page",
+      "original_url": "http://assembly.state.ny.us/Rules/?sec=r1",
+      "archive_url": "https://web.archive.org/web/20021128022212id_/http://assembly.state.ny.us/Rules/?sec=r1",
+      "archive_capture": "20021128022212",
+      "retrieved": "2026-12-18",
+      "sha256": "0302732a0bbe0e0fc064f5ae27ddc642b435a15a520768427128c9ffa97855c7",
+      "bytes": 21499,
+      "how_found": "Internet Archive CDX API search"
+    },
+    {
+      "file": "rules-index.html",
+      "description": "Assembly Rules index page (header names E4 of 2001, amended by E51, E1014 of 2001 and E1953 of 2002). Rule pages were not captured for this session, except Rule I.",
+      "original_url": "http://assembly.state.ny.us:80/Rules/",
+      "archive_url": "https://web.archive.org/web/20021127014049id_/http://assembly.state.ny.us:80/Rules/",
+      "archive_capture": "20021127014049",
+      "retrieved": "2026-12-18",
+      "sha256": "5a38e61efb981840c46c4781889b88855eef91d637f4e0a701db4ca48445b277",
+      "bytes": 10838,
+      "how_found": "Internet Archive CDX API search"
+    }
+  ],
+  "notes": [],
+  "resolutions_named_in_document": "Assembly Resolution 4 of 2001, amended by Assembly Resolutions 51 and 1014 of 2001 and 1953 of 2002"
+}

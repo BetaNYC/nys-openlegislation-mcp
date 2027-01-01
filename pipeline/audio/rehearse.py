@@ -102,6 +102,7 @@ class Machine:
             shutil.copy(os.path.join(ROOT, "pipeline", "common", f), os.path.join(self.s.diar, f))
         for f in STEPS:
             open(os.path.join(self.s.diar, f), "w").write(STEP)
+        open(os.path.join(self.s.diar, "senators.py"), "w").write('print("senators: 62 for session 2027")')     # the real one needs the network
         venv = os.path.join(self.s.diar, ".venv", "bin")
         os.makedirs(venv)
         os.symlink(sys.executable, os.path.join(venv, "python"))

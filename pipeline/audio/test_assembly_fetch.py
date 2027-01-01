@@ -288,7 +288,7 @@ class Nightly(unittest.TestCase):
         for f in ("nightly.sh", "folders.sh"):
             shutil.copy(os.path.join(HERE, f), diar)
         order = os.path.join(t.name, "order")
-        for f in ("discover.py", "download.py", "youtube_lock.py", "run_all.py", "assembly_fetch.py"):
+        for f in ("discover.py", "download.py", "youtube_lock.py", "run_all.py", "assembly_fetch.py", "senators.py"):
             code = fetch_exit if f == "assembly_fetch.py" else 0
             with open(os.path.join(diar, f), "w") as fh:
                 fh.write(f"import sys\nopen({order!r}, 'a').write({f!r} + chr(10))\nsys.exit({code})\n")
@@ -311,6 +311,7 @@ class Nightly(unittest.TestCase):
         code, ran, _ = self.night(ASSEMBLY_ARCHIVE="nas:/x")
         self.assertEqual(code, 0)
         self.assertLess(ran.index("assembly_fetch.py"), ran.index("run_all.py"))
+        self.assertLess(ran.index("senators.py"), ran.index("run_all.py"))
 
     def test_one_run_id_on_the_start_and_every_end_line(self):
         # the morning status matches end lines to their run by it; the text before it is as it was

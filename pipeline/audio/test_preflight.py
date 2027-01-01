@@ -4,6 +4,7 @@ Ported setting checks from the 2026-12-22 review: batch_years, long_session (set
 nightly_installed, mirror_year, hearing_view."""
 import contextlib
 import io
+import json
 import os
 import plistlib
 import sys
@@ -20,6 +21,9 @@ class Preflight(unittest.TestCase):
         self.jobs = os.path.join(self.s.root, "jobs")
         os.makedirs(self.jobs)
         self.mirror = os.path.join(self.s.root, "mirror")
+        self.senators = os.path.join(self.s.diar, "work", "senators.json")
+        with open(self.senators, "w") as f:
+            json.dump([{"session": 2027, "id": k, "short": f"NAME{k}", "full": f"First Name{k}"} for k in range(60)], f)
         os.makedirs(os.path.join(self.mirror, "sessions", "2027"))
         self.s.year_dir(2026)
         self.s.year_dir(2027)
@@ -56,7 +60,7 @@ class Preflight(unittest.TestCase):
         code, lines, text = self.go()
         self.assertEqual(code, 0, text)
         self.assertEqual(set(lines), {"batch_years", "long_session", "nightly_installed", "mirror_year",
-                                      "hearing_view", "fake_clock", "folders"})
+                                      "hearing_view", "fake_clock", "folders", "senators"})
 
     def test_folders(self):
         # review round 2: an old-style job that does not set the two folders (there is no default since
@@ -183,6 +187,16 @@ class Preflight(unittest.TestCase):
     def test_fake_clock(self):
         self.job("archive", {"PIPELINE_FAKE_NOW": "2027-01-01T00:00:00"})
         self.assertEqual(self.go()[1]["fake_clock"], "FAIL")
+
+    def test_senators_of_this_session(self):
+        with open(self.senators) as f:
+            whole = f.read()
+        for text in (whole.replace("2027", "2025"), json.dumps(json.loads(whole)[:1]), "[{"):
+            with open(self.senators, "w") as f:
+                f.write(text)
+            self.assertEqual(self.go()[1]["senators"], "FAIL")
+        os.remove(self.senators)
+        self.assertEqual(self.go()[1]["senators"], "FAIL")
 
     def test_missing_inputs_fail_not_pass(self):
         buf = io.StringIO()

@@ -1,0 +1,556 @@
+{
+  "success" : true,
+  "message" : "Data for bill E1086-2015",
+  "responseType" : "bill",
+  "result" : {
+    "basePrintNo" : "E1086",
+    "session" : 2015,
+    "basePrintNoStr" : "E1086-2015",
+    "printNo" : "E1086",
+    "billType" : {
+      "chamber" : "ASSEMBLY",
+      "desc" : "Rules and Extraordinary Session",
+      "resolution" : true
+    },
+    "title" : "Amends the Assembly Rules",
+    "activeVersion" : "",
+    "year" : 0,
+    "publishedDateTime" : "2016-03-18T17:37:22",
+    "substitutedBy" : null,
+    "sponsor" : {
+      "member" : {
+        "memberId" : 535,
+        "chamber" : "ASSEMBLY",
+        "incumbent" : true,
+        "fullName" : "Carl Heastie",
+        "shortName" : "HEASTIE",
+        "imgName" : "535_carl_heastie.jpg",
+        "sessionMemberId" : 821,
+        "sessionYear" : 2015,
+        "districtCode" : 83,
+        "alternate" : false
+      },
+      "budget" : false,
+      "rules" : false,
+      "redistricting" : false
+    },
+    "reprintOf" : null,
+    "summary" : "",
+    "signed" : false,
+    "adopted" : true,
+    "vetoed" : false,
+    "status" : {
+      "statusType" : "ADOPTED",
+      "statusDesc" : "Adopted",
+      "actionDate" : "2016-03-21",
+      "committeeName" : null,
+      "billCalNo" : null
+    },
+    "milestones" : {
+      "items" : [ {
+        "statusType" : "ADOPTED",
+        "statusDesc" : "Adopted",
+        "actionDate" : "2016-03-21",
+        "committeeName" : null,
+        "billCalNo" : null
+      } ],
+      "size" : 1
+    },
+    "actions" : {
+      "items" : [ {
+        "billId" : {
+          "basePrintNo" : "E1086",
+          "session" : 2015,
+          "basePrintNoStr" : "E1086-2015",
+          "printNo" : "E1086",
+          "version" : ""
+        },
+        "date" : "2016-03-18",
+        "chamber" : "ASSEMBLY",
+        "sequenceNo" : 1,
+        "text" : "INTRODUCED"
+      }, {
+        "billId" : {
+          "basePrintNo" : "E1086",
+          "session" : 2015,
+          "basePrintNoStr" : "E1086-2015",
+          "printNo" : "E1086",
+          "version" : ""
+        },
+        "date" : "2016-03-21",
+        "chamber" : "ASSEMBLY",
+        "sequenceNo" : 2,
+        "text" : "ADOPTED"
+      } ],
+      "size" : 2
+    },
+    "publishStatusMap" : {
+      "items" : {
+        "" : {
+          "version" : "",
+          "published" : true,
+          "effectDateTime" : "2016-03-18T17:37:22"
+        }
+      },
+      "size" : 1
+    },
+    "programInfo" : null,
+    "amendmentVersions" : {
+      "items" : [ "" ],
+      "size" : 1
+    },
+    "amendments" : {
+      "items" : {
+        "" : {
+          "basePrintNo" : "E1086",
+          "session" : 2015,
+          "basePrintNoStr" : "E1086-2015",
+          "printNo" : "E1086",
+          "version" : "",
+          "publishDate" : "2016-03-18",
+          "sameAs" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "memo" : "",
+          "lawSection" : "Resolutions, Assembly",
+          "lawCode" : "",
+          "actClause" : "",
+          "fullTextFormats" : [ "PLAIN" ],
+          "fullText" : "\nAMENDING  section  2  of  Rule  II of the Assembly rules, in relation to\nhours in session; amending section 4 of Rule II of the  Assembly  rules,\nin relation to the floor calendar; amending section 1 of Rule III of the\nAssembly  rules,  in  relation  to the electronic submission of sponsors\nmemos and the information provided on sponsors memos; amending paragraph\nf of section 2 of Rule III of the Assembly rules, in relation  to  posi-\ntioning  of bills in the second year of the term of the Assembly; amend-\ning section 2 of Rule III of the Assembly rules, in relation  to  public\navailability  of  fiscal impact notes; amending section 3 of Rule III of\nthe Assembly rules, in relation to electronic submission of  multi-spon-\nsorship  requests;  amending paragraph a of section 5 of Rule III of the\nAssembly rules, in relation to copies of resolutions on member's  desks;\namending section 5 of Rule III of the Assembly rules, in relation to the\nintroduction  of privileged resolutions; amending paragraph a of section\n1 of Rule IV of the Assembly rules, in relation to the Economic Develop-\nment, Job Creation, Commerce and Industry Standing  Committee;  amending\nparagraph  b  of section 2 of Rule IV of the Assembly rules, in relation\nto written or electronic copies of committee agendas; amending paragraph\ne of section 2 of Rule IV of the Assembly rules, in relation  to  making\ncommittee  votes  available online; amending section 2 of Rule IV of the\nAssembly rules, in relation to the audio/video  broadcast  of  committee\nmeetings;  amending  paragraph a of section 4 of Rule IV of the Assembly\nrules, in relation to online publication of testimony from public  hear-\nings;  amending  section 5 of Rule IV of the Assembly rules, in relation\nto committee consideration; amending section 12 of Rule IV of the Assem-\nbly rules, in relation to selection of the assembly committee on confer-\nence committees; amending section 2 of Rule V of the Assembly rules,  in\nrelation  to  making floor votes available online; amending section 2 of\nRule VII of the Assembly  rules,  in  relation  to  posting  expenditure\nreports  online;  amending section 3 of Rule VIII of the Assembly rules,\nin relation to providing for an online FOIL form; and amending Rule X of\nthe Assembly rules, in relation to providing prompt availability  of  an\naudio/video feed\n\nRESOLVED,  that section 2 of Rule II of the Assembly rules is amended to\nread as follows:\n  º 2. Hours in session. The House shall convene at 2:00 P.M. on  Monday\nand  11:00 A.M. on other days unless otherwise ordered. No session shall\nextend beyond eight hours nor shall it occur between [12:00 A.M.]  10:00\nP.M.  and  [6:00] 8:00 A.M.   provided, however, the House may remain in\nsession to complete action on a measure or measures being debated or  to\ntake  action on a measure or measures if a message of necessity has been\nreceived from the governor in connection with such measure  or  measures\nor  upon  a majority vote of all of the members elected to the Assembly.\nFor the purposes of this section, the passage of time shall be  observed\nin accordance with section fifty-two of the general construction law and\nshall not include time that the House is in recess or standing at ease.\n  RESOLVED,  that  section  4 of Rule II of the Assembly rules is renum-\nbered section 5 and a new section 4 is added to read as follows:\n  º 4. ASSEMBLY CALENDAR. ALL ASSEMBLY CALENDARS SHALL BE DELINEATED  IN\nA  FORM  PRESCRIBED BY THE SPEAKER. EACH SUCH CALENDAR SHALL AS APPLICA-\nBLE, LIST BILLS ON SPECIAL ORDER OF SECOND AND THIRD READING,  BILLS  ON\nSPECIAL ORDER OF THIRD READING, BILLS ON ORDER OF THIRD READING, STARRED\nBILLS,  AND  RESOLUTIONS,  AND  SHALL  FURTHER DELINEATE ANY BILLS NEWLY\nREPORTED TO THE CALENDAR, BILLS AMENDED  ON  THIRD  READING,  BILLS  FOR\nWHICH THERE IS A HOME RULE MESSAGE, AND BILLS THAT REQUIRE A FISCAL NOTE\n\nPURSUANT  TO  SECTION  50 OR 51 OF THE LEGISLATIVE LAW AND JOINT RULE I.\nTHERE SHALL BE AN INDEX OF SUCH DELINEATED MATERIAL.\n  RESOLVED,  that  paragraph  f of section 1 of Rule III of the Assembly\nrules is amended to read as follows:\n  f. Introducer's memorandum.\n  There shall be appended to every bill introduced in the  Assembly,  an\nintroducer's memorandum setting forth the purpose of the bill, a summary\nof its provisions, a statement of its fiscal impact on the state AND ITS\nLOCALITIES,  a  statement  of its impact on the regulation of businesses\nand individuals and a statement as to whether the bill imposes or chang-\nes any fine, term of imprisonment, forfeiture of rights or  other  penal\nsanction,  together  with  the nature of such imposition or change [in a\nformat and length to be prescribed by the Speaker]. Whenever a  bill  is\namended  by  its sponsor, it shall be the duty of the sponsor to file an\namended memorandum setting forth the same material as  required  in  the\noriginal memorandum, AND DESCRIBING THE DIFFERENCES BETWEEN THE ORIGINAL\nAND  AMENDED  VERSIONS.    In addition, whenever a bill is reported by a\ncommittee as amended, it shall be the duty of the committee to submit an\namended memorandum. SUCH MEMORANDUM SHALL BE SUBMITTED IN A  WRITTEN  OR\nELECTRONIC FORMAT TO BE PRESCRIBED BY THE SPEAKER.\n  RESOLVED,  that subparagraph 2 of paragraph f of section 2 of Rule III\nof the Assembly rules is amended to read as follows:\n  (2) Any Assembly BILL INTRODUCED IN THE FIRST YEAR OF THE TERM OF  THE\nASSEMBLY, SHALL BE DEEMED TO BE REINTRODUCED FOR THE SECOND YEAR OF SUCH\nTERM  AND  REFERRED  TO  THE COMMITTEE WHERE THE BILL WAS LAST REFERRED,\nEXCEPT THAT: (I) ANY BILL THAT WAS LAST REFERRED  TO  THE  COMMITTEE  ON\nRULES  SHALL  BE REFERRED TO THE COMMITTEE THAT REPORTED THE BILL TO THE\nCOMMITTEE ON RULES; (II) ANY BILL THAT WAS ON  ORDER  OF  THIRD  READING\nSHALL BE ORDERED TO THE ORDER OF THIRD READING; (III) ANY bill [which in\nthe  first  year  of  the  term  of the Assembly] THAT was passed by the\nAssembly and did not become law, was not vetoed, or was substituted by a\nSenate bill which did not become law or [which] was not  vetoed,  [shall\nbe deemed to be reintroduced for the second year of such term and] shall\nbe  ordered to the order of third reading, [except] AND FURTHER PROVIDED\nthat:\n  (a) any such bill which in such first year required a FISCAL  NOTE  AS\nREQUIRED  BY  SECTION 50 OF THE LEGISLATIVE LAW OR home rule message for\npassage shall be referred to  the  committee  to  which  such  bill  was\noriginally referred;\n  (b) upon request of the introducer or the chairperson of the committee\nto which such bill was originally referred, such bill shall be committed\n.SO DOC A R1086                                  RESO TEXT            2015\nto  the committee to which it was originally referred provided, however,\nsuch request may not be made later than the second  Wednesday  following\nthe commencement of the second year of the term of the Assembly;\n  (c)  any  such  bill  making  an  appropriation of money which was not\nreferred to a committee pursuant to the provisions  of  this  paragraph,\nshall be referred to the Committee on Ways and Means; and\n  (d)  upon  the request of the chairperson of the Committee on Ways and\nMeans, any bill not referred to a committee pursuant to subparagraph (a)\nor (b) of this paragraph, which in such  first  year  was  reported  and\nreferred  to  the Committee on Ways and Means pursuant to section six of\nRule IV shall be committed to the Committee on Ways and Means  provided,\nhowever,  such  request  may not be made later than the second Wednesday\nfollowing the commencement of the second year of the term of the  Assem-\nbly.\n  RESOLVED,  that section 2 of Rule III of the Assembly rules is amended\nby adding a new paragraph i to read as follows:\n\n  I. WHENEVER A BILL REQUIRES A FISCAL IMPACT NOTE PURSUANT  TO  SECTION\n51  OF  THE  LEGISLATIVE  LAW  AND  JOINT RULE I, OR A HOME RULE MESSAGE\nPURSUANT TO ARTICLE IX OF THE CONSTITUTION, SUCH FISCAL IMPACT  NOTE  OR\nRECORD  OF  RECEIPT  OF  THE  HOME  RULE MESSAGE SHALL BE MADE AVAILABLE\nTHROUGH  THE  ASSEMBLY  PUBLIC INFORMATION OFFICE, THE ASSEMBLY INTERNET\nSITE AND THE LEGISLATIVE RETRIEVAL SYSTEM.\n  RESOLVED, that subparagraph 1 of paragraph a of section 3 of Rule  III\nof the Assembly rules is amended to read as follows:\n  (1)  Multi-sponsors  shall file a written OR ELECTRONIC request to act\nas such with the Index Clerk of the  Assembly  on  forms  provided.  The\nrequest  so  filed  shall  indicate that the first name appearing on the\nbill shall be deemed the introducer and all  others  deemed  multi-spon-\nsors.\n  RESOLVED,  that  paragraph  a of section 5 of Rule III of the Assembly\nrules is amended to read as follows:\n  a. Original resolutions, concurrent or otherwise other than privileged\nresolutions may be introduced by a member  under  the  proper  order  of\nbusiness  on or before the last Tuesday in May of the second year of the\nterm of the Assembly.  After the last Tuesday in May of such second year\nno such resolution shall be introduced except by the Committee on  Rules\nor  by  message  from the Senate or, with the consent of the Speaker, by\nmembers elected at a special election who take office on  or  after  the\nlast  Tuesday  in  May.   Such resolutions shall be in quadruplicate and\nbear the name of the introducer and shall  be  referred  to  a  standing\ncommittee for consideration and report. No such resolution may be intro-\nduced  unless  copies  thereof  first  shall  have been furnished to the\nSpeaker, the Majority Leader and the Minority Leader. Before  the  House\nmay  vote  on a resolution, copies of such resolution shall be placed on\neach member's desk prior to such vote IN WRITTEN OR ELECTRONIC FORMAT.\n  RESOLVED, that subparagraph 8 of paragraph b of section 5 of Rule  III\nof the Assembly rules is amended to read as follows:\n  (8)  resolutions  in  [memorium]  MEMORIAM  or  honorific  in  nature,\nPROVIDED, HOWEVER,  THAT  SUCH  RESOLUTIONS  SHALL  BE  PLACED  ON  EACH\nMEMBER'S  DESK  IN  EITHER  WRITTEN  OR ELECTRONIC FORMAT PRIOR TO THEIR\nCONSIDERATION.\n  RESOLVED, that paragraph a of section 1 of Rule  IV  of  the  Assembly\nrules is amended to read as follows:\n  a. The standing committees shall be as follows:\nName of Committee                           Number of Members\nAging ............................................ 30\nAgriculture ...................................... 23\nAlcoholism and Drug Abuse ........................ 14\nBanks ............................................ 31\nChildren and Families ............................ 17\nCities ........................................... 16\nCodes ............................................ 22\nConsumer Affairs and Protection .................. 16\nCorporations, Authorities and Commissions ........ 26\nCorrection ....................................... 13\nEconomic Development, JOB CREATION, COMMERCE\nAND INDUSTRY ..................................... 26\nEducation ........................................ 31\nElection Law ..................................... 16\nEnergy ........................................... 17\nEnvironmental Conservation ....................... 30\nEthics and Guidance ............................... 8\nGovernmental Employees ........................... 14\nGovernmental Operations .......................... 14\n\nHealth ........................................... 26\nHigher Education ................................. 26\nHousing .......................................... 28\nInsurance ........................................ 25\nJudiciary ........................................ 21\nLabor ............................................ 29\nLibraries and Education Technology ................ 9\nLocal Governments ................................ 20\nMental Health .................................... 13\nOversight, Analysis and Investigation ............. 7\nRacing and Wagering .............................. 11\nReal Property Taxation ........................... 10\nRules ............................................ 31\nSmall Business ................................... 17\nSocial Services .................................. 18\nTourism, Parks, Arts and Sports Development ...... 21\nTransportation ................................... 26\nVeterans' Affairs ................................ 19\nWays and Means ................................... 35\n  RESOLVED,  that  paragraph  b  of section 2 of Rule IV of the Assembly\nrules is amended to read as follows:\n  b. Each chairperson of a standing committee shall, by the Thursday  of\nthe  week  preceding,  furnish to the Speaker, the Majority and Minority\n.SO DOC A R1086                                  RESO TEXT            2015\nLeaders, and make available IN WRITTEN  OR  ELECTRONIC  FORMAT  to  each\nmember of such committee, a copy of the agenda of all meetings scheduled\nfor  the  following week, together with a copy of the introducer's memo-\nrandum for each bill listed on such agenda.  Further,  each  chairperson\nshall  furnish  to the Speaker, the Majority and Minority Leaders and to\nthe ranking minority member of such  committee,  a  list  of  all  bills\nreferred  to  such  committee to date together with the above agenda and\nmemoranda. In addition, copies of such agenda shall  be  made  available\nnot later than such Thursday to representatives of the news media and to\nthe  general  public  by the filing thereof with the Legislative Library\nand the Assembly Public Information Office, AND SHALL BE MADE  AVAILABLE\nON THE ASSEMBLY INTERNET SITE AND THE LEGISLATIVE RETRIEVAL SYSTEM.  The\nnotice  provisions  of  this  subdivision and of subdivision c shall not\napply to the Committee on Rules. Nothing contained in  this  subdivision\nshall  be  deemed to waive any of the provisions of article seven of the\nPublic Officers Law known as the \"Open Meetings Law\".\n  RESOLVED, that paragraph e of section 2 of Rule  IV  of  the  Assembly\nrules is amended to read as follows:\n  e.  At  the  conclusion  of a committee meeting the committee clerk of\nsuch committee shall deliver to the Office of Journal Operations a  roll\ncall  on  each of the bills considered by the committee and on each vote\nto hold an executive session indicating the attendance  of  the  members\nand the ayes and nays. Such roll call shall be reproduced not later than\n24  hours  after  transmittal to such Office and shall be made available\nfor inspection by the general public and  representatives  of  the  news\nmedia  in  the Assembly Public Information Office, THE ASSEMBLY INTERNET\nSITE AND THE LEGISLATIVE RETRIEVAL SYSTEM.\n  RESOLVED, that section 2 of Rule IV of the Assembly rules  is  amended\nby adding a new paragraph g to read as follows:\n  G.  THE  AUDIO  AND/OR  VIDEO BROADCAST OF COMMITTEE MEETINGS SHALL BE\nMADE AVAILABLE ON THE ASSEMBLY INTERNET SITE WHEN PRACTICABLE, AND SHALL\nBE SUBJECT TO THE SAME REQUIREMENTS AS APPLY TO TELEVISED PROCEEDINGS OF\nASSEMBLY SESSIONS PURSUANT TO RULE X.\n  RESOLVED, that paragraph a of section 4 of Rule  IV  of  the  Assembly\nrules is amended to read as follows:\n\n  a.  During  each legislative session, chairpersons of standing commit-\ntees may call public hearings to permit interested  persons,  groups  or\norganizations  the opportunity to testify orally or in writing on legis-\nlation or other matters pending before such standing committee provided,\nhowever,  that  each  chairperson shall call such public hearings upon a\npetition signed by a majority of the members of  the  committee.    SUCH\nTESTIMONY IF SUBMITTED IN WRITING SHALL BE POSTED ON THE ASSEMBLY INTER-\nNET SITE TO THE EXTENT PRACTICABLE.\n  RESOLVED,  that  section 5 of Rule IV of the Assembly rules is amended\nto read as follows:\n  º 5. Consideration of bills; requests by  sponsor.  a.  Each  standing\ncommittee  may consider any bill referred to it at any time if otherwise\nin conformity with these Rules. (1) In considering any bill, a  standing\ncommittee  may  vote  favorably,  unfavorably  or  to  hold the bill for\nfurther action and/or study, provided, however, that a  motion  to  hold\nwhich  fails shall not be deemed to satisfy a request for consideration.\nInsofar as may be practicable, each standing committee shall  vote  upon\nsuch  bills  in  the  order  in which such requests are filed, provided,\nhowever, that a chairperson may  schedule  the  consideration  of  bills\njointly  if  such  bills  deal  with similar subject matter. [Committees\nhaving original jurisdiction over bills upon which a request for consid-\neration has been filed shall  schedule  all  such  bills  for  committee\nconsideration by the third Tuesday in May of the second year of the term\nof the Assembly.]\n  (2)  No  bill  shall  be considered by a standing committee unless the\nfinal printed copy of the bill has been available to each member of  the\ncommittee for at least seven days and copies thereof have been available\nto the general public and representatives of the news media for at least\nsuch  period  of  time.    A  bill reported by a standing committee with\namendments shall not be deemed to be a new bill for the purposes of  the\nprovisions  of  this  subdivision requiring bills to be available for at\nleast seven  days  prior  to  consideration  by  a  standing  committee.\nProvided,  however,  that  upon  consent of a majority of the members of\nsuch committee, any bill which is not in compliance with  the  foregoing\nprovisions  of  this  paragraph,  may be transmitted to the Committee on\nRules for further action in accordance with the provisions  of  subpara-\ngraph (b) of paragraph one of subdivision b of section ten of this Rule.\n  b.  The sponsor of a bill referred to a standing committee may require\nthe committee to formally vote upon such bill by filing a request there-\nfor on an appropriate WRITTEN OR ELECTRONIC form to be furnished by  the\nOffice of Journal Operations. With respect to such request for consider-\nation:\n  (1)  The  clerk  of  each  standing  committee,  upon receiving such a\nrequest must immediately issue a receipt therefor acknowledging the date\nand time of filing;\n  (2) Requests for consideration may be  submitted  on  bills  that  are\nprinted, as follows:\n  (a)  no  later  than the [second] LAST Tuesday in [April] MARCH of the\nsecond year of the term of the Assembly, except that after the  [second]\nLAST  Tuesday  in  [April] MARCH of such second year through the [first]\nTHIRD Tuesday in [May] APRIL each member may  submit  a  total  of  five\nadditional  requests  for  consideration  with  a  committee of original\njurisdiction, and a copy of such additional request shall  be  filed  by\nthe  Committee  Clerk with the Committee on Standing Committees. COMMIT-\nTEES HAVING ORIGINAL JURISDICTION OVER BILLS UPON WHICH  A  REQUEST  FOR\nCONSIDERATION HAS BEEN FILED SHALL SCHEDULE ALL SUCH BILLS FOR COMMITTEE\nCONSIDERATION BY THE FIRST TUESDAY IN MAY OF THE SECOND YEAR OF THE TERM\nOF THE ASSEMBLY; and\n\n  (b)  in  the  case of a bill that is referred to a subsequent standing\ncommittee, such request shall be submitted within thirty days after such\nreferral;\n  (3)  Except  with  respect  to  bills referred to a standing committee\n.SO DOC A R1086                                  RESO TEXT            2015\npursuant to the provisions of [paragraph] ITEM (III) OF SUBPARAGRAPH two\nof [subdivision] PARAGRAPH f of section two of Rule  III,  requests  for\nconsideration  of  any  bill introduced by or at the request of a member\nmay be made only once in any two-year term of the Assembly;\n  (4) Once a committee has acted pursuant to such request, such  commit-\ntee  shall not be required, during such two-year term, to again consider\nsuch bill or to consider any substantially duplicative  bill  introduced\nby,  or at the request of such member subsequent to the consideration of\nsuch bill by the committee; and\n  (5) With respect to a bill sponsored by the Committee on Rules at  the\nrequest of a member, either the Committee or the member at whose request\nthe bill has been introduced may file a request for consideration.\n  (6)  IN ADDITION TO THE FOREGOING PROVISIONS OF THIS SECTION, SPONSORS\nMAY FILE REQUESTS FOR COMMITTEE CONSIDERATION FOR UP TO FIVE  INDIVIDUAL\nBILLS IN THE FIRST YEAR OF THE TWO YEAR TERM AS FOLLOWS:\n  (A) NO LATER THAN THE SECOND TUESDAY IN APRIL OF THE FIRST YEAR OF THE\nTERM  OF  THE  ASSEMBLY,  EACH  MEMBER  MAY  SUBMIT A TOTAL OF FIVE BILL\nREQUESTS FOR CONSIDERATION WITH A COMMITTEE  OF  ORIGINAL  JURISDICTION,\nPROVIDED,  HOWEVER,  THAT  NO MEMBER SHALL SUBMIT MORE THAN ONE OF THESE\nFIVE BILL REQUESTS WITH THE SAME STANDING COMMITTEE, AND A COPY OF  SUCH\nREQUEST  SHALL  BE  FILED  BY  THE COMMITTEE CLERK WITH THE COMMITTEE ON\nSTANDING COMMITTEES. COMMITTEES HAVING ORIGINAL JURISDICTION OVER  BILLS\nUPON WHICH A REQUEST FOR CONSIDERATION HAS BEEN FILED SHALL SCHEDULE ALL\nSUCH  BILLS  FOR  COMMITTEE CONSIDERATION BY THE FIRST TUESDAY IN MAY OF\nTHE FIRST YEAR OF THE TERM OF THE ASSEMBLY; AND\n  (B) IN THE CASE OF A BILL THAT IS REFERRED TO  A  SUBSEQUENT  STANDING\nCOMMITTEE, SUCH REQUEST SHALL BE SUBMITTED WITHIN THIRTY DAYS AFTER SUCH\nREFERRAL.\n  RESOLVED,  that section 12 of Rule IV of the Assembly rules is amended\nto read as follows:\n  º 12. Assembly Committee on Conference Committees. There shall  be  an\nAssembly  Committee on Conference Committees to consist of five members;\nprovided, however that there shall be at least one  minority  member  on\nsuch committee.  [Members of such committee shall be selected from among\nAssembly  leadership  positions.]  The  Speaker shall appoint the chair-\nperson from among the membership of the committee. Such committee  shall\nmeet  at  least  once  a  month  during the regular Legislative Session,\nexcluding January, and as necessary to review legislation passed by both\nhouses for the purpose of making recommendations for  the  convening  of\nconference  committees  pursuant to Joint Rule II of the Permanent Joint\nRules of the Senate and Assembly.  The committee shall  review  requests\nfor  conference  committee made by the introducer of legislation. Recom-\nmendations issued by the committee must be in writing and  indicate  any\ndissenting  opinion.  Meetings  of  the Assembly Committee on Conference\nCommittees shall be subject to the provisions of article  seven  of  the\nPublic Officers Law known as the \"Open Meetings Law\".\n  RESOLVED,  that  paragraph  e  of  section 2 of Rule V of the Assembly\nrules is amended to read as follows:\n  e.  Copies of all roll calls, INCLUDING ALL RECORDED PROCEDURAL VOTES,\nshall be made available to the Majority and Minority Leaders and  repre-\nsentatives  of  the  news  media  within thirty minutes after completion\nthereof and, as soon as practicable thereafter, shall be made  available\nfor  public  inspection  at  a place designated by the Speaker, AND MADE\n\nAVAILABLE ON THE ASSEMBLY INTERNET SITE AND  THE  LEGISLATIVE  RETRIEVAL\nSYSTEM.\n  RESOLVED,  that section 2 of Rule VII of the Assembly rules is amended\nto read as follows:\n  º 2. Expenditure reporting. Not later than January thirty-first, nine-\nteen hundred ninety-six, the Speaker shall cause the establishment of  a\nsystem  of expenditure reporting whereby expenditures of the House shall\nbe reported by such categories as he or she shall determine. Reports  of\nexpenditures  by  such  system shall be published in a WRITTEN AND ELEC-\nTRONIC form to be prescribed by the Speaker, and  shall  report  on  all\nexpenditures  of  the House during each preceding reporting period. SUCH\nREPORT SHALL BE MADE AVAILABLE ON THE ASSEMBLY INTERNET SITE.\n  RESOLVED, that section 3 of Rule VIII of the Assembly rules is amended\nto read as follows:\n  º 3. Public information office. There  shall  be  an  Assembly  Public\nInformation  Office  to provide and disseminate information to the media\nand to the general public in  accordance  with  the  provisions  of  the\n\"Freedom  of  Information Law\" and this rule. THE ASSEMBLY INTERNET SITE\nSHALL INCLUDE AN ONLINE REQUEST FORM FOR ANY REQUEST OF RECORDS  SUBMIT-\nTED  UNDER  THE  \"FREEDOM  OF  INFORMATION LAW\" AND THIS RULE, AND SHALL\nINCLUDE A GUIDE TO THE PUBLIC  INSPECTION  AND  COPYING  OF  LEGISLATIVE\nRECORDS.\n  RESOLVED, that Rule X of the Assembly rules is amended by adding a new\nsection 3 to read as follows:\n  º  3.  ALL TELEVISED PROCEEDINGS AS PROVIDED FOR IN THIS RULE SHALL BE\nMADE AVAILABLE PROMPTLY ON THE ASSEMBLY INTERNET SITE.\n  RESOLVED, that the foregoing amendments to the RULES OF  THE  ASSEMBLY\ntake effect December 31, 2016.\n",
+          "fullTextHtml" : "",
+          "fullTextTemplate" : "",
+          "coSponsors" : {
+            "items" : [ {
+              "memberId" : 582,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Joseph Morelle",
+              "shortName" : "MORELLE",
+              "imgName" : "582_joseph_morelle.jpg",
+              "sessionMemberId" : 761,
+              "sessionYear" : 2015,
+              "districtCode" : 136,
+              "alternate" : false
+            }, {
+              "memberId" : 539,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : true,
+              "fullName" : "J. Gary Pretlow",
+              "shortName" : "PRETLOW",
+              "imgName" : "539_j._gary_pretlow.jpg",
+              "sessionMemberId" : 837,
+              "sessionYear" : 2015,
+              "districtCode" : 89,
+              "alternate" : false
+            }, {
+              "memberId" : 526,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Brian Kavanagh",
+              "shortName" : "KAVANAGH",
+              "imgName" : "526_brian_kavanagh.jpg",
+              "sessionMemberId" : 782,
+              "sessionYear" : 2015,
+              "districtCode" : 74,
+              "alternate" : false
+            }, {
+              "memberId" : 899,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Michael Blake",
+              "shortName" : "BLAKE",
+              "imgName" : "899_michael_blake.jpg",
+              "sessionMemberId" : 893,
+              "sessionYear" : 2015,
+              "districtCode" : 79,
+              "alternate" : false
+            }, {
+              "memberId" : 457,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Vivian Cook",
+              "shortName" : "COOK",
+              "imgName" : "457_vivian_cook.jpg",
+              "sessionMemberId" : 751,
+              "sessionYear" : 2015,
+              "districtCode" : 32,
+              "alternate" : false
+            }, {
+              "memberId" : 533,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : true,
+              "fullName" : "Jeffrey Dinowitz",
+              "shortName" : "DINOWITZ",
+              "imgName" : "533_jeffrey_dinowitz.jpg",
+              "sessionMemberId" : 772,
+              "sessionYear" : 2015,
+              "districtCode" : 81,
+              "alternate" : false
+            }, {
+              "memberId" : 519,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Deborah Glick",
+              "shortName" : "GLICK",
+              "imgName" : "519_deborah_glick.jpg",
+              "sessionMemberId" : 795,
+              "sessionYear" : 2015,
+              "districtCode" : 66,
+              "alternate" : false
+            }, {
+              "memberId" : 576,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Donna Lupardo",
+              "shortName" : "LUPARDO",
+              "imgName" : "576_donna_lupardo.jpg",
+              "sessionMemberId" : 765,
+              "sessionYear" : 2015,
+              "districtCode" : 123,
+              "alternate" : false
+            }, {
+              "memberId" : 623,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Shelley Mayer",
+              "shortName" : "MAYER",
+              "imgName" : "623_shelley_mayer.jpg",
+              "sessionMemberId" : 773,
+              "sessionYear" : 2015,
+              "districtCode" : 90,
+              "alternate" : false
+            }, {
+              "memberId" : 613,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Francisco Moya",
+              "shortName" : "MOYA",
+              "imgName" : "613_francisco_moya.jpg",
+              "sessionMemberId" : 752,
+              "sessionYear" : 2015,
+              "districtCode" : 39,
+              "alternate" : false
+            }, {
+              "memberId" : 665,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : true,
+              "fullName" : "Steven Otis",
+              "shortName" : "OTIS",
+              "imgName" : "665_steven_otis.jpg",
+              "sessionMemberId" : 754,
+              "sessionYear" : 2015,
+              "districtCode" : 91,
+              "alternate" : false
+            }, {
+              "memberId" : 591,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Crystal Peoples-Stokes",
+              "shortName" : "PEOPLES-STOKE",
+              "imgName" : "591_crystal_peoples-stokes.jpg",
+              "sessionMemberId" : 916,
+              "sessionYear" : 2015,
+              "districtCode" : 141,
+              "alternate" : true
+            }, {
+              "memberId" : 468,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : true,
+              "fullName" : "Philip Ramos",
+              "shortName" : "RAMOS",
+              "imgName" : "468_philip_ramos.jpg",
+              "sessionMemberId" : 814,
+              "sessionYear" : 2015,
+              "districtCode" : 6,
+              "alternate" : false
+            }, {
+              "memberId" : 638,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Sean Ryan",
+              "shortName" : "RYAN",
+              "imgName" : "638_sean_ryan.jpg",
+              "sessionMemberId" : 741,
+              "sessionYear" : 2015,
+              "districtCode" : 149,
+              "alternate" : false
+            }, {
+              "memberId" : 906,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : true,
+              "fullName" : "Rebecca Seawright",
+              "shortName" : "SEAWRIGHT",
+              "imgName" : "906_rebecca_seawright.jpg",
+              "sessionMemberId" : 900,
+              "sessionYear" : 2015,
+              "districtCode" : 76,
+              "alternate" : false
+            } ],
+            "size" : 15
+          },
+          "multiSponsors" : {
+            "items" : [ {
+              "memberId" : 625,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : true,
+              "fullName" : "Didi Barrett",
+              "shortName" : "BARRETT",
+              "imgName" : "625_didi_barrett.jpg",
+              "sessionMemberId" : 737,
+              "sessionYear" : 2015,
+              "districtCode" : 106,
+              "alternate" : false
+            }, {
+              "memberId" : 633,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : true,
+              "fullName" : "Harry B. Bronson",
+              "shortName" : "BRONSON",
+              "imgName" : "633_harry_b._bronson.jpg",
+              "sessionMemberId" : 847,
+              "sessionYear" : 2015,
+              "districtCode" : 138,
+              "alternate" : false
+            }, {
+              "memberId" : 654,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "David Buchwald",
+              "shortName" : "BUCHWALD",
+              "imgName" : "654_david_buchwald.jpg",
+              "sessionMemberId" : 779,
+              "sessionYear" : 2015,
+              "districtCode" : 93,
+              "alternate" : false
+            }, {
+              "memberId" : 551,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Kevin Cahill",
+              "shortName" : "CAHILL",
+              "imgName" : "551_kevin_cahill.jpg",
+              "sessionMemberId" : 808,
+              "sessionYear" : 2015,
+              "districtCode" : 103,
+              "alternate" : false
+            }, {
+              "memberId" : 637,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "John Ceretto",
+              "shortName" : "CERETTO",
+              "imgName" : "637_john_ceretto.jpg",
+              "sessionMemberId" : 788,
+              "sessionYear" : 2015,
+              "districtCode" : 145,
+              "alternate" : false
+            }, {
+              "memberId" : 657,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Patricia Fahy",
+              "shortName" : "FAHY",
+              "imgName" : "657_patricia_fahy.jpg",
+              "sessionMemberId" : 739,
+              "sessionYear" : 2015,
+              "districtCode" : 109,
+              "alternate" : false
+            }, {
+              "memberId" : 1076,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Pamela Harris",
+              "shortName" : "HARRIS",
+              "imgName" : "no_image.jpg",
+              "sessionMemberId" : 911,
+              "sessionYear" : 2015,
+              "districtCode" : 46,
+              "alternate" : false
+            }, {
+              "memberId" : 1105,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : true,
+              "fullName" : "Pamela J. Hunter",
+              "shortName" : "HUNTER",
+              "imgName" : "no_image.jpg",
+              "sessionMemberId" : 909,
+              "sessionYear" : 2015,
+              "districtCode" : 128,
+              "alternate" : false
+            }, {
+              "memberId" : 901,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Kimberly Jean-Pierre",
+              "shortName" : "JEAN-PIERRE",
+              "imgName" : "901_jean-pierre.jpg",
+              "sessionMemberId" : 895,
+              "sessionYear" : 2015,
+              "districtCode" : 11,
+              "alternate" : false
+            }, {
+              "memberId" : 561,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "William Magee",
+              "shortName" : "MAGEE",
+              "imgName" : "561_william_magee.jpg",
+              "sessionMemberId" : 803,
+              "sessionYear" : 2015,
+              "districtCode" : 121,
+              "alternate" : false
+            }, {
+              "memberId" : 504,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Felix Ortiz",
+              "shortName" : "ORTIZ",
+              "imgName" : "504_felix_ortiz.jpg",
+              "sessionMemberId" : 757,
+              "sessionYear" : 2015,
+              "districtCode" : 51,
+              "alternate" : false
+            }, {
+              "memberId" : 667,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Victor M. Pichardo",
+              "shortName" : "PICHARDO",
+              "imgName" : "667_victor_m._pichardo.jpg",
+              "sessionMemberId" : 858,
+              "sessionYear" : 2015,
+              "districtCode" : 86,
+              "alternate" : false
+            }, {
+              "memberId" : 568,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Addie Jenne",
+              "shortName" : "RUSSELL",
+              "imgName" : "568_addie_jenne_russell.jpg",
+              "sessionMemberId" : 733,
+              "sessionYear" : 2015,
+              "districtCode" : 116,
+              "alternate" : false
+            }, {
+              "memberId" : 670,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : true,
+              "fullName" : "Angelo Santabarbara",
+              "shortName" : "SANTABARBARA",
+              "imgName" : "670_angelo_santabarbara.jpg",
+              "sessionMemberId" : 857,
+              "sessionYear" : 2015,
+              "districtCode" : 111,
+              "alternate" : false
+            }, {
+              "memberId" : 550,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Frank Skartados",
+              "shortName" : "SKARTADOS",
+              "imgName" : "550_frank_skartados.jpg",
+              "sessionMemberId" : 742,
+              "sessionYear" : 2015,
+              "districtCode" : 104,
+              "alternate" : false
+            }, {
+              "memberId" : 672,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "James Skoufis",
+              "shortName" : "SKOUFIS",
+              "imgName" : "672_james_skoufis.jpg",
+              "sessionMemberId" : 787,
+              "sessionYear" : 2015,
+              "districtCode" : 99,
+              "alternate" : false
+            }, {
+              "memberId" : 675,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : true,
+              "fullName" : "Phil Steck",
+              "shortName" : "STECK",
+              "imgName" : "675_phil_steck.jpg",
+              "sessionMemberId" : 801,
+              "sessionYear" : 2015,
+              "districtCode" : 110,
+              "alternate" : false
+            }, {
+              "memberId" : 571,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : true,
+              "fullName" : "Albert A. Stirpe",
+              "shortName" : "STIRPE",
+              "imgName" : "571_albert_a._stirpe.jpg",
+              "sessionMemberId" : 830,
+              "sessionYear" : 2015,
+              "districtCode" : 127,
+              "alternate" : false
+            }, {
+              "memberId" : 514,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : false,
+              "fullName" : "Matthew Titone",
+              "shortName" : "TITONE",
+              "imgName" : "514_matthew_titone.jpg",
+              "sessionMemberId" : 743,
+              "sessionYear" : 2015,
+              "districtCode" : 61,
+              "alternate" : false
+            }, {
+              "memberId" : 886,
+              "chamber" : "ASSEMBLY",
+              "incumbent" : true,
+              "fullName" : "Carrie Woerner",
+              "shortName" : "WOERNER",
+              "imgName" : "886_carrie_woerner.jpg",
+              "sessionMemberId" : 880,
+              "sessionYear" : 2015,
+              "districtCode" : 113,
+              "alternate" : false
+            } ],
+            "size" : 20
+          },
+          "uniBill" : false,
+          "relatedLaws" : {
+            "items" : { },
+            "size" : 0
+          },
+          "stricken" : false
+        }
+      },
+      "size" : 1
+    },
+    "votes" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "vetoMessages" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "approvalMessage" : null,
+    "additionalSponsors" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "pastCommittees" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "previousVersions" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "committeeAgendas" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "calendars" : {
+      "items" : [ ],
+      "size" : 0
+    }
+  }
+}

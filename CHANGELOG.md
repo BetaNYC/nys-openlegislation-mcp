@@ -30,6 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `get_law_tree`, `get_law_section` and `search` say that the State Constitution is law_id `CNS` (#299).
 
+- **`rules/`: an archive of the Senate and Assembly rules.** Current and past rules of both
+  houses as published (Internet Archive captures back to 1995-96 for the Senate and 2001-02 for
+  the Assembly), the adopting resolutions and the `CMS`/`CMA` law snapshots from Open Legislation,
+  each with a `source.json` giving its provenance. The 2025-26 rules of both houses are converted
+  to Markdown for comparison with the 2027-28 rules. Not used by any tool, and not in the npm
+  package.
+
 ## [4.4.1] - 2027-01-01
 
 ### Fixed

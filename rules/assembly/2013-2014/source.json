@@ -1,0 +1,53 @@
+{
+  "chamber": "assembly",
+  "session": "2013-2014",
+  "adopted_by": [
+    {
+      "printNo": "E6",
+      "session": 2013,
+      "title": "Providing for the adoption of the Rules of the Assembly for 2013-2014",
+      "status": "Adopted",
+      "action_date": "2013-01-09",
+      "api_url": "https://legislation.nysenate.gov/api/3/bills/2013/E6?view=default",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2013/E6"
+    }
+  ],
+  "amended_by": [],
+  "files": [
+    {
+      "file": "2013rules.pdf",
+      "description": "2013-2014, as adopted by E6 of 2013",
+      "original_url": "http://assembly.state.ny.us/Rules/2013rules.pdf",
+      "archive_url": "https://web.archive.org/web/20130406153549id_/http://assembly.state.ny.us/Rules/2013rules.pdf",
+      "archive_capture": "20130406153549",
+      "retrieved": "2026-12-18",
+      "sha256": "5c82ee35447c7d5dfd25146678258589b94bcb37c2f4fda8d94b66421d83a3d1",
+      "bytes": 3743810,
+      "how_found": "Internet Archive CDX API search (prefix nyassembly.gov/Rules/ and assembly.state.ny.us/Rules/)"
+    },
+    {
+      "file": "openleg-law/CMA-2014-09-22.json",
+      "description": "Open Legislation law tree CMA (Assembly Rules) as published 2014-09-22, full text by rule and section",
+      "original_url": "https://legislation.nysenate.gov/api/3/laws/CMA?full=true&date=2014-09-22",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "1325bf390d25a10a6b17aca10b592db026a38eb3b2ec92e40af1cee928b023f2",
+      "bytes": 340692,
+      "how_found": "Open Legislation API /laws list (lawType RULES); one snapshot per publishedDates entry",
+      "public_page": "https://www.nysenate.gov/legislation/laws/CMA"
+    },
+    {
+      "file": "resolutions/2013-E6.json",
+      "description": "Open Legislation API record for resolution E6 of 2013 (full text in amendments.items.*.fullText; key not stored)",
+      "original_url": "https://legislation.nysenate.gov/api/3/bills/2013/E6?view=default",
+      "archive_url": null,
+      "retrieved": "2026-12-18",
+      "sha256": "92d92a2e61f371c261e46fa861fc9e04d520e2316c706f9fbf031c85208a2d57",
+      "bytes": 3948,
+      "how_found": "Open Legislation API bill search: billType.resolution:true with rules titles",
+      "public_page": "https://www.nysenate.gov/legislation/bills/2013/E6"
+    }
+  ],
+  "notes": [],
+  "resolutions_named_in_document": "Assembly Resolution 6 of 2013"
+}

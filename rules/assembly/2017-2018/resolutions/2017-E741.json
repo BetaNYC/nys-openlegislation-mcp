@@ -1,0 +1,171 @@
+{
+  "success" : true,
+  "message" : "Data for bill E741-2017",
+  "responseType" : "bill",
+  "result" : {
+    "basePrintNo" : "E741",
+    "session" : 2017,
+    "basePrintNoStr" : "E741-2017",
+    "printNo" : "E741",
+    "billType" : {
+      "chamber" : "ASSEMBLY",
+      "desc" : "Rules and Extraordinary Session",
+      "resolution" : true
+    },
+    "title" : "Amends Assembly rules generally",
+    "activeVersion" : "",
+    "year" : 2018,
+    "publishedDateTime" : "2018-01-12T16:46:53.648866",
+    "substitutedBy" : null,
+    "sponsor" : {
+      "member" : {
+        "memberId" : 582,
+        "chamber" : "ASSEMBLY",
+        "incumbent" : false,
+        "fullName" : "Joseph Morelle",
+        "shortName" : "MORELLE",
+        "imgName" : "582_joseph_morelle.jpg",
+        "sessionMemberId" : 1005,
+        "sessionYear" : 2017,
+        "districtCode" : 136,
+        "alternate" : false
+      },
+      "budget" : false,
+      "rules" : false,
+      "redistricting" : false
+    },
+    "reprintOf" : null,
+    "summary" : "",
+    "signed" : false,
+    "adopted" : true,
+    "vetoed" : false,
+    "status" : {
+      "statusType" : "ADOPTED",
+      "statusDesc" : "Adopted",
+      "actionDate" : "2018-01-16",
+      "committeeName" : null,
+      "billCalNo" : null
+    },
+    "milestones" : {
+      "items" : [ {
+        "statusType" : "ADOPTED",
+        "statusDesc" : "Adopted",
+        "actionDate" : "2018-01-16",
+        "committeeName" : null,
+        "billCalNo" : null
+      } ],
+      "size" : 1
+    },
+    "actions" : {
+      "items" : [ {
+        "billId" : {
+          "basePrintNo" : "E741",
+          "session" : 2017,
+          "basePrintNoStr" : "E741-2017",
+          "printNo" : "E741",
+          "version" : ""
+        },
+        "date" : "2018-01-12",
+        "chamber" : "ASSEMBLY",
+        "sequenceNo" : 1,
+        "text" : "INTRODUCED"
+      }, {
+        "billId" : {
+          "basePrintNo" : "E741",
+          "session" : 2017,
+          "basePrintNoStr" : "E741-2017",
+          "printNo" : "E741",
+          "version" : ""
+        },
+        "date" : "2018-01-16",
+        "chamber" : "ASSEMBLY",
+        "sequenceNo" : 2,
+        "text" : "ADOPTED"
+      } ],
+      "size" : 2
+    },
+    "publishStatusMap" : {
+      "items" : {
+        "" : {
+          "version" : "",
+          "published" : true,
+          "effectDateTime" : "2018-01-12T16:46:53.648866"
+        }
+      },
+      "size" : 1
+    },
+    "programInfo" : null,
+    "amendmentVersions" : {
+      "items" : [ "" ],
+      "size" : 1
+    },
+    "amendments" : {
+      "items" : {
+        "" : {
+          "basePrintNo" : "E741",
+          "session" : 2017,
+          "basePrintNoStr" : "E741-2017",
+          "printNo" : "E741",
+          "version" : "",
+          "publishDate" : "2018-01-12",
+          "sameAs" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "memo" : "",
+          "lawSection" : "Resolutions, Assembly",
+          "lawCode" : "",
+          "actClause" : "",
+          "fullTextFormats" : [ "PLAIN" ],
+          "fullText" : "\n \nAssembly Resolution No. 741\n \nBY: M. of A. Morelle\n \n        AMENDING paragraph g of section 3 of Rule I of the\n        Assembly Rules, in relation to introducing guests in\n        the  chamber;  amending  paragraph b of section 6 of\n        Rule  V  of  the  Assembly  Rules,  in  relation  to\n        debating  bills  or amendments; amending paragraph d\n        of section 7 of Rule III of the Assembly  Rules,  in\n        relation to third reading of bills\n \n  RESOLVED,  That  paragraph  g of section 3 of Rule I of the Assembly\nRules is amended to read as follows:\n \n  g. The Speaker may, at pleasure, recognize a member for the purpose of\nintroducing guests in the  chamber.    The  Speaker  further  may  limit\nrecognition  to one member to introduce an individual guest or group and\nsuch member shall speak for no more than two minutes for the purpose  of\nsuch introduction.\n \n  RESOLVED,  That  paragraph  b of section 6 of Rule V of the Assembly\nRules is amended to read as follows:\n \n  b. Unless otherwise provided by these Rules, no  member  shall  speak,\nexcept  in  his or her place, nor more than twice on any [question] bill\nor amendment, without leave of the House and no member shall  speak  for\nmore  than  fifteen minutes at a time except by consent of two-thirds of\nthe members present; provided, however that a member desiring to explain\nhis or her vote upon the final passage of a bill or upon the passage  of\na  resolution  requiring  the  expenditure  of  money  may  make a brief\nstatement, not to exceed two minutes, in explanation of such  vote;  and\nfurther  provided  that  in  addition to the foregoing, the sponsor of a\nbill [or resolution] may make a statement not to exceed five minutes for\nthe purpose of opening debate on such bill [or resolution].   Except  as\notherwise  provided by these Rules for concurrent resolutions, no member\nshall speak more than once and for no more  than  five  minutes  on  any\nresolution without leave of the House.\n \n  RESOLVED,  That paragraph d of section 7 of Rule III of the Assembly\nRules is amended to read as follows:\n \n  d. [No] A bill shall be considered  [for]  automatically  advanced  to\nthird  reading  [until]  once  it  [shall  have] has been on the printed\nCalendar [of the House on two legislative days] on the order  of  second\nreading  for  at  least  one legislative day on that order, except where\nmade a special order by report of the Committee on Rules, in which  case\nit may be considered on second and third reading on the same day.\n\n",
+          "fullTextHtml" : "",
+          "fullTextTemplate" : "",
+          "coSponsors" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "multiSponsors" : {
+            "items" : [ ],
+            "size" : 0
+          },
+          "uniBill" : false,
+          "relatedLaws" : {
+            "items" : { },
+            "size" : 0
+          },
+          "stricken" : false
+        }
+      },
+      "size" : 1
+    },
+    "votes" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "vetoMessages" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "approvalMessage" : null,
+    "additionalSponsors" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "pastCommittees" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "previousVersions" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "committeeAgendas" : {
+      "items" : [ ],
+      "size" : 0
+    },
+    "calendars" : {
+      "items" : [ ],
+      "size" : 0
+    }
+  }
+}

@@ -954,7 +954,8 @@ def process(pick):
     else:
         hours, src = video_meta(year, vid)[3], audio_file(year, vid) or ""
         steno = f"work/steno/steno_{date}.txt"
-        args = ["name.py", "--emb", "titanetsent", "--thr", "0.6", "--use-lib", "out/lib_floor.npz", "--quiet"]
+        session = datakey.session_clock.session_year_for_date(date) if date != UNDATED else None    # the year folder is a guess
+        args = ["name.py", *(["--session", str(session)] if session else []), "--emb", "titanetsent", "--thr", "0.6", "--use-lib", "out/lib_floor.npz", "--quiet"]
         used_steno = kind == 0 and date != UNDATED and os.path.exists(f"{H}/{steno}")   # a stated date only
         if used_steno:
             args += ["--steno", steno]
@@ -968,7 +969,10 @@ def process(pick):
             LAST_FAIL[vid] = ("name", "exited 0 but wrote no usable output")
             ok = False
         note = " (steno)" if used_steno else ""
-        if ok and "voice_library" in (read_json(out(vid, NAMED)).get("result") or {}):
+        made = (read_json(out(vid, NAMED)).get("result") or {}) if ok else {}
+        if made.get("senators") == 0:
+            note += f" (WARN no senator named: {f'work/senators.json has none for session {session}' if session else 'no stated date'})"
+        if "voice_library" in made:
             note += " (WARN voice library not used: it was made with another voice model; build a new one)"
     toobig = os.path.exists(out(vid, ".toobig"))   # memory cap: not a failure, not sent
     result = finish(vid) if ok else "toobig" if toobig else "failed"

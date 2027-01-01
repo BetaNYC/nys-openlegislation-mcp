@@ -159,8 +159,7 @@ const TERM_RULE = "term needs a word or a phrase in double quotes to look for. A
 function matching(table: string, term: string | undefined): { join: string; where: string[]; args: unknown[]; rank: string; plainer?: string | null } | null {
   if (term === undefined || !term.trim()) return { join: "", where: [], args: [], rank: "NULL" };
   const q = toFts5(term);
-  // toFts5 is the bills' too: a term that starts with NOT would find what it was to leave out, and sponsor: is not here.
-  if (!q || /^[\s(]*NOT\b/.test(term) || /sponsor_name:"/.test(q.query)) return null;
+  if (!q || /sponsor_name:"/.test(q.query)) return null; // toFts5 is the bills' too, and there is no sponsor here
   return {
     join: `JOIN ${table}_fts f ON f.rowid = t.id`, where: [`${table}_fts MATCH ?`], args: [q.query], plainer: q.fallback,
     // In the title or summary before only in the text.

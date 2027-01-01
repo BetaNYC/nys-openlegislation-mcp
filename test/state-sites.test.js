@@ -449,7 +449,7 @@ test("orders: exactly 100 is one page, and a list that changed while it was read
   const moved = (url) => orderSite(url.endsWith("page=0") ? all : all.slice(1))(url);
   const b = await read(["orders"], { "/executiveorders?": moved }, { ...fresh("moved"), maxPages: 0 });
   assert.deepEqual([b.code, b.n("executive_orders")], [1, 0]);
-  assert.match(b.log, /read 104 orders and the site says it has 105, then 104; nothing saved/);
+  assert.match(b.log, /had 105 rows and then 104 while it was read; nothing saved/);
   b.close();
 });
 
@@ -460,6 +460,14 @@ test("news: an item that slips to a page already read is looked for from the top
   const a = await read(["news"], { "/news?": site }, fresh("slip"));
   assert.deepEqual([a.code, a.n("state_news"), a.asked.length], [0, 350, 5], a.log);
   assert.match(a.log, /349 of 350 items; looking for the rest/);
+  a.close();
+});
+
+test("news: an item removed while the list is read means nothing is saved", async () => {
+  const ids = OLD.slice(0, 105);
+  const a = await read(["news"], { "/news?": (url) => newsSite(url.endsWith("page=0") ? ids : ids.slice(1))(url) }, fresh("removed"));
+  assert.deepEqual([a.code, a.n("state_news")], [1, 0]);
+  assert.match(a.log, /had 105 rows and then 104 while it was read; nothing saved/);
   a.close();
 });
 
@@ -503,6 +511,11 @@ test("the tools say no to what they cannot do, in place of a wrong answer", asyn
   const total = async (term) => (await ask("find_executive_orders", { term })).body.total;
   assert.equal(await total("(measles"), await total("measles"));
   assert.ok((await total("disaster NOT measles")) < (await total("disaster")));
+  for (const t of ["disaster AND NOT measles", "NOT measles disaster", "disaster -measles", "(disaster NOT measles", "disaster AND NOT (measles)"]) {
+    const r = (await ask("find_executive_orders", { term: t, limit: 50 })).body;
+    assert.equal(r.total, await total("disaster NOT measles"), t);
+    assert.ok(!r.items.some((o) => /measles/i.test(o.title)), t);
+  }
   assert.equal((await ask("find_executive_orders", { term: '"sponsor_name:foo"' })).body.total, 0);
 });
 

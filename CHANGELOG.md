@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   found nothing, though Article I, section 19 of the State Constitution says it: the Senate's index sticks each line
   break to the next word. Each quoted phrase is now also looked for with a break between its words. A search that
   finds nothing says that this does not show the law does not say it.
+- **`AND NOT` leaves out what it should in the local copy.** `search_bills` with a local copy took `tax AND NOT income` as
+  both words: it gave the bills the search was to leave out.
 
 ### Changed
 

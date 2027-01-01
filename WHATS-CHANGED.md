@@ -7,6 +7,17 @@ This page lists the changes to nys-openlegislation-mcp that a reader would notic
 
 To report a bug in this server or ask for a new feature, [open an issue on GitHub](https://github.com/BetaNYC/nys-openlegislation-mcp/issues).
 
+## 2027-01-01: The Governor's orders and news, the Assembly's news, State holidays, and the State Constitution
+
+- **Tags:** MCP, Data
+- **What changed:** You can now ask about more of Albany:
+  - **Executive orders.** Search every order by Governor Hochul, read its full text, and see the orders that extend it. For earlier governors, you get the orders the Governor's website still lists, with a link to each PDF.
+  - **News.** Search the Governor's press releases and statements since 2020, and the Assembly's posts since July 2026. Each answer links to the original. These are each office's own words, not independent reporting. The Senate's website does not let programs read its news, so the answer gives you the link.
+  - **State holidays.** Ask whether a day is a State holiday in 2026 or 2027. This is the calendar for State employees in the Executive Branch. It is not the Legislature's, the City's or the schools' calendar.
+  - **State Constitution.** It was already here, and it is now easier to find. Searching for a phrase in any State law also works when the phrase runs onto a new line. Before, searching for "clean air and water" missed the line in the Constitution that says it.
+- **Who it affects:** Anyone who asks about State government. If you searched State laws for a phrase in quotes and found nothing, try again.
+- **MCP version:** [nys-openlegislation-mcp 4.5.0](CHANGELOG.md#450---2027-01-01)
+
 ## 2027-01-01: Bills from 2025 and 2026 are easier to find in the new session
 
 - **Tags:** MCP

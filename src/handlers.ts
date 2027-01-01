@@ -397,7 +397,7 @@ function withSearchNotes<T extends object>(results: T, ...notes: (string | null)
 function lawSearchNote(term: string, total: number): string | null {
   const { tried, cut, skipped } = acrossLines(term);
   const said = [
-    tried && "Each quoted phrase without a field name was also looked for with a line break between its words.",
+    tried && "Each plain quoted phrase (one with no field, ~ or ^) was also looked for with a line break between its words.",
     cut && "Not every line break could be tried, for length: search a part of the phrase, up to about 10 words.",
     skipped.length > 0 && `No break was tried before ${skipped.map((w) => `"${w}"`).join(", ")}, as it would find another word (such as "neither" for "either"): try the words after it alone.`,
     total === 0 && "Finding nothing does not show that the law does not say this: try fewer or other words, or open the law with get_law_tree and get_law_section.",

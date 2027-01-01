@@ -164,7 +164,7 @@ const OTHER_WORD_WITH_N = new Set(["either", "or", "ever", "one", "on", "o", "ea
  * quoted phrase that runs over a line's end was never found. Each such phrase becomes the phrase as
  * written OR the phrase with the break before each of its words; one long enough to run over two
  * breaks (law lines are about 70 characters) also with both. Left as written: a phrase in a field (`title:"..."`),
- * with a `~` or `^` after it, or of one word, and a whole term with an escaped quote in it.
+ * with a `~` or `^` after it, or of one word, and a whole term with an escaped quote or a range (`[a TO b]`) in it.
  *
  * `tried`: some phrase was opened up. `cut`: not every break could be tried, for length. `skipped`: words no break
  * was tried before, as "either" would then find "neither".
@@ -173,8 +173,9 @@ export function acrossLines(term: string): { term: string; tried: boolean; cut: 
   const skipped = new Set<string>();
   let tried = false;
   let cut = false;
-  if (term.includes("\\")) return { term, tried, cut, skipped: [] };
-  let room = ADDRESS_ROOM - encodeURIComponent(term).length;
+  if (/[\\[\]{}]/.test(term)) return { term, tried, cut, skipped: [] };
+  const inAddress = (s: string) => new URLSearchParams({ "": s }).toString().length - 1; // as buildUrl writes it
+  let room = ADDRESS_ROOM - inAddress(term);
   const out = term.replace(/(^|[\s(+-])"([^"]*)"(?![~^])/g, (whole, before: string, phrase: string) => {
     const words = phrase.trim().split(/\s+/);
     if (words.length < 2) return whole;
@@ -182,7 +183,7 @@ export function acrossLines(term: string): { term: string; tried: boolean; cut: 
     const starts: number[] = [];
     words.reduce((at, w, i) => {
       starts.push(at);
-      const bare = w.toLowerCase().replace(/[^a-z]/g, "");
+      const bare = /[a-z]+/.exec(w.toLowerCase())?.[0] ?? ""; // "ever-present" and "either's" start with one too
       if (i > 0) { if (OTHER_WORD_WITH_N.has(bare)) skipped.add(bare); else breaks.push(i); }
       return at + w.length + 1;
     }, 0);
@@ -190,7 +191,7 @@ export function acrossLines(term: string): { term: string; tried: boolean; cut: 
     // False when there is no more room, which ends the search for more.
     const add = (...at: number[]): boolean => {
       const v = `"${words.map((w, i) => (at.includes(i) ? `n${w}` : w)).join(" ")}"`;
-      room -= encodeURIComponent(` OR ${v}`).length;
+      room -= inAddress(` OR ${v}`);
       if (room < 0) cut = true;
       else found.push(v);
       return room >= 0;
@@ -199,6 +200,7 @@ export function acrossLines(term: string): { term: string; tried: boolean; cut: 
       breaks.every((i) => breaks.filter((j) => j > i && starts[j] - starts[i] >= 45 && starts[j] - starts[i] <= 85).every((j) => add(i, j)));
     if (!all || phrase.length > 130) cut = true; // over 130 characters, three breaks can fall in it
     tried ||= found.length > 1;
+    room -= inAddress("()");
     return found.length > 1 ? `${before}(${found.join(" OR ")})` : whole;
   });
   return { term: out, tried, cut, skipped: [...skipped] };

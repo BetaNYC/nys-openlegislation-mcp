@@ -135,7 +135,7 @@ test("#299 a law phrase goes out with its line breaks, and finding nothing is no
   });
   const law = await callTool(KEY, "search", { term: '"clean air"', type: "laws" });
   assert.equal(urls[0].searchParams.get("term"), '("clean air" OR "clean nair")');
-  assert.match(payload(law).betanyc.note, /without a field name was also looked for with a line break between its words.*Finding nothing does not show that the law does not say this/);
+  assert.match(payload(law).betanyc.note, /Each plain quoted phrase .* was also looked for with a line break between its words.*Finding nothing does not show that the law does not say this/);
   const bill = await callTool(KEY, "search", { term: '"clean air"', type: "bills" });
   assert.equal(urls[1].searchParams.get("term"), '"clean air"');
   assert.equal(payload(bill).betanyc, undefined);

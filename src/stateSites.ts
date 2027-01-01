@@ -186,7 +186,7 @@ export async function executiveOrders(q: OrderQuery, page: Page): Promise<CallTo
     const all = ((await queryCorpus((db) => db.prepare("SELECT DISTINCT governor AS g FROM executive_orders ORDER BY g").all() as Row[])) ?? []).map((r) => r.g as string);
     const words = asked.filter((w) => w.length > 1);
     const initial = asked.find((w) => w.length === 1);
-    const named = !asked.length ? [] : all.filter((g) => {
+    const named = !words.length ? [] : all.filter((g) => {
       const name = g.toLowerCase().split(/[^\p{L}]+/u);
       return words.every((w) => name.some((n) => n.startsWith(w))) &&
         (initial === undefined || name[0].startsWith(initial) || words.some((w) => name[0].startsWith(w)));

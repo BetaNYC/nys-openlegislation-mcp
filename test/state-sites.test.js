@@ -502,7 +502,7 @@ test("the tools say no to what they cannot do, in place of a wrong answer", asyn
   for (const g of ["A. Cuomo", "Governor, Andrew Cuomo", "andrew m. cuomo"]) assert.deepEqual(await names(g), ["Andrew M Cuomo"], g);
   assert.equal((await ask("find_executive_orders", { number: "65", governor: "Kathy C. Hochul" })).body.governor, "Kathy Hochul");
   for (const g of ["M. Cuomo", "Cuomo, M.", "Mario Cuomo"]) assert.deepEqual(await names(g, "1983-01-01"), ["Mario M Cuomo"], g);
-  for (const governor of ["___", "Governor", "Lincoln", "J. Cuomo", "C. Cuomo", "C. Hochul"]) assert.match((await ask("find_executive_orders", { governor })).text, /no governor by that name[\s\S]*Andrew M Cuomo/, governor);
+  for (const governor of ["___", "Governor", "Lincoln", "J. Cuomo", "C. Cuomo", "C. Hochul", "K. C."]) assert.match((await ask("find_executive_orders", { governor })).text, /no governor by that name[\s\S]*Andrew M Cuomo/, governor);
   for (const number of ["65.3.1", "2026-65.3", "x62"]) assert.equal((await ask("find_executive_orders", { number })).r.isError, true, number);
   for (const number of ["065", "EO 65", "Executive Order No. 65", "#65"]) assert.equal((await ask("find_executive_orders", { number })).body.number, "65", number);
   assert.match((await ask("find_executive_orders", { number: "65", term: "measles" })).text, /not both/);

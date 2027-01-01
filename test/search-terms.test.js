@@ -266,6 +266,7 @@ test("toFts5: what stands after NOT is never looked for, in any form", () => {
   assert.equal(toFts5("tax -(income OR sales)").query, '"tax" NOT ( "income" OR "sales" )');
   assert.equal(toFts5("(tax NOT income").fallback, '"tax" NOT "income"');
   assert.equal(toFts5("tax AND (NOT income)").fallback, '"tax" NOT "income"');
+  assert.equal(toFts5("(tax OR sales) AND -income").query, '( "tax" OR "sales" ) NOT "income"');
   assert.equal(toFts5("tax !income && sales||fee").query, '"tax" NOT "income" AND "sales" OR "fee"');
   assert.equal(toFts5("tax NOT (income OR sales)").fallback, null);
   assert.equal(toFts5("NOT income"), null);

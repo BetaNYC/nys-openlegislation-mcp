@@ -129,6 +129,7 @@ export function toFts5(term: string): Fts5Query | null {
     if (!/[A-Za-z0-9]/.test(stem)) continue; // "-", "*" or other punctuation alone: nothing to match
     const q = `${col ? `${col}:` : ""}${str(stem)}${prefix ? "*" : ""}`;
     if (negate) {
+      if (parts[parts.length - 1] === "AND") parts.pop();
       parts.push("NOT", q);
       negatives.push(q);
     } else {

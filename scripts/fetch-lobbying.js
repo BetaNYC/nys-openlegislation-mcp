@@ -282,6 +282,17 @@ console.log(`  DB:       ${DB_PATH}`);
 let sourceUpdatedAt = null;
 let failed = 0;
 let todo = SESSIONS;
+/** The copy's one date covers every session in it, so a run of some sessions (--sessions) leaves it
+ * alone while another is still from an older version of the dataset. */
+function recordDate() {
+  const older = sourceUpdatedAt === null ? [] : db.prepare("SELECT session_year FROM lobbying_sessions WHERE source_updated_at IS NOT ?").pluck().all(sourceUpdatedAt);
+  if (older.length) {
+    console.log(`  fetched_at_lobbying was not changed: ${older.join(", ")} in the copy is from an older version of the dataset. Run again without --sessions.`);
+    return;
+  }
+  setSyncState.run("fetched_at_lobbying", started);
+  if (sourceUpdatedAt) setSyncState.run("lobbying_source_updated_at", sourceUpdatedAt);
+}
 try {
   if (!FROM_DIR) {
     const meta = await (await get(METADATA_URL(REGISTRATIONS_ID))).json();
@@ -294,8 +305,7 @@ try {
     }
     if (!todo.length) {
       console.log("\nThe dataset has not changed since the last download: nothing to download (--force downloads anyway).");
-      setSyncState.run("fetched_at_lobbying", started);
-      setSyncState.run("lobbying_source_updated_at", sourceUpdatedAt);
+      recordDate();
       db.close();
       process.exit(0);
     }
@@ -338,8 +348,7 @@ if (failed) {
   db.close();
   process.exitCode = 1;
 } else {
-  setSyncState.run("fetched_at_lobbying", started);
-  if (sourceUpdatedAt) setSyncState.run("lobbying_source_updated_at", sourceUpdatedAt);
+  recordDate();
   const n = db.prepare("SELECT COUNT(*) AS n FROM lobbying_filings").get().n;
   const refs = db.prepare("SELECT COUNT(*) AS n FROM lobbying_bill_refs").get().n;
   db.close();

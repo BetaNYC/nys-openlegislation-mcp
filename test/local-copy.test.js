@@ -149,7 +149,19 @@ test("January 2027: a 2025 bill asked for with no session_year is pointed to, ne
   mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-01T12:00:00-05:00") });
   try {
     assert.match(await last({ print_no: "S11" }), NOTE);
-    assert.match(await last({ print_no: "S11" }, "find_bill_video"), NOTE);
+    for (const print_no of ["S11-A", "S.11", "S0011", "s 11"]) assert.match(await last({ print_no }), NOTE, print_no);
+    for (const tool of ["find_bill_video", "find_bill_discussion"]) assert.match(await last({ print_no: "S11" }, tool), NOTE, tool);
+    assert.doesNotMatch(await last({ print_no: "S11", text_offset: 4 }), NOTE, "a refused request asked nothing");
+    assert.doesNotMatch(await last({ print_no: "S11" }, "list_members"), NOTE, "not a tool about one bill");
+    // Live: the Senate's API knows the 2027 bill, or has none.
+    const api = (status, body) => mock.method(globalThis, "fetch", async () => new Response(JSON.stringify(body), { status }));
+    const live = async (tool) => (await callTool("key", tool, { print_no: "S11" })).content.at(-1).text;
+    let m = api(200, { success: true, result: { basePrintNo: "S11", printNo: "S11", session: 2027, title: "new" } });
+    assert.doesNotMatch(await live("get_bill"), NOTE, "the live answer is the 2027 bill");
+    m.mock.restore();
+    m = api(404, { success: false, message: "The requested bill was not found" });
+    for (const tool of ["get_bill", "get_bill_votes"]) assert.match(await live(tool), NOTE, tool);
+    m.mock.restore();
     assert.doesNotMatch(await last({ print_no: "S11", session_year: 2027 }), NOTE, "the year was given");
     assert.doesNotMatch(await last({ print_no: "S99999" }), NOTE, "no such bill before either");
     const db = new Database(CORPUS);

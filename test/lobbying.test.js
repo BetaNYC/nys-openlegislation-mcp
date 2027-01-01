@@ -185,6 +185,16 @@ test("over the network: one metadata request, one grouped query per period, hone
   const added = run(["--sessions=2023,2025", "--delay-ms=0"], { NYS_CORPUS_DB: grown }, preload(200));
   assert.equal(added.status, 0, added.stdout + added.stderr);
   assert.deepEqual(logged().slice(1).map((q) => new URL(q.url).searchParams.get("$where").match(/'(\d{4}) - /)[1]), ["2025"]);
+
+  // One session brought up to date while another is from an older dataset: the copy's date stays.
+  const w = new Database(grown);
+  w.exec("UPDATE lobbying_sessions SET source_updated_at = '2026-01-01T00:00:00.000Z'; UPDATE sync_state SET value = 'before' WHERE key = 'fetched_at_lobbying'");
+  w.close();
+  const date = () => rows(grown, "SELECT value FROM sync_state WHERE key = 'fetched_at_lobbying'")[0].value;
+  assert.equal(run(["--sessions=2025", "--delay-ms=0"], { NYS_CORPUS_DB: grown }, preload(200)).status, 0);
+  assert.equal(date(), "before");
+  assert.equal(run(["--sessions=2023,2025", "--delay-ms=0"], { NYS_CORPUS_DB: grown }, preload(200)).status, 0);
+  assert.notEqual(date(), "before");
 });
 
 test("over the network: a 500 is asked again, and one that stays fails the run", { skip }, () => {

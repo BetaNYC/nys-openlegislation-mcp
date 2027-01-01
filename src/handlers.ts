@@ -616,25 +616,38 @@ function fitList(
 /** Every tool call. All its questions to the local corpus read one file (withCorpus, #231). A data answer over ANSWER_BUDGET is cut by capAnswer, the backstop (#76);
  * BetaNYC's shared tools (whats_changed, about_betanyc, about_data) page their own answers. */
 export async function callTool(apiKey: ApiKey, name: string, args: unknown): Promise<CallToolResult> {
-  const r = await withCorpus(() => callToolUncapped(apiKey, name, args));
-  if (betanyc.handles(name)) return r;
-  const capped = capAnswer(name, r);
-  const note = await withCorpus(() => earlierBillNote(args));
-  return note ? { ...capped, content: [...capped.content, { type: "text", text: note }] } : capped;
+  // The note and the answer read one copy, and the note counts toward the answer's size limit.
+  const r = await withCorpus(async () => {
+    const out = await callToolUncapped(apiKey, name, args);
+    const note = await earlierBillNote(name, args, out);
+    return note ? { ...out, content: [...out.content, { type: "text" as const, text: note }] } : out;
+  });
+  return betanyc.handles(name) ? r : capAnswer(name, r);
 }
+
+const ONE_BILL_TOOLS = new Set(["get_bill", "get_bill_votes", "get_bill_lobbying", "find_bill_discussion", "find_bill_video"]);
 
 /**
  * Bill numbers start over with each Legislature. From January 1, 2027 a bill asked for with no
  * session_year is looked for in 2027, so S6995 of 2025 came back "not found", or with no video.
- * When the local copy has the number in the session before and not in the current one, the answer
- * says so and how to ask for it. It never answers with the older bill by itself.
+ * When the answer found nothing for the current session and the local copy has the number in the
+ * session before, this says so and how to ask for it. The older bill is never answered with.
  */
-async function earlierBillNote(args: unknown): Promise<string | null> {
+async function earlierBillNote(name: string, args: unknown, out: CallToolResult): Promise<string | null> {
+  if (!ONE_BILL_TOOLS.has(name)) return null;
   const { print_no, session_year } = (args ?? {}) as { print_no?: unknown; session_year?: unknown };
-  if (typeof print_no !== "string" || session_year !== undefined || !billNumber(print_no)) return null;
+  const printNo = PRINT_NO.safeParse(print_no);
+  if (session_year !== undefined || !printNo.success || !billNumber(printNo.data)) return null;
+  const text = out.content[0]?.type === "text" ? out.content[0].text : "";
+  if (out.isError) {
+    if (!text.includes("(HTTP 404)")) return null; // a refused request or a failed one: nothing was looked up
+  } else {
+    const body = JSON.parse(text) as { result?: string; url?: string; items?: unknown[]; events?: unknown[] };
+    if (name === "get_bill" ? body.result !== "not_found_in_local_corpus" : name === "get_bill_votes" || body.url || body.items?.length || body.events?.length) return null;
+  }
   const now = currentSessionYear();
-  if (await localGetBill(now, print_no)) return null;
-  const before = (await localGetBill(now - 2, print_no)) as { title?: string } | null;
+  if (await localGetBill(now, printNo.data)) return null;
+  const before = (await localGetBill(now - 2, printNo.data)) as { title?: string } | null;
   if (!before) return null;
   return `No session_year was given, so this asked the current session, ${now}. Bill numbers start over every two years, and ` +
     `the ${now - 2}-${now - 1} session has a bill with this number${before.title ? ` ("${before.title}")` : ""}. ` +

@@ -395,10 +395,11 @@ function withSearchNotes<T extends object>(results: T, ...notes: (string | null)
 
 /** What a law search did with the phrases in the term, and what an empty one does not prove (#299). */
 function lawSearchNote(term: string, total: number): string | null {
-  const { tried, cut } = acrossLines(term);
+  const { tried, cut, skipped } = acrossLines(term);
   const said = [
-    tried && "Each quoted phrase was also looked for with a line break between its words.",
-    cut && "One is too long to try every line break: search a part of it, up to about 10 words.",
+    tried && "Each quoted phrase without a field name was also looked for with a line break between its words.",
+    cut && "Not every line break could be tried, for length: search a part of the phrase, up to about 10 words.",
+    skipped.length > 0 && `No break was tried before ${skipped.map((w) => `"${w}"`).join(", ")}, as it would find another word (such as "neither" for "either"): try the words after it alone.`,
     total === 0 && "Finding nothing does not show that the law does not say this: try fewer or other words, or open the law with get_law_tree and get_law_section.",
   ].filter(Boolean);
   return said.length ? said.join(" ") : null;

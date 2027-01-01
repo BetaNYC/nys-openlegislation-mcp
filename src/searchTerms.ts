@@ -153,33 +153,53 @@ export function quoteHyphenated(term: string): string {
     .join('"');
 }
 
-/** The most characters a law phrase may grow to: the term goes in the address of a GET request. */
-const PHRASE_ROOM = 4000;
+/** The most a law search term may grow to, as it is written in the address of a GET request. */
+const ADDRESS_ROOM = 5000;
+/** Words that are another word with an n in front, often one that says the opposite. */
+const OTHER_WORD_WITH_N = new Set(["either", "or", "ever", "one", "on", "o", "ear", "ext", "ow", "ot", "ought", "aught", "ail", "ape", "arrow", "ether", "ice", "umber"]);
 
 /**
  * A law search term as sent to the Senate's search (#299). Its index keeps each line break of a law's text as
  * the letter n stuck to the next word ("clean air\nand water" is indexed as clean, air, nand, water), so a
  * quoted phrase that runs over a line's end was never found. Each such phrase becomes the phrase as
  * written OR the phrase with the break before each of its words; one long enough to run over two
- * breaks (law lines are about 70 characters) also with both. A phrase in a field (`title:"..."`), with a
- * `~` or `^` after it, or of one word goes as written. `cut`: a phrase too long to try every break.
+ * breaks (law lines are about 70 characters) also with both. Left as written: a phrase in a field (`title:"..."`),
+ * with a `~` or `^` after it, or of one word, and a whole term with an escaped quote in it.
+ *
+ * `tried`: some phrase was opened up. `cut`: not every break could be tried, for length. `skipped`: words no break
+ * was tried before, as "either" would then find "neither".
  */
-export function acrossLines(term: string): { term: string; tried: boolean; cut: boolean } {
+export function acrossLines(term: string): { term: string; tried: boolean; cut: boolean; skipped: string[] } {
+  const skipped = new Set<string>();
   let tried = false;
   let cut = false;
+  if (term.includes("\\")) return { term, tried, cut, skipped: [] };
+  let room = ADDRESS_ROOM - encodeURIComponent(term).length;
   const out = term.replace(/(^|[\s(+-])"([^"]*)"(?![~^])/g, (whole, before: string, phrase: string) => {
     const words = phrase.trim().split(/\s+/);
     if (words.length < 2) return whole;
-    const broken = (at: number[]) => `"${words.map((w, i) => (at.includes(i) ? `n${w}` : w)).join(" ")}"`;
-    const one = words.slice(1).map((_, i) => [i + 1]);
-    const two = one.flatMap(([i]) =>
-      one.filter(([j]) => j > i && Math.abs(words.slice(i, j).join(" ").length - 65) <= 20).map(([j]) => [i, j]));
-    const all = [[], ...one, ...two].map(broken);
-    let room = PHRASE_ROOM;
-    const fit = all.filter((v) => (room -= v.length + 4) >= 0);
-    tried = true;
-    if (fit.length < all.length || words.join(" ").length > 130) cut = true;
-    return `${before}(${fit.join(" OR ")})`;
+    const breaks: number[] = [];
+    const starts: number[] = [];
+    words.reduce((at, w, i) => {
+      starts.push(at);
+      const bare = w.toLowerCase().replace(/[^a-z]/g, "");
+      if (i > 0) { if (OTHER_WORD_WITH_N.has(bare)) skipped.add(bare); else breaks.push(i); }
+      return at + w.length + 1;
+    }, 0);
+    const found = [`"${phrase}"`];
+    // False when there is no more room, which ends the search for more.
+    const add = (...at: number[]): boolean => {
+      const v = `"${words.map((w, i) => (at.includes(i) ? `n${w}` : w)).join(" ")}"`;
+      room -= encodeURIComponent(` OR ${v}`).length;
+      if (room < 0) cut = true;
+      else found.push(v);
+      return room >= 0;
+    };
+    const all = breaks.every((i) => add(i)) &&
+      breaks.every((i) => breaks.filter((j) => j > i && starts[j] - starts[i] >= 45 && starts[j] - starts[i] <= 85).every((j) => add(i, j)));
+    if (!all || phrase.length > 130) cut = true; // over 130 characters, three breaks can fall in it
+    tried ||= found.length > 1;
+    return found.length > 1 ? `${before}(${found.join(" OR ")})` : whole;
   });
-  return { term: out, tried, cut };
+  return { term: out, tried, cut, skipped: [...skipped] };
 }

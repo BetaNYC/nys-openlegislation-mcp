@@ -13,7 +13,7 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 
 const S = await import("../scripts/lib/state-sites.js");
 const { run } = await import("../scripts/fetch-state-sites.js");
-const { createAssemblyFetcher, AssemblyStopError, AssemblyFetchError, checkUrl } = await import("../scripts/assembly/fetch.js");
+const { createAssemblyFetcher, AssemblyStopError, AssemblyFetchError, checkUrl, looksLikeChallenge } = await import("../scripts/assembly/fetch.js");
 const { callTool } = await import("../dist/handlers.js");
 
 const page = (f) => readFileSync(new URL(`./fixtures/state-sites/${f}`, import.meta.url), "utf8");
@@ -100,7 +100,7 @@ test("orders: the list, two order pages and the page of earlier governors", () =
   assert.equal(past.length, 106);
   assert.equal(new Set(past.map((o) => o.pdf_url)).size, 105, "two orders share one PDF");
   assert.equal(new Set(past.map((o) => o.url)).size, 106);
-  assert.deepEqual(Object.entries(Object.groupBy(past, (o) => o.governor)).map(([g, x]) => [g, x.length]),
+  assert.deepEqual([...new Set(past.map((o) => o.governor))].map((g) => [g, past.filter((o) => o.governor === g).length]),
     [["Andrew M Cuomo", 43], ["David A Paterson", 14], ["Eliot L Spitzer", 5], ["George E Pataki", 12], ["Mario M Cuomo", 31], ["Nelson A Rockefeller", 1]]);
   const find = (g, n) => past.find((o) => o.governor.startsWith(g) && o.number === n);
   assert.deepEqual([find("Andrew", "147.28").date, find("Andrew", "147.28").title], ["2019-10-04", "Executive Order No. 147.28, issued October 4, 2019"]);
@@ -273,6 +273,9 @@ test("the reader keeps to its own site and waits", async () => {
   await assert.rejects(f.get("https://www.governor.ny.gov/news"), /stop the governor\.ny\.gov step/);
   assert.ok(waits.some((ms) => ms === 5000), String(waits));
   await assert.rejects(f.get("https://www.governor.ny.gov/executiveorders"), AssemblyStopError, "and asks nothing more");
+  const named = (title) => looksLikeChallenge(200, new Headers(), `<html><title>${title}</title>`);
+  for (const t of ["Just a moment...", "Attention Required! | Cloudflare", "Access Denied", "Security check", "Are you a robot?"]) assert.equal(named(t), true, t);
+  for (const t of ["Governor Hochul Announces New Security Checkpoints at JFK", "Statement on Patients Who Were Access Denied Care", "Attorney General Warns of Fake Captcha Scams"]) assert.equal(named(`${t} | Governor Kathy Hochul`), false, t);
 });
 
 // ── The tools, on the copy made above ────────────────────────────────────────

@@ -288,7 +288,8 @@ export function looksLikeChallenge(status, headers, body) {
   if (/challenge/i.test(headers.get("cf-mitigated") ?? "")) return true;
   const b = String(body ?? "").slice(0, 20000);
   const title = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(b)?.[1] ?? "";
-  if (/just a moment|attention required|access denied|are you a robot|captcha|security check/i.test(title)) return true;
+  // From the start of the title: a press release can be about a security checkpoint.
+  if (/^\s*(?:just a moment|attention required|access denied|are you a robot|captcha|security check\b)/i.test(title)) return true;
   return /challenge-platform|cf-chl-|cf_chl_|g-recaptcha|h-captcha|hcaptcha\.com|_Incapsula_Resource|px-captcha/i.test(b);
 }
 

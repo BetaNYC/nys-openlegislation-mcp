@@ -99,7 +99,10 @@ function listPage(html, page, what) {
   const count = new RegExp(`<span class="count">([\\d,]+)</span>\\s*<span class="filter-labels">\\s*${what}`, "i").exec(html)?.[1]
     ?? /<span class="count">([\d,]+)<\/span>/i.exec(html)?.[1];
   need(count, page, "the number of results");
-  return { total: Number(count.replace(/,/g, "")), rows: elements(html, "div", "views-row").map((r) => r.inner) };
+  const total = Number(count.replace(/,/g, ""));
+  const rows = elements(html, "div", "views-row").map((r) => r.inner);
+  need(rows.length || !total, page, `rows (it says it has ${total})`);
+  return { total, rows };
 }
 
 /** The fields every list row has. */
@@ -113,7 +116,7 @@ function listRow(row, page) {
   const description = first(row, "div", "content-description");
   return {
     url: absolute(href), title, date,
-    time: /(\d{1,2}:\d{2} [AP]M [A-Z]{2,4})/.exec(text(dates))?.[1] ?? null,
+    time: /(\d{1,2}:\d{2} [AP]M [A-Z]{2,4})/.exec(text(dates))?.[1].padStart(12, "0") ?? null,
     summary: text(description ?? "") || null,
   };
 }
@@ -142,7 +145,9 @@ export function parseOrderPage(html) {
   return { text: body.length >= 200 ? body : null };
 }
 
-/** /past-executive-orders: one row for each PDF it links, under its governor. */
+/** /past-executive-orders: one row for each order it names with a date, under its governor. Two orders can share a PDF
+ * ("No. 26, issued October 6, 2011 (…) and Executive Order No. 26.1, issued March 23, 2021 (…)"); the second one's url is
+ * then the PDF's with #26.1. `also`: orders a title only mentions ("and its successors up to and including … 211.1"). */
 export function parsePastOrders(html) {
   const page = dropNonContent(html);
   const heads = [...page.matchAll(/<h2[^>]*>\s*(Governor [^<]+?)\s*<\/h2>/g)];
@@ -154,16 +159,18 @@ export function parsePastOrders(html) {
     for (const p of elements(part, "p")) {
       const links = elements(p.inner, "a").filter((a) => /\.pdf/i.test(attr(a.open, "href") ?? ""));
       links.forEach((a, k) => {
-        const label = text(a.inner);
-        const numbers = [...label.matchAll(/(?:^|No\. ?)(\d+(?:\.\d+)?)/g)].map((m) => m[1]);
-        need(numbers.length, "past orders", `an order number in "${label.slice(0, 80)}"`);
+        const pdf_url = absolute(attr(a.open, "href"));
         // "147.28</a>, issued October 4, 2019": the date can follow the link.
         const beside = text(p.inner.slice(a.end, links[k + 1]?.start ?? p.inner.length)).replace(/^[;,\s]+|[;\s]+$/g, "");
-        orders.push({
-          governor, number: numbers[0], also: numbers.slice(1),
-          title: /^\d/.test(label) ? `Executive Order No. ${label}${beside ? `, ${beside}` : ""}` : label,
-          date: isoDay(/issued ([A-Z][a-z]+ \d{1,2}, \d{4})/.exec(label)?.[1] ?? /issued ([A-Z][a-z]+ \d{1,2}, \d{4})/.exec(beside)?.[1]),
-          pdf_url: absolute(attr(a.open, "href")),
+        text(a.inner).split(/ and (?=Executive Order No\. ?[\d.]+, issued)/).forEach((label, part) => {
+          const numbers = [...label.matchAll(/(?:^|No\. ?)(\d+(?:\.\d+)?)/g)].map((m) => m[1]);
+          need(numbers.length, "past orders", `an order number in "${label.slice(0, 80)}"`);
+          orders.push({
+            governor, number: numbers[0], also: numbers.slice(1),
+            title: /^\d/.test(label) ? `Executive Order No. ${label}${beside ? `, ${beside}` : ""}` : label,
+            date: isoDay(/issued ([A-Z][a-z]+ \d{1,2}, \d{4})/.exec(label)?.[1] ?? /issued ([A-Z][a-z]+ \d{1,2}, \d{4})/.exec(beside)?.[1]),
+            url: part ? `${pdf_url}#${numbers[0]}` : pdf_url, pdf_url,
+          });
         });
       });
     }
@@ -244,7 +251,8 @@ export function ensureStateSitesSchema(db) {
     CREATE VIRTUAL TABLE IF NOT EXISTS executive_orders_fts USING fts5(title, summary, text, tokenize='porter unicode61 remove_diacritics 2');
     CREATE TABLE IF NOT EXISTS state_news (
       id INTEGER PRIMARY KEY, source TEXT NOT NULL, url TEXT NOT NULL UNIQUE, title TEXT NOT NULL, types_json TEXT NOT NULL, language TEXT NOT NULL,
-      date TEXT NOT NULL, time TEXT, summary TEXT, text TEXT, pdf_url TEXT, text_tried_at TEXT, first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL
+      date TEXT NOT NULL, time TEXT, summary TEXT, text TEXT, pdf_url TEXT, listed INTEGER NOT NULL DEFAULT 1,
+      text_tried_at TEXT, first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS state_news_date ON state_news (source, date);
     CREATE VIRTUAL TABLE IF NOT EXISTS state_news_fts USING fts5(title, summary, text, tokenize='porter unicode61 remove_diacritics 2');
@@ -256,15 +264,18 @@ const setState = (db, key, value) =>
   db.prepare("INSERT INTO sync_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, String(value));
 export const state = (db, key) => db.prepare("SELECT value FROM sync_state WHERE key = ?").get(key)?.value ?? null;
 
-/** Replace one year of holidays. */
-export function saveHolidays(db, page, url, at) {
+/** Replace the years read, all of them together. `missing`: the years asked for that had no page. */
+export function saveHolidays(db, pages, missing, at) {
   db.transaction(() => {
-    db.prepare("DELETE FROM state_holidays WHERE year = ?").run(page.year);
-    db.prepare("INSERT OR REPLACE INTO state_holiday_years (year, title, applies_to, notes, url, fetched_at) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(page.year, page.title, page.applies_to, page.notes, url, at);
-    const add = db.prepare("INSERT INTO state_holidays (year, date, weekday, name, observed, footnote) VALUES (?, ?, ?, ?, ?, ?)");
-    for (const h of page.holidays) add.run(page.year, h.date, h.weekday, h.name, h.observed ? 1 : 0, h.footnote);
+    for (const page of pages) {
+      db.prepare("DELETE FROM state_holidays WHERE year = ?").run(page.year);
+      db.prepare("INSERT OR REPLACE INTO state_holiday_years (year, title, applies_to, notes, url, fetched_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(page.year, page.title, page.applies_to, page.notes, holidaysUrl(page.year), at);
+      const add = db.prepare("INSERT INTO state_holidays (year, date, weekday, name, observed, footnote) VALUES (?, ?, ?, ?, ?, ?)");
+      for (const h of page.holidays) add.run(page.year, h.date, h.weekday, h.name, h.observed ? 1 : 0, h.footnote);
+    }
     setState(db, "fetched_at_state_holidays", at);
+    setState(db, "state_holidays_no_page", missing.join(","));
   })();
 }
 
@@ -289,7 +300,8 @@ function upsert(db, table, rows, at) {
     const changed = cols.some((c) => (old[c] ?? null) !== (r[c] ?? null));
     db.prepare(`UPDATE ${table} SET ${cols.map((c) => `${c} = ?`).join(", ")}, last_seen_at = ? WHERE id = ?`).run(...Object.values(r), at, old.id);
     if (["title", "summary", "pdf_url"].some((c) => c in r && (old[c] ?? null) !== (r[c] ?? null))) {
-      db.prepare(`UPDATE ${table} SET text = NULL, text_tried_at = NULL WHERE id = ?`).run(old.id);
+      // A news row's PDF comes from its own page, so it is read again too.
+      db.prepare(`UPDATE ${table} SET text = NULL, text_tried_at = NULL${"pdf_url" in r ? "" : ", pdf_url = NULL"} WHERE id = ?`).run(old.id);
     }
     if (changed) index(db, table, old.id);
   }
@@ -301,7 +313,7 @@ export function saveOrders(db, { governor, orders, past }, at) {
   return db.transaction(() => {
     const rows = [
       ...orders.map((o) => ({ url: o.url, governor, number: o.number, also_json: "[]", title: o.title, date: o.date, summary: o.summary, pdf_url: o.pdf_url, listed: 1 })),
-      ...past.map((o) => ({ url: o.pdf_url, governor: o.governor, number: o.number, also_json: JSON.stringify(o.also), title: o.title, date: o.date, summary: null, pdf_url: o.pdf_url, listed: 1 })),
+      ...past.map((o) => ({ url: o.url, governor: o.governor, number: o.number, also_json: JSON.stringify(o.also), title: o.title, date: o.date, summary: null, pdf_url: o.pdf_url, listed: 1 })),
     ];
     const added = upsert(db, "executive_orders", rows, at);
     db.prepare("UPDATE executive_orders SET listed = 0 WHERE last_seen_at <> ?").run(at);
@@ -317,8 +329,9 @@ export function saveOrders(db, { governor, orders, past }, at) {
 export function saveNews(db, source, items, { total, full }, at) {
   return db.transaction(() => {
     const added = upsert(db, "state_news", items.map((n) => ({
-      source, url: n.url, title: n.title, types_json: JSON.stringify(n.types), language: n.language, date: n.date, time: n.time, summary: n.summary,
+      source, url: n.url, title: n.title, types_json: JSON.stringify(n.types), language: n.language, date: n.date, time: n.time, summary: n.summary, listed: 1,
     })), at);
+    if (full) db.prepare("UPDATE state_news SET listed = 0 WHERE source = ? AND last_seen_at <> ?").run(source, at);
     setState(db, `fetched_at_${source}_news`, at);
     setState(db, `${source}_news_shown`, total);
     if (full) setState(db, `${source}_news_full_at`, at);

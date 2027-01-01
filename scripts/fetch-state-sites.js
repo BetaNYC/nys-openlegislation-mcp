@@ -19,8 +19,9 @@
  *   holidays  last year's, this year's and next year's page. A year with no page is skipped.
  *   orders    every list page and the page of earlier governors' orders, then the text of each order that has none
  *             yet. The lists are saved only when as many orders were read as the site says it has.
- *   news      the first time, every list page (about 121); then the newest pages, until a page has nothing new and
- *             is a week older than the last read. Then the text of items dated 2027-01-01 or later.
+ *   news      the first time, and again after 30 days, every list page (about 121); otherwise the newest pages, until a
+ *             page has nothing new and is a week older than the last read. When the copy then has another number of
+ *             items than the site says it has, every page is read at once. Then the text of items dated 2027-01-01 or later.
  *
  *   assembly-news  the one page of posts, and each new post's text. Posts that leave the page stay in the copy.
  *
@@ -46,28 +47,26 @@ export const PARTS = ["holidays", "orders", "news", "assembly-news"];
 const MAX_LIST_PAGES = 400;
 const OVERLAP_DAYS = 7;
 const RETRY_DAYS = 7;
+const FULL_DAYS = 30;
 const daysBefore = (day, n) => new Date(Date.parse(`${day.slice(0, 10)}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
 
 /** @param {{ db: any, get: (url: string) => Promise<{ body: string }>, now: () => Date, log: (s: string) => void, maxPages: number }} ctx */
 export async function readHolidays({ db, get, now, log }) {
   const year = Number(nyWallTime(now()).slice(0, 4));
-  let saved = 0;
+  const pages = [];
+  const missing = [];
   for (const y of [year - 1, year, year + 1]) {
-    const url = holidaysUrl(y);
-    let page;
     try {
-      page = await get(url);
+      pages.push(parseHolidays((await get(holidaysUrl(y))).body, y));
     } catch (e) {
       if (e.status !== 404) throw e;
-      log(`holidays ${y}: no page yet`);
-      continue;
+      missing.push(y);
     }
-    const parsed = parseHolidays(page.body, y);
-    saveHolidays(db, parsed, url, nyStamp(now()));
-    saved++;
-    log(`holidays ${y}: ${parsed.holidays.length} rows`);
   }
-  if (!saved) throw new Error("no year's holiday page was found");
+  if (!pages.length) throw new Error("no year's holiday page was found");
+  saveHolidays(db, pages, missing, nyStamp(now()));
+  for (const p of pages) log(`holidays ${p.year}: ${p.holidays.length} rows`);
+  for (const y of missing) log(`holidays ${y}: no page yet`);
 }
 
 /** The text of rows that have none yet, newest first; `where` picks them. Returns { read, empty, failed }. */
@@ -112,28 +111,41 @@ export async function readOrders(ctx) {
   const added = saveOrders(db, { governor, orders: [...orders.values()], past }, nyStamp(now()));
   for (const o of orders.values()) if (!o.number) log(`order with no number in its title: ${o.title}`);
   log(`orders: ${orders.size} by Governor ${governor}, ${past.length} of earlier governors, ${added} new`);
-  const t = await readTexts(ctx, "executive_orders", "listed = 1 AND url <> pdf_url", parseOrderPage);
+  const t = await readTexts(ctx, "executive_orders", "listed = 1 AND url LIKE '%/executive-order/%'", parseOrderPage);
   log(`order texts: ${t.read} read, ${t.empty} with no readable text, ${t.failed} failed`);
+}
+
+/** The list pages from the first one on: every one, or until `enough` says so of a page. */
+async function newsPages(get, enough = () => false) {
+  const items = new Map();
+  let total = Infinity; // the least the site said while it was read: an item can be posted or removed meanwhile
+  for (let page = 0; ; page++) {
+    if (page >= MAX_LIST_PAGES) throw new Error(`more than ${MAX_LIST_PAGES} news pages; nothing saved`);
+    const p = parseNewsList((await get(`${NEWS_URL}?items_per_page=${PAGE_SIZE}&page=${page}`)).body);
+    total = Math.min(total, p.total);
+    for (const n of p.items) if (!items.has(n.url)) items.set(n.url, n);
+    const last = (page + 1) * PAGE_SIZE >= p.total;
+    if (!last && p.items.length < PAGE_SIZE) throw new Error(`news page ${page} has ${p.items.length} of ${PAGE_SIZE} items; nothing saved`);
+    if (last || enough(p.items)) return { items, total };
+  }
 }
 
 export async function readNews(ctx) {
   const { db, get, now, log } = ctx;
-  const full = state(db, "governor_news_full_at") === null;
-  const known = new Set(db.prepare("SELECT url FROM state_news WHERE source = 'governor'").all().map((r) => r.url));
+  const listed = new Set(db.prepare("SELECT url FROM state_news WHERE source = 'governor' AND listed = 1").all().map((r) => r.url));
   const last = state(db, "fetched_at_governor_news");
+  const fullAt = state(db, "governor_news_full_at");
   const until = last && daysBefore(last, OVERLAP_DAYS);
-  const items = new Map();
-  let total = null;
-  for (let page = 0; ; page++) {
-    if (page >= MAX_LIST_PAGES) throw new Error(`more than ${MAX_LIST_PAGES} news pages; nothing saved`);
-    const p = parseNewsList((await get(`${NEWS_URL}?items_per_page=${PAGE_SIZE}&page=${page}`)).body);
-    total = Math.max(total ?? 0, p.total);
-    for (const n of p.items) if (!items.has(n.url)) items.set(n.url, n);
-    if (p.items.length < PAGE_SIZE) break;
-    // The order is not strictly by date, so an old date alone does not end the daily read: nothing on the page is new either.
-    if (!full && p.items.every((n) => known.has(n.url) && n.date < until)) break;
+  let full = !fullAt || fullAt.slice(0, 10) < daysBefore(nyWallTime(now()), FULL_DAYS);
+  // The order is not strictly by date, so an old date alone does not end the daily read: nothing on the page is new either.
+  let { items, total } = await newsPages(get, full ? undefined : (page) => page.every((n) => listed.has(n.url) && n.date < until));
+  const have = new Set([...listed, ...items.keys()]).size;
+  if (!full && have !== total) {
+    log(`news: the copy would have ${have} items and the site says it has ${total}; reading every page`);
+    full = true;
+    ({ items, total } = await newsPages(get));
   }
-  if (full && items.size < total * 0.99) throw new Error(`read ${items.size} news items and the site says it has ${total}; nothing saved`);
+  if (full && items.size < total) throw new Error(`read ${items.size} news items and the site says it has ${total}; nothing saved`);
   const added = saveNews(db, "governor", [...items.values()], { total, full }, nyStamp(now()));
   const stored = db.prepare("SELECT count(*) AS n FROM state_news WHERE source = 'governor'").get().n;
   log(`news: ${items.size} rows read${full ? " (every page)" : ""}, ${added} new, ${stored} stored, the site says ${total}`);

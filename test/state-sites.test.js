@@ -97,12 +97,16 @@ test("orders: the list, two order pages and the page of earlier governors", () =
   assert.match(S.parseOrderPage(P.o653).text, /^No\. 65\.3\nEXECUTIVE ORDER\n[\s\S]*until January 30, 2027\.[\s\S]*BY THE GOVERNOR\nSecretary to the Governor$/);
   assert.match(S.parseOrderPage(P.o62).text, /data center/i);
   const past = S.parsePastOrders(P.past);
-  assert.equal(past.length, 105);
+  assert.equal(past.length, 106);
+  assert.equal(new Set(past.map((o) => o.pdf_url)).size, 105, "two orders share one PDF");
+  assert.equal(new Set(past.map((o) => o.url)).size, 106);
   assert.deepEqual(Object.entries(Object.groupBy(past, (o) => o.governor)).map(([g, x]) => [g, x.length]),
-    [["Andrew M Cuomo", 42], ["David A Paterson", 14], ["Eliot L Spitzer", 5], ["George E Pataki", 12], ["Mario M Cuomo", 31], ["Nelson A Rockefeller", 1]]);
+    [["Andrew M Cuomo", 43], ["David A Paterson", 14], ["Eliot L Spitzer", 5], ["George E Pataki", 12], ["Mario M Cuomo", 31], ["Nelson A Rockefeller", 1]]);
   const find = (g, n) => past.find((o) => o.governor.startsWith(g) && o.number === n);
   assert.deepEqual([find("Andrew", "147.28").date, find("Andrew", "147.28").title], ["2019-10-04", "Executive Order No. 147.28, issued October 4, 2019"]);
-  assert.deepEqual(find("Andrew", "26").also, ["26.1"]);
+  assert.deepEqual([find("Andrew", "26").also, find("Andrew", "26").date, find("Andrew", "26.1").date], [[], "2011-10-06", "2021-03-23"]);
+  assert.match(find("Andrew", "26.1").title, /^Executive Order No\. 26\.1, issued March 23, 2021 \(Statewide/);
+  assert.deepEqual(find("Andrew", "211").also, ["211.1"]);
   assert.equal(find("Andrew", "198.19").date, null); // the page gives none
   assert.throws(() => S.parsePastOrders(P.past.replace("Executive Order No. 95, issued March", "The order of March")), /order number/);
   assert.throws(() => S.parseOrderPage("<html>x</html>"), /contract/);
@@ -146,7 +150,7 @@ test("a whole read, then the same read again: nothing is added or asked twice", 
   assert.equal(a.code, 0, a.log);
   const sizes = ["state_holidays", "executive_orders", "state_news", "executive_orders_fts", "state_news_fts"].map(a.n);
   assert.deepEqual([sizes[0], sizes[2]], [27, 63]);
-  assert.equal(sizes[1], 105 + S.parseOrderList(P.orders).orders.length);
+  assert.equal(sizes[1], 106 + S.parseOrderList(P.orders).orders.length);
   assert.ok(a.all("SELECT 1 FROM executive_orders WHERE text IS NOT NULL").length, "orders have their text");
   assert.equal(a.all("SELECT 1 FROM state_news WHERE source = 'governor' AND text IS NOT NULL").length, 0, "items of 2026 keep the summary only");
   a.close();
@@ -171,24 +175,62 @@ test("a new item is added with its full text, and a changed order is read again"
   b.close();
 });
 
-test("the daily news read goes past a page of old dates when something on it is new", async () => {
+/** /news as a list of ids: newest (400 and up) dated 2027, the rest 2020. `count` can say something else. */
+const newsSite = (ids, count = ids.length) => (url) => {
+  const p = Number(new URL(url).searchParams.get("page"));
+  const row = (i) => `<div class="views-row"><h3 class="content-title"><a href="/news/i${i}">Item ${i}</a></h3><div class="content-category">Press Release</div><div class="content-dates">${i >= 400 ? "Jan 04, 2027" : "Mar 01, 2020"} | 1:05 PM EST</div></div>`;
+  return `<span class="count">${count}</span>${ids.slice(p * 100, p * 100 + 100).map(row).join("")}`;
+};
+const OLD = Array.from({ length: 350 }, (_, i) => i);
+
+test("the daily news read: one page when nothing is new, and every page when the count does not match", async () => {
   const o = fresh("pages");
-  const row = (i, date) => `<div class="views-row"><h3 class="content-title"><a href="/news/i${i}">Item ${i}</a></h3><div class="content-category">Press Release</div><div class="content-dates">${date} | 01:00 PM EST</div></div>`;
-  const listing = (ids) => (url) => {
-    const p = Number(new URL(url).searchParams.get("page"));
-    return `<span class="count">${ids.length}</span>${ids.slice(p * 100, p * 100 + 100).map((i) => row(i, i >= 400 ? "Jan 04, 2027" : "Mar 01, 2020")).join("")}`;
-  };
-  const old = Array.from({ length: 350 }, (_, i) => i);
-  const a = await read(["news"], { "/news?": listing(old) }, o);
+  const a = await read(["news"], { "/news?": newsSite(OLD) }, o);
   assert.deepEqual([a.code, a.n("state_news"), a.asked.length], [0, 350, 4], a.log);
+  assert.equal(a.all("SELECT time FROM state_news LIMIT 1")[0].time, "01:05 PM EST");
   a.close();
-  const b = await read(["news"], { "/news?": listing(old) }, { ...o, at: "2027-01-01T02:00:00-05:00" });
+  const b = await read(["news"], { "/news?": newsSite(OLD) }, { ...o, at: "2027-01-01T02:00:00-05:00" });
   assert.equal(b.asked.length, 1, "nothing new: one page");
   b.close();
-  // One new item at the top, and an old-dated one, new to us, on the second page.
-  const c = await read(["news"], { "/news?": listing([400, ...old.slice(0, 120), 399, ...old.slice(120)]) }, { ...o, at: "2027-01-05T08:00:00-05:00" });
-  assert.equal(c.n("state_news"), 352, c.log);
+  // An old-dated item, new to us, on page two, with nothing new on page one.
+  const c = await read(["news"], { "/news?": newsSite([...OLD.slice(0, 120), 399, ...OLD.slice(120)]) }, { ...o, at: "2027-01-01T03:00:00-05:00" });
+  assert.deepEqual([c.code, c.n("state_news")], [0, 351], c.log);
+  assert.match(c.log, /would have 350 items and the site says it has 351; reading every page/);
   c.close();
+  // One item is gone from the site: it stays, marked, and the next day is one page again.
+  const gone = [...OLD.slice(0, 120), ...OLD.slice(120)];
+  const d = await read(["news"], { "/news?": newsSite(gone) }, { ...o, at: "2027-01-01T04:00:00-05:00" });
+  assert.deepEqual([d.code, d.n("state_news"), d.all("SELECT url FROM state_news WHERE listed = 0").length], [0, 351, 1], d.log);
+  d.close();
+  const e = await read(["news"], { "/news?": newsSite(gone) }, { ...o, at: "2027-01-01T05:00:00-05:00" });
+  assert.equal(e.asked.length, 1, e.log);
+  e.close();
+  const f = await read(["news"], { "/news?": newsSite(gone) }, { ...o, at: "2027-02-15T05:00:00-05:00" });
+  assert.ok(f.asked.length >= 4, "every page again after 30 days");
+  f.close();
+});
+
+test("news that does not add up is not saved, and its date does not move", async () => {
+  const o = fresh("short");
+  for (const [what, site, why] of [["one item short", newsSite(OLD.slice(0, 99), 100), /news page|read 99 news items/], ["a page with no rows", newsSite([], 352), /rows \(it says it has 352\)/]]) {
+    const r = await read(["news"], { "/news?": site }, o);
+    assert.deepEqual([r.code, r.n("state_news"), r.all("SELECT 1 FROM sync_state WHERE key LIKE '%governor_news%'").length], [1, 0, 0], what);
+    assert.match(r.log, why, what);
+    r.close();
+  }
+});
+
+test("an Assembly post whose title changed is read again, its PDF too", async () => {
+  const o = fresh("asmchanged");
+  const a = await read(["assembly-news"], {}, o);
+  assert.match(a.all("SELECT pdf_url FROM state_news WHERE title LIKE '%Deed Theft%'")[0].pdf_url, /20261208\.pdf/);
+  a.close();
+  const b = await read(["assembly-news"], { "/new/": P.asm.replaceAll("Deed Theft", "Deed Theft (new date)"), "/comm/?id=22&sec=story&story=120116": P.post }, { ...o, at: "2027-01-01T02:00:00-05:00" });
+  assert.equal(b.asked.length, 2, b.log);
+  const row = b.all("SELECT pdf_url, text FROM state_news WHERE title LIKE '%new date%'")[0];
+  assert.equal(row.pdf_url, null);
+  assert.match(row.text, /^Speaker Carl Heastie/);
+  b.close();
 });
 
 test("a page that changed, a count that does not match or a refusal writes nothing of that part", async () => {
@@ -196,14 +238,16 @@ test("a page that changed, a count that does not match or a refusal writes nothi
   const a = await read(["orders", "news", "holidays"], { "/executiveorders?": P.orders, "/news?": P.news, "2027_legal": "<html>new design</html>" }, o);
   assert.equal(a.code, 1);
   assert.match(a.log, /the site says it has 243; nothing saved/);
-  assert.match(a.log, /news items and the site says it has 12086; nothing saved/);
+  assert.match(a.log, /news page 0 has 10 of 100 items; nothing saved/);
   assert.deepEqual([a.n("executive_orders"), a.n("state_news")], [0, 0]);
+  assert.equal(a.n("state_holidays"), 0, "2026 was good and 2027 was not: neither is saved");
+  assert.equal(a.all("SELECT 1 FROM sync_state WHERE key LIKE 'fetched_at_%'").length, 0);
   a.close();
   const stop = (url) => { throw new AssemblyStopError(`403 Forbidden from ${url}`, { url, status: 403, kind: "blocked" }); };
   (await read(["orders"], {}, o)).close();
   const b = await read(["orders", "holidays"], { "governor.ny.gov": stop }, { ...o, at: "2027-01-09T08:00:00-05:00" });
   assert.equal(b.code, 3);
-  assert.ok(b.n("executive_orders") > 105, "the earlier copy stays");
+  assert.ok(b.n("executive_orders") > 106, "the earlier copy stays");
   assert.equal(b.all("SELECT value FROM sync_state WHERE key = 'fetched_at_executive_orders'")[0].value.slice(0, 10), "2027-01-01", "and keeps its date");
   assert.equal(b.n("state_holidays"), 27, "the other site is still read");
   b.close();
@@ -245,7 +289,11 @@ test("get_state_holidays: July 4 and 5 and June 19, 2027, a day that is not one,
   const y = await ask("get_state_holidays", { year: 2028 });
   assert.match(y.text, /had not posted a 2028 calendar/);
   assert.equal(y.body.posted, false);
-  assert.match((await ask("get_state_holidays", { year: 2019 })).text, /This copy has no 2019 calendar/);
+  for (const year of [2019, 2030]) {
+    const r = await ask("get_state_holidays", { year });
+    assert.match(r.text, /BetaNYC did not look for one/, String(year));
+    assert.equal(r.body.posted, null);
+  }
   assert.equal((await ask("get_state_holidays", { year: 2027 })).body.items.length, 14);
   assert.equal((await ask("get_state_holidays", { year: 2027, date: "2026-01-01" })).r.isError, true);
   assert.equal((await ask("get_state_holidays", { date: "2027-02-30" })).r.isError, true);
@@ -287,7 +335,15 @@ test("find_executive_orders: a number two governors used lists both; earlier gov
     assert.equal(one.body.text, null);
     assert.match(one.text, /not every order they signed/);
   }
-  assert.equal((await ask("find_executive_orders", { number: "26.1", governor: "Andrew Cuomo" })).body.number, "26");
+  const own = await ask("find_executive_orders", { number: "26.1", governor: "Andrew Cuomo", from: "2021-01-01" });
+  assert.deepEqual([own.body.number, own.body.date], ["26.1", "2021-03-23"]);
+  const named = await ask("find_executive_orders", { number: "211.1" });
+  assert.equal(named.body.number, "211");
+  assert.match(named.text, /no entry of its own for 211\.1[\s\S]*the date is No\. 211's/);
+  const late = await ask("find_executive_orders", { number: "65.3", to: "2020-01-01" });
+  assert.equal(late.body.outside_the_dates[0].number, "65.3");
+  assert.match(late.text, /lists an order with the number 65\.3, but not in the dates asked for/);
+  assert.doesNotMatch(late.text, /lists no order/);
   const none = await ask("find_executive_orders", { number: "147.99" });
   assert.deepEqual(Object.keys(none.body.same_whole_number).sort(), ["Andrew M Cuomo", "Mario M Cuomo"]);
   assert.match((await ask("find_executive_orders", { term: "zebra" })).text, /No orders found/);
@@ -312,6 +368,9 @@ test("search_state_news: newest first, both sources, Spanish labelled, filters, 
   assert.match(all.text, /Official record: Pressroom[\s\S]*Official record: What's New/);
   assert.match(all.text, /Senate news is not included[\s\S]*nysenate\.gov\/news-and-issues/);
   assert.match(all.text, /this copy starts with 2026-07-14/);
+  const day = gov.body.items.filter((n) => n.date === "2026-12-31").map((n) => n.time);
+  const minute = (t) => (Number(t.slice(0, 2)) % 12 + (t.includes("PM") ? 12 : 0)) * 60 + Number(t.slice(3, 5));
+  assert.deepEqual(day.map(minute), day.map(minute).sort((a, b) => b - a), "the latest of a day first");
   const en = await ask("search_state_news", { term: "housing", language: "EN", type: "press release" });
   assert.ok(en.body.total >= 1 && en.body.items.every((n) => n.language === "en"));
   const one = await ask("search_state_news", { url: gov.body.items[0].url });

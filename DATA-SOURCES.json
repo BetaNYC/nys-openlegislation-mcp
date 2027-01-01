@@ -326,7 +326,7 @@
           "reshaped",
           "fields-removed"
         ],
-        "detail": "Each list row and order page is read into fields. BetaNYC takes the order's number out of its title, and shows orders with the same whole number (65, 65.1, 65.2) as a family. The text is kept as published without its layout; runs of spaces are closed. Translations and pictures are left out. On the page of earlier governors' orders, a link that is only a number (147.28) gets a title made of that number and the date beside it."
+        "detail": "Each list row and order page is read into fields. BetaNYC takes the order's number out of its title, and shows orders with the same whole number (65, 65.1, 65.2) as a family. The text is kept as published without its layout; runs of spaces are closed. Translations and pictures are left out. On the page of earlier governors' orders, a link that is only a number (147.28) gets a title made of that number and the date beside it, and a link that names two dated orders (26 and 26.1) is two entries with one PDF."
       },
       "verify_at": "https://www.governor.ny.gov/executiveorders",
       "freshness": {

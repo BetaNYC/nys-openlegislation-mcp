@@ -99,16 +99,17 @@ export async function stateHolidays(year: number | undefined, date: string | und
   const y = date ? Number(date.slice(0, 4)) : year ?? thisYear;
   const found = await queryCorpus((db) => ({
     years: db.prepare("SELECT year FROM state_holiday_years ORDER BY year").all().map((r: Row) => r.year) as number[],
+    noPage: String((db.prepare("SELECT value FROM sync_state WHERE key = 'state_holidays_no_page'").get() as Row | undefined)?.value ?? "").split(",").map(Number),
     page: db.prepare("SELECT * FROM state_holiday_years WHERE year = ?").get(y) as Row | undefined,
     rows: db.prepare("SELECT * FROM state_holidays WHERE year = ? ORDER BY date, name").all(y) as Row[],
   }));
   if (!found || found.years.length === 0) return toolError(NO_COPY("State holiday calendars"));
-  const { years, page, rows } = found;
+  const { years, noPage, page, rows } = found;
   if (!page) {
-    const late = y > years[years.length - 1];
+    const late = noPage.includes(y);
     return answerOf("holidays", await holidaysReadAt(), { year: y, ...(date ? { date } : {}), posted: late ? false : null, items: [], years_in_copy: years }, [
       late ? `The Department had not posted a ${y} calendar when BetaNYC last looked. This does not mean there are no State holidays in ${y}.`
-        : `This copy has no ${y} calendar (it has ${years.join(", ")}). This does not mean there were no State holidays in ${y}.`,
+        : `This copy has no ${y} calendar (it has ${years.join(", ")}), and BetaNYC did not look for one. This does not mean there are no State holidays in ${y}.`,
       "The law that names the public holidays is General Construction Law section 24 (get_law_section, law_id GCN, location_id 24).",
     ]);
   }
@@ -169,8 +170,6 @@ export async function executiveOrders(q: OrderQuery, page: Page): Promise<CallTo
   const args: unknown[] = [];
   // "Governor Andrew M. Cuomo", "Andrew Cuomo" and "cuomo" all find Andrew M Cuomo.
   for (const w of (q.governor ?? "").replace(/^gov(?:ernor|\.)?\s+/i, "").split(/[^\p{L}]+/u).filter((w) => w.length > 1)) { where.push("t.governor LIKE ?"); args.push(`%${w}%`); }
-  if (q.from) { where.push("t.date >= ?"); args.push(q.from); }
-  if (q.to) { where.push("t.date <= ?"); args.push(q.to); }
 
   if (number !== null) {
     const whole = number.split(".")[0];
@@ -178,7 +177,14 @@ export async function executiveOrders(q: OrderQuery, page: Page): Promise<CallTo
       `SELECT ${ORDER_COLUMNS}, t.text, t.text_tried_at FROM executive_orders t WHERE (t.number = ? OR t.number LIKE ? OR EXISTS (SELECT 1 FROM json_each(t.also_json) j WHERE j.value = ?)) ${where.map((w) => `AND ${w}`).join(" ")}`,
     ).all(whole, `${whole}.%`, number, ...args) as Row[]);
     if (!rows) return toolError(NO_COPY("executive orders"));
-    const exact = rows.filter((o) => o.number === number || JSON.parse(o.also_json).includes(number));
+    // Its own row before one that only names it in its title.
+    const own = rows.filter((o) => o.number === number);
+    const numbered = own.length ? own : rows.filter((o) => JSON.parse(o.also_json).includes(number));
+    const exact = numbered.filter((o) => (!q.from || (o.date ?? "") >= q.from) && (!q.to || (o.date && o.date <= q.to)));
+    if (numbered.length && !exact.length) {
+      return answerOf("orders", at, { number, items: [], outside_the_dates: numbered.map(orderRow) }, [
+        `The Governor's site lists an order with the number ${number}, but not in the dates asked for: see outside_the_dates.`, ORDER_CAUTION]);
+    }
     const governors = [...new Set((exact.length ? exact : rows).map((o) => o.governor as string))];
     const family = (g: string) => rows.filter((o) => o.governor === g).sort(byNumber).map((o) => ({ number: o.number, title: o.title, date: o.date, url: o.url }));
     if (exact.length !== 1) {
@@ -189,10 +195,11 @@ export async function executiveOrders(q: OrderQuery, page: Page): Promise<CallTo
       ]);
     }
     const [o] = exact;
-    const past = o.url === o.pdf_url;
+    const past = !o.url.includes("/executive-order/");
     return (await fitText(async (size) => answerOf("orders", at, withTextPage({
       ...orderRow(o), family: family(o.governor), text: o.text ?? null,
     } as Row, "text", q.text_offset ?? 0, size, `find_executive_orders with number ${number}, this governor and text_offset`), [
+      o.number !== number && `The site has no entry of its own for ${number}: this one, No. ${o.number}, names it in its title, and the date is No. ${o.number}'s.`,
       o.text ? null : past ? PAST_CAUTION : o.text_tried_at ? "BetaNYC found no text it could read on this order's page. Its PDF is linked."
         : "This copy does not have this order's text yet. Its page and PDF are linked.",
       "date is the one the Governor's site gives the order; the order's last lines say when it was signed.",
@@ -200,6 +207,8 @@ export async function executiveOrders(q: OrderQuery, page: Page): Promise<CallTo
     ])))!;
   }
 
+  if (q.from) { where.push("t.date >= ?"); args.push(q.from); }
+  if (q.to) { where.push("t.date <= ?"); args.push(q.to); }
   const m = matching("executive_orders", q.term);
   if (!m) return toolError("find_executive_orders: term has nothing to search for. Use words, or a phrase in double quotes.");
   const found = await queryCorpus((db) => {
@@ -235,6 +244,8 @@ const newsRow = (n: Row, committees: Map<number, string>) => {
   };
 };
 const NEWS_COLUMNS = "t.id, t.source, t.title, t.types_json, t.language, t.date, t.time, t.summary, t.url, t.pdf_url, t.text IS NOT NULL AS has_text";
+/** "04:50 PM EST" as minutes of the day; an item with no time comes after those with one. */
+const NEWS_MINUTE = "(CAST(substr(t.time, 1, 2) AS INTEGER) % 12 + 12 * (substr(t.time, 7, 2) = 'PM')) * 60 + CAST(substr(t.time, 4, 2) AS INTEGER)";
 /** The Assembly's committees by the site's id, from BetaNYC's copy of nyassembly.gov (#98); empty without one. */
 const assemblyCommittees = async (): Promise<Map<number, string>> =>
   new Map(((await queryCorpus((db) => db.prepare("SELECT committee_id AS id, name FROM assembly_committees WHERE committee_id IS NOT NULL ORDER BY version").all() as Row[])) ?? [])
@@ -272,7 +283,7 @@ export async function stateNews(q: NewsQuery, page: Page): Promise<CallToolResul
     const cond = where.join(" AND ") || "1";
     return {
       total: (db.prepare(`SELECT count(*) AS n FROM state_news t ${m.join} WHERE ${cond}`).get(...args) as { n: number }).n,
-      rows: db.prepare(`SELECT ${NEWS_COLUMNS} FROM state_news t ${m.join} WHERE ${cond} ORDER BY t.date DESC, t.id LIMIT ? OFFSET ?`).all(...args, page.limit, page.offset) as Row[],
+      rows: db.prepare(`SELECT ${NEWS_COLUMNS} FROM state_news t ${m.join} WHERE ${cond} ORDER BY t.date DESC, ${NEWS_MINUTE} DESC, t.id LIMIT ? OFFSET ?`).all(...args, page.limit, page.offset) as Row[],
       types: [...new Set((db.prepare("SELECT DISTINCT types_json FROM state_news").all() as Row[]).flatMap((r) => JSON.parse(r.types_json) as string[]))].sort(),
       assemblyFrom: (db.prepare("SELECT min(date) AS d FROM state_news WHERE source = 'assembly'").get() as { d: string | null }).d,
     };

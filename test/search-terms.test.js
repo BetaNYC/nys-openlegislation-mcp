@@ -142,7 +142,7 @@ test("#299 a law phrase is also looked for across a line break, and nothing else
   assert.equal(acrossLines('"clean air and water"').term,
     '("clean air and water" OR "clean nair and water" OR "clean air nand water" OR "clean air and nwater")');
   for (const t of ["clean air", "water", '"water"', 'title:"housing plan"', '"clean air"~3', '"clean air"^2', "climate AND emissions", '""']) {
-    assert.deepEqual(acrossLines(t), { term: t, tried: false, cut: false }, t);
+    assert.deepEqual(acrossLines(t), { term: t, tried: false, cut: false, skipped: [] }, t);
   }
   assert.equal(acrossLines('"clean air" AND NOT ("bank holiday" OR title:"a b")').term,
     '("clean air" OR "clean nair") AND NOT (("bank holiday" OR "bank nholiday") OR title:"a b")');
@@ -155,6 +155,25 @@ test("#299 a phrase longer than a line is tried with two breaks, and a very long
   assert.equal(two.cut, false);
   const long = acrossLines(`"${"the people of the state ".repeat(20).trim()}"`);
   assert.equal(long.cut, true);
-  assert.ok(long.term.length < 4200, String(long.term.length));
+  assert.ok(encodeURIComponent(long.term).length < 5100, String(long.term.length));
   assert.ok(long.term.startsWith('("the people of the state'), "the phrase as written is always sent");
+});
+
+test("#299 a break never turns a word into another, breaks the syntax, drops the phrase or makes the address too long", () => {
+  const either = acrossLines('"by either party"');
+  assert.equal(either.term, '("by either party" OR "by either nparty")');
+  assert.deepEqual(either.skipped, ["either"]);
+  assert.deepEqual(acrossLines('"buy or"'), { term: '"buy or"', tried: false, cut: false, skipped: ["or"] });
+  const escaped = '"known as \\"clean air\\" act"';
+  assert.equal(acrossLines(escaped).term, escaped);
+  const wide = `"${"x".repeat(6000)} b"`;
+  assert.deepEqual(acrossLines(wide), { term: wide, tried: false, cut: true, skipped: [] });
+  const s19 = '"Each person shall have a right to clean air and water, and a healthful environment"';
+  const four = acrossLines([s19, s19, s19, s19].join(" OR "));
+  assert.ok(encodeURIComponent(four.term).length <= 5100, String(encodeURIComponent(four.term).length));
+  assert.equal(four.cut, true);
+  assert.equal(four.term.split(s19).length - 1, 4, "each phrase as written is still there");
+  const began = performance.now();
+  acrossLines(`"${"water ".repeat(5000).trim()}"`);
+  assert.ok(performance.now() - began < 200, "a very long phrase is quick");
 });

@@ -174,6 +174,7 @@ test("#299 a break never turns a word into another, breaks the syntax, drops the
     assert.doesNotMatch(r.term, /never|neither/, t);
     assert.deepEqual(r.skipped, [w], t);
   }
+  for (const t of ['"under subdivision (o) of"', '"under paragraph (one) of"', '"a 1-on-1 meeting"', '"within 2-or-3 days"']) assert.deepEqual(acrossLines(t).skipped, [], t);
   const range = 'title:["clean air" TO "safe water"]';
   assert.equal(acrossLines(range).term, range);
   const many = acrossLines(Array(35).fill('"under subdivision (a)(1)(ii)"').join(" OR "));
@@ -189,4 +190,22 @@ test("#299 a break never turns a word into another, breaks the syntax, drops the
   const began = performance.now();
   acrossLines(`"${"water ".repeat(5000).trim()}"`);
   assert.ok(performance.now() - began < 200, "a very long phrase is quick");
+});
+
+test("#299 quotes are read in pairs: what stands between two phrases is never touched", () => {
+  const open = '("clean air" OR "clean nair")';
+  for (const [t, want] of [
+    ['title:"housing plan " AND NOT "clean air"', `title:"housing plan " AND NOT ${open}`],
+    ['"pure water "~3 AND NOT "clean air"', `"pure water "~3 AND NOT ${open}`],
+    ['"grade A+"^2 AND NOT "clean air"', `"grade A+"^2 AND NOT ${open}`],
+    ['title:"section 1-" AND "clean air"', `title:"section 1-" AND ${open}`],
+    ['!"clean air"', `!${open}`], ['"clean air"&&"clean air"', `${open}&&${open}`], ['("clean air"||"x")', `(${open}||"x")`],
+    ['"clean air AND "pure water"', '"clean air AND "pure water"'], ['"clean air', '"clean air'],
+  ]) assert.equal(acrossLines(t).term, want, t);
+});
+
+test("#299 a long phrase leaves room for a short one, and the limit holds", () => {
+  const long = `"${"word1 word2 word3 word4 word5 ".repeat(8).trim()}"`;
+  assert.match(acrossLines(`${long} AND "x y"`).term, /AND \("x y" OR "x ny"\)$/);
+  for (const n of [4970, 4976, 4980]) assert.ok(sent(acrossLines(`${"a".repeat(n)} "x y"`).term) <= 5010, String(n));
 });

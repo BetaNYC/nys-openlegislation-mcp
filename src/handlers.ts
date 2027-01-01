@@ -1741,7 +1741,7 @@ async function searchRemarks(apiKey: ApiKey, memberId: number, chamber: "senate"
   lines.push("Transcripts can be corrected later; check a passage against the whole transcript before quoting it.");
   lines.push(CAVEAT);
   // Matching transcripts left unread: a short list is all in the ones read, never all there are (bench loop 3).
-  const hint = sessionYear === undefined && !found.more ? tryAnotherYear(year, false, "session") : null;
+  const hint = sessionYear === undefined && !found.remarks.length && !found.more && !found.failed ? tryAnotherYear(year, false, "session") : null;
   const paging = pagingLine(payload, page, !found.live, hint)?.replace(/: all (there are|the local copy has)\.$/, found.more ? ": all in the transcripts read; other matching transcripts were not read (see the note)." : "$&");
   return dataAnswer(JSON.stringify(payload, null, 2), [paging, ...lines].filter(Boolean).join("\n"));
 }

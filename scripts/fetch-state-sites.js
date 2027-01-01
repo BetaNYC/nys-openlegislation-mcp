@@ -81,6 +81,8 @@ async function listPages(get, url, parse, enough = () => false) {
     const { body } = await get(`${url}?items_per_page=${PAGE_SIZE}&page=${page}`);
     first ||= body;
     const { total, items } = parse(body);
+    // Something was removed: what came after it slipped to a page already read, unseen. The next run reads it again.
+    if (total < totals.at(-1)) throw new Error(`${url} had ${totals.at(-1)} rows and then ${total} while it was read; nothing saved`);
     totals.push(total);
     for (const r of items) if (!rows.has(r.url)) rows.set(r.url, r);
     const last = (page + 1) * PAGE_SIZE >= total;
@@ -143,14 +145,13 @@ export async function readNews(ctx) {
     full = true;
     ({ rows: items, totals } = await listPages(get, NEWS_URL, parseNewsList));
   }
-  // Items can be posted, moved or removed in the quarter of an hour this takes. The least the site said must be there;
-  // one that slipped from a page not read yet to one already read is looked for once more from the top.
-  let total = Math.min(...totals);
+  // Items can be posted or moved in the quarter of an hour this takes. What the site said at first must be there; one
+  // that slipped from a page not read yet to one already read is looked for once more from the top.
+  const total = totals[0];
   if (full && items.size < total) {
     log(`news: ${items.size} of ${total} items; looking for the rest`);
     const again = await listPages(get, NEWS_URL, parseNewsList, (_, rows) => new Set([...items.keys(), ...rows.keys()]).size >= total);
     for (const [url, n] of again.rows) items.set(url, n);
-    total = Math.min(total, ...again.totals);
     if (items.size < total) throw new Error(`read ${items.size} news items and the site says it has ${total}; nothing saved`);
   }
   const added = saveNews(db, "governor", [...items.values()], { total, full }, nyStamp(now()));

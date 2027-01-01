@@ -159,8 +159,7 @@ const TERM_RULE = "term needs a word or a phrase in double quotes to look for. A
 function matching(table: string, term: string | undefined): { join: string; where: string[]; args: unknown[]; rank: string; plainer?: string | null } | null {
   if (term === undefined || !term.trim()) return { join: "", where: [], args: [], rank: "NULL" };
   const q = toFts5(term);
-  // toFts5 is the bills' too: a term that starts with NOT would find what it was to leave out, and sponsor: is not here.
-  if (!q || /^[\s(]*NOT\b/.test(term) || /sponsor_name:"/.test(q.query)) return null;
+  if (!q || /sponsor_name:"/.test(q.query)) return null; // toFts5 is the bills' too, and there is no sponsor here
   return {
     join: `JOIN ${table}_fts f ON f.rowid = t.id`, where: [`${table}_fts MATCH ?`], args: [q.query], plainer: q.fallback,
     // In the title or summary before only in the text.
@@ -183,7 +182,9 @@ export async function executiveOrders(q: OrderQuery, page: Page): Promise<CallTo
     // "Governor Andrew M. Cuomo", "A. Cuomo" and "cuomo" find Andrew M Cuomo: each word starts one of the name's.
     const asked = q.governor.toLowerCase().split(/[^\p{L}]+/u).filter((w) => w && !/^gov(ernor)?$/.test(w));
     const all = ((await queryCorpus((db) => db.prepare("SELECT DISTINCT governor AS g FROM executive_orders ORDER BY g").all() as Row[])) ?? []).map((r) => r.g as string);
-    const named = all.filter((g) => asked.length && asked.every((w) => g.toLowerCase().split(/[^\p{L}]+/u).some((n) => n.startsWith(w))));
+    const having = (words: string[]) => all.filter((g) => words.length && words.every((w) => g.toLowerCase().split(/[^\p{L}]+/u).some((n) => n.startsWith(w))));
+    // An initial the site leaves out ("Kathy C. Hochul") does not hide the governor.
+    const named = having(asked).length ? having(asked) : having(asked.filter((w) => w.length > 1));
     if (!named.length) return toolError(`find_executive_orders: no governor by that name in this copy. It has ${all.join(", ")}.`);
     where.push(`t.governor IN (${named.map(() => "?").join(", ")})`);
     args.push(...named);

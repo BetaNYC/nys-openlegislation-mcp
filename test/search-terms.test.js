@@ -209,3 +209,13 @@ test("#299 a long phrase leaves room for a short one, and the limit holds", () =
   assert.match(acrossLines(`${long} AND "x y"`).term, /AND \("x y" OR "x ny"\)$/);
   for (const n of [4970, 4976, 4980]) assert.ok(sent(acrossLines(`${"a".repeat(n)} "x y"`).term) <= 5010, String(n));
 });
+
+test("toFts5: what stands after NOT is never looked for, in any form", () => {
+  assert.equal(toFts5("tax AND NOT income").query, '"tax" NOT "income"');
+  assert.equal(toFts5("NOT income tax").query, '"tax" NOT "income"');
+  assert.equal(toFts5('(tax AND NOT "income tax"').fallback, '"tax" NOT "income tax"');
+  assert.equal(toFts5("tax OR NOT income").fallback, '"tax" NOT "income"');
+  assert.equal(toFts5("tax NOT (income OR sales)").fallback, null);
+  assert.equal(toFts5("NOT income"), null);
+  assert.equal(toFts5("NOT (income) tax"), null);
+});

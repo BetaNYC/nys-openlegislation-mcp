@@ -71,25 +71,35 @@ export type Fts5Query = { query: string; fallback: string | null };
  * - `title:`, `summary:` and `sponsor:` search that column; any other field returns null.
  *
  * `fallback` is for a query FTS5 cannot parse (an operator with nothing beside it, an unbalanced
- * parenthesis): every positive word and phrase, all required, then NOT each `-word`.
+ * parenthesis): every positive word and phrase, all required, then NOT each `-word` and each word after NOT.
  */
 export function toFts5(term: string): Fts5Query | null {
   const parts: string[] = [];
   const positives: string[] = [];
   const negatives: string[] = [];
+  let not = false; // the word or phrase after NOT
+  let notGroup = false; // NOT ( … ): a list of words cannot say that, so there is no fallback
   for (const t of tokenize(term)) {
-    if (t.kind === "op" || t.kind === "paren") { parts.push(t.text); continue; }
+    if (t.kind === "op" || t.kind === "paren") {
+      // "a AND NOT b" is FTS5's "a NOT b"; written with AND it cannot be parsed.
+      if (t.text === "NOT" && parts[parts.length - 1] === "AND") parts.pop();
+      parts.push(t.text);
+      if (t.text === "(" && not) notGroup = true;
+      not = t.text === "NOT";
+      continue;
+    }
     if (t.kind === "phrase") {
       if (t.field !== undefined) {
         const col = LOCAL_FIELDS[t.field.toLowerCase()];
         if (!col) return null;
         if (!t.text.trim()) continue;
         parts.push(`${col}:${str(t.text)}`);
-        positives.push(`${col}:${str(t.text)}`);
+        (not ? negatives : positives).push(`${col}:${str(t.text)}`);
       } else if (t.text.trim()) {
         parts.push(str(t.text));
-        positives.push(str(t.text));
+        (not ? negatives : positives).push(str(t.text));
       }
+      not = false;
       continue;
     }
     let w = t.text;
@@ -113,14 +123,16 @@ export function toFts5(term: string): Fts5Query | null {
       negatives.push(q);
     } else {
       parts.push(q);
-      positives.push(q);
+      (not ? negatives : positives).push(q);
     }
+    not = false;
   }
   if (positives.length === 0) return null;
   // FTS5's NOT joins two operands, so a query that starts with one (`-e commerce`) moves it after.
   const query = parts[0] === "NOT" ? null : parts.join(" ");
-  const fallback = [...positives, ...negatives.map((n) => `NOT ${n}`)].join(" ");
-  return query === null ? { query: fallback, fallback: null } : { query, fallback: fallback === query ? null : fallback };
+  const fallback = notGroup ? null : [...positives, ...negatives.map((n) => `NOT ${n}`)].join(" ");
+  if (query === null) return fallback === null ? null : { query: fallback, fallback: null };
+  return { query, fallback: fallback === query ? null : fallback };
 }
 
 /**

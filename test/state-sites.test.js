@@ -12,7 +12,7 @@ process.env.NYS_CORPUS_DB = join(dir, "corpus.db");
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 const S = await import("../scripts/lib/state-sites.js");
-const { run } = await import("../scripts/fetch-state-sites.js");
+const { run, PARTS } = await import("../scripts/fetch-state-sites.js");
 const { createAssemblyFetcher, AssemblyStopError, AssemblyFetchError, checkUrl, looksLikeChallenge } = await import("../scripts/assembly/fetch.js");
 const { callTool } = await import("../dist/handlers.js");
 
@@ -57,6 +57,31 @@ const ask = async (tool, args = {}) => {
   const text = r.content.map((c) => c.text).join("\n");
   return { r, text, body: r.isError ? null : JSON.parse(r.content[0].text) };
 };
+
+test("older news: only when asked for, a slice a run, English first, then newest, and no list page", async () => {
+  const o = fresh("older");
+  const a = await read(["news"], { "/news?": newsSite(OLD.slice(0, 6)) }, o);
+  a.all("UPDATE state_news SET language = 'es', date = '2026-12-30' WHERE id = 1 RETURNING id");
+  a.all("UPDATE state_news SET date = '2020-05-0' || id WHERE id > 1 RETURNING id");
+  a.all("UPDATE state_news SET date = '2027-01-01' WHERE id = 6 RETURNING id");
+  a.all("UPDATE state_news SET listed = 0 WHERE id = 5 RETURNING id");
+  a.all("UPDATE state_news SET text = NULL, text_tried_at = NULL RETURNING id");
+  const url = Object.fromEntries(a.all("SELECT id, url FROM state_news").map((r) => [r.url, r.id]));
+  a.close();
+  const ids = (r) => r.asked.map((u) => url[u]);
+  const b = await read(["older-news"], {}, { ...o, maxPages: 2 });
+  assert.deepEqual([b.code, ids(b)], [0, [4, 3]], b.log);
+  assert.match(b.log, /2 read, 0 with no readable text, 0 failed, 2 still to read/);
+  b.close();
+  const c = await read(["older-news"], {}, { ...o, maxPages: 2, at: "2027-01-02T01:00:00-05:00" });
+  assert.deepEqual([c.code, ids(c)], [0, [2, 1]], c.log);
+  assert.equal(c.all("SELECT count(*) AS n FROM state_news_fts WHERE state_news_fts MATCH 'text : a*'")[0].n, 4, "the text is searchable");
+  c.close();
+  const d = await read(["older-news"], {}, { ...o, at: "2027-01-03T01:00:00-05:00" });
+  assert.deepEqual([d.code, d.asked], [0, []], "done: nothing is asked");
+  d.close();
+  assert.ok(!PARTS.includes("older-news"), "a plain run does not read them");
+});
 
 // ── Parsers, on the real pages ───────────────────────────────────────────────
 
@@ -522,8 +547,10 @@ test("the tools say no to what they cannot do, in place of a wrong answer", asyn
 });
 
 test("search_state_news: the note on older items only when they are asked for, labels of the source asked, a url with a #", async () => {
-  assert.doesNotMatch((await ask("search_state_news", { source: "governor", term: "housing", from: "2027-01-01" })).text, /dated before 2027/);
-  assert.match((await ask("search_state_news", { source: "governor", term: "housing" })).text, /dated before 2027/);
+  assert.doesNotMatch((await ask("search_state_news", { source: "governor", term: "housing", from: "2027-01-01" })).text, /only their title and summary/);
+  const noText = new Database(process.env.NYS_CORPUS_DB, { readonly: true }).prepare("SELECT count(*) AS n FROM state_news WHERE source = 'governor' AND text IS NULL").get().n;
+  assert.ok(noText > 0);
+  assert.ok((await ask("search_state_news", { source: "governor", term: "housing" })).text.includes(`${noText} of the Governor's items from the dates searched have only their title and summary`));
   const r = await ask("search_state_news", { source: "assembly", type: "Press Release" });
   assert.ok(r.body.types_in_copy.includes("Committee") && !r.body.types_in_copy.includes("Press Release"));
   const url = (await ask("search_state_news", { source: "governor", limit: 1 })).body.items[0].url;

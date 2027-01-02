@@ -6,9 +6,9 @@
  * (#300, governor.ny.gov), and the Assembly's news (#303, nyassembly.gov/new/) into the local corpus. Build time only: the server never calls these sites.
  *
  * Usage:
- *   node scripts/fetch-state-sites.js [--part=holidays,news,assembly-news,orders] [--max-pages=N]
+ *   node scripts/fetch-state-sites.js [--part=holidays,news,assembly-news,orders,older-news] [--max-pages=N]
  *
- *   --part       which to read (default: all)
+ *   --part       which to read (default: all but older-news)
  *   --max-pages  the most pages each part reads for their text in this run (default 300)
  *
  * The sites are read with scripts/assembly/fetch.js: one request at a time, at least 5 seconds apart (4 on the
@@ -24,6 +24,9 @@
  *             items than the site says it has, every page is read at once. Then the text of items dated 2027-01-01 or later.
  *
  *   assembly-news  the one page of posts, and each new post's text. Posts that leave the page stay in the copy.
+ *
+ *   older-news     only when asked for: the text of the Governor's items dated before 2027-01-01 that have none yet, those in
+ *             English first, then the newest. No list page is read.
  *
  * Each part is saved whole or not at all, except texts, which are saved one by one: a stopped run goes on where it
  * left off. Running it twice adds nothing twice. Exit: 0 all read; 1 a part failed (the others are saved, the
@@ -91,10 +94,10 @@ async function listPages(get, url, parse, enough = () => false) {
   }
 }
 
-/** The text of rows that have none yet, newest first and those that failed before last; `where` picks them. Returns { read, empty, failed }. */
-async function readTexts({ db, get, now, log, maxPages }, table, where, parse) {
+/** The text of rows that have none yet, newest first and those that failed before last; `where` picks them and `first` is a sort key put before the date. Returns { read, empty, failed }. */
+async function readTexts({ db, get, now, log, maxPages }, table, where, parse, first = "") {
   const again = daysBefore(nyWallTime(now()), RETRY_DAYS);
-  const rows = db.prepare(`SELECT id, url FROM ${table} WHERE text IS NULL AND (text_tried_at IS NULL OR substr(text_tried_at, 1, 10) < ?) AND ${where} ORDER BY text_failed_at IS NOT NULL, text_failed_at, date DESC, id DESC LIMIT ?`)
+  const rows = db.prepare(`SELECT id, url FROM ${table} WHERE text IS NULL AND (text_tried_at IS NULL OR substr(text_tried_at, 1, 10) < ?) AND ${where} ORDER BY text_failed_at IS NOT NULL, text_failed_at, ${first} date DESC, id DESC LIMIT ?`)
     .all(again, maxPages);
   const n = { read: 0, empty: 0, failed: 0 };
   for (const r of rows) {
@@ -161,6 +164,14 @@ export async function readNews(ctx) {
   log(`news texts: ${t.read} read, ${t.empty} with no readable text, ${t.failed} failed`);
 }
 
+/** The text of the Governor's older items, `maxPages` a run (#300). */
+export async function readOlderNews(ctx) {
+  const where = `source = 'governor' AND listed = 1 AND date < '${NEWS_TEXT_FROM}'`;
+  const t = await readTexts(ctx, "state_news", where, parseNewsPage, "language <> 'en',");
+  const left = ctx.db.prepare(`SELECT count(*) AS n FROM state_news WHERE ${where} AND text IS NULL AND text_tried_at IS NULL`).get().n;
+  ctx.log(`older news texts: ${t.read} read, ${t.empty} with no readable text, ${t.failed} failed, ${left} still to read`);
+}
+
 export async function readAssemblyNews(ctx) {
   const { db, get, now, log } = ctx;
   const posts = parseAssemblyNews((await get(ASSEMBLY_NEWS_URL)).body);
@@ -170,7 +181,7 @@ export async function readAssemblyNews(ctx) {
   log(`Assembly posts: ${t.read} read, ${t.empty} with no readable text, ${t.failed} failed`);
 }
 
-const READERS = { holidays: readHolidays, orders: readOrders, news: readNews, "assembly-news": readAssemblyNews };
+const READERS = { holidays: readHolidays, orders: readOrders, news: readNews, "assembly-news": readAssemblyNews, "older-news": readOlderNews };
 
 /** Read the parts asked for, each on its own. Returns the exit code. */
 export async function run(parts, ctx) {
@@ -193,8 +204,8 @@ async function main() {
   const value = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
   const parts = (value("part") ?? PARTS.join(",")).split(",");
   const maxPages = Number(value("max-pages") ?? 300);
-  if (args.some((a) => !/^--(part|max-pages)=/.test(a)) || parts.some((p) => !PARTS.includes(p)) || !Number.isInteger(maxPages) || maxPages < 0) {
-    console.error(`Usage: node scripts/fetch-state-sites.js [--part=${PARTS.join(",")}] [--max-pages=N]`);
+  if (args.some((a) => !/^--(part|max-pages)=/.test(a)) || parts.some((p) => !Object.hasOwn(READERS, p)) || !Number.isInteger(maxPages) || maxPages < 0) {
+    console.error(`Usage: node scripts/fetch-state-sites.js [--part=${Object.keys(READERS).join(",")}] [--max-pages=N]`);
     return 2;
   }
   const { default: Database } = await import("better-sqlite3");

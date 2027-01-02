@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Governor's news** (#300): the corpus build now reads the full text of items dated before 2027 too, 500 a day, those in
+  English first. `search_state_news` says how many items from the dates searched still have only a title and summary.
+
 ## [4.5.0] - 2027-01-01
 
 ### Added

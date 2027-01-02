@@ -158,3 +158,12 @@ test("pages that do not parse are not a refusal, and a bug still fails its step"
   assert.deepEqual(assemblySteps("daily", { files: 1 }).exits, [0, 1, 0]);
   assert.deepEqual(assemblySteps("daily", { site: 1 }).exits, [0, 0, 1]);
 });
+
+// #300: the slow read of older news belongs to the seating window's second build, never to the first one of the day.
+test("older Governor's news is read only in the seating-window runs, and not after a site refused", () => {
+  const step = WF.split("      - name: ").find((s) => s.startsWith("Older Governor's news"));
+  const prefix = /if: startsWith\(github\.event\.schedule, '([^']+)'\)/.exec(step)[1];
+  assert.deepEqual(crons.filter((c) => c.startsWith(prefix)), crons.slice(1, 3));
+  assert.ok(step.includes('[ -e "$RUNNER_TEMP/state-sites-stopped" ]') && WF.includes('3) touch "$RUNNER_TEMP/state-sites-stopped"'));
+  assert.equal(WF.match(/--part=older-news/g).length, 1);
+});

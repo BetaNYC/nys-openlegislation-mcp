@@ -313,16 +313,16 @@ export async function stateNews(q: NewsQuery, page: Page): Promise<CallToolResul
       total: (db.prepare(`SELECT count(*) AS n FROM state_news t ${m.join} WHERE ${cond}`).get(...term, ...args) as { n: number }).n,
       rows: db.prepare(`SELECT ${NEWS_COLUMNS} FROM state_news t ${m.join} WHERE ${cond} ORDER BY t.date DESC, ${NEWS_MINUTE} DESC, t.id LIMIT ? OFFSET ?`).all(...term, ...args, page.limit, page.offset) as Row[],
       types: [...new Set((db.prepare("SELECT DISTINCT types_json FROM state_news WHERE source IN (SELECT value FROM json_each(?))").all(JSON.stringify(sources)) as Row[]).flatMap((r) => JSON.parse(r.types_json) as string[]))].sort(),
+      noText: (db.prepare("SELECT count(*) AS n FROM state_news WHERE source = 'governor' AND text IS NULL AND date >= ? AND date <= ?").get(q.from ?? "", q.to ?? "9999") as { n: number }).n,
       assemblyFrom: (db.prepare("SELECT min(date) AS d FROM state_news WHERE source = 'assembly'").get() as { d: string | null }).d,
     };
   }));
   if (!found) return toolError(`search_state_news: this search could not be read. ${TERM_RULE}`);
-  const wantsOld = !q.from || q.from < "2027-01-01";
   return answerOf(sources.map((k) => SOURCE_OF[k]), sources.map((k) => read[k]), {
     ...(q.term ? { term: q.term } : {}), sources, total: found.total, offset: page.offset, items: found.rows.map((n) => newsRow(n, committees)), ...(found.total ? {} : { types_in_copy: found.types }),
   }, [
     (shown) => pagingLine("items", shown, found.total, page),
-    sources.includes("governor") && q.term && wantsOld && "The Governor's items dated before 2027 have only their title and summary here, so words that are only in an older item's text are not found.",
+    sources.includes("governor") && q.term && found.noText > 0 && `${found.noText.toLocaleString("en-US")} of the Governor's items from the dates searched have only their title and summary here, so words that are only in their text are not found.`,
     sources.includes("assembly") && found.assemblyFrom && (!q.from || q.from < found.assemblyFrom) && `The Assembly's site keeps no archive of its posts: this copy starts with ${found.assemblyFrom}.`,
     found.rows.some((n) => n.language !== "en") ? "An item with a language other than en is usually a translation of another item." : null,
     ...sources.map((k) => NEWS_CAUTION[k]),

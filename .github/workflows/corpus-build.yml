@@ -103,6 +103,10 @@ on:
         description: "Let a table shrink, or grow more than 4 times, against the last release"
         type: boolean
         default: false
+      older_news:
+        description: "Also read 500 more of the Governor's older news items (#300; about 45 minutes more)"
+        type: boolean
+        default: false
       assembly_pages:
         description: "Load Assembly bill pages read on another machine: a release tag, asm-pages-YYYY-MM-DD (blank: none)"
         type: string
@@ -142,6 +146,7 @@ jobs:
           SCHEDULE: ${{ github.event.schedule }}
           INPUT_MODE: ${{ inputs.mode }}
           INPUT_SESSION: ${{ inputs.session }}
+          OLDER_NEWS: ${{ inputs.older_news && '1' || '0' }}
         run: |
           set -euo pipefail
           if [ "$EVENT" = "schedule" ] && [ "$SCHEDULE" = "10 10,13,16,19,22 * * *" ]; then
@@ -159,6 +164,7 @@ jobs:
             daily|session) T=120 ;; weekly) T=240 ;; monthly) T=330 ;; bootstrap|bill-detail) T=350 ;;
             *) echo "::error::unknown mode '$MODE'"; exit 1 ;;
           esac
+          if [ "$OLDER_NEWS" = "1" ] && [ "$T" -lt 240 ]; then T=240; fi # as long as the seating-window run, which reads it too
           if [ "$MODE" = "bill-detail" ]; then
             case "$INPUT_SESSION" in 20[0-9][0-9]) ;; *) echo "::error::bill-detail needs a session year, e.g. 2025"; exit 1 ;; esac
           fi
@@ -542,10 +548,10 @@ jobs:
           esac
 
       # The full text of the Governor's news from before 2027 (#300): about 12,000 pages, 5 seconds apart, 500 a day (about 44
-      # minutes) for about 25 days. Only in the seating window's second daily build, so the first one stays short. Each
-      # page is saved on its own, so a run that is cut short goes on the next day. Removed with the seating-window lines.
+      # minutes) for about 25 days. Only in the seating window's second daily build, so the first one stays short, or by hand with `older_news`. Each
+      # page is saved on its own, so a run that is cut short goes on the next day. Removed with the seating-window lines, and the `older_news` input.
       - name: Older Governor's news, 500 pages a day
-        if: startsWith(github.event.schedule, '17 11 ')
+        if: startsWith(github.event.schedule, '17 11 ') || inputs.older_news
         env:
           NYS_CORPUS_DB: ${{ runner.temp }}/corpus/corpus.db
           NYS_STATE_SITES_LOCK_DIR: ${{ runner.temp }}

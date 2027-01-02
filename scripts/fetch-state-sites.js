@@ -107,10 +107,11 @@ async function readTexts({ db, get, now, log, maxPages }, table, where, parse, f
       n[body.text || body.pdf_url ? "read" : "empty"]++;
       if (!body.text && !body.pdf_url) log(`no readable text on ${r.url}`);
     } catch (e) {
+      // Marked before the stop, so that a page that is always refused is not the first one asked for every day.
+      db.prepare(`UPDATE ${table} SET text_failed_at = ? WHERE id = ?`).run(nyStamp(now()), r.id);
       if (e instanceof AssemblyStopError) throw e;
       n.failed++;
       log(`${r.url}: ${e.message}`);
-      db.prepare(`UPDATE ${table} SET text_failed_at = ? WHERE id = ?`).run(nyStamp(now()), r.id);
       if (e.status === 404) saveText(db, table, r.id, { text: null }, nyStamp(now()));
       if (n.failed >= 5) throw new Error(`${n.failed} pages of ${table} could not be read; stopped`);
     }
@@ -169,7 +170,7 @@ export async function readOlderNews(ctx) {
   // Old pages do not change: one with no text, or gone, is asked for once, and one that failed again after a week.
   const where = `source = 'governor' AND listed = 1 AND date < '${NEWS_TEXT_FROM}' AND text_tried_at IS NULL`;
   const again = daysBefore(nyWallTime(ctx.now()), RETRY_DAYS);
-  const t = await readTexts(ctx, "state_news", `${where} AND (text_failed_at IS NULL OR substr(text_failed_at, 1, 10) < '${again}')`, parseNewsPage, "language <> 'en',");
+  const t = await readTexts(ctx, "state_news", `${where} AND (text_failed_at IS NULL OR substr(text_failed_at, 1, 10) <= '${again}')`, parseNewsPage, "language <> 'en',");
   const left = ctx.db.prepare(`SELECT count(*) AS n FROM state_news WHERE ${where} AND text IS NULL`).get().n;
   ctx.log(`older news texts: ${t.read} read, ${t.empty} with no readable text, ${t.failed} failed, ${left} still to read`);
 }

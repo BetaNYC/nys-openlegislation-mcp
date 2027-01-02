@@ -110,6 +110,18 @@ test("older news: pages that keep failing never hold up the ones behind them", a
   }
 });
 
+test("older news: a page that is always refused stops that day's run, and not the next one's", async () => {
+  const o = fresh("refused");
+  (await read(["news"], { "/news?": newsSite(OLD.slice(0, 4)) }, o)).close();
+  const db = new Database(o.path);
+  db.exec("UPDATE state_news SET date = '2026-01-0' || id, text = NULL, text_tried_at = NULL");
+  const bad = db.prepare("SELECT url FROM state_news WHERE id = 4").get().url;
+  db.close();
+  const refuse = (url) => { if (url === bad) throw new AssemblyStopError("403", { url, status: 403, kind: "blocked" }); return P.en; };
+  const day = async (d) => { const r = await read(["older-news"], { "/news/": refuse }, { ...o, at: `2027-01-${d}T07:00:00-05:00` }); r.close(); return [r.code, r.asked.length]; };
+  assert.deepEqual([await day("09"), await day("10"), await day("15"), await day("16")], [[3, 1], [0, 3], [0, 0], [3, 1]], "asked again after seven days");
+});
+
 // ── Parsers, on the real pages ───────────────────────────────────────────────
 
 test("holidays: both years row by row, with the observed day and each footnote", () => {

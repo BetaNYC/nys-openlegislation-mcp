@@ -20,7 +20,7 @@ export const holidaysUrl = (year) => `https://www.cs.ny.gov/attendance_leave/${y
 export const ASSEMBLY = "https://nyassembly.gov";
 export const ASSEMBLY_NEWS_URL = `${ASSEMBLY}/new/`;
 export const PAGE_SIZE = 100;
-/** Governor's news items dated from this day on get their full text; older ones have the summary only (#300, part 2). */
+/** The daily read gets the full text of the Governor's news dated from this day on; `older-news` reads that of older items, a slice a run (#300). */
 export const NEWS_TEXT_FROM = "2027-01-01";
 
 const need = (ok, page, check) => {

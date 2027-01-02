@@ -924,7 +924,7 @@
         "Credit: Source: Office of the Governor of New York State, governor.ny.gov.",
         "Terms of use: https://www.governor.ny.gov/website-disclaimer"
       ],
-      "scopeNote": "Known gap: Items dated before 2027 have only the title and summary, so a word that is only in an older item's text is not found. Known gap: Only what the pressroom lists: one item is from 2018 and the rest from January 2020 on. BetaNYC has not checked it against what earlier governors published. Caveat: This is the Governor's office's own account, not independent reporting."
+      "scopeNote": "Known gap: The full text of items dated before 2027 is being added in early 2027, those in English first, newest first. An item that does not have it yet has only its title and summary, so a word that is only in its text is not found. Known gap: Only what the pressroom lists: one item is from 2018 and the rest from January 2020 on. BetaNYC has not checked it against what earlier governors published. Caveat: This is the Governor's office's own account, not independent reporting."
     },
     {
       "@id": "https://github.com/BetaNYC/nys-openlegislation-mcp/blob/HEAD/DATA-SOURCES.json#assembly-news",

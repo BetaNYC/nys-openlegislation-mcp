@@ -83,6 +83,33 @@ test("older news: only when asked for, a slice a run, English first, then newest
   assert.ok(!PARTS.includes("older-news"), "a plain run does not read them");
 });
 
+test("older news: pages that keep failing never hold up the ones behind them", async () => {
+  const o = fresh("stuck");
+  (await read(["news"], { "/news?": newsSite(OLD.slice(0, 50)) }, o)).close();
+  const db = new Database(o.path);
+  db.exec("UPDATE state_news SET date = '2026-01-01', text = NULL, text_tried_at = NULL; UPDATE state_news SET date = '2020-05-01' WHERE id = 1");
+  const good = db.prepare("SELECT url FROM state_news WHERE id = 1").get().url;
+  db.close();
+  for (const status of [404, 503]) {
+    const set = new Database(o.path);
+    set.exec("UPDATE state_news SET text = NULL, text_tried_at = NULL, text_failed_at = NULL");
+    set.close();
+    const bad = (url) => { if (url === good) return P.en; throw new AssemblyFetchError(`${status} from ${url}`, { url, status, kind: "status" }); };
+    let got = 0;
+    for (let day = 1; day <= 20 && !got; day++) {
+      const r = await read(["older-news"], { "/news/": bad }, { ...o, at: `2027-01-${String(day).padStart(2, "0")}T07:00:00-05:00` });
+      got = r.all("SELECT count(*) AS n FROM state_news WHERE text IS NOT NULL")[0].n;
+      r.close();
+    }
+    assert.equal(got, 1, `${status}: the page behind 49 bad ones is read`);
+    const late = await read(["older-news"], { "/news/": bad }, { ...o, at: "2027-03-01T07:00:00-05:00" });
+    assert.equal(late.asked.length, status === 404 ? 0 : 5, `${status}: a page that is gone is asked for once; one that failed, again after a week`);
+    const next = await read(["older-news"], { "/news/": bad }, { ...o, at: "2027-03-02T07:00:00-05:00" });
+    assert.ok(!next.asked.some((u) => late.asked.includes(u)));
+    late.close(); next.close();
+  }
+});
+
 // ── Parsers, on the real pages ───────────────────────────────────────────────
 
 test("holidays: both years row by row, with the observed day and each footnote", () => {
@@ -550,7 +577,9 @@ test("search_state_news: the note on older items only when they are asked for, l
   assert.doesNotMatch((await ask("search_state_news", { source: "governor", term: "housing", from: "2027-01-01" })).text, /only their title and summary/);
   const noText = new Database(process.env.NYS_CORPUS_DB, { readonly: true }).prepare("SELECT count(*) AS n FROM state_news WHERE source = 'governor' AND text IS NULL").get().n;
   assert.ok(noText > 0);
-  assert.ok((await ask("search_state_news", { source: "governor", term: "housing" })).text.includes(`${noText} of the Governor's items from the dates searched have only their title and summary`));
+  assert.ok((await ask("search_state_news", { source: "governor", term: "housing" })).text.includes(`${noText} of the Governor's items searched have only their title and summary`));
+  for (const q of [{ language: "fr" }, { type: "No such label" }, { source: "assembly" }, { term: " " }])
+    assert.doesNotMatch((await ask("search_state_news", { source: "governor", term: "housing", ...q })).text, /only their title and summary/, JSON.stringify(q));
   const r = await ask("search_state_news", { source: "assembly", type: "Press Release" });
   assert.ok(r.body.types_in_copy.includes("Committee") && !r.body.types_in_copy.includes("Press Release"));
   const url = (await ask("search_state_news", { source: "governor", limit: 1 })).body.items[0].url;

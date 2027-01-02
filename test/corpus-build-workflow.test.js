@@ -164,6 +164,6 @@ test("older Governor's news is read only in the seating-window runs, and not aft
   const step = WF.split("      - name: ").find((s) => s.startsWith("Older Governor's news"));
   const prefix = /if: startsWith\(github\.event\.schedule, '([^']+)'\)/.exec(step)[1];
   assert.deepEqual(crons.filter((c) => c.startsWith(prefix)), crons.slice(1, 3));
-  assert.ok(step.includes('[ -e "$RUNNER_TEMP/state-sites-stopped" ]') && WF.includes('3) touch "$RUNNER_TEMP/state-sites-stopped"'));
+  assert.ok(step.includes('[ -e "$RUNNER_TEMP/state-sites-stopped" ]') && WF.includes('3 | 124) touch "$RUNNER_TEMP/state-sites-stopped"'));
   assert.equal(WF.match(/--part=older-news/g).length, 1);
 });

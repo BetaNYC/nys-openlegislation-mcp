@@ -300,7 +300,7 @@ export async function stateNews(q: NewsQuery, page: Page): Promise<CallToolResul
   const sources = q.source ? [q.source] : here;
   const m = matching("state_news", q.term);
   if (!m) return toolError(`search_state_news: ${TERM_RULE}`);
-  const where = [...m.where];
+  const where: string[] = [];
   const args: unknown[] = [];
   if (q.source) { where.push("t.source = ?"); args.push(q.source); }
   if (q.from) { where.push("t.date >= ?"); args.push(q.from); }
@@ -308,12 +308,12 @@ export async function stateNews(q: NewsQuery, page: Page): Promise<CallToolResul
   if (q.language) { where.push("t.language = ?"); args.push(q.language.toLowerCase()); }
   if (q.type) { where.push("EXISTS (SELECT 1 FROM json_each(t.types_json) j WHERE lower(j.value) = ?)"); args.push(q.type.toLowerCase()); }
   const found = await searched(m, (term) => queryCorpus((db) => {
-    const cond = where.join(" AND ") || "1";
+    const cond = [...m.where, ...where].join(" AND ") || "1";
     return {
       total: (db.prepare(`SELECT count(*) AS n FROM state_news t ${m.join} WHERE ${cond}`).get(...term, ...args) as { n: number }).n,
       rows: db.prepare(`SELECT ${NEWS_COLUMNS} FROM state_news t ${m.join} WHERE ${cond} ORDER BY t.date DESC, ${NEWS_MINUTE} DESC, t.id LIMIT ? OFFSET ?`).all(...term, ...args, page.limit, page.offset) as Row[],
       types: [...new Set((db.prepare("SELECT DISTINCT types_json FROM state_news WHERE source IN (SELECT value FROM json_each(?))").all(JSON.stringify(sources)) as Row[]).flatMap((r) => JSON.parse(r.types_json) as string[]))].sort(),
-      noText: (db.prepare("SELECT count(*) AS n FROM state_news WHERE source = 'governor' AND text IS NULL AND date >= ? AND date <= ?").get(q.from ?? "", q.to ?? "9999") as { n: number }).n,
+      noText: (db.prepare(`SELECT count(*) AS n FROM state_news t WHERE ${["t.source = 'governor'", "t.text IS NULL", ...where].join(" AND ")}`).get(...args) as { n: number }).n,
       assemblyFrom: (db.prepare("SELECT min(date) AS d FROM state_news WHERE source = 'assembly'").get() as { d: string | null }).d,
     };
   }));
@@ -322,7 +322,7 @@ export async function stateNews(q: NewsQuery, page: Page): Promise<CallToolResul
     ...(q.term ? { term: q.term } : {}), sources, total: found.total, offset: page.offset, items: found.rows.map((n) => newsRow(n, committees)), ...(found.total ? {} : { types_in_copy: found.types }),
   }, [
     (shown) => pagingLine("items", shown, found.total, page),
-    sources.includes("governor") && q.term && found.noText > 0 && `${found.noText.toLocaleString("en-US")} of the Governor's items from the dates searched have only their title and summary here, so words that are only in their text are not found.`,
+    m.where.length > 0 && found.noText > 0 && `${found.noText.toLocaleString("en-US")} of the Governor's items searched have only their title and summary here, so words that are only in their text are not found.`,
     sources.includes("assembly") && found.assemblyFrom && (!q.from || q.from < found.assemblyFrom) && `The Assembly's site keeps no archive of its posts: this copy starts with ${found.assemblyFrom}.`,
     found.rows.some((n) => n.language !== "en") ? "An item with a language other than en is usually a translation of another item." : null,
     ...sources.map((k) => NEWS_CAUTION[k]),

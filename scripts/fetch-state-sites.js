@@ -94,10 +94,10 @@ async function listPages(get, url, parse, enough = () => false) {
   }
 }
 
-/** The text of rows that have none yet, newest first and those that failed before last; `where` picks them and `first` is a sort key put before the date. Returns { read, empty, failed }. */
+/** The text of rows that have none yet, newest first and those asked for before last, so pages that keep failing never hold up the rest; `where` picks them and `first` is a sort key put before the date. Returns { read, empty, failed }. */
 async function readTexts({ db, get, now, log, maxPages }, table, where, parse, first = "") {
   const again = daysBefore(nyWallTime(now()), RETRY_DAYS);
-  const rows = db.prepare(`SELECT id, url FROM ${table} WHERE text IS NULL AND (text_tried_at IS NULL OR substr(text_tried_at, 1, 10) < ?) AND ${where} ORDER BY text_failed_at IS NOT NULL, text_failed_at, ${first} date DESC, id DESC LIMIT ?`)
+  const rows = db.prepare(`SELECT id, url FROM ${table} WHERE text IS NULL AND (text_tried_at IS NULL OR substr(text_tried_at, 1, 10) < ?) AND ${where} ORDER BY coalesce(text_failed_at, text_tried_at) IS NOT NULL, coalesce(text_failed_at, text_tried_at), ${first} date DESC, id DESC LIMIT ?`)
     .all(again, maxPages);
   const n = { read: 0, empty: 0, failed: 0 };
   for (const r of rows) {
@@ -160,15 +160,17 @@ export async function readNews(ctx) {
   const added = saveNews(db, "governor", [...items.values()], { total, full }, nyStamp(now()));
   const stored = db.prepare("SELECT count(*) AS n FROM state_news WHERE source = 'governor'").get().n;
   log(`news: ${items.size} rows read${full ? " (every page)" : ""}, ${added} new, ${stored} stored, the site says ${total}`);
-  const t = await readTexts(ctx, "state_news", `source = 'governor' AND date >= '${NEWS_TEXT_FROM}'`, parseNewsPage);
+  const t = await readTexts(ctx, "state_news", `source = 'governor' AND listed = 1 AND date >= '${NEWS_TEXT_FROM}'`, parseNewsPage);
   log(`news texts: ${t.read} read, ${t.empty} with no readable text, ${t.failed} failed`);
 }
 
 /** The text of the Governor's older items, `maxPages` a run (#300). */
 export async function readOlderNews(ctx) {
-  const where = `source = 'governor' AND listed = 1 AND date < '${NEWS_TEXT_FROM}'`;
-  const t = await readTexts(ctx, "state_news", where, parseNewsPage, "language <> 'en',");
-  const left = ctx.db.prepare(`SELECT count(*) AS n FROM state_news WHERE ${where} AND text IS NULL AND text_tried_at IS NULL`).get().n;
+  // Old pages do not change: one with no text, or gone, is asked for once, and one that failed again after a week.
+  const where = `source = 'governor' AND listed = 1 AND date < '${NEWS_TEXT_FROM}' AND text_tried_at IS NULL`;
+  const again = daysBefore(nyWallTime(ctx.now()), RETRY_DAYS);
+  const t = await readTexts(ctx, "state_news", `${where} AND (text_failed_at IS NULL OR substr(text_failed_at, 1, 10) < '${again}')`, parseNewsPage, "language <> 'en',");
+  const left = ctx.db.prepare(`SELECT count(*) AS n FROM state_news WHERE ${where} AND text IS NULL`).get().n;
   ctx.log(`older news texts: ${t.read} read, ${t.empty} with no readable text, ${t.failed} failed, ${left} still to read`);
 }
 

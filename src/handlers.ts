@@ -140,8 +140,10 @@ import {
   assemblySides,
   DEFAULT_LIMITS,
   VIDEO_LINKS_NOTE,
+  type AssemblySide,
   type Limits,
   type Named,
+  type SenateSide,
 } from "./billDiscussion.js";
 import { billFamily, familyUrl, recordFailures, sameBillNote, twinsUnknown, TWINS_UNKNOWN_NOTE } from "./billFamily.js";
 import { findBillVideo, findVideoByDate, NO_SENATE_VIDEO_LINK, SENATE_VIDEO_IN_MACHINE, SENATE_VIDEO_WHERE, VIDEO_RULES_NOTE, type VideoEvent, type LocalType } from "./videoFinder.js";
@@ -662,12 +664,17 @@ async function earlierBillNote(name: string, args: unknown, out: CallToolResult)
   if (out.isError) {
     if (!text.startsWith(`Error: ${API} has nothing at that address (HTTP 404)`)) return null; // a refused request or a failed one: nothing was looked up
   } else {
-    const b = JSON.parse(text) as { result?: string; url?: string; filings_total?: number } & Record<"events" | "machine_transcripts" | "assembly_captions" | "same_bill" | "calendar_only", unknown[] | undefined> &
-      { senate?: { floor?: unknown[]; hearings?: unknown[] }; assembly?: { floor?: unknown[] } };
+    const b = JSON.parse(text) as {
+      result?: string; url?: string; filings_total?: number;
+      notes?: string[]; senate?: SenateSide; assembly?: AssemblySide; betanyc?: { incomplete?: string };
+    } & Record<"events" | "machine_transcripts" | "assembly_captions" | "same_bill" | "calendar_only", unknown[] | undefined>;
     const found = name === "get_bill" ? b.result !== "not_found_in_local_corpus"
       : name === "get_bill_votes" || b.url || b.filings_total ||
         [b.events, b.machine_transcripts, b.assembly_captions, b.same_bill, b.calendar_only, b.senate?.floor, b.senate?.hearings, b.assembly?.floor].some((l) => l?.length);
-    if (found || /did not (?:answer|return)|stopped answering/.test(text)) return null; // or a search failed, and the answer says which
+    if (found) return null;
+    // Only the finders' own notes report failures. A transcript may say "did not answer" too (#292).
+    const notes = [...(b.notes ?? []), ...(b.senate?.notes ?? []), b.betanyc?.incomplete ?? ""];
+    if (notes.some((note) => /did not (?:answer|return)|stopped answering/.test(note))) return null;
   }
   const now = currentSessionYear();
   if (await localGetBill(now, printNo.data)) return null;

@@ -173,7 +173,8 @@ test("January 2027: a 2025 bill asked for with no session_year is pointed to, ne
     let m = api(200, { success: true, result: { basePrintNo: "S11", printNo: "S11", session: 2027, title: "new" } });
     assert.doesNotMatch(await live("get_bill"), NOTE, "the live answer is the 2027 bill");
     m.mock.restore();
-    m = api(404, { success: false, message: "The requested bill was not found" });
+    const missing = { success: false, message: "The requested bill was not found" };
+    m = api(404, missing);
     for (const tool of ["get_bill", "get_bill_votes"]) {
       assert.match(await live(tool), NOTE, tool);
       assert.match((await callTool("key", tool, { print_no: "J50" })).content.at(-1).text, NOTE, `${tool}: a resolution`);
@@ -181,13 +182,18 @@ test("January 2027: a 2025 bill asked for with no session_year is pointed to, ne
     m.mock.restore();
     const VIDEO = ["find_bill_video", "find_bill_discussion"];
     const nothing = { success: true, total: 0, offsetStart: 0, offsetEnd: 0, limit: 25, result: { items: [], size: 0 } };
-    const search = (bill, status) => mock.method(globalThis, "fetch", async (u) => (/search/.test(String(u)) ? new Response(JSON.stringify(nothing)) : new Response(JSON.stringify(bill), { status })));
-    m = search({ success: false, message: "The requested bill was not found" }, 404);
+    const down = { success: false, message: "down" };
+    const search = (billStatus, searchStatus) => mock.method(globalThis, "fetch", async (u) => /search/.test(String(u))
+      ? new Response(JSON.stringify(searchStatus === 200 ? nothing : down), { status: searchStatus })
+      : new Response(JSON.stringify(billStatus === 404 ? missing : down), { status: billStatus }));
+    m = search(404, 200);
     for (const tool of VIDEO) assert.match(await live(tool), NOTE, `${tool}: asked, and nothing there`);
     m.mock.restore();
-    m = api(503, { success: false, message: "down" });
-    for (const tool of VIDEO) assert.doesNotMatch(await live(tool), NOTE, `${tool}: the searches failed`);
-    m.mock.restore();
+    for (const [bill, transcripts] of [[503, 200], [404, 503], [503, 503]]) {
+      m = search(bill, transcripts);
+      for (const tool of VIDEO) assert.doesNotMatch(await live(tool), NOTE, `${tool}: bill HTTP ${bill}, transcript search HTTP ${transcripts}`);
+      m.mock.restore();
+    }
     for (const tool of VIDEO) {
       const r = await callTool(null, tool, { print_no: "S12" });
       assert.deepEqual(JSON.parse(r.content[0].text).same_bill, ["A1"], tool);

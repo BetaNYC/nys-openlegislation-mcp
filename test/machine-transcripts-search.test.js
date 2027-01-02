@@ -41,7 +41,7 @@ recordings.push(
   ["mtYear00002", "2027-02-09", "Senate Print 2345, by Senator Krueger, an act to amend Chapter 56 of the Laws of 2019."],
   ["mtYear00003", "2027-02-10", "Senate Print 3456 takes effect in 2029."],
   // Possible, not confirmed: another session's year said with it, and a chamberless number.
-  ["mtPoss00001", "2027-02-11", "Senate Bill 4321 of 2025 was discussed again."],
+  ["mtPoss00001", "2027-02-11", "Senate Bill 4321 of 2025 was discussed again. The sponsor did not answer the question."],
   ["mtPoss00002", "2027-02-12", "Bill Number 5432 was read."],
   ["mtTwin00001", "2027-02-13", "Calendar number 1787, Assembly number 7,777 by Assemblymember Barrett, an act to amend the law."],
   ["mtBroke0001", "2027-02-17", "Senate print 41 36 20 by Senator Ortt. Assembly number 13 325 is substituted. Senate bill 43 3rd reading. Senate Print 70-53 by Senator Webb. Assembly number 17 ,0006C, Budget Bill. Senate Bill 44-2027."],
@@ -225,7 +225,9 @@ test("machine path: an unconfirmed hit is a possible match, and the answer never
   mock.timers.enable({ apis: ["Date"], now: new Date("2027-04-01T12:00:00-05:00") });
   try {
     const r = await callTool(null, "find_bill_video", { print_no: "S4321" });
-    assert.equal(JSON.parse(r.content[0].text).machine_transcripts_possible.length, 1);
+    const possible = JSON.parse(r.content[0].text).machine_transcripts_possible;
+    assert.equal(possible.length, 1);
+    assert.match(possible[0].passages[0].text, /The sponsor did not answer the question/, "a speaker's words are not a failed search (#292)");
     assert.match(r.content.at(-1).text, /asked the current session, 2027\..*session_year 2025\./);
   } finally {
     mock.timers.reset();

@@ -790,7 +790,7 @@ What runs on its own:
 What does not happen on its own:
 
 - **The 2027 roster arrives when the API publishes it, and the docs do not say when.** On 2026-12-12 the API had one 2027 Assembly member (Frank Jereis, AD-90) and a 2027 entry for Senator Kawas. Until the roster is in the copy, a member tool asked without a year finds no 2027 members and says to try 2025; with an API key it asks the API.
-- **Remove the two seating-window schedule lines after February 15, 2027** (#93): `cron: "17 11 1-31 1 *"` and `cron: "17 11 1-15 2 *"` in `.github/workflows/corpus-build.yml`, with the comment above them. Left in, they run again in January 2028, when no new Legislature is seated. Remove the step "Older Governor's news, 500 pages a day" with them, and set `NEWS_TEXT_FROM` in `scripts/lib/state-sites.js` to `2018-01-01`: the daily read then gets what is left, and the text of older items the Governor's office changes (#300). Without the workflow, run `node scripts/fetch-data.js --types=members,committees --start-year=current` by hand each morning in that window.
+- **Remove the two seating-window schedule lines after February 15, 2027** (#93): `cron: "17 11 1-31 1 *"` and `cron: "17 11 1-15 2 *"` in `.github/workflows/corpus-build.yml`, with the comment above them. Left in, they run again in January 2028, when no new Legislature is seated. Remove the step "Older Governor's news, 500 pages a day" with them, and add `older-news` to both `PARTS` lines of the step before it: the daily build then gets what is left, and the text of older items the Governor's office changes (#300). Without the workflow, run `node scripts/fetch-data.js --types=members,committees --start-year=current` by hand each morning in that window.
 
 What a person reviews:
 
